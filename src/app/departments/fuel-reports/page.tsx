@@ -26,7 +26,7 @@ import {
   getCandidateCollectionNames, getDivisionReportRows,
   type BranchReportConfig, type ReportField 
 } from '@/lib/branchReports';
-import { getBaselineDocsForCollection } from '@/lib/branchReportBaseline';
+import { getBaselineDocsForCollection, isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 import { printDetailedTablePdf } from '@/lib/generateInfographicPdf';
 import { logActivity } from '@/lib/activityLog';
@@ -130,15 +130,14 @@ function FuelReportsContent() {
               (snap) => {
                 const docs = snap.docs
                   .filter((d) => !d.id.startsWith('meta_'))
-                  .map((d) => ({ id: d.id, ...d.data() }));
+                  .map((d) => ({ id: d.id, ...d.data() }))
+                  .filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d)));
 
-                if (docs.length > 0) {
-                  setRecords((prev) => ({
-                    ...prev,
-                    [collectionName]: docs,
-                  }));
-                  setLastSyncTime(new Date());
-                }
+                setRecords((prev) => ({
+                  ...prev,
+                  [collectionName]: docs,
+                }));
+                setLastSyncTime(new Date());
               },
               (err) => {
                 console.warn(`[fuel-reports] Error on collection ${collectionName}:`, err);

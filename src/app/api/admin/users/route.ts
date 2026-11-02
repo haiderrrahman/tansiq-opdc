@@ -270,6 +270,7 @@ export async function POST(req: NextRequest) {
           officialId: official?.id || username,
           role: safeRole,
           accountType: isExternalUser ? 'external' : 'internal',
+          externalType: isExternalUser ? (body.externalType || (body.assignedBranch ? 'branch' : 'commission')) : '',
           department: body.department || '',
           unit: body.unit || '',
           jobTitle: body.jobTitle || '',
@@ -294,6 +295,43 @@ export async function POST(req: NextRequest) {
         };
 
         await saveUserDoc(created.uid, payload);
+
+        if (adminDb) {
+          try {
+            const sysRef = adminDb.collection('system_settings').doc('custom_user_perms');
+            const customEntry = {
+              permissions: createPermissions,
+              notifications: createNotifications,
+              permissionsCustomized: true,
+              preservePermissions: true,
+              accountType: payload.accountType,
+              externalType: payload.externalType,
+              department: payload.department,
+              workplace: payload.workplace,
+              externalEntity: payload.externalEntity,
+              externalEntities: payload.externalEntities,
+              assignedBranch: payload.assignedBranch,
+              assignedReportKey: payload.assignedReportKey,
+              reportAccessLevel: payload.reportAccessLevel,
+              isExternalEntity: payload.isExternalEntity,
+              updatedAt: payload.createdAt,
+              _localUpdated: Date.now()
+            };
+            const keysPayload: Record<string, any> = { [created.uid]: customEntry };
+            if (username) {
+              keysPayload[username.toLowerCase()] = customEntry;
+              keysPayload[username.toLowerCase().replace(/\./g, '_')] = customEntry;
+              keysPayload[username.toLowerCase().replace(/_/g, '.')] = customEntry;
+            }
+            if (official?.id) keysPayload[official.id.toLowerCase()] = customEntry;
+            if (body.name) {
+              const n = cleanPersonName(body.name);
+              if (n) keysPayload[n] = customEntry;
+            }
+            await sysRef.set(keysPayload, { merge: true }).catch(() => null);
+          } catch (_) {}
+        }
+
         return NextResponse.json({ ok: true, uid: created.uid, user: { id: created.uid, ...payload } });
       } catch (innerErr: any) {
         throw innerErr;
@@ -454,7 +492,18 @@ export async function POST(req: NextRequest) {
             notifications: cleanNotifications,
             permissionsCustomized: true,
             preservePermissions: true,
-            updatedAt: new Date().toISOString()
+            accountType: updateData.accountType,
+            externalType: updateData.externalType,
+            department: updateData.department,
+            workplace: updateData.workplace,
+            externalEntity: updateData.externalEntity,
+            externalEntities: updateData.externalEntities,
+            assignedBranch: updateData.assignedBranch,
+            assignedReportKey: updateData.assignedReportKey,
+            reportAccessLevel: updateData.reportAccessLevel,
+            isExternalEntity: updateData.isExternalEntity,
+            updatedAt: updateData.updatedAt,
+            _localUpdated: Date.now()
           };
           const keysPayload: Record<string, any> = { [uid]: customEntry };
           if (username) {

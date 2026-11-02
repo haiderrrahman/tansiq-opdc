@@ -901,6 +901,12 @@ export function getDivisionReportRows(
       if (Array.isArray(list) && list.length > 0) {
         list.forEach((item) => {
           if (!item || item.isReportMeta) return;
+          const isSynthetic = Boolean(item.isOfficialBaseline || String(item.id || '').startsWith('base_'));
+          const m = String(item.month || item.periodMonth || item.reportMonth || '');
+          const w = String(item.weekId || '');
+          if (isSynthetic && (m.startsWith('2026-10') || m.startsWith('2026-11') || w.startsWith('2026-10') || w.startsWith('2026-11'))) {
+            return;
+          }
           const id = item.id || `${item.branch || ''}_${item.product || ''}_${item.weekId || item.month || ''}_${JSON.stringify(item)}`;
           if (!map.has(id)) {
             map.set(id, item);

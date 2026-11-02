@@ -38,7 +38,7 @@ import { db, auth } from '@/lib/firebase';
 import { doc, onSnapshot, setDoc, collection } from 'firebase/firestore';
 import { globalShowAlert } from '@/components/UIProvider';
 import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/lib/orgChartData';
-import { syncHomepageCardChange } from '@/lib/syncEngine';
+import { syncHomepageCardChange, sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache, writeStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster } from '@/lib/qualityRoster';
 import { useOrgChartLive } from '@/lib/orgChartUnits';
@@ -304,14 +304,61 @@ export default function Home() {
     };
   }, []);
 
-  const isProgrammer = Boolean(isProgrammerRole(profile || user));
+  const [dbUserData, setDbUserData] = useState<any>(null);
+
+  useEffect(() => {
+    if (user?.uid) {
+      const unsubs: Array<() => void> = [];
+      const u1 = onSnapshot(doc(db, 'users_login', user.uid), (docSnap) => {
+        if (docSnap.exists()) {
+          const data = sanitizeUserRoleAndPermissions(docSnap.data());
+          setDbUserData((prev: any) => ({ ...(prev || {}), ...data }));
+        }
+      }, () => {});
+      unsubs.push(u1);
+
+      if (user.username && user.username !== user.uid) {
+        const u2 = onSnapshot(doc(db, 'users_login', user.username), (docSnap) => {
+          if (docSnap.exists()) {
+            const data = sanitizeUserRoleAndPermissions(docSnap.data());
+            setDbUserData((prev: any) => ({ ...(prev || {}), ...data }));
+          }
+        }, () => {});
+        unsubs.push(u2);
+      }
+
+      return () => {
+        unsubs.forEach(u => u());
+      };
+    }
+  }, [user]);
+
+  const effectiveUser = useMemo(() => {
+    const profileTime = profile?._localUpdated || (profile?.updatedAt?.seconds ? profile.updatedAt.seconds * 1000 : (profile?.updatedAt ? new Date(profile.updatedAt).getTime() : 0));
+    const dbTime = dbUserData?._localUpdated || (dbUserData?.updatedAt?.seconds ? dbUserData.updatedAt.seconds * 1000 : (dbUserData?.updatedAt ? new Date(dbUserData.updatedAt).getTime() : 0));
+
+    const primarySource = (profileTime >= dbTime && profile) ? profile : (dbUserData || profile || user || {});
+    const secondarySource = (primarySource === profile) ? (dbUserData || {}) : (profile || {});
+
+    const raw = {
+      ...secondarySource,
+      ...primarySource,
+      permissions: profile?.permissionsCustomized
+        ? profile.permissions
+        : (primarySource.permissions || secondarySource.permissions || {}),
+      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized),
+    };
+    return sanitizeUserRoleAndPermissions(raw);
+  }, [dbUserData, profile, user]);
+
+  const isProgrammer = Boolean(isProgrammerRole(effectiveUser));
   const isAdmin = isProgrammer;
-  const isTopDirectorOrAdmin = ['department_manager', 'director'].includes(profile?.role) || isProgrammer;
+  const isTopDirectorOrAdmin = ['department_manager', 'director'].includes(effectiveUser?.role) || isProgrammer;
   const canEditPortalCards = false;
 
-  const perms = useMemo(() => profile?.permissions || {}, [profile?.permissions]);
-  const isCustomized = Boolean(profile?.permissionsCustomized);
-  const userDept = profile?.department || '';
+  const perms = useMemo(() => effectiveUser?.permissions || {}, [effectiveUser?.permissions]);
+  const isCustomized = Boolean(effectiveUser?.permissionsCustomized);
+  const userDept = effectiveUser?.department || '';
 
   // صلاحيات إدارة جدول الملاك لا تعني الدخول للشعبة نفسها (مثل مخولي وحدة الجودة بتحديث الملاك)
   const STAFF_MGMT_KEYS = ['fp_staff_table', 'central_staff', 'staff_table', 'staff', 'staff_directory'];
@@ -671,8 +718,8 @@ export default function Home() {
     }
   };
 
-  const isExternal = !isProgrammer && isExternalInquiryUser(profile || user);
-  const userEntity = getUserExternalEntity(profile || user);
+  const isExternal = !isProgrammer && isExternalInquiryUser(effectiveUser);
+  const userEntity = getUserExternalEntity(effectiveUser);
 
   if (loading || !user) {
     return (
@@ -698,7 +745,7 @@ export default function Home() {
   };
 
   if (isExternal) {
-    const externalCards = getExternalUserCards(profile || user);
+    const externalCards = getExternalUserCards(effectiveUser);
     const isSingleCard = externalCards.length === 1;
 
     let portalSubtitle = 'بوابة المواقف والمتابعة المخصصة';

@@ -1,25 +1,54 @@
 import rawBaselineData from '@/data/branch_reports_baseline.json';
 import { db } from './firebase';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, deleteDoc } from 'firebase/firestore';
 import type { BranchReportConfig } from './branchReports';
 
 const baselineMap: Record<string, any[]> = rawBaselineData as any;
 
 /**
+ * فحص ما إذا كان السجل ينتمي لشهر لم يضف بعد (شهر 10 وشهر 11 من عام 2026)
+ * لضمان عدم إظهار أو مزامنة أي بيانات مصطنعة إطلاقاً والاعتماد على الإدخال الحقيقي
+ */
+export function isUnenteredMonth(item: any): boolean {
+  if (!item) return false;
+  const m = String(item.month || item.periodMonth || item.reportMonth || item.selectedMonth || '');
+  const w = String(item.weekId || '');
+  const id = String(item.id || '');
+  return (
+    m === '2026-10' ||
+    m === '2026-11' ||
+    m.startsWith('2026-10') ||
+    m.startsWith('2026-11') ||
+    w.startsWith('2026-10') ||
+    w.startsWith('2026-11') ||
+    id.includes('2026-10') ||
+    id.includes('2026-11')
+  );
+}
+
+export function isSyntheticDoc(item: any): boolean {
+  if (!item) return false;
+  return Boolean(item.isOfficialBaseline || String(item.id || '').startsWith('base_'));
+}
+
+/**
  * استرجاع السجلات الأساسية المعتمدة لأي مجموعة من مجموعات المواقف
+ * مع استبعاد قطعي لأي شهر لم يتم إدخاله من قبل المستخدمين
  */
 export function getBaselineDocsForCollection(colName: string): any[] {
   if (!colName) return [];
   const clean = colName.trim();
-  if (baselineMap[clean]) return baselineMap[clean];
+  let list = baselineMap[clean];
 
-  // فحص المسميات المتبادلة
-  const norm = clean
-    .replace(/^southern_/, 'south_')
-    .replace(/^middle_euphrates_/, 'middle_');
-  if (baselineMap[norm]) return baselineMap[norm];
+  if (!list) {
+    const norm = clean
+      .replace(/^southern_/, 'south_')
+      .replace(/^middle_euphrates_/, 'middle_');
+    list = baselineMap[norm];
+  }
 
-  return [];
+  if (!Array.isArray(list)) return [];
+  return list.filter((item) => !isUnenteredMonth(item));
 }
 
 /**
@@ -44,7 +73,7 @@ export function getBaselineDocsForReport(prefix: string, report: BranchReportCon
     const list = getBaselineDocsForCollection(col);
     if (Array.isArray(list)) {
       list.forEach((item) => {
-        if (!item) return;
+        if (!item || isUnenteredMonth(item)) return;
         const id = item.id || `${item.branch || ''}_${item.product || ''}_${item.weekId || item.month || ''}`;
         if (!map.has(id)) {
           map.set(id, item);
@@ -67,7 +96,12 @@ export function getPermanentStoredDocs(colName: string): any[] {
     const raw = localStorage.getItem(`${PERM_STORE_PREFIX}${colName}`);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item) => {
+          if (isSyntheticDoc(item) && isUnenteredMonth(item)) return false;
+          return true;
+        });
+      }
     }
   } catch {}
   return [];
@@ -75,6 +109,8 @@ export function getPermanentStoredDocs(colName: string): any[] {
 
 export function savePermanentRecord(colName: string, record: any): void {
   if (typeof window === 'undefined' || !record || !colName) return;
+  // منع حفظ أي سجل مصطنع لشهر 10 أو 11
+  if (isSyntheticDoc(record) && isUnenteredMonth(record)) return;
   try {
     const existing = getPermanentStoredDocs(colName);
     const recId = record.id;
@@ -93,35 +129,15 @@ export function removePermanentRecord(colName: string, docId: string): void {
   } catch {}
 }
 
-// علامة لمنع تكرار المزامنة في الجلسة الواحدة
-const syncedCollections = new Set<string>();
-
 /**
- * مزامنة تلقائية هادئة في الخلفية للسجلات الأساسية مع Firestore
- * تضمن وجود كافة البيانات في السحابة للأبد دون أي تأخير في العرض للمستخدم
+ * المزامنة الخلفية:
+ * تم إيقاف رفع أي بيانات مصطنعة أو افتراضية إلى السحابة نهائياً.
+ * الاعتماد التام والحصري على ما يدخله المستخدمون ومتابعة سجل العمليات الحقيقي.
  */
 export async function syncBaselineToFirestoreBackground(
-  prefix: string,
-  report: BranchReportConfig
+  _prefix: string,
+  _report: BranchReportConfig
 ): Promise<void> {
-  if (typeof window === 'undefined') return;
-  const colName = `${prefix === 'southern' ? 'south' : prefix === 'middle_euphrates' ? 'middle' : prefix}_${report.dbCollection}`;
-  if (syncedCollections.has(colName)) return;
-  syncedCollections.add(colName);
-
-  try {
-    const baselineDocs = getBaselineDocsForCollection(colName);
-    if (!baselineDocs || baselineDocs.length === 0) return;
-
-    // المزامنة الهادئة في الخلفية بعد تحميل الصفحة
-    setTimeout(async () => {
-      try {
-        for (const item of baselineDocs) {
-          const docId = item.id;
-          if (!docId) continue;
-          await setDoc(doc(db, colName, docId), item, { merge: true }).catch(() => {});
-        }
-      } catch {}
-    }, 1200);
-  } catch {}
+  // لا يتم إدخال أو مزامنة أي بيانات مصطنعة للسحابة
+  return;
 }

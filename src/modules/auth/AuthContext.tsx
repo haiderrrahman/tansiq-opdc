@@ -173,19 +173,45 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             const sysData = sysPermsSnap.data();
             const saved = sysData[cleanUsername] || sysData[firebaseUser.uid] || sysData[underscoreUsername];
             if (saved && typeof saved === 'object') {
-              data = {
-                ...(data || {}),
-                ...saved,
-                permissions: saved.permissions || data?.permissions || {},
-                notifications: saved.notifications || data?.notifications || {},
-                workplace: saved.workplace || data?.workplace,
-                department: saved.department || data?.department,
-                externalEntity: saved.externalEntity !== undefined ? saved.externalEntity : data?.externalEntity,
-                externalEntities: saved.externalEntities !== undefined ? saved.externalEntities : data?.externalEntities,
-                externalType: saved.externalType !== undefined ? saved.externalType : data?.externalType,
-                assignedBranch: saved.assignedBranch !== undefined ? saved.assignedBranch : data?.assignedBranch,
-                permissionsCustomized: true,
-              };
+              const dataTime = data?._localUpdated || (data?.updatedAt?.seconds ? data.updatedAt.seconds * 1000 : (data?.updatedAt ? new Date(data.updatedAt).getTime() : 0));
+              const savedTime = saved?._localUpdated || (saved?.updatedAt?.seconds ? saved.updatedAt.seconds * 1000 : (saved?.updatedAt ? new Date(saved.updatedAt).getTime() : 0));
+
+              if (savedTime > dataTime) {
+                // saved is strictly newer than data
+                data = {
+                  ...(data || {}),
+                  ...saved,
+                  permissions: saved.permissions || data?.permissions || {},
+                  notifications: saved.notifications || data?.notifications || {},
+                  workplace: saved.workplace !== undefined ? saved.workplace : data?.workplace,
+                  department: saved.department !== undefined ? saved.department : data?.department,
+                  externalEntity: saved.externalEntity !== undefined ? saved.externalEntity : data?.externalEntity,
+                  externalEntities: saved.externalEntities !== undefined ? saved.externalEntities : data?.externalEntities,
+                  externalType: saved.externalType !== undefined ? saved.externalType : data?.externalType,
+                  assignedBranch: saved.assignedBranch !== undefined ? saved.assignedBranch : data?.assignedBranch,
+                  permissionsCustomized: true,
+                };
+              } else {
+                // data is newer or equal: keep data's fresh workplace, entity, and branch
+                data = {
+                  ...(saved || {}),
+                  ...(data || {}),
+                  permissions: (data?.permissions && Object.keys(data.permissions).length > 0) ? data.permissions : (saved.permissions || {}),
+                  notifications: data?.notifications || saved.notifications || {},
+                  workplace: data?.workplace || saved?.workplace || '',
+                  department: data?.department || saved?.department || '',
+                  externalEntity: data?.externalEntity !== undefined ? data.externalEntity : (saved?.externalEntity || ''),
+                  externalEntities: (Array.isArray(data?.externalEntities) && data.externalEntities.length > 0) ? data.externalEntities : (saved?.externalEntities || []),
+                  externalType: data?.externalType !== undefined ? data.externalType : (saved?.externalType || ''),
+                  assignedBranch: data?.assignedBranch !== undefined ? data.assignedBranch : (saved?.assignedBranch || ''),
+                  permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized),
+                };
+              }
+
+              // إذا كان الحساب يتبع هيأة مركزية أو جهة مخصصة، يجب تفريغ الفرع التوزيعي لمنع بقاء أي فرع قديم
+              if (data?.externalType === 'commission' || data?.externalType === 'custom') {
+                data.assignedBranch = '';
+              }
             }
           }
         } catch (_) {}

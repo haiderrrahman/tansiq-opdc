@@ -7,10 +7,10 @@ import {
   Layers, ArrowRight, RefreshCcw, Check, AlertCircle
 } from 'lucide-react';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
 import SharedReportViewer from './SharedReportViewer';
 import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, extractRowMonth, extractRowWeek, getCandidateCollectionNames, type BranchReportConfig } from '@/lib/branchReports';
-import { getBaselineDocsForReport, getPermanentStoredDocs, syncBaselineToFirestoreBackground } from '@/lib/branchReportBaseline';
+import { getBaselineDocsForReport, getPermanentStoredDocs, syncBaselineToFirestoreBackground, isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
 import { isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isSupervisoryRole } from '@/lib/departments';
 
 // دالة مساعدة لحساب الشهر الافتراضي (إذا كنا قبل اليوم 7، يعود للشهر السابق)
@@ -249,6 +249,8 @@ export default function BranchCategoryReportsDirectory({
         const mergedMap = new Map<string, any>();
         Array.from(colDocsMap.values()).flat().forEach((d) => {
           if (!d) return;
+          // استبعاد أي قيد مصطنع لشهر 10 أو 11
+          if (isSyntheticDoc(d) && isUnenteredMonth(d)) return;
           const id = d.id || `${d.branch || ''}_${d.product || ''}_${d.weekId || d.month || ''}_${JSON.stringify(d)}`;
           if (!mergedMap.has(id)) mergedMap.set(id, d);
         });
@@ -330,7 +332,7 @@ export default function BranchCategoryReportsDirectory({
         }));
       };
 
-      // 3. استرجاع فوري من الكاش المحلي لتسريع العرض
+      // 3. استرجاع فوري من الكاش المحلي لتسريع العرض مع تنقية القيود المصطنعة
       if (typeof window !== 'undefined') {
         try {
           candidateNames.forEach((col) => {
@@ -338,7 +340,10 @@ export default function BranchCategoryReportsDirectory({
             if (saved) {
               const parsed = JSON.parse(saved);
               if (Array.isArray(parsed) && parsed.length > 0) {
-                colDocsMap.set(col, parsed);
+                const cleaned = parsed.filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d)));
+                if (cleaned.length > 0) {
+                  colDocsMap.set(col, cleaned);
+                }
               }
             }
           });
@@ -348,16 +353,24 @@ export default function BranchCategoryReportsDirectory({
       // حساب فوري لحظي بالبيانات المتوفرة قبل وصول الشبكة
       updateCategoryDocs();
 
-      // 4. الاشتراك اللحظي بمجموعات فايرستور
+      // 4. الاشتراك اللحظي بمجموعات فايرستور مع تنقية أي قيود مصطنعة
       candidateNames.forEach((colName) => {
         try {
           const colRef = collection(db, colName);
           const unsub = onSnapshot(colRef, (snap) => {
-            const docs = snap.docs
-              .filter((d) => !d.id.startsWith('meta_'))
-              .map((d) => ({ id: d.id, ...d.data() }));
+            const docs: any[] = [];
+            snap.docs.forEach((d) => {
+              if (d.id.startsWith('meta_')) return;
+              const data = d.data();
+              const rec = { id: d.id, ...data };
+              if (isSyntheticDoc(rec) && isUnenteredMonth(rec)) {
+                deleteDoc(doc(db, colName, d.id)).catch(() => {});
+                return;
+              }
+              docs.push(rec);
+            });
 
-            if (docs.length > 0) {
+            if (docs.length > 0 || colDocsMap.has(colName)) {
               colDocsMap.set(colName, docs);
               updateCategoryDocs();
             }

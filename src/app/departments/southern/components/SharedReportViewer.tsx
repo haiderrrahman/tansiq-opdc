@@ -16,7 +16,9 @@ import {
   getPermanentStoredDocs, 
   savePermanentRecord, 
   removePermanentRecord, 
-  syncBaselineToFirestoreBackground 
+  syncBaselineToFirestoreBackground,
+  isUnenteredMonth,
+  isSyntheticDoc
 } from '@/lib/branchReportBaseline';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields, cleanArabicHeader } from '@/lib/xlsxReports';
 import { parseDocxReportData } from '@/lib/docxReports';
@@ -424,7 +426,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }
     });
 
-    // 3. استرجاع السجلات فورياً من الكاش المحلي لتسريع العرض
+    // 3. استرجاع السجلات فورياً من الكاش المحلي لتسريع العرض مع استبعاد أي سجلات مصطنعة لشهر 10 أو 11
     if (typeof window !== 'undefined') {
       try {
         candidateColNames.forEach((col) => {
@@ -432,7 +434,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           if (saved) {
             const parsed = JSON.parse(saved);
             if (Array.isArray(parsed) && parsed.length > 0) {
-              collectionDocsMap.set(col, parsed);
+              const cleaned = parsed.filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d)));
+              if (cleaned.length > 0) {
+                collectionDocsMap.set(col, cleaned);
+              }
             }
           }
         });
@@ -443,6 +448,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const mergedMap = new Map<string, any>();
       Array.from(collectionDocsMap.values()).flat().forEach((d) => {
         if (!d) return;
+        // استبعاد قطعي لأي سجل مصطنع لشهر 10 أو 11 لضمان عدم ظهور أي بيانات لم يدخلها المستخدمون
+        if (isSyntheticDoc(d) && isUnenteredMonth(d)) return;
         const id = d.id || `${d.branch || ''}_${d.product || ''}_${d.weekId || d.month || ''}_${JSON.stringify(d)}`;
         if (!mergedMap.has(id)) {
           mergedMap.set(id, d);
@@ -454,19 +461,25 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     // التحديث الأولي الفوري من السجلات الأساسية والمحلية
     updateCombinedDocs();
 
-    // مزامنة السجلات الأساسية إلى Firestore في الخلفية
-    syncBaselineToFirestoreBackground(normalizedPrefix, report).catch(() => {});
-
-    // 4. الاشتراك اللحظي عبر كافة مجموعات Firestore المحتملة
+    // 4. الاشتراك اللحظي عبر كافة مجموعات Firestore المحتملة مع تطهير أي سجلات مصطنعة
     candidateColNames.forEach((col) => {
       try {
         const colRef = collection(db, col);
         const unsub = onSnapshot(colRef, (snap) => {
-          const docs = snap.docs
-            .filter((d) => !d.id.startsWith('meta_'))
-            .map((d) => ({ id: d.id, ...d.data() }));
+          const docs: any[] = [];
+          snap.docs.forEach((d) => {
+            if (d.id.startsWith('meta_')) return;
+            const data = d.data();
+            const rec = { id: d.id, ...data };
+            if (isSyntheticDoc(rec) && isUnenteredMonth(rec)) {
+              // حذف أي سجل مصطنع لشهر 10 أو 11 كان قد رفع سابقاً لتنظيف قاعدة البيانات
+              deleteDoc(doc(db, col, d.id)).catch(() => {});
+              return;
+            }
+            docs.push(rec);
+          });
 
-          if (docs.length > 0) {
+          if (docs.length > 0 || collectionDocsMap.has(col)) {
             collectionDocsMap.set(col, docs);
             updateCombinedDocs();
 
@@ -1770,6 +1783,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }
 
       let imported = allPayloads.length;
+      await logActivity(dbUser, 'استيراد موقف من إكسل', `تم استيراد ${imported} سجلاً من ملف Excel (${file.name}) لموقف ${report.title}${branchSuffix}`).catch(() => null);
       showToast(`تم استيراد ${imported} إدخال من ملف Excel وحفظه رسمياً ${isDaily ? `ليوم ${selectedDate}` : `لشهر ${selectedMonth}`} بنجاح`);
     } catch (error: any) {
       console.error('Import error:', error);
