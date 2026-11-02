@@ -17,14 +17,14 @@ import {
 interface NationalChartsProps {
   records: Record<string, any[]>;
   selectedMonth: string;
-  selectedWeek: number;
+  selectedWeek: number | string;
   theme: string;
 }
 
 export function computeNationalChartData(
   records: Record<string, any[]>,
   selectedMonth: string,
-  selectedWeek: number
+  selectedWeek: number | string
 ) {
   const weekId = `${selectedMonth}-W${selectedWeek}`;
   const toNumber = (v: any) => Number(String(v ?? 0).replace(/,/g, '').trim()) || 0;

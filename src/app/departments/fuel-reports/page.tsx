@@ -66,7 +66,7 @@ const getCurrentWeek = () => {
   return d <= 7 ? 4 : d <= 14 ? 1 : d <= 21 ? 2 : 3;
 };
 
-const makeWeekId = (monthValue: string, weekNumber: number) => `${monthValue}-W${weekNumber}`;
+const makeWeekId = (monthValue: string, weekNumber: number | string) => `${monthValue}-W${weekNumber === 'all' ? '1' : weekNumber}`;
 const isWeeklyReport = (report?: BranchReportConfig | null) => report?.period === 'weekly';
 const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -84,7 +84,7 @@ function FuelReportsContent() {
 
   const [theme, setTheme] = useState('dark');
   const [selectedMonth, setSelectedMonth] = useState(todayMonth());
-  const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
+  const [selectedWeek, setSelectedWeek] = useState<number | 'all'>('all');
   const [weeklyViewMode, setWeeklyViewMode] = useState<'tables' | 'dashboard'>('tables');
   const [records, setRecords] = useState<Record<string, any[]>>({});
   const [lastSyncTime, setLastSyncTime] = useState<Date>(new Date());
@@ -162,7 +162,11 @@ function FuelReportsContent() {
     }
   }, [recordedMonths, selectedMonth]);
 
-  const weekRange = useMemo(() => getWeekRange(selectedMonth, selectedWeek), [selectedMonth, selectedWeek]);
+  const weekRange = useMemo(() => {
+    if (selectedMonth === 'all') return { start: 1, end: 31, label: 'كافة أسابيع الشهر (الموقف الشامل)' };
+    if (selectedWeek === 'all') return { start: 1, end: getDaysInMonth(selectedMonth), label: 'كافة أسابيع الشهر (الموقف الشامل)' };
+    return getWeekRange(selectedMonth, Number(selectedWeek) || 1);
+  }, [selectedMonth, selectedWeek]);
 
   const buildTotal = useCallback(
     (report: BranchReportConfig) => {
@@ -497,13 +501,19 @@ function FuelReportsContent() {
                   <Clock className="w-4 h-4 text-indigo-400 mr-2" />
                   <select
                     value={selectedWeek}
-                    onChange={(e) => setSelectedWeek(Number(e.target.value))}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setSelectedWeek(v === 'all' ? 'all' : Number(v));
+                    }}
                     className="bg-transparent text-xs sm:text-sm font-black outline-none cursor-pointer pr-1"
                   >
+                    <option value="all" className="bg-slate-900 text-cyan-300 font-black">
+                      كافة أسابيع الشهر (الموقف الشامل)
+                    </option>
                     {[1, 2, 3, 4].map((week) => {
                       const r = getWeekRange(selectedMonth, week);
                       return (
-                        <option key={week} value={week} className="bg-slate-900 text-white">
+                        <option key={week} value={week} className="bg-slate-900 text-white font-bold">
                           {r.label}
                         </option>
                       );
@@ -778,7 +788,7 @@ function FuelReportsContent() {
 // -------------------------------------------------------------
 // Weekly Rows Generator for weekly_quantities
 // -------------------------------------------------------------
-const getWeeklyRows = (records: any, report: any, selectedMonth: string, selectedWeek: number) => {
+const getWeeklyRows = (records: any, report: any, selectedMonth: string, selectedWeek: number | string) => {
   if (!report || report.key !== 'weekly_quantities') return [];
   const weekId = makeWeekId(selectedMonth, selectedWeek);
   let allRows: any[] = [];

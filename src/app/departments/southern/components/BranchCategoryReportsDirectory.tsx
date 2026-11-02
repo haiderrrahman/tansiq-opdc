@@ -33,7 +33,8 @@ const ARABIC_MONTHS = [
 ];
 
 const formatArabicMonth = (monthStr: string) => {
-  if (!monthStr || !monthStr.includes('-')) return monthStr;
+  if (!monthStr || monthStr === 'all' || monthStr === 'الكل') return 'كافة الأشهر والبيانات المسجلة (الموقف الشامل)';
+  if (!monthStr.includes('-')) return monthStr;
   const [year, month] = monthStr.split('-').map(Number);
   const monthName = ARABIC_MONTHS[(month - 1) % 12] || `شهر ${month}`;
   return `${monthName} لسنة ${year}`;
@@ -304,14 +305,16 @@ export default function BranchCategoryReportsDirectory({
   };
 
   const handlePrevMonth = () => {
-    const [y, m] = selectedMonth.split('-').map(Number);
+    const cur = selectedMonth === 'all' || !selectedMonth.includes('-') ? todayMonth() : selectedMonth;
+    const [y, m] = cur.split('-').map(Number);
     const prevDate = new Date(y, m - 2, 1);
     const prevStr = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
     handleMonthChange(prevStr);
   };
 
   const handleNextMonth = () => {
-    const [y, m] = selectedMonth.split('-').map(Number);
+    const cur = selectedMonth === 'all' || !selectedMonth.includes('-') ? todayMonth() : selectedMonth;
+    const [y, m] = cur.split('-').map(Number);
     const nextDate = new Date(y, m, 1);
     const nextStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
     handleMonthChange(nextStr);
@@ -470,40 +473,33 @@ export default function BranchCategoryReportsDirectory({
                 <ChevronRight className="w-4 h-4" />
               </button>
 
-              {recordedCategoryMonths.length > 0 ? (
-                <select
-                  value={selectedMonth}
-                  onChange={(e) => {
-                    hasUserSelectedMonthRef.current = true;
-                    handleMonthChange(e.target.value);
-                  }}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
-                >
-                  <option value="all" className="bg-slate-900 text-cyan-300 font-black">
-                    كافة الأشهر (الموقف الشامل)
+              <select
+                value={selectedMonth}
+                onChange={(e) => {
+                  hasUserSelectedMonthRef.current = true;
+                  handleMonthChange(e.target.value);
+                }}
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
+              >
+                <option value="all" className="bg-slate-900 text-cyan-300 font-black">
+                  كافة الأشهر (الموقف الشامل)
+                </option>
+                {recordedCategoryMonths.map((m) => (
+                  <option key={m.month} value={m.month} className="bg-slate-900 text-white font-bold">
+                    شهر {m.month} ({m.count} قيد)
                   </option>
-                  {recordedCategoryMonths.map((m) => (
-                    <option key={m.month} value={m.month} className="bg-slate-900 text-white font-bold">
-                      شهر {m.month} ({m.count} قيد)
-                    </option>
-                  ))}
-                  {!recordedCategoryMonths.some((m) => m.month === selectedMonth) && selectedMonth !== 'all' && (
-                    <option value={selectedMonth} className="bg-slate-900 text-white font-bold">
-                      شهر {selectedMonth}
-                    </option>
-                  )}
-                </select>
-              ) : (
-                <input 
-                  type="month" 
-                  value={selectedMonth === 'all' ? '' : selectedMonth} 
-                  onChange={(e) => {
-                    hasUserSelectedMonthRef.current = true;
-                    handleMonthChange(e.target.value);
-                  }} 
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
-                />
-              )}
+                ))}
+                {!recordedCategoryMonths.some((m) => m.month === selectedMonth) && selectedMonth !== 'all' && (
+                  <option value={selectedMonth} className="bg-slate-900 text-white font-bold">
+                    شهر {selectedMonth}
+                  </option>
+                )}
+                {!recordedCategoryMonths.some((m) => m.month === todayMonth()) && todayMonth() !== selectedMonth && (
+                  <option value={todayMonth()} className="bg-slate-900 text-slate-300 font-bold">
+                    شهر {todayMonth()} (الحالي)
+                  </option>
+                )}
+              </select>
 
               <button 
                 onClick={handleNextMonth} 
@@ -514,23 +510,51 @@ export default function BranchCategoryReportsDirectory({
               </button>
 
               <button 
-                onClick={() => handleMonthChange(todayMonth())} 
-                className="px-2.5 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-[11px] font-black transition-colors border border-cyan-500/20"
+                onClick={() => {
+                  hasUserSelectedMonthRef.current = true;
+                  handleMonthChange(todayMonth());
+                }} 
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black transition-colors border ${
+                  selectedMonth === todayMonth()
+                    ? 'bg-cyan-600 text-white border-cyan-500 shadow-sm'
+                    : 'bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/20'
+                }`}
               >
                 هذا الشهر
+              </button>
+
+              <button 
+                onClick={() => {
+                  hasUserSelectedMonthRef.current = true;
+                  handleMonthChange('all');
+                }} 
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-black transition-colors border flex items-center gap-1.5 ${
+                  selectedMonth === 'all'
+                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-md font-black'
+                    : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                }`}
+                title="عرض كافة السجلات عبر كافة الأشهر والسنوات"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>الموقف الشامل (الكل)</span>
               </button>
             </>
           )}
         </div>
       </div>
 
-      {/* تنبيه ذكي وتوجيه فوري في حال كان الشهر المختار فارغاً بينما توجد أشهر سابقة بها بيانات */}
-      {totalEntriesSum === 0 && recordedCategoryMonths.length > 0 && selectedMonth !== 'all' && (
+      {/* تنبيه ذكي وتوجيه فوري في حال كان الشهر المختار فارغاً بينما توجد بيانات مسجلة */}
+      {totalEntriesSum === 0 && selectedMonth !== 'all' && (
         <div className="no-print rounded-2xl p-4 bg-gradient-to-r from-blue-950/70 via-slate-900/90 to-indigo-950/70 border border-cyan-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-cyan-200 font-bold text-xs sm:text-sm shadow-xl animate-in fade-in duration-200">
           <div className="flex items-center gap-2.5">
             <Clock className="w-5 h-5 text-cyan-400 shrink-0 animate-pulse" />
             <span>
-              شهر <span className="text-white font-black">{selectedMonth}</span> لا يحتوي على قيود حالياً، توجد <span className="underline font-black text-cyan-300">بيانات مسجلة في أشهر سابقة</span>:
+              شهر <span className="text-white font-black">{selectedMonth}</span> لا يحتوي على قيود حالياً، 
+              {recordedCategoryMonths.length > 0 ? (
+                <> توجد <span className="underline font-black text-cyan-300">بيانات مسجلة في أشهر سابقة</span>:</>
+              ) : (
+                <> يمكنك استعراض كافة السجلات المسجلة عبر زر الموقف الشامل:</>
+              )}
             </span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -554,9 +578,10 @@ export default function BranchCategoryReportsDirectory({
                 hasUserSelectedMonthRef.current = true;
                 handleMonthChange('all');
               }}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-black text-xs transition shadow-sm"
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition shadow-sm flex items-center gap-1.5"
             >
-              عرض كافة الأشهر
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>عرض كافة الأشهر والبيانات</span>
             </button>
           </div>
         </div>

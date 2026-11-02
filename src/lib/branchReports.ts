@@ -800,7 +800,7 @@ export const getCollectionName = (prefix: string, report: BranchReportConfig) =>
 /**
  * توليد كافة أسماء المجموعات المحتملة للموقف والشعبة في Firestore
  * يضمن استرجاع كافة البيانات التاريخية المسجلة سواء سُجلت بالبادئة المختصرة (south/middle)
- * أو الكاملة (southern/middle_euphrates) أو بدون rep_ أو بدون بادئة الشعبة
+ * أو الكاملة (southern/middle_euphrates) أو بدون rep_ أو بدون بادئة الشعبة أو المسميات التراثية
  */
 export function getCandidateCollectionNames(prefix: string, report: BranchReportConfig): string[] {
   if (!report) return [];
@@ -826,23 +826,52 @@ export function getCandidateCollectionNames(prefix: string, report: BranchReport
     names.add(`${norm}_${report.dbCollection}`);
   }
 
-  // 2. البوادئ المتبادلة مع dbCollection ومفتاح الموقف
+  // 2. البوادئ المتبادلة مع dbCollection ومفتاح الموقف وبدون rep_
   prefixes.forEach((p) => {
     if (report.dbCollection) {
       names.add(`${p}_${report.dbCollection}`);
+      const cleanCol = report.dbCollection.replace(/^rep_/, '');
+      names.add(`${p}_${cleanCol}`);
     }
     if (report.key) {
       names.add(`${p}_${report.key}`);
+      names.add(`${p}_rep_${report.key}`);
     }
   });
 
   // 3. المجموعات العامة دون بادئة الشعبة إن وجدت
   if (report.dbCollection) {
     names.add(report.dbCollection);
+    names.add(report.dbCollection.replace(/^rep_/, ''));
   }
   if (report.key && report.key !== report.dbCollection) {
     names.add(report.key);
+    names.add(`rep_${report.key}`);
   }
+
+  // 4. المسميات التراثية والبديلة للمواقف الشائعة لمنع اختفاء أي سجلات قديمة
+  const legacyAliases: Record<string, string[]> = {
+    government_transport_monthly: ['gov_trans', 'rep_gov_trans', 'government_transport'],
+    lpg_sales_monthly: ['gas_sales', 'rep_gas_sales', 'lpg_sales', 'rep_lpg_sales'],
+    lpg_cylinders_sales_monthly: ['lpg_cylinders', 'rep_lpg_cylinders', 'gas_cylinders', 'rep_gas_cylinders'],
+    bakeries_white_oil_monthly: ['bakeries', 'rep_bakeries', 'bakeries_white_oil', 'rep_bakeries_white_oil'],
+    weekly_quantities: ['weekly_quantities', 'rep_weekly_quantities'],
+    committees_monthly: ['committees', 'committees_monthly', 'rep_committees_monthly'],
+    stopped_quantities_monthly: ['stopped_quantities', 'rep_stopped_quantities', 'stopped_quantities_monthly'],
+    pos_sales_monthly: ['pos_sales', 'rep_pos_sales'],
+    factories_monthly: ['factories', 'rep_factories', 'factories_monthly'],
+    depots_stations_supply_weekly: ['depots_stations_supply', 'rep_depots_stations_supply'],
+    daily_power_stations_operating: ['power_stations_operating', 'rep_power_stations_operating'],
+    daily_power_stations_technical: ['power_stations_technical', 'rep_power_stations_technical'],
+  };
+
+  const aliases = legacyAliases[report.key] || [];
+  aliases.forEach((alias) => {
+    names.add(alias);
+    prefixes.forEach((p) => {
+      names.add(`${p}_${alias}`);
+    });
+  });
 
   return Array.from(names);
 }
@@ -1208,7 +1237,7 @@ export function normalizeMonthKey(val: any): string | null {
 export function extractRowMonth(row: any): string | null {
   if (!row) return null;
 
-  // فحص حقول السنة والشهر المنفصلة إن وجدت
+  // 1. فحص حقول السنة والشهر المنفصلة إن وجدت
   if (row.year && (row.month || row.monthNum)) {
     const y = String(row.year).trim();
     const m = String(row.month || row.monthNum).trim().padStart(2, '0');
@@ -1217,13 +1246,21 @@ export function extractRowMonth(row: any): string | null {
     }
   }
 
+  // 2. الحقول الصريحة للشهر والفترة
   const primaryFields = [
     row.periodMonth, row.month, row.periodKey, row.selectedMonth,
-    row.reportMonth, row.report_month, row.periodDate, row.dayDate, row.date,
-    row.orderDate, row.doneDate, row.entryDate, row.weekId, row.period,
-    row.monthKey, row.docId
+    row.reportMonth, row.report_month, row.monthKey, row.periodDate, 
+    row.dayDate, row.date, row.orderDate, row.doneDate, row.entryDate, 
+    row.weekId, row.period, row.docId
   ];
   for (const f of primaryFields) {
+    const norm = normalizeMonthKey(f);
+    if (norm && norm !== 'all') return norm;
+  }
+
+  // 3. فحص حقول التاريخ والوقت كبديل موثوق إن لم يتوفر حقل صريح للشهر
+  const fallbackFields = [row.timestamp, row.createdAt, row.updatedAt, row.entryTimestamp, row.id];
+  for (const f of fallbackFields) {
     const norm = normalizeMonthKey(f);
     if (norm && norm !== 'all') return norm;
   }

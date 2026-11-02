@@ -14,7 +14,7 @@ import {
 interface DivisionComplianceProps {
   records: Record<string, any[]>;
   selectedMonth: string;
-  selectedWeek: number;
+  selectedWeek: number | string;
   theme: string;
   onSelectDivision?: (prefix: string) => void;
   onSelectReport?: (reportKey: string) => void;
@@ -43,7 +43,7 @@ export interface DivisionStat {
 export function computeDivisionCompliance(
   records: Record<string, any[]>,
   selectedMonth: string,
-  selectedWeek: number
+  selectedWeek: number | string
 ): DivisionStat[] {
   const isWeekly = (r: BranchReportConfig) => r.period === 'weekly';
   const weekId = `${selectedMonth}-W${selectedWeek}`;

@@ -15,7 +15,7 @@ import {
 interface SmartReportDirectoryProps {
   records: Record<string, any[]>;
   selectedMonth: string;
-  selectedWeek: number;
+  selectedWeek: number | string;
   theme: string;
   initialCategory?: string;
   initialDivision?: string | null;

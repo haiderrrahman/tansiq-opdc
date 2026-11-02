@@ -10,14 +10,14 @@ import { DIVISION_PREFIXES, getCollectionName, REPORTS_BY_KEY, matchesReportPeri
 interface NationalPulseProps {
   records: Record<string, any[]>;
   selectedMonth: string;
-  selectedWeek: number;
+  selectedWeek: number | string;
   theme: string;
 }
 
 export function computeNationalPulse(
   records: Record<string, any[]>,
   selectedMonth: string,
-  selectedWeek: number
+  selectedWeek: number | string
 ) {
   const weekId = `${selectedMonth}-W${selectedWeek}`;
   const toNumber = (v: any) => Number(String(v ?? 0).replace(/,/g, '').trim()) || 0;

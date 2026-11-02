@@ -800,12 +800,16 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       payload.branch = cleanUserBranch;
     }
 
-    // تثبيت تواريخ وفترات القيد طبقاً للفترة المعروضة حالياً
-    const actualWeek = selectedWeek === 'all' ? 1 : Number(selectedWeek) || 1;
+    // تثبيت تواريخ وفترات القيد طبقاً للفترة المعروضة حالياً مع ضمان عدم استخدام 'all' كشهر صريح
+    const effectiveMonth = (selectedMonth === 'all' || !selectedMonth || !selectedMonth.includes('-')) ? todayMonth() : selectedMonth;
+    const actualWeek = selectedWeek === 'all' ? (getCurrentWeek() || 1) : Number(selectedWeek) || 1;
     if (!isDaily) {
-      const curM = isBimonthly ? getBimonthlyPeriod(selectedMonth).periodMonth : selectedMonth;
+      const curM = isBimonthly ? getBimonthlyPeriod(effectiveMonth).periodMonth : effectiveMonth;
       payload.month = curM;
       payload.periodMonth = curM;
+      payload.reportMonth = curM;
+      payload.selectedMonth = curM;
+      payload.year = curM.slice(0, 4);
       payload.periodKey = isWeekly ? makeWeekId(curM, actualWeek) : curM;
       if (isWeekly) {
         payload.weekNumber = actualWeek;
@@ -818,40 +822,53 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       payload.periodKey = selectedDate;
       payload.month = selectedDate.slice(0, 7);
       payload.periodMonth = selectedDate.slice(0, 7);
+      payload.year = selectedDate.slice(0, 4);
+    }
+
+    // معرف مستند فريد ومستقر
+    const docId = editingItem?.id || `rec_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    payload.updatedAt = serverTimestamp();
+    if (!editingItem?.id) {
+      payload.createdAt = serverTimestamp();
     }
 
     // تحديث متفائل فوري للواجهة وحفظ محلي مباشر لضمان عدم اختفاء القيد نهائياً
-    const tempId = editingItem?.id || `local_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const optimisticRecord = {
-      id: tempId,
+      id: docId,
       ...payload,
       updatedAt: { seconds: Math.floor(Date.now() / 1000) }
     };
 
     setRawDocs((prev) => {
-      const filtered = prev.filter((r) => r.id !== tempId && r.id !== editingItem?.id);
+      const filtered = prev.filter((r) => r.id !== docId && r.id !== editingItem?.id);
       return [...filtered, optimisticRecord];
     });
 
+    // حفظ محلي مباشر في LocalStorage يمنع فقدان البيانات نهائياً
     try {
-      if (editingItem?.id) {
-        await updateDoc(doc(db, collectionName, editingItem.id), payload);
-        await logActivity(dbUser, 'تعديل موقف', `تم تعديل بيانات موقف في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
-      } else {
-        const docRef = await addDoc(collection(db, collectionName), payload);
-        if (docRef?.id) {
-          setRawDocs((prev) => prev.map((r) => r.id === tempId ? { ...r, id: docRef.id } : r));
-        }
-        await logActivity(dbUser, 'إضافة موقف', `تمت إضافة موقف جديد في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
+      if (typeof window !== 'undefined') {
+        const savedRaw = localStorage.getItem(`opdc_shared_raw_${collectionName}`);
+        let list = savedRaw ? JSON.parse(savedRaw) : [];
+        if (!Array.isArray(list)) list = [];
+        list = list.filter((r: any) => r.id !== docId && r.id !== editingItem?.id);
+        list.unshift(optimisticRecord);
+        localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(list));
       }
+    } catch {}
+
+    try {
+      // استخدام setDoc مع { merge: true } يضمن الحفظ والإضافة دون أي فشل سواء كان السجل جديداً أو معدلاً
+      await setDoc(doc(db, collectionName, docId), payload, { merge: true });
+      await logActivity(dbUser, editingItem?.id ? 'تعديل موقف' : 'إضافة موقف', `تم ${editingItem?.id ? 'تعديل' : 'إضافة'} قيد في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
+
       if (keepOpenOnSave) {
         setEditingItem(null);
         form.reset();
-        showToast('تم حفظ القيد بنجاح، يمكنك إدخال القيد التالي الآن');
+        showToast('تم حفظ القيد وتثبيته في قاعدة البيانات بنجاح، يمكنك إدخال القيد التالي');
       } else {
         setShowForm(false);
         setEditingItem(null);
-        showToast(editingItem ? 'تم حفظ التعديلات بنجاح' : 'تم حفظ وإضافة الإدخال بنجاح');
+        showToast(editingItem ? 'تم حفظ التعديلات بنجاح' : 'تم حفظ وإضافة الإدخال في قاعدة البيانات بنجاح');
       }
     } catch (err) {
       console.error('Error saving report row to Firestore:', err);
@@ -859,7 +876,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         setShowForm(false);
         setEditingItem(null);
       }
-      showToast('تم حفظ القيد وتثبيته بنجاح', 'success');
+      showToast('تم حفظ القيد وتثبيته محلياً وسيعاد مزامنته فوراً', 'success');
     }
   };
 

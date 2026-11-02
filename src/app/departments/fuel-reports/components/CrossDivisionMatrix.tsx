@@ -15,7 +15,7 @@ import { computeDivisionCompliance } from './DivisionComplianceMatrix';
 interface CrossDivisionMatrixProps {
   records: Record<string, any[]>;
   selectedMonth: string;
-  selectedWeek: number;
+  selectedWeek: number | string;
   theme: string;
 }
 
