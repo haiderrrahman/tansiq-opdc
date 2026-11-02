@@ -1349,18 +1349,6 @@ export default function CommitteesTab({
     });
   }, [firestoreCommittees, isPermanentCommitteeItem, mergeTemporaryItems]);
 
-  // قائمة الشيتات والتبويبات المستوردة
-  const uniqueSheets = useMemo(() => {
-    const map = new Map<string, number>();
-    allCommittees.forEach((c) => {
-      const sh = (c.sheetName || '').trim() || 'الأوامر الإدارية (ورقة1)';
-      map.set(sh, (map.get(sh) || 0) + 1);
-    });
-    return Array.from(map.entries())
-      .map(([sheetName, count]) => ({ sheetName, count }))
-      .sort((a, b) => b.count - a.count);
-  }, [allCommittees]);
-
   // اللجنة المحددة لعرض مخطط ومسار تقدم العمل (قطار المراحل الستة)
   const currentWorkflowItem = useMemo(() => {
     if (!selectedWorkflowItem) return null;
@@ -1377,6 +1365,18 @@ export default function CommitteesTab({
     if (!isUserRestrictedToEntity) return allCommittees;
     return allCommittees.filter((c) => isItemAccessibleToUser(c));
   }, [allCommittees, isUserRestrictedToEntity, isItemAccessibleToUser]);
+
+  // قائمة الشيتات والتبويبات المستوردة المحصورة بنطاق صلاحيات المستخدم حصراً
+  const uniqueSheets = useMemo(() => {
+    const map = new Map<string, number>();
+    scopedCommittees.forEach((c) => {
+      const sh = (c.sheetName || '').trim() || 'الأوامر الإدارية (ورقة1)';
+      map.set(sh, (map.get(sh) || 0) + 1);
+    });
+    return Array.from(map.entries())
+      .map(([sheetName, count]) => ({ sheetName, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [scopedCommittees]);
 
   // قائمة الهيئات والأفرع الفريدة
   const uniqueEntities = useMemo(() => {
@@ -3763,7 +3763,7 @@ export default function CommitteesTab({
               لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية
               {useFallbackSeed && (
                 <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-500 border border-cyan-500/30">
-                  سجلات اللجان المعتمدة ({allCommittees.length} لجنة)
+                  سجلات اللجان المعتمدة ({scopedCommittees.length} لجنة)
                 </span>
               )}
             </h3>
@@ -4728,17 +4728,17 @@ export default function CommitteesTab({
                 </div>
               </div>
 
-              {allCommittees.length > 0 && (
+              {scopedCommittees.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => handleSelectTrainCommittee(allCommittees[0])}
+                  onClick={() => handleSelectTrainCommittee(scopedCommittees[0])}
                   className="px-4 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-black shadow-lg shadow-cyan-600/30 transition-all flex items-center gap-1.5 shrink-0 active:scale-95 max-w-sm truncate"
-                  title={allCommittees[0].name || allCommittees[0].subject}
+                  title={scopedCommittees[0].name || scopedCommittees[0].subject}
                 >
                   <Zap className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">
                     عرض مسار أول لجنة ({(() => {
-                      const txt = allCommittees[0].name || allCommittees[0].subject || '';
+                      const txt = scopedCommittees[0].name || scopedCommittees[0].subject || '';
                       return txt.length > 30 ? txt.slice(0, 30) + '...' : txt;
                     })()})
                   </span>
@@ -4953,9 +4953,9 @@ export default function CommitteesTab({
           }`}
         >
           <Scale className="w-4 h-4 text-amber-300" />
-          <span>اللجان التحقيقية الدائمية (16 لجنة في بغداد)</span>
+          <span>{isUserRestrictedToEntity ? `اللجان التحقيقية الدائمية (${permanentCommitteesList.length} لجنة)` : 'اللجان التحقيقية الدائمية (16 لجنة في بغداد)'}</span>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
-            16 لجنة ({permanentCommitteesList.reduce((acc, p) => acc + p.cases.length, 0)} قضية)
+            {permanentCommitteesList.length} لجنة ({permanentCommitteesList.reduce((acc, p) => acc + p.cases.length, 0)} قضية)
           </span>
         </button>
 
@@ -4972,7 +4972,7 @@ export default function CommitteesTab({
           <Layers className="w-4 h-4 text-indigo-300" />
           <span>السجل المركزي الموحد (كافة اللجان)</span>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
-            {allCommittees.length} سجل
+            {scopedCommittees.length} سجل
           </span>
         </button>
       </div>
