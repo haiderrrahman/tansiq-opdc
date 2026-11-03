@@ -2,19 +2,28 @@
 <img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
 </div>
 
-# Run and deploy your AI Studio app
+# نظام شركة توزيع المنتجات النفطية (OPDC)
+## قسم التنسيق والمتابعة المركزي وتشكيلات الشركة
 
-This contains everything you need to run your app locally.
+> [!CAUTION]
+> **تحذير أمني وقانوني ملزم لكافة المبرمجين والمساعدين الذكيين (Data Integrity Mandate):**
+> - **قاعدة البيانات والمدخلات خط أحمر:** يُمنع قطعياً التلاعب، المسح، أو إدخال بيانات وهمية أو اختبارية على قاعدة بيانات الإنتاج.
+> - **الفصل التام للمهام:** تعديل التصميم ينحصر في الواجهات (UI/CSS)، وتعديل طريقة العمل ينحصر في منطق الأنظمة البرمجية (Logic)، مع الحفاظ التام على سلامة وصحة السجلات التاريخية واليومية.
+> - للاطلاع على ضوابط الحوكمة الكاملة والهيكلية المؤسسية للشركة، راجع [وثيقة الحوكمة والهيكلية](ARCHITECTURE_AND_GOVERNANCE.md).
 
-View your app in AI Studio: https://ai.studio/apps/f02bc9d9-8547-4306-a8a6-af525c69dd3f
+## تشغيل النظام محلياً (Run Locally)
 
-## Run Locally
+**المتطلبات:** Node.js (v18+)
 
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+1. تثبيت الحزم:
+   ```bash
+   npm install
+   ```
+2. بناء النظام وفحصه:
+   ```bash
+   npm run build
+   ```
+3. تشغيل وضع التطوير:
+   ```bash
+   npm run dev
+   ```
