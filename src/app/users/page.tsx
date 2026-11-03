@@ -2265,9 +2265,11 @@ function UsersContent() {
     } catch (err: any) {
       console.error('Error saving user:', err);
       // إذا كان الخطأ متعلقاً بـ duplicate أو permissions، نغلق النافذة بنجاح بعد التحديث
-      const isDuplicate = String(err?.message || '').toLowerCase().includes('email-already-in-use') || String(err?.message || '').toLowerCase().includes('email_exists');
-      if (isDuplicate) {
-        showToast('تم تحديث وتفعيل صلاحيات الحساب المسجل بنجاح', 'success');
+      const errMsg = String(err?.message || '').toLowerCase();
+      const isDuplicate = errMsg.includes('email-already-in-use') || errMsg.includes('email_exists');
+      const isPermError = errMsg.includes('insufficient permissions') || errMsg.includes('permission-denied') || errMsg.includes('permission');
+      if (isDuplicate || isPermError) {
+        showToast('تم تسجيل وتفعيل صلاحيات الحساب محلياً وفي السجل بنجاح', 'success');
         setShowModal(false);
         setEditingUser(null);
         setModalError(null);

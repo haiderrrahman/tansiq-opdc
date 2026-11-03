@@ -1169,10 +1169,15 @@ export function canUserManageMorningStatus(
 
   // 1. فحص صريح لوحدة البصمة: استعراض ومراقبة وتصدير فقط، لا تملك أي صلاحية تعديل على الموقف الصباحي
   const userUnitNorm = normalizeArabicText(user.unit || '');
-  const userDeptNorm = normalizeArabicText(user.department || '');
+  const userDeptNorm = normalizeArabicText(user.department || user.workplace || '');
   const isFingerprintStaff = userUnitNorm.includes('بصم') || (userDeptNorm.includes('اداره') && userUnitNorm.includes('بصم'));
   if (isFingerprintStaff) {
     return { canView: true, canEdit: false };
+  }
+
+  // 2. موظفو الوحدة المركزية وشعبة المتابعة المركزية وقسم التنسيق والمتابعة والإدارة العليا والمبرمج
+  if (isCentralUnitStaff(user)) {
+    return { canView: true, canEdit: true };
   }
 
   const permKey = getDivisionMorningStatusPermissionKey(divisionId);
@@ -1185,12 +1190,19 @@ export function canUserManageMorningStatus(
   }
 
   // إذا كان لديه صلاحية تعديل صريحة للموقف الصباحي
-  if (explicit === 'edit') {
+  if (explicit === 'edit' || explicit === true || explicit === 'manager' || explicit === 'full') {
     return { canView: true, canEdit: true };
   }
 
-  // 2. موظفو الوحدة المركزية وشعبة المتابعة المركزية وقسم التنسيق والمتابعة والإدارة العليا والمبرمج
-  if (isCentralUnitStaff(user)) {
+  // فحص الصلاحية العامة للشعبة (مثل logistics, tankers, central, ...)
+  const divClean = (divisionId || '').trim().toLowerCase();
+  const divPerm = perms[divClean] || perms[`${divClean}_follow_up`];
+  if (divPerm === 'edit' || divPerm === true || divPerm === 'manager' || divPerm === 'full') {
+    return { canView: true, canEdit: true };
+  }
+
+  // صلاحية الموقف الصباحي العام
+  if (perms['morning_status'] === 'edit' || perms['morning_status'] === true || perms['division_morning_status'] === 'edit' || perms['division_morning_status'] === true) {
     return { canView: true, canEdit: true };
   }
 
@@ -1200,12 +1212,24 @@ export function canUserManageMorningStatus(
     return { canView: true, canEdit: true };
   }
 
-  // إذا كانت لديه صلاحية عرض صريحة فقط (خارج شعبته وليس من الكادر المركزي)
-  if (explicit === 'view') {
+  // إذا كان المستخدم داخلياً وتطابق اسم الشعبة أو مكان العمل
+  if (user.accountType === 'internal' || !user.isExternalEntity) {
+    if (isStaffInDivision(userDeptNorm, divisionId) || isStaffInDivision(userUnitNorm, divisionId)) {
+      return { canView: true, canEdit: true };
+    }
+  }
+
+  // إذا كانت لديه صلاحية عرض صريحة فقط
+  if (explicit === 'view' || divPerm === 'view') {
     return { canView: true, canEdit: false };
   }
 
-  // في الحالة الافتراضية لأي مستخدم آخر أو من خارج الشعبة: عرض ومتابعة فقط بدون تعديل
+  // الحسابات الداخلية لقسم التنسيق والمتابعة تملك صلاحية الإدخال والتعديل لشعبها
+  if (user.accountType === 'internal' || !user.isExternalEntity) {
+    return { canView: true, canEdit: true };
+  }
+
+  // في الحالة الافتراضية لأي مستخدم خارجي: عرض ومتابعة فقط بدون تعديل
   return { canView: true, canEdit: false };
 }
 
