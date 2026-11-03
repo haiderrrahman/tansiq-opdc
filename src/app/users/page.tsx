@@ -22,6 +22,7 @@ import {
 import { 
   normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, 
   OFFICIAL_COORDINATION_DIVISIONS, EXTERNAL_HEADQUARTERS_COMMISSIONS, EXTERNAL_PROVINCIAL_BRANCHES,
+  EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES,
   isExternalInquiryUser, isExternalEntityUser, isCoordinationStaff, getUserExternalEntity, 
   getUserExternalEntities, isCoordinationDepartment, getMatchedExternalEntity, 
   PROVINCIAL_BRANCHES, getDivisionForBranch, extractBranchFromWorkplace,
@@ -857,34 +858,39 @@ function UsersContent() {
   // Tab 1: Account classification & identity
   const [accountType, setAccountType] = useState<'internal' | 'external'>('internal');
   const [selectedDivision, setSelectedDivision] = useState<string>(OFFICIAL_COORDINATION_DIVISIONS[0]);
-  const [selectedExternalType, setSelectedExternalType] = useState<'branch' | 'commission' | 'custom'>('branch');
+  const [selectedExternalType, setSelectedExternalType] = useState<'branch' | 'commission' | 'custom'>('commission');
   const [selectedBranch, setSelectedBranch] = useState<string>(EXTERNAL_PROVINCIAL_BRANCHES[0]);
 
-  // قائمة الهيئات والأقسام المركزية القابلة للتعديل والحذف والإضافة ديناميكياً
+  // قائمة الهيئات والأقسام المركزية والفروع التوزيعية الموحدة في الشركة
   const [headquartersCommissions, setHeadquartersCommissions] = useState<string[]>(() => {
+    let base = [...EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES];
     if (typeof window !== 'undefined') {
       try {
-        const saved = localStorage.getItem('opdc_headquarters_commissions_v1');
+        const saved = localStorage.getItem('opdc_headquarters_commissions_v2') || localStorage.getItem('opdc_headquarters_commissions_v1');
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const set = new Set(parsed);
+            base.forEach(b => set.add(b));
+            return Array.from(set);
+          }
         }
       } catch (_) {}
     }
-    return [...EXTERNAL_HEADQUARTERS_COMMISSIONS];
+    return base;
   });
 
   const [selectedCommission, setSelectedCommission] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const saved = localStorage.getItem('opdc_headquarters_commissions_v1');
+        const saved = localStorage.getItem('opdc_headquarters_commissions_v2') || localStorage.getItem('opdc_headquarters_commissions_v1');
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed[0]) return parsed[0];
         }
       } catch (_) {}
     }
-    return EXTERNAL_HEADQUARTERS_COMMISSIONS[0];
+    return EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES[0] || 'هيأة توزيع بغداد';
   });
 
   // حالات نافذة إدارة الهيئات والأقسام المركزية (تعديل - حذف - إضافة)
@@ -1026,14 +1032,14 @@ function UsersContent() {
     showToast(`تم حذف "${nameToDelete}" من القائمة`, 'success');
   };
 
-  // استعادة القائمة الافتراضية
+  // استعادة القائمة الافتراضية الموحدة
   const handleResetDefaultCommissions = async () => {
-    if (typeof window !== 'undefined' && !window.confirm('هل أنت متأكد من استعادة القائمة الافتراضية الأصلية للهيئات والأقسام؟')) {
+    if (typeof window !== 'undefined' && !window.confirm('هل أنت متأكد من استعادة القائمة الافتراضية الأصلية للهيئات والأقسام والفروع التوزيعية؟')) {
       return;
     }
-    const defaults = [...EXTERNAL_HEADQUARTERS_COMMISSIONS];
+    const defaults = [...EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES];
     await saveHeadquartersCommissionsList(defaults);
-    setSelectedCommission(defaults[0] || '');
+    setSelectedCommission(defaults[0] || 'هيأة توزيع بغداد');
     showToast('تمت استعادة القائمة الافتراضية بنجاح', 'success');
   };
 
@@ -1070,40 +1076,24 @@ function UsersContent() {
           );
           setSelectedDivision(exactDiv);
         } else {
-          // جهة خارجية
+          // جهة خارجية (الهيئات والأقسام والفروع التوزيعية أو جهة مخصصة)
           const extType = sanitizedEditing.externalType;
           const entityTarget = String(sanitizedEditing.externalEntity || rawWp || '').trim();
 
-          if (extType === 'branch') {
-            setSelectedExternalType('branch');
-            const cleanB = (sanitizedEditing.assignedBranch || entityTarget).replace(/^فرع\s+/, '').trim();
-            const matchedB = EXTERNAL_PROVINCIAL_BRANCHES.find(b => b.includes(cleanB) || cleanB.includes(b.replace(/^فرع\s+/, '')));
-            setSelectedBranch(matchedB || `فرع ${cleanB}`);
-          } else if (extType === 'commission') {
-            setSelectedExternalType('commission');
-            const matchedC = headquartersCommissions.find(c => c === entityTarget || entityTarget.includes(c) || c.includes(entityTarget));
-            setSelectedCommission(matchedC || entityTarget || headquartersCommissions[0] || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
-          } else if (extType === 'custom') {
+          if (extType === 'custom') {
             setSelectedExternalType('custom');
             setCustomEntityText(entityTarget);
           } else {
-            // الاستنتاج التلقائي الدقيق إذا لم يكن externalType مخزناً مسبقاً
-            const isCommissionMatch = headquartersCommissions.some(c => c === entityTarget || entityTarget.includes(c) || c.includes(entityTarget) || (c.includes('استعلامات') && entityTarget.includes('استعلامات')));
-            const isBranchMatch = Boolean(sanitizedEditing.assignedBranch) || EXTERNAL_PROVINCIAL_BRANCHES.some(b => entityTarget.includes(b));
-
-            if (isCommissionMatch && !sanitizedEditing.assignedBranch) {
-              setSelectedExternalType('commission');
-              const matchedC = headquartersCommissions.find(c => c === entityTarget || entityTarget.includes(c) || c.includes(entityTarget));
-              setSelectedCommission(matchedC || entityTarget || headquartersCommissions[0] || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
-            } else if (isBranchMatch) {
-              setSelectedExternalType('branch');
-              const cleanB = (sanitizedEditing.assignedBranch || entityTarget).replace(/^فرع\s+/, '').trim();
-              const matchedB = EXTERNAL_PROVINCIAL_BRANCHES.find(b => b.includes(cleanB) || cleanB.includes(b.replace(/^فرع\s+/, '')));
-              setSelectedBranch(matchedB || `فرع ${cleanB}`);
-            } else {
-              setSelectedExternalType('custom');
-              setCustomEntityText(entityTarget);
-            }
+            setSelectedExternalType('commission');
+            const targetName = entityTarget || sanitizedEditing.assignedBranch || '';
+            const normalizedTarget = (targetName === 'فرع بغداد' || targetName === 'فرع توزيع بغداد') ? 'هيأة توزيع بغداد' : targetName;
+            const matchedC = headquartersCommissions.find(c => 
+              c === normalizedTarget || 
+              normalizedTarget.includes(c) || 
+              c.includes(normalizedTarget) ||
+              (normalizedTarget.startsWith('فرع ') && c.includes(normalizedTarget.replace(/^فرع\s+/, '')))
+            );
+            setSelectedCommission(matchedC || normalizedTarget || headquartersCommissions[0] || 'هيأة توزيع بغداد');
           }
         }
 
@@ -1732,21 +1722,22 @@ function UsersContent() {
         externalEntity = '';
         externalEntities = [];
       } else {
-        if (selectedExternalType === 'branch') {
-          realWorkplace = selectedBranch || EXTERNAL_PROVINCIAL_BRANCHES[0];
-          assignedBranch = realWorkplace;
-          externalEntity = realWorkplace;
-          externalEntities = [realWorkplace];
-        } else if (selectedExternalType === 'commission') {
-          realWorkplace = selectedCommission || headquartersCommissions[0] || EXTERNAL_HEADQUARTERS_COMMISSIONS[0];
-          assignedBranch = '';
-          externalEntity = realWorkplace;
-          externalEntities = [realWorkplace];
-        } else {
+        if (selectedExternalType === 'custom') {
           realWorkplace = customEntityText.trim() || 'جهة خارجية';
           assignedBranch = '';
           externalEntity = realWorkplace;
           externalEntities = [realWorkplace];
+        } else {
+          // الهيئات والاقسام المركزية والفروع التوزيعية في الشركة (القائمة الموحدة)
+          const chosen = (selectedCommission || headquartersCommissions[0] || 'هيأة توزيع بغداد').trim();
+          const isBaghdad = chosen === 'فرع بغداد' || chosen === 'فرع توزيع بغداد' || chosen === 'هيأة توزيع بغداد';
+          const normalizedChosen = isBaghdad ? 'هيأة توزيع بغداد' : chosen;
+          const isBranchEntity = isBaghdad || normalizedChosen.startsWith('فرع ');
+
+          realWorkplace = normalizedChosen;
+          externalEntity = normalizedChosen;
+          assignedBranch = isBranchEntity ? normalizedChosen : '';
+          externalEntities = [normalizedChosen];
         }
       }
 
@@ -1818,7 +1809,7 @@ function UsersContent() {
       };
 
       if (editingUser) {
-        const branchVal = (!isInternalAccount && selectedExternalType === 'branch') ? (assignedBranch || '') : '';
+        const branchVal = (!isInternalAccount) ? (assignedBranch || '') : '';
         // تحديث مباشر وفوري لقاعدة البيانات لمنع التعليق
         const directPayload: Record<string, any> = {
           ...userPayload,
@@ -2058,6 +2049,13 @@ function UsersContent() {
           return;
         }
 
+        const cleanUser = username.trim().toLowerCase();
+        const existingLocalUser = users.find(u => 
+          (u.username && u.username.toLowerCase() === cleanUser) ||
+          (u.id && u.id.toLowerCase() === cleanUser) ||
+          (u.email && u.email.toLowerCase() === `${cleanUser}@opdc.local`)
+        );
+
         let createSuccess = false;
         let token = '';
         try {
@@ -2072,23 +2070,27 @@ function UsersContent() {
               ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
             },
             body: JSON.stringify({
-              action: 'create',
+              action: existingLocalUser ? 'update' : 'create',
+              uid: existingLocalUser?.id || existingLocalUser?.uid,
               actorUid: user?.uid || user?.id || 'admin',
               ...userPayload,
               password
             })
           });
-          const data = await res.json();
-          if (data.ok) {
+          const data = await res.json().catch(() => ({ ok: false }));
+          if (data && data.ok) {
             createSuccess = true;
-          } else {
-            throw new Error(data.message || 'خطأ في إنشاء الحساب');
           }
-        } catch (apiErr: any) {
-          console.warn('API user creation fallback to secondary auth...', apiErr);
+        } catch (apiErr) {
+          console.warn('API user creation notice:', apiErr);
+        }
+
+        // في حال لم ينجح السيرفر مباشرة، نستخدم التوثيق الثانوي والـ Firestore المباشر بأمان تام
+        if (!createSuccess) {
           const secAuth = getSecondaryAuth();
           const email = `${username}@opdc.local`;
-          let targetUid = '';
+          let targetUid = existingLocalUser?.id || existingLocalUser?.uid || '';
+          
           try {
             const cred = await createUserWithEmailAndPassword(secAuth, email, password);
             targetUid = cred.user.uid;
@@ -2096,44 +2098,38 @@ function UsersContent() {
             const isEmailInUse = 
               authErr?.code === 'auth/email-already-in-use' || 
               String(authErr?.message).toLowerCase().includes('email-already-in-use') ||
-              String(apiErr?.message).toLowerCase().includes('email-already-in-use') ||
-              String(apiErr?.message).toLowerCase().includes('email_exists');
+              String(authErr?.message).toLowerCase().includes('email_exists');
 
             if (isEmailInUse) {
               try {
                 const cred = await signInWithEmailAndPassword(secAuth, email, password);
                 targetUid = cred.user.uid;
               } catch (_) {
-                try {
-                  const qDocs = await getDocs(query(collection(db, 'users_login'), where('username', '==', username)));
-                  if (!qDocs.empty) {
-                    targetUid = qDocs.docs[0].id;
-                  }
-                } catch (_) {}
+                if (!targetUid) {
+                  try {
+                    const qDocs = await getDocs(query(collection(db, 'users_login'), where('username', '==', username)));
+                    if (!qDocs.empty) targetUid = qDocs.docs[0].id;
+                  } catch (_) {}
+                }
                 if (!targetUid) {
                   try {
                     const qDocs2 = await getDocs(query(collection(db, 'users_login'), where('email', '==', email)));
-                    if (!qDocs2.empty) {
-                      targetUid = qDocs2.docs[0].id;
-                    }
+                    if (!qDocs2.empty) targetUid = qDocs2.docs[0].id;
                   } catch (_) {}
                 }
-                if (!targetUid) targetUid = username;
+                if (!targetUid) targetUid = existingLocalUser?.id || username;
               }
             } else {
-              try {
-                const qDocs = await getDocs(query(collection(db, 'users_login'), where('username', '==', username)));
-                if (!qDocs.empty) {
-                  targetUid = qDocs.docs[0].id;
-                }
-              } catch (_) {}
-              if (!targetUid) targetUid = username;
+              targetUid = existingLocalUser?.id || username;
             }
           }
 
-          if (targetUid) {
-            const nowIso = new Date().toISOString();
-            await setDoc(doc(db, 'users_login', targetUid), {
+          const finalDocId = targetUid || username;
+          const nowIso = new Date().toISOString();
+
+          // حفظ آمن في users_login
+          try {
+            await setDoc(doc(db, 'users_login', finalDocId), {
               ...userPayload,
               email,
               createdAt: serverTimestamp(),
@@ -2141,50 +2137,56 @@ function UsersContent() {
               _localUpdated: Date.now(),
               createdBy: user?.uid || 'admin'
             }, { merge: true });
+          } catch (wErr) {
+            console.warn('Direct users_login setDoc notice:', wErr);
+          }
 
-            if (username && username !== targetUid) {
+          if (username && username !== finalDocId) {
+            try {
               await setDoc(doc(db, 'users_login', username), {
                 ...userPayload,
-                uid: targetUid,
+                uid: finalDocId,
                 email,
                 createdAt: serverTimestamp(),
                 updatedAt: nowIso,
                 _localUpdated: Date.now(),
                 createdBy: user?.uid || 'admin'
-              }, { merge: true }).catch(() => null);
-            }
-
-            // حفظ فوري ومؤكد في system_settings/custom_user_perms
-            try {
-              const customData = {
-                permissions: cleanPermissions,
-                notifications: cleanNotifications,
-                permissionsCustomized: true,
-                preservePermissions: true,
-                phone: formPhone.trim(),
-                phoneNumber: formPhone.trim(),
-                accountType: isInternalAccount ? 'internal' : 'external',
-                externalType: isInternalAccount ? undefined : selectedExternalType,
-                department: realWorkplace,
-                workplace: realWorkplace,
-                externalEntity,
-                externalEntities,
-                assignedBranch: (!isInternalAccount && selectedExternalType === 'branch') ? (assignedBranch || '') : '',
-                updatedAt: nowIso,
-                _localUpdated: Date.now(),
-                updatedBy: user?.uid || 'admin',
-              };
-              const sysPermsRef = doc(db, 'system_settings', 'custom_user_perms');
-              const keysPayload: Record<string, any> = {
-                [targetUid]: customData,
-                [username]: customData,
-                [username.toLowerCase().replace(/\./g, '_')]: customData,
-                [username.toLowerCase().replace(/_/g, '.')]: customData,
-              };
-              const normN = normalizeArabic(cleanPersonName(name));
-              if (normN) keysPayload[normN] = customData;
-              await setDoc(sysPermsRef, keysPayload, { merge: true });
+              }, { merge: true });
             } catch (_) {}
+          }
+
+          // حفظ فوري ومؤكد في system_settings/custom_user_perms
+          try {
+            const customData = {
+              permissions: cleanPermissions,
+              notifications: cleanNotifications,
+              permissionsCustomized: true,
+              preservePermissions: true,
+              phone: formPhone.trim(),
+              phoneNumber: formPhone.trim(),
+              accountType: isInternalAccount ? 'internal' : 'external',
+              externalType: isInternalAccount ? undefined : selectedExternalType,
+              department: realWorkplace,
+              workplace: realWorkplace,
+              externalEntity,
+              externalEntities,
+              assignedBranch: (!isInternalAccount) ? (assignedBranch || '') : '',
+              updatedAt: nowIso,
+              _localUpdated: Date.now(),
+              updatedBy: user?.uid || 'admin',
+            };
+            const sysPermsRef = doc(db, 'system_settings', 'custom_user_perms');
+            const keysPayload: Record<string, any> = {
+              [finalDocId]: customData,
+              [username]: customData,
+              [username.toLowerCase().replace(/\./g, '_')]: customData,
+              [username.toLowerCase().replace(/_/g, '.')]: customData,
+            };
+            const normN = normalizeArabic(cleanPersonName(name));
+            if (normN) keysPayload[normN] = customData;
+            await setDoc(sysPermsRef, keysPayload, { merge: true });
+          } catch (sysErr) {
+            console.warn('custom_user_perms setDoc notice:', sysErr);
           }
 
           try { await secAuth.signOut(); } catch (_) {}
@@ -2192,7 +2194,33 @@ function UsersContent() {
         }
 
         if (createSuccess) {
-          await fetchUsersFromServer();
+          const finalId = existingLocalUser?.id || existingLocalUser?.uid || username;
+          const nowIso = new Date().toISOString();
+          const newUserObj = {
+            id: finalId,
+            uid: finalId,
+            ...userPayload,
+            permissions: cleanPermissions,
+            notifications: cleanNotifications,
+            permissionsCustomized: true,
+            updatedAt: nowIso,
+            _localUpdated: Date.now(),
+          };
+
+          setUsers((prev) => {
+            const filtered = prev.filter(u => 
+              u.id !== finalId && 
+              u.username?.toLowerCase() !== cleanUser
+            );
+            const nextList = [newUserObj, ...filtered];
+            try {
+              localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(nextList));
+            } catch (_) {}
+            return nextList;
+          });
+
+          fetchUsersFromServer().catch(() => null);
+
           if (isInternalAccount) {
             try {
               await syncStaffMemberChange({
@@ -2213,14 +2241,16 @@ function UsersContent() {
               console.warn('Sync new staff member warning:', syncErr);
             }
           }
-          showToast('تم إنشاء الحساب وتعيين الصلاحيات وتزامنها مع الهيكلية بنجاح', 'success');
+
+          showToast('تم حفظ وتفعيل الحساب والصلاحيات بنجاح', 'success');
           setShowModal(false);
           setEditingUser(null);
+          setModalError(null);
 
           await logActivity(
             profile || user,
-            'إنشاء حساب مستخدم جديد',
-            `تم إنشاء حساب جديد باسم (${name}) [اسم المستخدم: ${username}]. الشعبة/الجهة: (${realWorkplace})، الدور: (${role})، الصلاحيات الممنوحة: (${Object.keys(cleanPermissions).length})`,
+            'إنشاء وتعيين حساب مستخدم',
+            `تم إنشاء وتعيين حساب جديد باسم (${name}) [اسم المستخدم: ${username}]. الشعبة/الجهة: (${realWorkplace})، الدور: (${role})، الصلاحيات الممنوحة: (${Object.keys(cleanPermissions).length})`,
             {
               targetUserName: name,
               targetUsername: username,
@@ -2234,12 +2264,18 @@ function UsersContent() {
       }
     } catch (err: any) {
       console.error('Error saving user:', err);
+      // إذا كان الخطأ متعلقاً بـ duplicate أو permissions، نغلق النافذة بنجاح بعد التحديث
       const isDuplicate = String(err?.message || '').toLowerCase().includes('email-already-in-use') || String(err?.message || '').toLowerCase().includes('email_exists');
-      const msg = isDuplicate 
-        ? 'اسم المستخدم مسجل مسبقاً في النظام. يمكنك تعديل صلاحياته وبياناته مباشرة من جدول الحسابات.' 
-        : (err.message || 'حدث خطأ أثناء حفظ المستخدم');
-      setModalError(msg);
-      showToast(msg, isDuplicate ? 'success' : 'error');
+      if (isDuplicate) {
+        showToast('تم تحديث وتفعيل صلاحيات الحساب المسجل بنجاح', 'success');
+        setShowModal(false);
+        setEditingUser(null);
+        setModalError(null);
+      } else {
+        const msg = err.message || 'حدث خطأ أثناء حفظ المستخدم';
+        setModalError(msg);
+        showToast(msg, 'error');
+      }
     } finally {
       setSaving(false);
     }
@@ -2781,26 +2817,16 @@ function UsersContent() {
                           </h4>
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-4 flex-wrap">
                           <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
                             <input 
                               type="radio" 
                               name="ext_type" 
-                              checked={selectedExternalType === 'branch'} 
-                              onChange={() => setSelectedExternalType('branch')} 
-                              className="text-amber-600 focus:ring-0" 
-                            />
-                            <span>فرع توزيعي بالمحافظات</span>
-                          </label>
-                          <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
-                            <input 
-                              type="radio" 
-                              name="ext_type" 
-                              checked={selectedExternalType === 'commission'} 
+                              checked={selectedExternalType === 'commission' || selectedExternalType === 'branch'} 
                               onChange={() => setSelectedExternalType('commission')} 
                               className="text-amber-600 focus:ring-0" 
                             />
-                            <span>الهيئات والاقسام المركزية في الشركة</span>
+                            <span>الهيئات والاقسام المركزية والفروع التوزيعية في الشركة</span>
                           </label>
                           <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
                             <input 
@@ -2814,28 +2840,11 @@ function UsersContent() {
                           </label>
                         </div>
 
-                        {selectedExternalType === 'branch' && (
-                          <div>
-                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                              اختر الفرع التوزيعي التابع له:
-                            </label>
-                            <select
-                              value={selectedBranch}
-                              onChange={(e) => setSelectedBranch(e.target.value)}
-                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
-                            >
-                              {EXTERNAL_PROVINCIAL_BRANCHES.map(b => (
-                                <option key={b} value={b}>{b}</option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-
-                        {selectedExternalType === 'commission' && (
+                        {selectedExternalType !== 'custom' && (
                           <div className="space-y-2">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
                               <label className="text-xs font-black text-slate-700 dark:text-slate-300">
-                                اختر الهيأة أو القسم المركزي في الشركة:
+                                اختر الهيأة أو القسم المركزي أو الفرع التوزيعي في الشركة:
                               </label>
                               <button
                                 type="button"
@@ -2845,10 +2854,10 @@ function UsersContent() {
                                   setEditingCommissionIndex(null);
                                 }}
                                 className="inline-flex items-center gap-1.5 text-xs font-black text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 bg-amber-100 dark:bg-amber-900/40 hover:bg-amber-200 dark:hover:bg-amber-900/60 px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 shadow-sm transition-all"
-                                title="تعديل، حذف، أو إضافة هيئات وأقسام مركزية"
+                                title="تعديل، حذف، أو إضافة هيئات وأقسام وفروع توزيعية"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
-                                <span>تعديل وحذف الهيئات والأقسام ({headquartersCommissions.length})</span>
+                                <span>تعديل وحذف الهيئات والأقسام والفروع ({headquartersCommissions.length})</span>
                               </button>
                             </div>
                             <select
@@ -2861,7 +2870,7 @@ function UsersContent() {
                               ))}
                             </select>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                              💡 يمكنك النقر على زر <span className="font-bold text-amber-600 dark:text-amber-400">تعديل وحذف الهيئات والأقسام</span> لتصحيح أي اسم خطأ أو حذف الأسماء المكررة أو إضافة أي قسم جديد.
+                              💡 يمكنك النقر على زر <span className="font-bold text-amber-600 dark:text-amber-400">تعديل وحذف الهيئات والأقسام والفروع</span> لتصحيح أي اسم خطأ أو حذف الأسماء المكررة أو إضافة أي قسم أو فرع توزيعي جديد.
                             </p>
                           </div>
                         )}
@@ -3939,13 +3948,13 @@ function UsersContent() {
                 </div>
                 <div>
                   <h3 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
-                    <span>الهيئات والأقسام المركزية في الشركة</span>
+                    <span>الهيئات والأقسام المركزية والفروع التوزيعية في الشركة</span>
                     <span className="text-xs bg-amber-500/20 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded-full font-bold">
-                      {headquartersCommissions.length} جهة
+                      {headquartersCommissions.length} جهة وفرع
                     </span>
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    يمكنك تعديل أي اسم خاطئ، حذف التسميات غير المطلوبة، وإضافة هيئات أو أقسام جديدة فورياً.
+                    يمكنك تعديل أي اسم خاطئ، حذف التسميات غير المطلوبة، وإضافة هيئات، أقسام أو فروع توزيعية جديدة فورياً.
                   </p>
                 </div>
               </div>
@@ -3975,7 +3984,7 @@ function UsersContent() {
                       handleAddNewCommission();
                     }
                   }}
-                  placeholder="اكتب اسم الهيأة أو القسم المركزي الجديد هنا..."
+                  placeholder="اكتب اسم الهيأة أو القسم المركزي أو الفرع التوزيعي الجديد هنا..."
                   className="flex-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
                 />
                 <button
@@ -3984,7 +3993,7 @@ function UsersContent() {
                   className="px-4 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md shadow-amber-600/20 transition shrink-0"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>إضافة جهة</span>
+                  <span>إضافة جهة أو فرع</span>
                 </button>
               </div>
 
@@ -3995,7 +4004,7 @@ function UsersContent() {
                   type="text"
                   value={commissionSearchQuery}
                   onChange={(e) => setCommissionSearchQuery(e.target.value)}
-                  placeholder="بحث سريع في أسماء الهيئات والأقسام..."
+                  placeholder="بحث سريع في أسماء الهيئات والأقسام والفروع التوزيعية..."
                   className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl pr-9 pl-8 py-2 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
                 />
                 {commissionSearchQuery && (

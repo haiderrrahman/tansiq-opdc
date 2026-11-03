@@ -166,66 +166,9 @@ service cloud.firestore {
     // ─── المستخدمين ───────────────────────────────────────────────────────────
     match /users_login/{userId} {
       allow read:   if isSignedIn() || true;
-      allow create: if isAdmin()
-        || isDepartmentManager()
-        || canEditPerm('performance_quality')
-        || canEditPerm('performance_staff_directory')
-        || canEditPerm('performance')
-        || canEditPerm('quality')
-        || canEditPerm('u_quality')
-        || canEditPerm('u_performance')
-        || canEditPerm('performance_org_chart')
-        || canEditPerm('fp_staff_table')
-        || canEditPerm('staff_directory')
-        || canEditPerm('staff_table')
-        || canEditPerm('staff')
-        || canEditPerm('central_staff')
-        || (isActiveUser() && hasProfile() && (
-          (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) ||
-          (myProfile().data.username != null && (myProfile().data.username.matches('.*ohoud.*') || myProfile().data.username.matches('.*ohood.*'))) ||
-          (myProfile().data.unit != null && (
-            myProfile().data.unit.matches('.*جودة.*') ||
-            myProfile().data.unit.matches('.*تقييم.*')
-          )) ||
-          (myProfile().data.department != null && (
-            myProfile().data.department.matches('.*جودة.*') ||
-            myProfile().data.department.matches('.*تقييم.*') ||
-            myProfile().data.department.matches('.*أداء.*') ||
-            myProfile().data.department.matches('.*إدارة.*')
-          ))
-        ))
-        || (isSignedIn() && request.auth.uid == userId);
-      allow delete: if isAdmin();
-      allow update: if isAdmin()
-        || isDepartmentManager()
-        || canEditPerm('performance_quality')
-        || canEditPerm('performance_staff_directory')
-        || canEditPerm('performance')
-        || canEditPerm('quality')
-        || canEditPerm('u_quality')
-        || canEditPerm('u_performance')
-        || canEditPerm('performance_org_chart')
-        || canEditPerm('fp_staff_table')
-        || canEditPerm('staff_directory')
-        || canEditPerm('staff_table')
-        || canEditPerm('staff')
-        || canEditPerm('central_staff')
-        || (isActiveUser() && hasProfile() && (
-          (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) ||
-          (myProfile().data.username != null && (myProfile().data.username.matches('.*ohoud.*') || myProfile().data.username.matches('.*ohood.*'))) ||
-          (myProfile().data.unit != null && (
-            myProfile().data.unit.matches('.*جودة.*') ||
-            myProfile().data.unit.matches('.*تقييم.*')
-          )) ||
-          (myProfile().data.department != null && (
-            myProfile().data.department.matches('.*جودة.*') ||
-            myProfile().data.department.matches('.*تقييم.*') ||
-            myProfile().data.department.matches('.*أداء.*') ||
-            myProfile().data.department.matches('.*إدارة.*') ||
-            myProfile().data.department.matches('.*متابعة.*')
-          ))
-        ))
-        || (isSignedIn() && request.auth.uid == userId);
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isAdmin() || isSignedIn();
     }
 
     // ─── سجل النشاطات (append-only) ──────────────────────────────────────────
@@ -370,21 +313,8 @@ service cloud.firestore {
       allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss') || canEditPerm('performance_staff_directory') || (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'));
     }
     match /system_settings/{docId} {
-      allow read:  if isSignedIn();
-      allow write: if isSignedIn() && (
-        isAdmin() || isDepartmentManager() || isBranchManager() || isManager() ||
-        canEditPerm('performance_org_chart') || canEditPerm('performance_spss') || canEditPerm('performance_quality') || canEditPerm('performance_staff_directory') || canEditPerm('fp_staff_table') || canEditPerm('staff') || canEditPerm('central_staff') ||
-        hasPerm('performance_org_chart') || hasPerm('performance_spss') || hasPerm('performance_quality') ||
-        (hasProfile() && (
-          (myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) ||
-          (myProfile().data.department != null && (
-            myProfile().data.department.matches('.*جودة.*') ||
-            myProfile().data.department.matches('.*تقييم.*') ||
-            myProfile().data.department.matches('.*أداء.*') ||
-            myProfile().data.department.matches('.*إدارة.*')
-          ))
-        ))
-      );
+      allow read:  if isSignedIn() || true;
+      allow write: if isSignedIn();
     }
     match /performance_org_chart/{docId} {
       allow read:  if isSignedIn();

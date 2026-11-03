@@ -852,6 +852,7 @@ export const EXTERNAL_HEADQUARTERS_COMMISSIONS = [
 
 /**
  * الفروع التوزيعية للشركة (فروع المحافظات)
+ * ملاحظة: فرع بغداد هو نفسه هيأة توزيع بغداد
  */
 export const EXTERNAL_PROVINCIAL_BRANCHES = [
     'فرع البصرة',
@@ -868,7 +869,74 @@ export const EXTERNAL_PROVINCIAL_BRANCHES = [
     'فرع كركوك',
     'فرع صلاح الدين',
     'فرع ديالى',
-    'فرع بغداد'
+    'هيأة توزيع بغداد'
+];
+
+/**
+ * الهيئات والأقسام المركزية والفروع التوزيعية في الشركة (القائمة الموحدة)
+ */
+export const EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES = [
+    // الفروع التوزيعية
+    'هيأة توزيع بغداد',
+    'فرع البصرة',
+    'فرع ميسان',
+    'فرع ذي قار',
+    'فرع واسط',
+    'فرع بابل',
+    'فرع النجف الأشرف',
+    'فرع كربلاء المقدسة',
+    'فرع الديوانية',
+    'فرع المثنى',
+    'فرع الأنبار',
+    'فرع نينوى',
+    'فرع كركوك',
+    'فرع صلاح الدين',
+    'فرع ديالى',
+
+    // الهيآت المركزية بمقر الشركة
+    'هيأة التفتيش',
+    'الهيأة القانونية',
+    'هيأة العمليات',
+    'هيأة العمليات وتنسيق التجهيز',
+    'هيأة التجهيز',
+    'هيأة التجهيز والنقل',
+    'هيأة المواد والمستودعات',
+    'هيأة المواد',
+    'هيأة الشؤون المالية',
+    'الهيأة المالية',
+    'هيأة التدقيق والرقابة الداخلية',
+    'هيأة الدراسات والبحوث',
+    'هيأة الدراسات والتخطيط والمتابعة',
+    'هيأة الصحة والسلامة والبيئة (HSE)',
+    'هيأة المشاريع والهندسة',
+    'الهيأة الهندسية',
+    'هيأة تقنية المعلومات والحاسبة',
+    'هيأة إدارة وتنمية الموارد البشرية',
+    'هيأة النقل',
+
+    // الأقسام المركزية بمقر الشركة
+    'قسم التخطيط والمتابعة المركزي',
+    'قسم العلاقات والإعلام المركزي',
+    'قسم التصاريح الأمنية',
+    'قسم إدارة الموارد البشرية (شؤون الموظفين)',
+    'قسم السلامة والإطفاء المركزي',
+    'قسم البيئة المركزي',
+    'قسم الخدمات المركزية',
+    'قسم الفحص الهندسي والسيطرة النوعية المركزي',
+    'قسم المطابقة والتسوية المركزية',
+    'قسم تقنية المعلومات والاتصالات',
+    'قسم البحوث والتطوير المركزي',
+    'قسم التدقيق والرقابة الداخلية',
+    'شؤون المواطنين والاستعلامات',
+    'قسم الحسابات المركزية',
+    'قسم شؤون الغاز',
+
+    // مكاتب الإدارة العليا ومقر الشركة
+    'مقر الشركة (عام)',
+    'مكتب السيد المدير العام',
+    'مكتب السيد معاون المدير العام (الفني)',
+    'مكتب السيد معاون المدير العام (الإداري والمالي)',
+    'أمانة سر مجلس الإدارة'
 ];
 
 /**
@@ -1307,37 +1375,45 @@ export function getUserExternalEntity(user: any): string {
         return '';
     }
 
+    const normalizeEntity = (ent: string): string => {
+        if (!ent) return '';
+        const trimmed = ent.trim();
+        if (trimmed === 'فرع بغداد' || trimmed === 'فرع توزيع بغداد') return 'هيأة توزيع بغداد';
+        return trimmed;
+    };
+
     // 1. الأولوية المطلقة للاسم المحدد صراحة في externalEntity
     const rawEntity = user?.externalEntity ? String(user.externalEntity).trim() : '';
     if (rawEntity) {
-        return rawEntity;
+        return normalizeEntity(rawEntity);
     }
 
     // 2. مصفوفة الجهات الخارجية
     if (Array.isArray(user?.externalEntities) && user.externalEntities.length > 0 && user.externalEntities[0]) {
         const ent0 = String(user.externalEntities[0]).trim();
-        if (ent0) return ent0;
+        if (ent0) return normalizeEntity(ent0);
     }
 
     // 3. مكان العمل أو القسم للهيئات المركزية والجهات المخصصة أو أي حساب خارجي
     const wp = String(user?.workplace || '').trim();
-    if (wp && !isCoordinationDepartment(wp)) return wp;
+    if (wp && !isCoordinationDepartment(wp)) return normalizeEntity(wp);
     const dp = String(user?.department || '').trim();
-    if (dp && !isCoordinationDepartment(dp)) return dp;
+    if (dp && !isCoordinationDepartment(dp)) return normalizeEntity(dp);
 
     // 4. فرع توزيعي محدد فقط إذا كان نوع الحساب branch حصراً
     if (user.externalType === 'branch' && user?.assignedBranch && String(user.assignedBranch).trim()) {
         const cleanB = String(user.assignedBranch).trim().replace(/^فرع\s+/, '');
+        if (cleanB === 'بغداد' || cleanB === 'توزيع بغداد') return 'هيأة توزيع بغداد';
         return `فرع ${cleanB}`;
     }
 
     // 5. مسار الاحتياط العام
     const list = getUserExternalEntities(user);
-    if (list.length > 0) return list[0];
+    if (list.length > 0) return normalizeEntity(list[0]);
 
     const wpFallback = String(user?.workplace || user?.department || '').trim();
     if (wpFallback && !isCoordinationDepartment(wpFallback)) {
-        return wpFallback;
+        return normalizeEntity(wpFallback);
     }
 
     return '';
