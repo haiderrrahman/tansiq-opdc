@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { db, storage } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc, getDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { AlertCircle, ArrowRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge, MessageSquareCode, ChevronRight, ChevronLeft, SlidersHorizontal, ZoomIn, ZoomOut, LayoutGrid, Table, Check } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowRight, ArrowUpRight, ArrowDownRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge, MessageSquareCode, ChevronRight, ChevronLeft, SlidersHorizontal, ZoomIn, ZoomOut, LayoutGrid, Table, Check } from 'lucide-react';
 import { 
   DIVISION_LABELS, type BranchReportConfig, type ReportField, 
   getBimonthlyPeriod, getPrevBimonthly, getNextBimonthly, getBimonthlyOptionsForYear,
@@ -42,6 +42,53 @@ const isMatchingBranch = (b1: any, b2: any) => {
   const n2 = normalizeBranchName(b2);
   if (!n1 || !n2) return false;
   return n1 === n2 || n1.includes(n2) || n2.includes(n1);
+};
+
+export const getPayloadSubject = (p: any): string => {
+  if (!p) return '';
+  return String(
+    p.product ||
+    p.projectName ||
+    p.stationName ||
+    p.orderNumber ||
+    p.committeeName ||
+    p.tankerType ||
+    p.department ||
+    p.title ||
+    ''
+  ).trim();
+};
+
+export const getRowSubjectKey = (r: any): string => {
+  if (!r) return '';
+  const b = normalizeBranchName(r.branch);
+  const p = getPayloadSubject(r)
+    .toLowerCase()
+    .replace(/[إأآا]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, '_');
+  return `${b}___${p}`;
+};
+
+export const makeDeterministicDocId = (
+  reportKey: string,
+  periodKey: string,
+  branch: string,
+  subject: string
+) => {
+  const cleanKey = String(reportKey || 'rep').replace(/[^a-zA-Z0-9_]/g, '_');
+  const cleanPeriod = String(periodKey || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const cleanB = normalizeBranchName(branch).replace(/[^a-zA-Z0-9_\u0600-\u06FF]/g, '_');
+  const cleanSubj = String(subject || '')
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[إأآا]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[^a-zA-Z0-9_\u0600-\u06FF]/g, '')
+    .slice(0, 50);
+  return `doc_${cleanKey}_${cleanPeriod}_${cleanB}_${cleanSubj || 'item'}`;
 };
 
 type Toast = { message: string; type: 'success' | 'error' } | null;
@@ -446,13 +493,37 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
     const updateCombinedDocs = () => {
       const mergedMap = new Map<string, any>();
+      const subjectPeriodMap = new Map<string, any>();
+
       Array.from(collectionDocsMap.values()).flat().forEach((d) => {
-        if (!d) return;
+        if (!d || d.isReportMeta) return;
         // استبعاد قطعي لأي سجل مصطنع لشهر 10 أو 11 لضمان عدم ظهور أي بيانات لم يدخلها المستخدمون
         if (isSyntheticDoc(d) && isUnenteredMonth(d)) return;
-        const id = d.id || `${d.branch || ''}_${d.product || ''}_${d.weekId || d.month || ''}_${JSON.stringify(d)}`;
-        if (!mergedMap.has(id)) {
-          mergedMap.set(id, d);
+
+        const pKey = String(d.periodKey || d.weekId || d.month || d.periodMonth || d.date || '');
+        const subjKey = getRowSubjectKey(d);
+        const dedupeKey = `${pKey}___${subjKey}`;
+
+        if (dedupeKey && dedupeKey !== '______') {
+          const existing = subjectPeriodMap.get(dedupeKey);
+          if (!existing) {
+            subjectPeriodMap.set(dedupeKey, d);
+            mergedMap.set(d.id || dedupeKey, d);
+          } else {
+            // احتفظ بالسجل الأحدث وفق تاريخ التعديل لمنع تكرار نفس الموضوع
+            const tExist = existing.updatedAt?.seconds || existing.timestamp?.seconds || 0;
+            const tCur = d.updatedAt?.seconds || d.timestamp?.seconds || 0;
+            if (tCur >= tExist) {
+              mergedMap.delete(existing.id || dedupeKey);
+              subjectPeriodMap.set(dedupeKey, d);
+              mergedMap.set(d.id || dedupeKey, d);
+            }
+          }
+        } else {
+          const id = d.id || `${d.branch || ''}_${d.product || ''}_${d.weekId || d.month || ''}_${JSON.stringify(d)}`;
+          if (!mergedMap.has(id)) {
+            mergedMap.set(id, d);
+          }
         }
       });
       setRawDocs(Array.from(mergedMap.values()));
@@ -630,6 +701,141 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
     return filtered;
   }, [rawDocs, report.period, selectedMonth, selectedWeek, selectedDate, report.key, isRestrictedBranch, cleanUserBranch]);
+
+  // حالة مودال الرسم التحذيري ومخطط الفروقات
+  const [showVarianceModal, setShowVarianceModal] = useState(false);
+
+  // تحديد الفترة السابقة للمقارنة بدقة (الأسبوع السابق بنفس الأيام، أو الشهر السابق)
+  const previousPeriodInfo = useMemo(() => {
+    if (isDaily) {
+      if (!selectedDate) return null;
+      const d = new Date(selectedDate);
+      d.setDate(d.getDate() - 1);
+      const prevDate = d.toISOString().slice(0, 10);
+      return {
+        type: 'daily' as const,
+        targetDate: prevDate,
+        label: `اليوم السابق (${prevDate})`,
+        shortLabel: 'اليوم السابق'
+      };
+    }
+
+    if (isWeekly) {
+      const currentWeekNum = selectedWeek === 'all' ? 1 : Number(selectedWeek) || 1;
+      let prevWeekNum = currentWeekNum - 1;
+      let prevMonth = selectedMonth;
+
+      if (prevWeekNum < 1) {
+        prevWeekNum = 4;
+        const [y, m] = (selectedMonth || todayMonth()).split('-').map(Number);
+        const prevDate = new Date(y, (m || 1) - 2, 1);
+        prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+      }
+
+      return {
+        type: 'weekly' as const,
+        targetMonth: prevMonth,
+        targetWeek: prevWeekNum,
+        weekId: `${prevMonth}-W${prevWeekNum}`,
+        label: `الأسبوع السابق (${prevWeekNum} من شهر ${prevMonth})`,
+        shortLabel: `الأسبوع السابق (W${prevWeekNum})`
+      };
+    }
+
+    // للمواقف الشهرية
+    const effectiveM = selectedMonth === 'all' ? todayMonth() : selectedMonth;
+    const [y, m] = (effectiveM || todayMonth()).split('-').map(Number);
+    const prevDate = new Date(y, (m || 1) - 2, 1);
+    const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+    return {
+      type: 'monthly' as const,
+      targetMonth: prevMonth,
+      targetWeek: 'all' as const,
+      label: `الشهر السابق (${prevMonth})`,
+      shortLabel: `الشهر السابق (${prevMonth})`
+    };
+  }, [isDaily, selectedDate, isWeekly, selectedWeek, selectedMonth]);
+
+  // خريطة قيود الفترة السابقة المطابقة بنفس الموضوع والفرع
+  const previousPeriodRowsMap = useMemo(() => {
+    const map = new Map<string, any>();
+    if (!previousPeriodInfo || rawDocs.length === 0) return map;
+
+    rawDocs.forEach((r) => {
+      if (r.isReportMeta) return;
+      if (isRestrictedBranch && cleanUserBranch && !isMatchingBranch(r.branch, cleanUserBranch)) return;
+
+      const matches = matchesReportPeriod(r, {
+        periodType: report.period,
+        targetMonth: previousPeriodInfo.targetMonth,
+        targetWeek: previousPeriodInfo.type === 'weekly' ? previousPeriodInfo.targetWeek : 'all',
+        targetDate: previousPeriodInfo.targetDate,
+        reportKey: report.key
+      });
+
+      if (matches) {
+        const key = getRowSubjectKey(r);
+        if (key && !map.has(key)) {
+          map.set(key, r);
+        }
+      }
+    });
+
+    return map;
+  }, [previousPeriodInfo, rawDocs, report.period, report.key, isRestrictedBranch, cleanUserBranch]);
+
+  // احتساب ورصد الفروقات الكبيرة بين الفترة الحالية والسابقة لإظهار رسم تحذيري وتبليغ للشعبة
+  const { variancesByRowField, allVarianceAlerts } = useMemo(() => {
+    const byRowField = new Map<string, any>();
+    const alerts: any[] = [];
+
+    if (!previousPeriodInfo || rows.length === 0 || previousPeriodRowsMap.size === 0) {
+      return { variancesByRowField: byRowField, allVarianceAlerts: alerts };
+    }
+
+    const nonMetricFields = ['branch', 'notes', 'date', 'month', 'week', 'id', 'updatedAt', 'timestamp', 'periodKey', 'periodMonth', 'periodDate', 'weekId', 'weekNumber'];
+    const numericFields = fields.filter(f => f.type === 'number' || f.total || !nonMetricFields.includes(f.name));
+
+    rows.forEach((row: any) => {
+      const subjectKey = getRowSubjectKey(row);
+      const prevRow = previousPeriodRowsMap.get(subjectKey);
+      if (!prevRow) return;
+
+      const branchName = String(row.branch || prevRow.branch || '').trim();
+      const subjectTitle = String(getPayloadSubject(row) || getPayloadSubject(prevRow) || branchName).trim();
+
+      numericFields.forEach((f) => {
+        const curV = toNumber(getReportRowValue(row, f));
+        const prevV = toNumber(getReportRowValue(prevRow, f));
+
+        if (prevV > 0 && curV !== prevV) {
+          const diff = curV - prevV;
+          const diffPct = Math.round((diff / prevV) * 100);
+
+          // عتبة الفرق الكبير: تفاوت ±25% وفارق رقمي لا يقل عن 5
+          if (Math.abs(diffPct) >= 25 && Math.abs(diff) >= 5) {
+            const alertItem = {
+              rowId: row.id || subjectKey,
+              branch: branchName,
+              subject: subjectTitle,
+              fieldName: f.name,
+              fieldLabel: f.label,
+              currentVal: curV,
+              prevVal: prevV,
+              diff,
+              diffPct,
+              isSpike: diffPct > 0,
+              isDrop: diffPct < 0,
+            };
+            byRowField.set(`${row.id || subjectKey}___${f.name}`, alertItem);
+            alerts.push(alertItem);
+          }
+        }
+      });
+    });
+
+    return { variancesByRowField: byRowField, allVarianceAlerts: alerts };
+  }, [rows, previousPeriodRowsMap, fields, previousPeriodInfo]);
 
   // حفظ محلي فوري للكاش
   useEffect(() => {
@@ -979,14 +1185,17 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       payload.year = selectedDate.slice(0, 4);
     }
 
-    // معرف مستند فريد ومستقر
-    const docId = editingItem?.id || `rec_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    // معرف مستند محدد ومستقر يمنع تكرار نفس الموضوع والفرع للفترة نفسها ويحدثه مباشرة
+    const subject = getPayloadSubject(payload);
+    const deterministicId = makeDeterministicDocId(report.key, payload.periodKey, payload.branch, subject);
+    const docId = editingItem?.id || deterministicId;
+    payload.id = docId;
     payload.updatedAt = serverTimestamp();
     if (!editingItem?.id) {
       payload.createdAt = serverTimestamp();
     }
 
-    // تحديث متفائل فوري للواجهة وحفظ محلي مباشر لضمان عدم اختفاء القيد نهائياً
+    // تحديث متفائل فوري للواجهة وحفظ محلي مباشر لضمان عدم اختفاء القيد نهائياً وتحديث القائم إن وجد
     const optimisticRecord = {
       id: docId,
       ...payload,
@@ -994,7 +1203,18 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     };
 
     setRawDocs((prev) => {
-      const filtered = prev.filter((r) => r.id !== docId && r.id !== editingItem?.id);
+      const subjKey = getRowSubjectKey(payload);
+      const filtered = prev.filter((r) => {
+        if (r.id === docId || r.id === editingItem?.id) return false;
+        if (
+          normalizeBranchName(r.branch) === normalizeBranchName(payload.branch) &&
+          getRowSubjectKey(r) === subjKey &&
+          matchesReportPeriod(r, { periodType: report.period, targetMonth: selectedMonth, targetWeek: selectedWeek, targetDate: selectedDate, reportKey: report.key })
+        ) {
+          return false;
+        }
+        return true;
+      });
       return [...filtered, optimisticRecord];
     });
 
@@ -1685,7 +1905,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         return;
       }
 
-      // تجهيز الحذف والاستبدال كعملية آمنة ومجمعة لنفس الفترة المستهدفة
+      // تجهيز الحذف والاستبدال كعملية آمنة ومجمعة مع تحديث القيود القائمة لمنع تكرار نفس الموضوع
       const q = query(
         collection(db, collectionName),
         isDaily 
@@ -1695,26 +1915,44 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const snap = await getDocs(q);
       
       const operations: { type: 'delete' | 'set', ref: any, data?: any }[] = [];
-      snap.docs.forEach(d => {
-        // لا نحذف مستندات المرفقات meta_*
+      const newDeterministicDocIds = new Set<string>();
+
+      allPayloads.forEach((payload) => {
+        if (isDaily) {
+          payload.date = selectedDate;
+          payload.periodDate = selectedDate;
+          payload.periodKey = selectedDate;
+          payload.month = selectedDate.slice(0, 7);
+        }
+        const pKey = isDaily 
+          ? selectedDate 
+          : (isWeekly ? makeWeekId(targetMonth, payload.weekNumber || targetWeek) : targetMonth);
+        const b = payload.branch || cleanUserBranch || '';
+        const subj = getPayloadSubject(payload);
+        const docId = makeDeterministicDocId(report.key, pKey, b, subj);
+
+        payload.id = docId;
+        payload.periodKey = pKey;
+        payload.updatedAt = serverTimestamp();
+        newDeterministicDocIds.add(docId);
+
+        // كتابة أو تحديث القيد القائم مباشرة بنفس المعرف لمنع التكرار
+        operations.push({ type: 'set', ref: doc(db, collectionName, docId), data: payload });
+      });
+
+      // تنظيف أي مستندات قديمة تحمل معرفات عشوائية سابقة لنفس الفترة
+      snap.docs.forEach((d) => {
         if (d.id.startsWith('meta_') || d.data().isReportMeta) return;
+        if (newDeterministicDocIds.has(d.id)) return;
 
         const rowData = d.data();
         if (isRestrictedBranch && cleanUserBranch) {
           if (isMatchingBranch(rowData.branch, cleanUserBranch)) {
-            operations.push({ type: 'delete', ref: d.ref });
+            operations.unshift({ type: 'delete', ref: d.ref });
           }
         } else {
-          operations.push({ type: 'delete', ref: d.ref });
+          operations.unshift({ type: 'delete', ref: d.ref });
         }
-      });
-      allPayloads.forEach(payload => {
-         if (isDaily) {
-           payload.date = selectedDate;
-           payload.periodDate = selectedDate;
-           payload.periodKey = selectedDate;
-         }
-         operations.push({ type: 'set', ref: doc(collection(db, collectionName)), data: payload });
       });
 
       const BATCH_SIZE = 450;
@@ -1727,6 +1965,37 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
          });
          await batch.commit();
       }
+
+      // تحديث فوري لكاش الواجهة والتخزين الدائم مع دمج القيود وتحديث الأرقام المعدلة فورياً
+      setRawDocs((prev) => {
+        const next = [...prev];
+        allPayloads.forEach((p) => {
+          const optimistic = {
+            ...p,
+            updatedAt: { seconds: Math.floor(Date.now() / 1000) }
+          };
+          savePermanentRecord(collectionName, optimistic);
+          const subjKey = getRowSubjectKey(p);
+          const idx = next.findIndex(r => r.id === p.id || (
+            normalizeBranchName(r.branch) === normalizeBranchName(p.branch) &&
+            getRowSubjectKey(r) === subjKey &&
+            matchesReportPeriod(r, { periodType: report.period, targetMonth, targetWeek, targetDate: selectedDate, reportKey: report.key })
+          ));
+          if (idx >= 0) {
+            next[idx] = { ...next[idx], ...optimistic };
+          } else {
+            next.push(optimistic);
+          }
+        });
+        const seen = new Set<string>();
+        return next.filter((r) => {
+          if (r.isReportMeta) return true;
+          const k = `${r.periodKey || extractRowMonth(r)}___${normalizeBranchName(r.branch)}___${getRowSubjectKey(r)}`;
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+      });
 
       // حفظ ملف الإكسل المرفوع كمرفق رسمي معتمد لهذا الشهر/اليوم تلقائياً
       try {
@@ -2960,6 +3229,39 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           </div>
         )}
 
+        {/* تبليغ تحذيري للشعبة المعنية عند رصد فروقات كبيرة مقارنة بالأسبوع أو الشهر السابق */}
+        {allVarianceAlerts.length > 0 && (
+          <div className="mx-5 mb-4 p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-950/80 via-slate-900/95 to-rose-950/80 border border-amber-500/40 shadow-xl text-amber-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 animate-in fade-in duration-200 no-print">
+            <div className="flex items-start sm:items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0 shadow-inner">
+                <AlertTriangle className="w-6 h-6 animate-pulse" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="font-black text-sm sm:text-base text-white flex items-center gap-2">
+                    <span>تبليغ تحذيري للشعبة المعنية: تم رصد ({allVarianceAlerts.length}) فروقات كبيرة غير اعتيادية</span>
+                  </h4>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px] font-black">
+                    مقارنة بـ {previousPeriodInfo?.label}
+                  </span>
+                </div>
+                <p className="text-xs text-amber-300/80 mt-1 font-semibold leading-relaxed">
+                  توجد تغيرات حادة تتجاوز ±25% في الكميات أو الأرقام المدخلة عن الفترة السابقة المماثلة. يرجى تدقيق الأسباب وتأكيد سلامة الموقف قبل الاعتماد.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowVarianceModal(true)}
+              className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs transition shadow-lg shadow-amber-500/20 flex items-center gap-2 shrink-0 hover:scale-105 active:scale-95"
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>الرسم التحذيري ومخطط الفروقات ({allVarianceAlerts.length})</span>
+            </button>
+          </div>
+        )}
+
         <div 
           ref={tableContainerRef}
           className="overflow-x-auto custom-scrollbar transition-transform duration-150 origin-top-right"
@@ -3011,7 +3313,30 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                               if (!isFirst) return null;
                               return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-cyan-700 dark:text-cyan-300 font-bold whitespace-pre-wrap align-middle">{displayVal}</td>;
                             }
-                            return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">{displayVal}</td>;
+                            const rowKey = row.id || getRowSubjectKey(row);
+                            const variance = variancesByRowField.get(`${rowKey}___${f.name}`);
+                            return (
+                              <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">
+                                {variance ? (
+                                  <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                    <span>{displayVal}</span>
+                                    <span 
+                                      title={`مقارنة بـ ${previousPeriodInfo?.shortLabel}: القيمة السابقة كانت (${variance.prevVal.toLocaleString()}) فارق: ${variance.diff > 0 ? '+' : ''}${variance.diff.toLocaleString()} (${variance.diffPct > 0 ? '+' : ''}${variance.diffPct}%)`}
+                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black border shadow-sm cursor-help ${
+                                        variance.isSpike 
+                                          ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40' 
+                                          : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40'
+                                      }`}
+                                    >
+                                      <AlertTriangle className="w-2.5 h-2.5 shrink-0 animate-pulse" />
+                                      <span className="font-mono">{variance.diffPct > 0 ? `+${variance.diffPct}%` : `${variance.diffPct}%`}</span>
+                                    </span>
+                                  </div>
+                                ) : (
+                                  displayVal
+                                )}
+                              </td>
+                            );
                           })}
                           {canEdit && (
                             <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
@@ -3161,7 +3486,30 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                             if (!isFirst) return null; // Skip rendering cell for spanned row
                             return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap align-middle">{displayVal}</td>;
                           }
-                          return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">{displayVal}</td>;
+                          const rowKey = row.id || getRowSubjectKey(row);
+                          const variance = !isSumRow ? variancesByRowField.get(`${rowKey}___${f.name}`) : null;
+                          return (
+                            <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">
+                              {variance ? (
+                                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                  <span>{displayVal}</span>
+                                  <span 
+                                    title={`مقارنة بـ ${previousPeriodInfo?.shortLabel}: القيمة السابقة كانت (${variance.prevVal.toLocaleString()}) فارق: ${variance.diff > 0 ? '+' : ''}${variance.diff.toLocaleString()} (${variance.diffPct > 0 ? '+' : ''}${variance.diffPct}%)`}
+                                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black border shadow-sm cursor-help ${
+                                      variance.isSpike 
+                                        ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40' 
+                                        : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40'
+                                    }`}
+                                  >
+                                    <AlertTriangle className="w-2.5 h-2.5 shrink-0 animate-pulse" />
+                                    <span className="font-mono">{variance.diffPct > 0 ? `+${variance.diffPct}%` : `${variance.diffPct}%`}</span>
+                                  </span>
+                                </div>
+                              ) : (
+                                displayVal
+                              )}
+                            </td>
+                          );
                         })}
                         {canEdit && (
                           <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
@@ -3684,6 +4032,164 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   </button>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* نافذة تحليل الفروقات التحذيرية والمقارنة مع الفترة السابقة للشعبة المعنية */}
+      {showVarianceModal && previousPeriodInfo && (
+        <div className="fixed inset-0 z-[260] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5" dir="rtl">
+          <div className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            {/* الترويسة */}
+            <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 animate-pulse" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
+                    <span>تقرير مقارنة الفروقات والملاحظات التحذيرية</span>
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      {allVarianceAlerts.length} تنبيه
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    مقارنة الموقف الحالي ({periodLabel}) مع {previousPeriodInfo.label} — نسبة التفاوت المعتمدة تنبيهياً: 25% فما فوق
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowVarianceModal(false)}
+                className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* بطاقات الإحصائيات وجدول المقارنة */}
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-between">
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-400">إجمالي التنبيهات المرصودة</div>
+                    <div className="text-xl font-black text-white mt-1 font-mono">{allVarianceAlerts.length}</div>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center">
+                    <BarChart3 className="w-5 h-5" />
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-between">
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-400">حالات الارتفاع الحاد (+25%+)</div>
+                    <div className="text-xl font-black text-amber-400 mt-1 font-mono">
+                      {allVarianceAlerts.filter(a => a.isSpike).length}
+                    </div>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
+                    <TrendingUp className="w-5 h-5" />
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-between">
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-400">حالات الانخفاض الحاد (-25%-)</div>
+                    <div className="text-xl font-black text-rose-400 mt-1 font-mono">
+                      {allVarianceAlerts.filter(a => !a.isSpike).length}
+                    </div>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center">
+                    <TrendingDown className="w-5 h-5" />
+                  </div>
+                </div>
+              </div>
+
+              {allVarianceAlerts.length === 0 ? (
+                <div className="text-center py-10 px-4 rounded-2xl bg-slate-800/40 border border-slate-700/40">
+                  <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-2" />
+                  <h4 className="text-sm font-black text-white">البيانات متطابقة ومستقرة تماماً</h4>
+                  <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+                    لم يتم رصد أي فوارق شاذة أو غير اعتيادية تزيد عن 25% عند مقارنة قيود هذا الموقف مع {previousPeriodInfo.label}.
+                  </p>
+                </div>
+              ) : (
+                <div className="border border-slate-700/60 rounded-2xl overflow-hidden shadow-inner bg-slate-950/40">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-right border-collapse">
+                      <thead>
+                        <tr className="bg-slate-800 text-slate-300 font-bold border-b border-slate-700">
+                          <th className="p-3 text-center w-12">#</th>
+                          <th className="p-3">البند / المادة / الجهة</th>
+                          <th className="p-3">الحقل المقاس</th>
+                          <th className="p-3 text-center">{previousPeriodInfo.shortLabel}</th>
+                          <th className="p-3 text-center">الموقف الحالي</th>
+                          <th className="p-3 text-center">الفارق العددي</th>
+                          <th className="p-3 text-center">نسبة التغير</th>
+                          <th className="p-3 text-center">طبيعة التغير</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60">
+                        {allVarianceAlerts.map((alert, idx) => (
+                          <tr key={idx} className="hover:bg-slate-800/40 transition-colors">
+                            <td className="p-3 text-center text-slate-400 font-mono">{idx + 1}</td>
+                            <td className="p-3 font-bold text-white">
+                              <div>{alert.subject}</div>
+                              {alert.branch && <div className="text-[10px] text-slate-400">{alert.branch}</div>}
+                            </td>
+                            <td className="p-3 text-cyan-300 font-medium">{alert.fieldLabel}</td>
+                            <td className="p-3 text-center font-mono font-bold text-slate-400">
+                              {alert.prevVal.toLocaleString()}
+                            </td>
+                            <td className="p-3 text-center font-mono font-bold text-white">
+                              {alert.currVal.toLocaleString()}
+                            </td>
+                            <td className="p-3 text-center font-mono font-bold">
+                              <span className={alert.diff > 0 ? 'text-amber-400' : 'text-rose-400'}>
+                                {alert.diff > 0 ? `+${alert.diff.toLocaleString()}` : alert.diff.toLocaleString()}
+                              </span>
+                            </td>
+                            <td className="p-3 text-center">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-black ${
+                                alert.isSpike 
+                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' 
+                                  : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                              }`}>
+                                {alert.isSpike ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                                <span>{alert.diffPct > 0 ? `+${alert.diffPct}%` : `${alert.diffPct}%`}</span>
+                              </span>
+                            </td>
+                            <td className="p-3 text-center">
+                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${
+                                alert.isSpike 
+                                  ? 'bg-amber-900/40 text-amber-200 border border-amber-700/50' 
+                                  : 'bg-rose-900/40 text-rose-200 border border-rose-700/50'
+                              }`}>
+                                {alert.isSpike ? 'ارتفاع ملحوظ' : 'انخفاض ملحوظ'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ذيل النافذة */}
+            <div className="p-4 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
+              <span className="text-xs text-slate-400">
+                يتم قياس التنبيهات للشعبة المعنية تلقائياً لضمان دقة مدخلات المواقف وتطابق البيانات.
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowVarianceModal(false)}
+                className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-colors"
+              >
+                إغلاق النافذة
+              </button>
             </div>
           </div>
         </div>
