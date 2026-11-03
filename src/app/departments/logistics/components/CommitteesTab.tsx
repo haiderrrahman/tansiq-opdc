@@ -110,6 +110,7 @@ import {
   isCommitteeInDivision,
   getBranchesForDivisionScope,
   getDivisionKeyFromWorkplace,
+  getSupervisingDivision,
   DIVISION_BRANCH_MAP,
   normalizeDivisionKey
 } from '@/lib/departments';
@@ -981,6 +982,91 @@ export default function CommitteesTab({
       'مدخل بيانات النظام'
     );
   }, [dbUser, user]);
+
+  // إرسال إشعار فوري للشعبة الرقابية المشرفة وشعبة المتابعة اللوجستية والإدارة عند إضافة/تحديث موقف لجنة
+  const notifyCommitteeAction = useCallback(async ({
+    actionType,
+    committeeId,
+    committeeTitle,
+    orderNumber,
+    orderDate,
+    entityName,
+    subCaseSubject,
+  }: {
+    actionType: 'create' | 'update' | 'subcase_create' | 'subcase_update';
+    committeeId?: string;
+    committeeTitle: string;
+    orderNumber?: string;
+    orderDate?: string;
+    entityName?: string;
+    subCaseSubject?: string;
+  }) => {
+    try {
+      const entrantName = currentDataEntrantName || user?.displayName || user?.email || 'الموظف المختص';
+      const effectiveEntity = entityName || userExternalEntity || (dbUser?.workplace || user?.workplace || '');
+      
+      // استخراج الشعبة المشرفة على هذا الفرع أو الجهة (مثال: فرع واسط تشرف عليه شعبة المنطقة الجنوبية)
+      const supInfo = getSupervisingDivision(effectiveEntity);
+
+      const isSubCase = actionType.startsWith('subcase');
+      const isNew = actionType.includes('create');
+
+      const actionVerb = isSubCase
+        ? (isNew ? 'إضافة قضية مشتقة جديدة' : 'تحديث بيانات قضية مشتقة')
+        : (isNew ? 'إضافة موقف لجنة تحقيقية' : 'تحديث موقف وبيانات لجنة تحقيقية');
+
+      const subjectLabel = subCaseSubject ? `(${subCaseSubject}) التابعة لـ (${committeeTitle})` : `(${committeeTitle})`;
+      const orderLabel = orderNumber ? ` - الأمر: (${orderNumber})` : '';
+      const entityLabel = effectiveEntity ? `لجهة (${effectiveEntity})` : '';
+
+      const title = `موقف لجان تحقيقية ${isNew ? 'جديد' : 'محدث'}: ${effectiveEntity || 'جهة فرعية'}`;
+      const message = `قام الموظف (${entrantName}) بـ (${actionVerb}) في موضوع ${subjectLabel} ${entityLabel}${orderLabel} ليتم متابعة أعمالهم وتدقيقها أصولياً.`;
+
+      const broadcastPayload: any = {
+        type: 'committee_update',
+        actionType,
+        title,
+        message,
+        entityName: effectiveEntity || '',
+        userName: entrantName,
+        userId: user?.uid || '',
+        committeeId: committeeId || '',
+        committeeTitle: committeeTitle || '',
+        orderNumber: orderNumber || '',
+        orderDate: orderDate || '',
+        supervisingDivisionKey: supInfo.divisionKey,
+        supervisingDivisionName: supInfo.divisionName,
+        targetDepartments: [
+          'شعبة المتابعة اللوجستية',
+          supInfo.divisionName,
+          'الإدارة العليا ومكتب المدير'
+        ],
+        targetUrl: '/departments/logistics?tab=committees',
+        timestamp: serverTimestamp(),
+        createdAt: new Date().toISOString(),
+      };
+
+      // 1. الحفظ في قاعدة بيانات admin_broadcasts لتوليد الإشعارات اللحظية
+      try {
+        await addDoc(collection(db, 'admin_broadcasts'), broadcastPayload);
+      } catch (bcErr) {
+        console.warn('Direct broadcast add warning:', bcErr);
+      }
+
+      // 2. ضمان الحفظ أيضاً عبر السيرفر لتجاوز أي قيود صلاحيات وللتزامن التام
+      fetch('/api/committees/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          action: 'broadcast_notification', 
+          notification: broadcastPayload 
+        }),
+      }).catch(() => {});
+
+    } catch (err) {
+      console.warn('Error sending committee action notification:', err);
+    }
+  }, [currentDataEntrantName, user, dbUser, userExternalEntity]);
 
   // دالة مطابقة جهة اللجنة مع الهيأة أو الفرع المخصص للمستخدم الخارجي
   const matchesUserEntity = useCallback((itemWorkplace?: string) => {
@@ -2068,6 +2154,17 @@ export default function CommitteesTab({
       setSubCaseModalCommittee(null);
       setEditingSubCase(null);
       showToast(editingSubCase ? 'تم تعديل القضية المشتقة بنجاح وحفظها' : 'تمت إضافة القضية المشتقة بنجاح إلى ملف اللجنة', 'success');
+
+      // إشعار الجهة المشرفة والشعبة اللوجستية والإدارة فوراً
+      notifyCommitteeAction({
+        actionType: editingSubCase ? 'subcase_update' : 'subcase_create',
+        committeeId: docId,
+        committeeTitle: subCaseModalCommittee.name || subCaseModalCommittee.subject || 'لجنة تحقيقية',
+        orderNumber: newSub.caseNumber || subCaseModalCommittee.orderNumber || '',
+        orderDate: newSub.caseDate || subCaseModalCommittee.orderDate || '',
+        entityName: newSub.entity || subCaseModalCommittee.workplace || userExternalEntity,
+        subCaseSubject: newSub.subject,
+      });
 
       // 2. الحفظ في قاعدة البيانات بالخلفية
       Promise.allSettled([
@@ -3270,6 +3367,15 @@ export default function CommitteesTab({
       setShowAddPermanentModal(false);
       showToast(`تم تشكيل وإضافة "${title}" بنجاح، وأصبح لها تبويب خاص وقضاياها المستقلة فوراً.`, 'success');
 
+      notifyCommitteeAction({
+        actionType: 'create',
+        committeeId: docId,
+        committeeTitle: title,
+        orderNumber: orderNo,
+        orderDate: orderDate,
+        entityName: newCommitteeDoc.workplace || userExternalEntity,
+      });
+
       // 2. الحفظ بالخلفية دون أي تعطيل للواجهة
       Promise.allSettled([
         fetch('/api/committees/save', {
@@ -3348,6 +3454,15 @@ export default function CommitteesTab({
       setSelectedPermanentKey(permKey);
       setShowAddCaseToPermModal(false);
       showToast(`تمت إضافة القضية بنجاح إلى "${targetPerm?.title || 'اللجنة الدائمية'}" وتحديث الموقف لحظياً.`, 'success');
+
+      notifyCommitteeAction({
+        actionType: 'create',
+        committeeId: docId,
+        committeeTitle: `${targetPerm?.title || 'لجنة دائمية'} - ${caseSubject}`,
+        orderNumber: caseOrderNo || targetPerm?.orderNo || '',
+        orderDate: caseOrderDate || targetPerm?.orderDate || '',
+        entityName: newCaseDoc.workplace || userExternalEntity,
+      });
 
       // 2. الحفظ بالخلفية
       Promise.allSettled([
@@ -3459,6 +3574,15 @@ export default function CommitteesTab({
       // إغلاق المودال فوراً وإشعار المستخدم
       setEditingPermanentGroup(null);
       showToast(`تم حفظ وتحديث بيانات ورئيس ${title} وتعميمها فوراً بنجاح`, 'success');
+
+      notifyCommitteeAction({
+        actionType: 'update',
+        committeeId: key,
+        committeeTitle: title,
+        orderNumber: orderNo,
+        orderDate: orderDate,
+        entityName: entity || userExternalEntity,
+      });
 
       // 3. المزامنة بالخلفية
       Promise.allSettled([
@@ -7281,6 +7405,16 @@ export default function CommitteesTab({
                     setShowCommitteeForm(false);
                     setEditingItem(null);
                     showToast(editingItem ? 'تم حفظ وتحديث بيانات اللجنة فوراً' : 'تمت إضافة اللجنة وحفظها فوراً', 'success');
+
+                    // إشعار فوري للشعبة المشرفة واللوجستية والإدارة
+                    notifyCommitteeAction({
+                      actionType: editingItem ? 'update' : 'create',
+                      committeeId: docId,
+                      committeeTitle: payload.name || payload.subject || 'لجنة تحقيقية',
+                      orderNumber: payload.orderNumber,
+                      orderDate: payload.orderDate,
+                      entityName: formWorkplace || userExternalEntity,
+                    });
 
                     // 2. المزامنة بالخلفية دون أي تعطيل للواجهة
                     Promise.allSettled([

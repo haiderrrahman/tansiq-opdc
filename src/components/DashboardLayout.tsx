@@ -767,6 +767,43 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 const diff = new Date().getTime() - bDate.getTime();
                 if (diff >= 7 * 24 * 60 * 60 * 1000) return; // Older than 7 days
 
+                if (b.type === 'committee_update') {
+                    // إعلام الجهات المسؤولة عن متابعة أعمال اللجان والجهات الخارجية
+                    // 1. شعبة المتابعة اللوجستية (المسؤولة المركزية عن لجان التحقيق)
+                    const isLogisticsStaff = userDepts.some(d => d && (d.includes('لوجست') || d.includes('لجان'))) 
+                        || !!perms['archive'] 
+                        || !!perms['committees'] 
+                        || !!perms['logistics_follow_up'] 
+                        || !!perms['u_investigative_committees'];
+
+                    // 2. الشعبة الإقليمية المشرفة على الفرع أو الجهة الخارجية (مثلاً: فرع واسط تشرف عليه شعبة الجنوبية)
+                    const supKey = b.supervisingDivisionKey;
+                    const isSupervisingStaff = (
+                        (supKey === 'south' && (!!perms['southern_follow_up'] || userDepts.some(d => d && (d.includes('الجنوبية') || d.includes('واسط'))))) ||
+                        (supKey === 'middle' && (!!perms['middle_euphrates_follow_up'] || userDepts.some(d => d && (d.includes('الفرات') || d.includes('الأوسط'))))) ||
+                        (supKey === 'western' && (!!perms['western_follow_up'] || userDepts.some(d => d && (d.includes('الغربية') || d.includes('كركوك') || d.includes('ديالى'))))) ||
+                        (supKey === 'central' && (!!perms['central_follow_up'] || userDepts.some(d => d && (d.includes('المركزية') || d.includes('بغداد')))))
+                    );
+
+                    // 3. مدير القسم والإدارة العليا والمبرمج لمتابعة كافة الأنشطة
+                    const isLeadershipOrAdmin = currentRole === 'admin' || currentRole === 'programmer' || isExecutiveLeadership;
+
+                    if (isLogisticsStaff || isSupervisingStaff || isLeadershipOrAdmin) {
+                        bNotifs.push({
+                            id: `broadcast_committee_${b.id}`,
+                            type: 'broadcast',
+                            broadcastType: 'committee_update',
+                            tab: 'committees',
+                            targetUrl: b.targetUrl || '/departments/logistics?tab=committees',
+                            title: b.title || `موقف لجان تحقيقية (${b.entityName || 'فرع'})`,
+                            message: b.message || 'تمت إضافة أو تحديث موقف لجنة تحقيقية لمتابعة أعمالها.',
+                            timestamp: b.timestamp?.seconds ? b.timestamp.seconds * 1000 : Date.now(),
+                            dept: b.supervisingDivisionName || 'شعبة المتابعة اللوجستية'
+                        });
+                    }
+                    return;
+                }
+
                 if (b.type === 'stationery') {
                     // إذا كان المستخدم من كوادر شعبة الإدارة والحاسبة المسؤولة عن التجهيز
                     if (isAdminStationeryStaff) {
@@ -1986,8 +2023,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                   }}
                   className="bg-white/95 backdrop-blur-xl dark:bg-slate-900/95 shadow-2xl rounded-3xl p-4 border border-slate-200 dark:border-slate-700 flex items-start gap-4 cursor-pointer hover:scale-[1.02] transition-transform"
                >
-                  <div className={`p-2.5 rounded-full flex-shrink-0 ${toastNotif.type === 'mail' ? 'bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : toastNotif.type === 'weekly' ? 'bg-indigo-100 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : toastNotif.type === 'monthly' ? 'bg-purple-100 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : toastNotif.broadcastType === 'stationery' ? 'bg-purple-100 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300' : toastNotif.type === 'broadcast' ? 'bg-amber-100 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                      {toastNotif.type === 'mail' ? <Mail className="w-5 h-5"/> : toastNotif.type === 'weekly' || toastNotif.type === 'monthly' ? <FileText className="w-5 h-5"/> : toastNotif.broadcastType === 'stationery' ? <Package className="w-5 h-5"/> : toastNotif.type === 'broadcast' ? <Megaphone className="w-5 h-5"/> : <Bell className="w-5 h-5"/>}
+                  <div className={`p-2.5 rounded-full flex-shrink-0 ${toastNotif.type === 'mail' ? 'bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : toastNotif.type === 'weekly' ? 'bg-indigo-100 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : toastNotif.type === 'monthly' ? 'bg-purple-100 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : toastNotif.broadcastType === 'stationery' ? 'bg-purple-100 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300' : toastNotif.broadcastType === 'committee_update' ? 'bg-cyan-100 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300 shadow-sm' : toastNotif.type === 'broadcast' ? 'bg-amber-100 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                      {toastNotif.type === 'mail' ? <Mail className="w-5 h-5"/> : toastNotif.type === 'weekly' || toastNotif.type === 'monthly' ? <FileText className="w-5 h-5"/> : toastNotif.broadcastType === 'stationery' ? <Package className="w-5 h-5"/> : toastNotif.broadcastType === 'committee_update' ? <ShieldCheck className="w-5 h-5 animate-pulse text-cyan-500"/> : toastNotif.type === 'broadcast' ? <Megaphone className="w-5 h-5"/> : <Bell className="w-5 h-5"/>}
                   </div>
                   <div className="flex-1">
                      <h4 className="font-black text-sm text-slate-800 dark:text-white mb-1">{toastNotif.title}</h4>
@@ -2064,14 +2101,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                      else if (dbUserData?.permissions?.['performance_spss']) dest = '/departments/performance';
                                      router.push(`${dest}?tab=${n.tab}`);
                                  }
-                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : (n.type === 'dept_margin' || n.type === 'committee_reminder') ? 'bg-amber-500/10 border-amber-500/40 hover:bg-amber-500/20 dark:bg-amber-950/30 dark:border-amber-700/60' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.broadcastType === 'stationery' ? 'bg-white border-purple-300 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-800/40 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
-                                 {!isRead && <div className={`absolute top-0 right-0 w-1.5 h-full ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500' : n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.broadcastType === 'stationery' ? 'bg-purple-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
-                                 <div className={`p-3 rounded-2xl flex-shrink-0 z-10 ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500/20 text-amber-500 dark:bg-amber-500/30 dark:text-amber-400 shadow-md shadow-amber-500/20' : n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.broadcastType === 'stationery' ? 'bg-purple-100/70 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300 shadow-md shadow-purple-500/20' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                                     {n.type === 'dept_margin' ? <Zap className="w-6 h-6 animate-pulse"/> : n.type === 'committee_reminder' ? <ShieldAlert className="w-6 h-6 animate-pulse text-amber-500"/> : n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.broadcastType === 'stationery' ? <Package className="w-6 h-6"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
+                             }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : (n.type === 'dept_margin' || n.type === 'committee_reminder') ? 'bg-amber-500/10 border-amber-500/40 hover:bg-amber-500/20 dark:bg-amber-950/30 dark:border-amber-700/60' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.broadcastType === 'stationery' ? 'bg-white border-purple-300 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-800/40 dark:hover:bg-slate-800' : n.broadcastType === 'committee_update' ? 'bg-white border-cyan-300 hover:bg-cyan-50/50 dark:bg-slate-900 dark:border-cyan-800/50 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
+                                 {!isRead && <div className={`absolute top-0 right-0 w-1.5 h-full ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500' : n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.broadcastType === 'stationery' ? 'bg-purple-500' : n.broadcastType === 'committee_update' ? 'bg-cyan-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
+                                 <div className={`p-3 rounded-2xl flex-shrink-0 z-10 ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500/20 text-amber-500 dark:bg-amber-500/30 dark:text-amber-400 shadow-md shadow-amber-500/20' : n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.broadcastType === 'stationery' ? 'bg-purple-100/70 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300 shadow-md shadow-purple-500/20' : n.broadcastType === 'committee_update' ? 'bg-cyan-100/80 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300 shadow-md shadow-cyan-500/20' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
+                                     {n.type === 'dept_margin' ? <Zap className="w-6 h-6 animate-pulse"/> : n.type === 'committee_reminder' ? <ShieldAlert className="w-6 h-6 animate-pulse text-amber-500"/> : n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.broadcastType === 'stationery' ? <Package className="w-6 h-6"/> : n.broadcastType === 'committee_update' ? <ShieldCheck className="w-6 h-6 text-cyan-600 dark:text-cyan-400"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
                                  </div>
                                  <div className="z-10 flex-1">
                                      <div className="flex items-center justify-between mb-1 gap-2">
-                                         <h4 className={`font-black text-sm ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'text-amber-600 dark:text-amber-400' : n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : n.type === 'monthly' ? 'text-purple-700 dark:text-purple-300' : n.type === 'broadcast' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
+                                         <h4 className={`font-black text-sm ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'text-amber-600 dark:text-amber-400' : n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : n.type === 'monthly' ? 'text-purple-700 dark:text-purple-300' : n.broadcastType === 'committee_update' ? 'text-cyan-700 dark:text-cyan-300' : n.type === 'broadcast' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
                                          {n.timestamp && (
                                              <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 whitespace-nowrap">
                                                  <Clock className="w-3 h-3 opacity-60" />

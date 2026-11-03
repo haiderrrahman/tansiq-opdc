@@ -40,6 +40,38 @@ export async function POST(req: NextRequest) {
 
     const action = body.action || 'save_item';
 
+    // بث إشعار فوري عند إضافة أو تعديل موقف لجنة من جهة خارجية أو فرع
+    if (action === 'broadcast_notification' || body.notification) {
+      const notif = body.notification || body.payload || {};
+      const bcDocId = `comm_bc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const bcPayload = {
+        ...notif,
+        id: bcDocId,
+        createdAt: new Date().toISOString(),
+      };
+
+      if (adminDb) {
+        try {
+          await adminDb.collection('admin_broadcasts').doc(bcDocId).set({
+            ...bcPayload,
+            timestamp: FieldValue.serverTimestamp(),
+          });
+        } catch (bcAdminErr) {
+          console.warn('adminDb broadcast notification error:', bcAdminErr);
+        }
+      }
+
+      try {
+        await clientSetDoc(clientDoc(clientDb, 'admin_broadcasts', bcDocId), bcPayload);
+      } catch (bcClientErr) {
+        console.warn('clientDb broadcast notification error:', bcClientErr);
+      }
+
+      if (action === 'broadcast_notification') {
+        return NextResponse.json({ success: true, docId: bcDocId });
+      }
+    }
+
     // 1. حفظ وتعديل قضية أو أمر في سجل اللجان (committees)
     if (action === 'save_item') {
       const item = body.item || body.payload || {};

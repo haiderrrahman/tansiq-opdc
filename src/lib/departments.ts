@@ -1656,6 +1656,89 @@ export function getDivisionForBranch(branchName: string): { divisionKey: string;
     return { divisionKey: 'south', route: '/departments/southern', label: DIVISION_LABELS['south'] || 'شعبة متابعة المنطقة الجنوبية وفرع واسط' };
 }
 
+export interface SupervisingDivisionInfo {
+    divisionKey: 'south' | 'middle' | 'western' | 'central';
+    divisionId: string;
+    divisionName: string;
+    route: string;
+    permissionKey: string;
+    branches: string[];
+}
+
+/**
+ * تحديد الشعبة الرقابية المشرفة على الفرع أو الجهة الخارجية
+ * مثال: فرع واسط أو البصرة -> شعبة متابعة المنطقة الجنوبية وفرع واسط
+ */
+export function getSupervisingDivision(entityOrBranchName?: string): SupervisingDivisionInfo {
+    if (!entityOrBranchName) {
+        return {
+            divisionKey: 'central',
+            divisionId: 'central',
+            divisionName: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
+            route: '/departments/central',
+            permissionKey: 'central_follow_up',
+            branches: ['هيأة توزيع بغداد', 'مقر الشركة', 'الهيئات والأقسام المركزية']
+        };
+    }
+
+    const clean = String(entityOrBranchName)
+        .replace(/^فرع\s+/, '')
+        .replace(/^هيأة\s+/, '')
+        .replace(/^هيئة\s+/, '')
+        .replace(/^قسم\s+/, '')
+        .trim()
+        .toLowerCase();
+
+    // 1. فحص فروع المنطقة الجنوبية وفرع واسط
+    const southKeywords = ['واسط', 'كوت', 'بصرة', 'ميسان', 'عمارة', 'ذي قار', 'ناصرية'];
+    if (southKeywords.some(k => clean.includes(k) || k.includes(clean))) {
+        return {
+            divisionKey: 'south',
+            divisionId: 'southern',
+            divisionName: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
+            route: '/departments/southern',
+            permissionKey: 'southern_follow_up',
+            branches: ['واسط', 'البصرة', 'ميسان', 'ذي قار']
+        };
+    }
+
+    // 2. فحص فروع الفرات الأوسط
+    const middleKeywords = ['بابل', 'حلة', 'حله', 'ديوانية', 'قادسية', 'كربلاء', 'نجف', 'اشرف', 'أشرف', 'مثنى', 'سماوة'];
+    if (middleKeywords.some(k => clean.includes(k) || k.includes(clean))) {
+        return {
+            divisionKey: 'middle',
+            divisionId: 'middle-euphrates',
+            divisionName: 'شعبة متابعة فروع الفرات الأوسط',
+            route: '/departments/middle-euphrates',
+            permissionKey: 'middle_euphrates_follow_up',
+            branches: ['بابل', 'الديوانية', 'كربلاء', 'النجف', 'المثنى']
+        };
+    }
+
+    // 3. فحص فروع المنطقة الغربية وفرعي كركوك وديالى
+    const westernKeywords = ['كركوك', 'ديالى', 'بعقوبة', 'انبار', 'أنبار', 'رمادي', 'صلاح الدين', 'تكريت', 'نينوى', 'موصل'];
+    if (westernKeywords.some(k => clean.includes(k) || k.includes(clean))) {
+        return {
+            divisionKey: 'western',
+            divisionId: 'western',
+            divisionName: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
+            route: '/departments/western',
+            permissionKey: 'western_follow_up',
+            branches: ['كركوك', 'ديالى', 'الأنبار', 'صلاح الدين', 'نينوى']
+        };
+    }
+
+    // 4. الشعبة المركزية لمقر الشركة وبغداد
+    return {
+        divisionKey: 'central',
+        divisionId: 'central',
+        divisionName: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
+        route: '/departments/central',
+        permissionKey: 'central_follow_up',
+        branches: ['هيأة توزيع بغداد', 'مقر الشركة', 'الهيئات والأقسام المركزية']
+    };
+}
+
 /**
  * استخراج البطاقات المتاحة للمستخدم الخارجي بناءً على الصلاحيات الممنوحة له (استعلامات، مواقف، تقارير، الخ)
  */
