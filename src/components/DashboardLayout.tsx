@@ -1680,15 +1680,19 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {!isHomePage && ( 
                  <button
                     onClick={() => {
-                       const tabParam = searchParams.get('tab');
-                       if (tabParam && tabParam !== 'home') {
-                          router.push(pathname);
+                       if (typeof window !== 'undefined' && window.history.length > 1) {
+                          router.back();
                        } else {
-                          router.push('/');
+                          const tabParam = searchParams.get('tab');
+                          if (tabParam && tabParam !== 'home') {
+                             router.push(pathname);
+                          } else {
+                             router.push('/');
+                          }
                        }
                     }}
                     className={`p-1.5 sm:p-2 rounded-xl transition-transform duration-200 flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm active:scale-95`}
-                    title="الرجوع"
+                    title="الرجوع للصفحة السابقة"
                  >
                     <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5" />
                  </button>
