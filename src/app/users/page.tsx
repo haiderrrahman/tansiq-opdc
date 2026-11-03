@@ -885,6 +885,7 @@ function UsersContent() {
   const [newCommissionInput, setNewCommissionInput] = useState('');
   const [editingCommissionIndex, setEditingCommissionIndex] = useState<number | null>(null);
   const [editingCommissionText, setEditingCommissionText] = useState('');
+  const [confirmDeleteCommission, setConfirmDeleteCommission] = useState<{ index: number; name: string } | null>(null);
 
   const [customEntityText, setCustomEntityText] = useState<string>('');
   
@@ -1007,15 +1008,21 @@ function UsersContent() {
     showToast('تم حفظ التعديل بنجاح', 'success');
   };
 
-  // حذف هيأة أو قسم مركزي أو فرع
-  const handleDeleteCommission = async (indexToDelete: number) => {
+  // طلب تأكيد حذف هيأة أو قسم مركزي أو فرع
+  const handleDeleteCommission = (indexToDelete: number) => {
     const nameToDelete = headquartersCommissions[indexToDelete];
+    if (!nameToDelete) return;
+    setConfirmDeleteCommission({ index: indexToDelete, name: nameToDelete });
+  };
+
+  // تنفيذ الحذف بعد تأكيد المستخدم
+  const executeDeleteCommission = async (indexToDelete: number, nameToDelete: string) => {
     const updated = headquartersCommissions.filter((_, idx) => idx !== indexToDelete);
     await saveHeadquartersCommissionsList(updated);
     if (selectedCommission === nameToDelete) {
       setSelectedCommission('');
     }
-    showToast(`تم حذف "${nameToDelete}" من القائمة`, 'success');
+    showToast(`تم حذف «${nameToDelete}» من القائمة بنجاح`, 'success');
   };
 
   // تهيئة نموذج التعديل أو الإضافة
@@ -4135,6 +4142,49 @@ function UsersContent() {
               </button>
             </div>
 
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* نافذة تأكيد حذف هيأة أو قسم أو فرع */}
+      {mounted && confirmDeleteCommission && createPortal(
+        <div className="fixed inset-0 z-[10001] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in" dir="rtl">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl p-6 shadow-2xl text-center space-y-4 animate-in zoom-in-95">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-500 flex items-center justify-center">
+              <AlertTriangle className="w-7 h-7" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-slate-800 dark:text-white">تأكيد حذف جهة العمل</h3>
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-2">
+                هل أنت متأكد من حذف <strong className="text-rose-600 dark:text-rose-400 font-black">«{confirmDeleteCommission.name}»</strong> من قائمة الهيئات والأقسام والفروع؟
+              </p>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                لن يتم حذف أي حساب موجود مسبقاً، ولكن ستختفي هذه التسمية من قائمة الاختيارات.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteCommission(null)}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-black text-xs transition"
+              >
+                إلغاء التراجع
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const idx = confirmDeleteCommission.index;
+                  const name = confirmDeleteCommission.name;
+                  setConfirmDeleteCommission(null);
+                  await executeDeleteCommission(idx, name);
+                }}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-lg shadow-rose-600/30 transition flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>نعم، تأكيد الحذف</span>
+              </button>
+            </div>
           </div>
         </div>,
         document.body
