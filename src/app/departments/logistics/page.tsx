@@ -336,7 +336,7 @@ function LogisticsContent() {
                         <h3 className={`text-xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>وحدات الشعبة</h3>
                         <span className="text-xs font-bold text-slate-400">3 وحدات تخصصية</span>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-2.5 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-3 sm:gap-4 justify-center">
                           {canView('committees') && (
                             <HomeCard 
                               id="committees" 
@@ -385,7 +385,7 @@ function LogisticsContent() {
                         <h3 className={`text-xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>إدارة وأعمال الشعبة</h3>
                         <span className="text-xs font-bold text-slate-400">الإدارة اليومية والأرشفة</span>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 justify-center">
                           {visibleCards.length === 0 ? (
                             <div className={`col-span-full rounded-3xl p-8 text-center font-black ${theme === 'dark' ? 'bg-slate-900 text-slate-300 border border-slate-700' : 'bg-slate-50 text-slate-700 border border-slate-200'}`}>لا توجد صلاحيات مفعلة لهذا المستخدم داخل شعبة اللوجستية.</div>
                           ) : visibleCards.map((card) => <HomeCard key={card.id} theme={theme} {...card} />)}
@@ -464,7 +464,7 @@ function LogisticsContent() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-2.5 sm:gap-6 justify-center max-w-4xl mx-auto">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-2 gap-3 sm:gap-4 justify-center max-w-4xl mx-auto">
                           {canView('minister') && (
                             <HomeCard 
                               id="minister" 
@@ -524,7 +524,7 @@ function LogisticsContent() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-2.5 sm:gap-6 justify-center max-w-4xl mx-auto">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-2 gap-3 sm:gap-4 justify-center max-w-4xl mx-auto">
                           {canView('generators') && (
                             <HomeCard 
                               id="generators" 

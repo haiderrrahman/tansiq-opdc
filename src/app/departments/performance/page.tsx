@@ -633,7 +633,7 @@ function PerformanceContent() {
 
                   <div className="w-full">
                       <h3 className={`text-xl font-black mb-4 border-b pb-2 mt-8 ${theme === 'dark' ? 'text-white border-slate-700' : 'text-slate-800'}`}>إدارة وأعمال الوحدة</h3>
-                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4 justify-center">
                           <HomeCard id="morning_status" theme={theme} title="الموقف الصباحي للوحدة" count="يومي" countLabel="موقف معتمد" desc="حضور وغياب وإجازات واستئذانات كادر وحدة الجودة وتقييم الأداء" icon={<Clock className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />
                           {(canViewTab('performance_archive') || canViewTab('performance_incoming_mail') || canViewTab('performance_outgoing_mail')) && <HomeCard id="archive" theme={theme} title="البريد الوارد والصادر" count={counts.archive} countLabel="كتاب مؤرشف" desc="إدارة البريد المحول والأرشفة المحلية" icon={<Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} bg={theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50'} borderC={theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200'} />}
                           {isSupervisory && (

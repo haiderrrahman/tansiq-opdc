@@ -629,7 +629,7 @@ function PrivateTransportContent() {
                       4 وحدات تخصصية وميدانية
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6 justify-center items-stretch max-w-6xl mx-auto">
+                  <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 justify-center items-stretch max-w-6xl mx-auto">
                     
                     {/* وحدة الاعتمادية: تضم موقف اعتماد الحوضيات واعتماد المحطات الأهلية */}
                     {(canViewTab('private_transport_reliability') || canViewTab('private_transport_accreditation_stations') || canViewTab('private_transport_drivers')) && (
@@ -703,7 +703,7 @@ function PrivateTransportContent() {
                       4 أقسام عمل ومتابعة
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch max-w-6xl mx-auto">
+                  <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 justify-center items-stretch max-w-6xl mx-auto">
                     {isSupervisory && (
                       <>
                         <HomeCard 

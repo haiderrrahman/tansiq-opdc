@@ -244,7 +244,7 @@ function MiddleEuphratesContent() {
                     6 أقسام عمل ومتابعة
                   </span>
                 </div>
-                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 justify-center items-stretch">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4 justify-center items-stretch">
                   {/* الموقف الصباحي للشعبة - متاح لكافة كادر الشعبة */}
                   <HomeCard 
                     href="/departments/middle-euphrates?tab=morning_status" 

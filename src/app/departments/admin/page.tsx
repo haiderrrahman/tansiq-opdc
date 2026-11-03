@@ -600,7 +600,7 @@ function AdminContent() {
                   {/* وحدات الشعبة */}
                   <div className="mb-8">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700">وحدات الشعبة</h3>
-                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 justify-center">
                          {/* وحدة البصمة */}
                          {(isDeptManager || canView('u_fingerprint') || ['fp_attendance', 'fp_missions', 'fp_leaves', 'fp_time_offs', 'fp_overtime', 'fp_work_duties', 'fp_absences', 'fp_sick_leaves', 'fp_staff_table'].some(k => canView(k))) && (
                             <HomeCard id="fingerprint" title="وحدة البصمة" icon={<Fingerprint className="w-10 h-10 sm:w-12 sm:h-12 text-violet-400"/>} bg="bg-violet-500/20" borderC="border-violet-500/50" />
@@ -635,7 +635,7 @@ function AdminContent() {
                   {/* إدارة وأعمال الشعبة والخدمات المركزية */}
                   <div>
                       <h3 className="text-xl font-black text-slate-800 dark:text-white mb-4 border-b pb-2 dark:border-slate-700 mt-8">إدارة وأعمال الشعبة والخدمات المركزية</h3>
-                      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4 justify-center">
                          {/* الموقف الصباحي لكادر شعبة الإدارة والوحدات التابعة لها */}
                          <HomeCard id="morning_status" title="الموقف الصباحي للشعبة" icon={<Sun className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
                          {isSupervisory && (
@@ -689,7 +689,7 @@ function AdminContent() {
                     <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-6 bg-violet-500/10 border border-violet-500/20 rounded-xl px-4 py-3">
                         📋 بيانات البصمة تُدخل مركزياً من جهاز البصمة وتتوزع تلقائياً على ملف كل موظف في الشعبة
                     </p>
-                    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 justify-center">
                         <HomeCard id="morning_status" href="/departments/admin?tab=morning_status&mode=central" title="الموقف الصباحي لكافة الشعب" icon={<Sun className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
                         {(isDeptManager || canView('fp_attendance')) && <HomeCard id="attendance" title="حضور الموظفين" icon={<CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}
                         {(isDeptManager || canView('fp_missions')) && <HomeCard id="missions" title="الايفادات" icon={<Plane className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />}
