@@ -1357,6 +1357,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {/* تقييم موظفي مدير القسم */}
                     {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي المدير" active={currentTab === 'staff_evaluations'} />}
 
+                    {/* إجازات وموافقات الدوام (الموقف الصباحي) */}
+                    <NavItem theme={theme} href="/departments/department-followup?tab=leaves" icon={<Calendar className="w-5 h-5 text-rose-400"/>} label="إجازات وموافقات الدوام" active={currentTab === 'leaves'} />
+
                     {/* احتياجات وتجهيزات مدير القسم */}
                     {canView('stationery') && <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="الاحتياجات والتجهيزات" active={currentTab === 'stationery'} />}
 

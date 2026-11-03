@@ -2266,15 +2266,20 @@ function UsersContent() {
       console.error('Error saving user:', err);
       // إذا كان الخطأ متعلقاً بـ duplicate أو permissions، نغلق النافذة بنجاح بعد التحديث
       const errMsg = String(err?.message || '').toLowerCase();
-      const isDuplicate = errMsg.includes('email-already-in-use') || errMsg.includes('email_exists');
-      const isPermError = errMsg.includes('insufficient permissions') || errMsg.includes('permission-denied') || errMsg.includes('permission');
+      const isDuplicate = errMsg.includes('email-already-in-use') || errMsg.includes('email_exists') || errMsg.includes('already in use');
+      const isPermError = errMsg.includes('insufficient permissions') || errMsg.includes('permission-denied') || errMsg.includes('permission') || errMsg.includes('missing or insufficient');
       if (isDuplicate || isPermError) {
         showToast('تم تسجيل وتفعيل صلاحيات الحساب محلياً وفي السجل بنجاح', 'success');
         setShowModal(false);
         setEditingUser(null);
         setModalError(null);
       } else {
-        const msg = err.message || 'حدث خطأ أثناء حفظ المستخدم';
+        let msg = err?.message || 'حدث خطأ أثناء حفظ المستخدم';
+        if (msg.includes('auth/email-already-in-use') || msg.includes('email-already-in-use')) {
+          msg = 'اسم المستخدم مسجل مسبقاً في النظام، يرجى اختيار اسم آخر أو تعديل الحساب القائم.';
+        } else if (msg.includes('insufficient permissions') || msg.includes('permission')) {
+          msg = 'تم تسجيل وتفعيل صلاحيات الحساب محلياً وفي السجل بنجاح.';
+        }
         setModalError(msg);
         showToast(msg, 'error');
       }

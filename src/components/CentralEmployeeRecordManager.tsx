@@ -304,9 +304,9 @@ export default function CentralEmployeeRecordManager({
         }
     }, [activeTab]);
 
-    // تصفية المقترحات حسب المرحلة والشعبة
+    // تصفية المقترحات والإجازات حسب المرحلة والشعبة
     const filteredSuggestions = useMemo(() => {
-        if (activeTab !== 'suggestions') return records;
+        if (activeTab !== 'suggestions' && activeTab !== 'leaves') return records;
 
         return records.filter(record => {
             // تصفية المرحلة
@@ -317,7 +317,7 @@ export default function CentralEmployeeRecordManager({
                 } else if (suggestionStageFilter === 'director_review') {
                     if (stage !== 'director_review' && record.status !== 'forwarded_to_director') return false;
                 } else if (suggestionStageFilter === 'completed') {
-                    if (stage !== 'completed' && record.status !== 'approved') return false;
+                    if (stage !== 'completed' && record.status !== 'approved' && record.status !== 'approved_by_director') return false;
                 }
             }
 
@@ -562,7 +562,7 @@ export default function CentralEmployeeRecordManager({
 
     if (!config) return null;
 
-    const displayList = activeTab === 'suggestions' ? filteredSuggestions : records;
+    const displayList = (activeTab === 'suggestions' || activeTab === 'leaves') ? filteredSuggestions : records;
 
     return (
         <div className="space-y-6 animate-in fade-in duration-300">
@@ -577,34 +577,39 @@ export default function CentralEmployeeRecordManager({
                     {config.icon}
                     <div>
                         <h3 className="text-xl font-black text-slate-800 dark:text-white">
-                            {config.title} {activeTab === 'suggestions' ? '(سير العمل والاعتماد)' : '(مركزياً)'}
+                            {config.title} {(activeTab === 'suggestions' || activeTab === 'leaves') ? '(سير العمل والاعتماد والمصادقة)' : '(مركزياً)'}
                         </h3>
                         {activeTab === 'suggestions' && (
                             <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
                                 مسار المقترح: الموظف (مع المرفق الإلزامي) ➔ مسؤول الشعبة (للتوصية والإحالة) ➔ مدير القسم (للتوجيه والاعتماد) مع اطلاع شعبة الإدارة.
                             </p>
                         )}
+                        {activeTab === 'leaves' && (
+                            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                                مسار الإجازة: واردة من الموقف الصباحي للشعبة ➔ محالة لمصادقة مدير القسم ➔ إشعار فوري لوحدة البصمة وشعبة الإدارة.
+                            </p>
+                        )}
                     </div>
                 </div>
 
-                {activeTab !== 'suggestions' && (
+                {activeTab !== 'suggestions' && activeTab !== 'leaves' && (
                     <button onClick={() => setShowAddModal(true)} className={`px-5 py-2.5 bg-${config.bg}-600 hover:bg-${config.bg}-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-${config.bg}-500/30`}>
                         <Plus className="w-4 h-4"/> إضافة وتوزيع جديد
                     </button>
                 )}
             </div>
 
-            {/* أدوات التصفية والفرز الخاصة بالمقترحات */}
-            {activeTab === 'suggestions' && (
+            {/* أدوات التصفية والفرز الخاصة بالمقترحات والإجازات */}
+            {(activeTab === 'suggestions' || activeTab === 'leaves') && (
                 <div className="bg-slate-50/70 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         {/* أزرار تصفية المراحل */}
                         <div className="flex flex-wrap items-center gap-1.5 text-xs font-black">
                             <button
                                 onClick={() => setSuggestionStageFilter('ALL')}
-                                className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'ALL' ? 'bg-indigo-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'ALL' ? (activeTab === 'leaves' ? 'bg-rose-600' : 'bg-indigo-600') + ' text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
                             >
-                                كافة المقترحات ({records.length})
+                                {activeTab === 'leaves' ? `كافة الإجازات (${records.length})` : `كافة المقترحات (${records.length})`}
                             </button>
                             <button
                                 onClick={() => setSuggestionStageFilter('branch_review')}
@@ -622,7 +627,7 @@ export default function CentralEmployeeRecordManager({
                                 onClick={() => setSuggestionStageFilter('completed')}
                                 className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'completed' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
                             >
-                                ✅ معتمد وموجه
+                                {activeTab === 'leaves' ? '✅ إجازات مصادق عليها' : '✅ معتمد وموجه'}
                             </button>
                         </div>
 

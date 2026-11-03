@@ -10,7 +10,7 @@ import {
   Globe, Clock, LayoutDashboard, Mail, Briefcase, 
   Archive, Send, Award, PenTool, Radio, ShieldCheck, 
   Sparkles, CheckCircle, ArrowLeft, ArrowRight, UserCheck, Lightbulb, Activity, FileSignature,
-  Info, X
+  Info, X, Calendar
 } from 'lucide-react';
 import MailTrackingTab from '../admin/components/MailTrackingTab';
 import BranchMailbox from '@/components/BranchMailbox';
@@ -24,7 +24,7 @@ import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordMana
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import CentralArchiveUnitTab from '@/components/CentralArchiveUnitTab';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { isSupervisoryRole } from '@/lib/departments';
 
 function DepartmentFollowupContent() {
@@ -34,6 +34,7 @@ function DepartmentFollowupContent() {
   const activeTab = searchParams.get('tab') || 'home';
   const [theme, setTheme] = useState('dark');
   const [mail, setMail] = useState<any[]>([]);
+  const [pendingLeavesCount, setPendingLeavesCount] = useState(0);
 
   useEffect(() => {
     const currentTheme = localStorage.getItem('opdc_theme') || 'dark';
@@ -59,6 +60,26 @@ function DepartmentFollowupContent() {
     } catch (e) { console.error(e); }
   }, [user]);
 
+  // متابعة عدد الإجازات المحالة لمدير القسم من الموقف الصباحي للشعب
+  useEffect(() => {
+    if (!user) return;
+    try {
+      const qLeaves = query(
+        collection(db, 'central_employee_records'),
+        where('type', '==', 'leaves')
+      );
+      const unsub = onSnapshot(qLeaves, (s) => {
+        const pending = s.docs.filter(d => {
+          const data = d.data();
+          const isPending = (data.stage === 'director_review' || data.status === 'forwarded_to_director' || data.status === 'بانتظار موافقة مدير القسم') && !data.directorApproved;
+          return isPending;
+        }).length;
+        setPendingLeavesCount(pending);
+      }, (err) => console.warn("Leaves count warning:", err.message));
+      return () => unsub();
+    } catch (e) { console.error(e); }
+  }, [user]);
+
   const effectiveUser = profile || user || {};
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role) || isSupervisoryRole(effectiveUser?.role);
   const isSupervisory = isSupervisoryRole(effectiveUser?.role) || ['branch_manager', 'deputy_branch_manager', 'unit_manager', 'deputy_unit_manager'].includes(effectiveUser?.role);
@@ -71,7 +92,7 @@ function DepartmentFollowupContent() {
 
   const isTabUnauthorized = activeTab !== 'home' && (
     (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
-    (!['staff_mail', 'staff_evaluations', 'suggestions', 'operations_log', 'manager_outgoing'].includes(activeTab) && !canView(activeTab))
+    (!['staff_mail', 'staff_evaluations', 'suggestions', 'leaves', 'operations_log', 'manager_outgoing'].includes(activeTab) && !canView(activeTab))
   );
 
   if (loading) return (
@@ -122,6 +143,22 @@ function DepartmentFollowupContent() {
                 <Link href="/departments/department-followup?tab=operations_log" className="px-3 py-1.5 rounded-xl text-xs font-bold bg-cyan-500/10 border border-cyan-500/20 text-cyan-700 dark:text-cyan-300 flex items-center gap-1.5 hover:bg-cyan-500/20 transition-colors">
                   <Activity className="w-3.5 h-3.5 text-cyan-500" />
                   <span>سجل الحركات والعمليات الشامل</span>
+                </Link>
+                <Link 
+                  href="/departments/department-followup?tab=leaves" 
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-colors ${
+                    pendingLeavesCount > 0
+                      ? 'bg-rose-500/15 border-rose-500/30 text-rose-700 dark:text-rose-300 animate-pulse'
+                      : 'bg-rose-500/10 border-rose-500/20 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5 text-rose-500" />
+                  <span>إجازات وموافقات الدوام</span>
+                  {pendingLeavesCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-600 text-white font-mono font-black">
+                      {pendingLeavesCount}
+                    </span>
+                  )}
                 </Link>
                 <Link 
                   href="/departments/department-followup?tab=manager_outgoing" 
@@ -234,6 +271,18 @@ function DepartmentFollowupContent() {
                     bg="bg-cyan-500/15"
                     borderC="border-cyan-500/40 hover:border-cyan-400"
                     btnColor="bg-cyan-600 text-white shadow-cyan-500/30"
+                  />
+
+                  {/* 6. موافقات إجازات الموظفين (الموقف الصباحي) */}
+                  <DirectorCard 
+                    href="/departments/department-followup?tab=leaves"
+                    icon={<Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400" />}
+                    title="موافقات إجازات الموظفين (الموقف الصباحي)"
+                    desc="استعراض ومصادقة الإجازات الاعتيادية والمرضية المحالة لمدير القسم من الموقف الصباحي لكافة الشعب، واتخاذ القرار الإداري وإشعار وحدة البصمة فوراً"
+                    btnLabel={pendingLeavesCount > 0 ? `موافقات الإجازات (${pendingLeavesCount})` : 'إجازات وموافقات الدوام'}
+                    bg="bg-rose-500/15"
+                    borderC="border-rose-500/40 hover:border-rose-400"
+                    btnColor="bg-rose-600 text-white shadow-rose-500/30"
                   />
                 </div>
               </div>
@@ -472,7 +521,25 @@ function DepartmentFollowupContent() {
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
-                   <CentralEmployeeRecordManager activeTab="suggestions" />
+                   <CentralEmployeeRecordManager activeTab="suggestions" onBack={() => router.push('/departments/department-followup?tab=home')} />
+                </div>
+            </div>
+        )}
+
+        {/* 8. إجازات وموافقات الدوام (الموقف الصباحي) */}
+        {activeTab === 'leaves' && (
+            <div className="space-y-6 mt-6">
+                <div className="flex items-center gap-4 mb-6">
+                   <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
+                     <ArrowRight className="w-4 h-4" /> العودة لمدير القسم
+                   </button>
+                   <div>
+                     <h2 className="text-xl font-black text-slate-800 dark:text-white">موافقات إجازات الموظفين (الموقف الصباحي)</h2>
+                     <p className="text-xs font-bold text-slate-500">استعراض ومصادقة الإجازات الاعتيادية والمرضية المحالة لمدير القسم من الموقف الصباحي لكافة الشعب، وإشعار وحدة البصمة فوراً</p>
+                   </div>
+                </div>
+                <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
+                   <CentralEmployeeRecordManager activeTab="leaves" onBack={() => router.push('/departments/department-followup?tab=home')} />
                 </div>
             </div>
         )}
