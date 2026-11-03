@@ -204,11 +204,16 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       const existingCount = Object.keys(existing.permissions || {}).length;
       const sanitizedCount = Object.keys(sanitized.permissions || {}).length;
 
+      const existingUid = existing.uid || (existing.id && existing.id.length > 20 ? existing.id : '');
+      const sanitizedUid = sanitized.uid || (sanitized.id && sanitized.id.length > 20 ? sanitized.id : '');
+      const combinedUid = sanitizedUid || existingUid || '';
+
       if (sanitizedIsCustom && !existingIsCustom) {
-        dedupedMap.set(canonicalKey, sanitized);
+        dedupedMap.set(canonicalKey, { ...sanitized, uid: combinedUid || sanitized.uid });
       } else if (existingIsCustom && !sanitizedIsCustom) {
         dedupedMap.set(canonicalKey, {
           ...sanitized,
+          uid: combinedUid || existing.uid,
           permissions: existing.permissions,
           notifications: existing.notifications,
           permissionsCustomized: true,
@@ -221,6 +226,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
         const bestNotifs = { ...(existing.notifications || {}), ...(sanitized.notifications || {}) };
         dedupedMap.set(canonicalKey, {
           ...chosen,
+          uid: combinedUid || chosen.uid,
           permissions: bestPerms,
           notifications: bestNotifs,
           permissionsCustomized: Boolean(existing.permissionsCustomized || sanitized.permissionsCustomized || Object.keys(bestPerms || {}).length > 0),
@@ -1836,37 +1842,6 @@ function UsersContent() {
           updatedBy: user?.uid || 'admin',
         };
 
-        // 1. الحفظ المحلي متعدد المفاتيح (UID, ID, Username, OfficialId, Name)
-        persistUserPermsMulti([
-          editingUser.id,
-          editingUser.uid,
-          username,
-          officialStaff?.id,
-          editingUser.officialId,
-          name,
-          editingUser.name,
-          editingUser.displayName
-        ], customData);
-
-        // 2. الحفظ المركزي في وثيقة system_settings/custom_user_perms لضمان عدم تصفيرها أبداً عبر أي جهاز أو متصفح
-        try {
-          const sysPermsRef = doc(db, 'system_settings', 'custom_user_perms');
-          const keysPayload: Record<string, any> = {};
-          [editingUser.id, editingUser.uid, username, officialStaff?.id, editingUser.officialId].forEach((k) => {
-            if (k) {
-              const lower = String(k).trim().toLowerCase();
-              keysPayload[lower] = customData;
-              if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = customData;
-              if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = customData;
-            }
-          });
-          const normN = normalizeArabic(cleanPersonName(name));
-          if (normN) keysPayload[normN] = customData;
-          await setDoc(sysPermsRef, keysPayload, { merge: true });
-        } catch (sysErr) {
-          console.warn('System settings custom perms save notice:', sysErr);
-        }
-
         // تحديث كافة مستندات المستخدم المتطابقة في users_login فوراً لمنع التضارب
         const candidateDocIds = new Set<string>();
         if (editingUser.id) candidateDocIds.add(editingUser.id);
@@ -1902,6 +1877,47 @@ function UsersContent() {
           qEmailSnap.forEach((d: any) => candidateDocIds.add(d.id));
         } catch (qErr) {
           console.warn('Query users_login matching docs notice:', qErr);
+        }
+
+        // 1. الحفظ المحلي متعدد المفاتيح (UID, ID, Username, OfficialId, Name)
+        persistUserPermsMulti([
+          ...Array.from(candidateDocIds),
+          editingUser.id,
+          editingUser.uid,
+          username,
+          officialStaff?.id,
+          editingUser.officialId,
+          name,
+          editingUser.name,
+          editingUser.displayName
+        ], customData);
+
+        // 2. الحفظ المركزي في وثيقة system_settings/custom_user_perms لضمان عدم تصفيرها أبداً عبر أي جهاز أو متصفح
+        try {
+          const sysPermsRef = doc(db, 'system_settings', 'custom_user_perms');
+          const keysPayload: Record<string, any> = {};
+          const allKeyCandidates = new Set<string>([
+            ...Array.from(candidateDocIds),
+            editingUser.id,
+            editingUser.uid,
+            username,
+            officialStaff?.id,
+            editingUser.officialId
+          ]);
+
+          allKeyCandidates.forEach((k) => {
+            if (k) {
+              const lower = String(k).trim().toLowerCase();
+              keysPayload[lower] = customData;
+              if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = customData;
+              if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = customData;
+            }
+          });
+          const normN = normalizeArabic(cleanPersonName(name));
+          if (normN) keysPayload[normN] = customData;
+          await setDoc(sysPermsRef, keysPayload, { merge: true });
+        } catch (sysErr) {
+          console.warn('System settings custom perms save notice:', sysErr);
         }
 
         await Promise.all(Array.from(candidateDocIds).map(async (docId) => {

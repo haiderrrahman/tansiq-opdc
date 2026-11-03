@@ -58,17 +58,22 @@ export default function LoginPage() {
             const sysData = sysPermsSnap.data();
             const saved = sysData[cleanUser] || sysData[cred.user.uid] || sysData[underscoreUser];
             if (saved && typeof saved === 'object') {
+              const isExt = saved.accountType === 'external' || profileData?.accountType === 'external';
+              const extType = saved.externalType || profileData?.externalType || '';
+              const isCommOrCustom = extType === 'commission' || extType === 'custom';
+
               profileData = {
                 ...(profileData || {}),
                 ...saved,
+                accountType: isExt ? 'external' : (profileData?.accountType || saved.accountType || 'internal'),
+                externalType: extType,
                 permissions: saved.permissions || profileData?.permissions || {},
                 notifications: saved.notifications || profileData?.notifications || {},
-                workplace: saved.workplace || profileData?.workplace,
-                department: saved.department || profileData?.department,
-                externalEntity: saved.externalEntity !== undefined ? saved.externalEntity : profileData?.externalEntity,
-                externalEntities: saved.externalEntities !== undefined ? saved.externalEntities : profileData?.externalEntities,
-                externalType: saved.externalType !== undefined ? saved.externalType : profileData?.externalType,
-                assignedBranch: saved.assignedBranch !== undefined ? saved.assignedBranch : profileData?.assignedBranch,
+                workplace: (saved.externalEntity && isCommOrCustom) ? saved.externalEntity : (saved.workplace || profileData?.workplace || ''),
+                department: (saved.externalEntity && isCommOrCustom) ? saved.externalEntity : (saved.department || profileData?.department || ''),
+                externalEntity: saved.externalEntity !== undefined ? saved.externalEntity : (profileData?.externalEntity || ''),
+                externalEntities: (Array.isArray(saved.externalEntities) && saved.externalEntities.length > 0) ? saved.externalEntities : (profileData?.externalEntities || (saved.externalEntity ? [saved.externalEntity] : [])),
+                assignedBranch: isCommOrCustom ? '' : (saved.assignedBranch !== undefined ? saved.assignedBranch : (profileData?.assignedBranch || '')),
                 permissionsCustomized: true,
               };
             }
@@ -77,17 +82,28 @@ export default function LoginPage() {
 
         try {
           const sanitizedSync = sanitizeUserRoleAndPermissions(profileData);
-          await setDoc(doc(db, 'users_login', cred.user.uid), { 
+          const extType = profileData.externalType || '';
+          const isCommOrCustom = extType === 'commission' || extType === 'custom';
+          const freshBranch = isCommOrCustom ? '' : (profileData.assignedBranch || '');
+          const syncDoc = { 
             ...sanitizedSync, 
             uid: cred.user.uid,
-            workplace: profileData.workplace || profileData.department || '',
-            department: profileData.department || profileData.workplace || '',
+            username: cleanUser,
+            email: finalEmail,
+            accountType: profileData.accountType || 'internal',
+            externalType: extType,
+            workplace: (profileData.externalEntity && isCommOrCustom) ? profileData.externalEntity : (profileData.workplace || profileData.department || ''),
+            department: (profileData.externalEntity && isCommOrCustom) ? profileData.externalEntity : (profileData.department || profileData.workplace || ''),
             externalEntity: profileData.externalEntity || '',
-            externalEntities: profileData.externalEntities || [],
-            externalType: profileData.externalType || '',
-            assignedBranch: profileData.assignedBranch || '',
+            externalEntities: profileData.externalEntities || (profileData.externalEntity ? [profileData.externalEntity] : []),
+            assignedBranch: freshBranch,
+            _localUpdated: Date.now(),
             updatedAt: new Date().toISOString() 
-          }, { merge: true });
+          };
+          await setDoc(doc(db, 'users_login', cred.user.uid), syncDoc, { merge: true });
+          if (cleanUser && cleanUser !== cred.user.uid) {
+            await setDoc(doc(db, 'users_login', cleanUser), syncDoc, { merge: true }).catch(() => null);
+          }
         } catch {}
       }
 

@@ -1292,46 +1292,55 @@ export function getUserExternalEntity(user: any): string {
         return '';
     }
 
-    // 1. إذا كان نوع الحساب هيأة/قسم مركزي أو جهة مخصصة، الأولوية المطلقة للاسم المحدد
-    if (user.externalType === 'commission' || user.externalType === 'custom') {
-        if (user?.externalEntity && typeof user.externalEntity === 'string' && user.externalEntity.trim()) {
-            return user.externalEntity.trim();
-        }
-        if (Array.isArray(user?.externalEntities) && user.externalEntities.length > 0 && user.externalEntities[0]) {
-            return String(user.externalEntities[0]).trim();
-        }
-        if (user?.workplace && !isCoordinationDepartment(user.workplace)) {
-            return String(user.workplace).trim();
-        }
-        if (user?.department && !isCoordinationDepartment(user.department)) {
-            return String(user.department).trim();
-        }
-    }
+    const isCommissionOrCustom = user.externalType === 'commission' || user.externalType === 'custom';
 
-    // 2. إذا كانت هناك جهة خارجية صريحة ومحددة externalEntity وليست فرعاً
+    // 1. الأولوية المطلقة للاسم المحدد صراحة في externalEntity
     if (user?.externalEntity && typeof user.externalEntity === 'string' && user.externalEntity.trim()) {
         const ent = user.externalEntity.trim();
+        // إذا كان نوع الحساب هيأة/قسم مركزي أو جهة مخصصة، نرجعه فوراً ودون أي تفكير في الفروع
+        if (isCommissionOrCustom) {
+            return ent;
+        }
+        // أو إذا لم يكن مصنفاً كفرع، نرجعه فوراً
         if (!ent.startsWith('فرع ') && !PROVINCIAL_BRANCHES.some(b => ent === b)) {
             return ent;
         }
+        return ent.startsWith('فرع ') ? ent : `فرع ${ent}`;
     }
 
-    // 3. إذا كان الموظف يتبع فرعاً توزيعياً محدداً
-    if (user?.assignedBranch && String(user.assignedBranch).trim()) {
-        const cleanB = String(user.assignedBranch).trim().replace(/^فرع\s+/, '');
-        return `فرع ${cleanB}`;
+    // 2. مصفوفة الجهات الخارجية
+    if (Array.isArray(user?.externalEntities) && user.externalEntities.length > 0 && user.externalEntities[0]) {
+        const ent0 = String(user.externalEntities[0]).trim();
+        if (ent0) {
+            if (isCommissionOrCustom) return ent0;
+            if (!ent0.startsWith('فرع ') && !PROVINCIAL_BRANCHES.some(b => ent0 === b)) {
+                return ent0;
+            }
+            return ent0.startsWith('فرع ') ? ent0 : `فرع ${ent0}`;
+        }
     }
 
-    // 4. استخراج الفرع من مكان العمل أو القسم (إذا كان مصنفاً كفرع)
-    if (user?.externalType === 'branch' || !user?.externalType) {
+    // 3. إذا كان نوع الحساب هيأة مركزية أو جهة مخصصة، نعتمد مكان العمل أو القسم مباشرة
+    if (isCommissionOrCustom) {
+        const wp = String(user?.workplace || '').trim();
+        if (wp && !isCoordinationDepartment(wp)) return wp;
+        const dp = String(user?.department || '').trim();
+        if (dp && !isCoordinationDepartment(dp)) return dp;
+    }
+
+    // 4. إذا كان الموظف يتبع فرعاً توزيعياً محدداً (فقط إذا لم يكن نوع الحساب هيأة مركزية أو جهة مخصصة)
+    if (!isCommissionOrCustom) {
+        if (user?.assignedBranch && String(user.assignedBranch).trim()) {
+            const cleanB = String(user.assignedBranch).trim().replace(/^فرع\s+/, '');
+            return `فرع ${cleanB}`;
+        }
+
+        // 5. استخراج الفرع من مكان العمل أو القسم
         const branch = extractBranchFromWorkplace(user?.workplace || user?.department);
         if (branch) return `فرع ${branch}`;
     }
 
-    // 5. مسار الاحتياط العام
-    if (user?.externalEntity && typeof user.externalEntity === 'string' && user.externalEntity.trim()) {
-        return user.externalEntity.trim();
-    }
+    // 6. مسار الاحتياط العام
     const list = getUserExternalEntities(user);
     if (list.length > 0) return list[0];
     if (user?.workplace && !isCoordinationDepartment(user.workplace)) {

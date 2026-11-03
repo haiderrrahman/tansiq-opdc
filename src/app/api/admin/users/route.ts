@@ -450,19 +450,33 @@ export async function POST(req: NextRequest) {
       Object.keys(updateData).forEach(k => {
         if (updateData[k] === undefined) delete updateData[k];
       });
+      updateData._localUpdated = Date.now();
 
       await saveUserDoc(uid, updateData);
 
       // Sync any duplicate docs in users_login for the same employee (e.g. haider.hadi vs haider_hadi vs Auth UID)
+      let resolvedAuthUid = '';
       try {
         const uLower = username.toLowerCase();
         const uUnder = uLower.replace(/\./g, '_');
         const uDot = uLower.replace(/_/g, '.');
         const offId = String(official?.id || '').toLowerCase();
+
+        // فحص ومزامنة حساب Firebase Auth المباشر بالبريد الإلكتروني
+        if (adminAuth) {
+          try {
+            const authRecord = await adminAuth.getUserByEmail(`${uLower}@opdc.local`).catch(() => null);
+            if (authRecord && authRecord.uid) {
+              resolvedAuthUid = authRecord.uid;
+              await saveUserDoc(authRecord.uid, updateData);
+            }
+          } catch (_) {}
+        }
+
         if (adminDb) {
           const allSnap = await adminDb.collection('users_login').get();
           for (const d of allSnap.docs) {
-            if (d.id === uid) continue;
+            if (d.id === uid || d.id === resolvedAuthUid) continue;
             const dData = d.data();
             const dId = d.id.toLowerCase();
             const dUser = String(dData.username || '').trim().toLowerCase();
@@ -470,6 +484,7 @@ export async function POST(req: NextRequest) {
             const matched =
               (uLower && (dId === uLower || dId === uUnder || dId === uDot || dUser === uLower || dUser === uUnder || dUser === uDot)) ||
               (offId && (dId === offId || dUser === offId || dOff === offId)) ||
+              (resolvedAuthUid && d.id === resolvedAuthUid) ||
               (body.name && isNameMatch(dData.name || dData.displayName || '', body.name));
             if (matched) {
               const existD = d.data() || {};
@@ -506,6 +521,9 @@ export async function POST(req: NextRequest) {
             _localUpdated: Date.now()
           };
           const keysPayload: Record<string, any> = { [uid]: customEntry };
+          if (resolvedAuthUid) {
+            keysPayload[resolvedAuthUid] = customEntry;
+          }
           if (username) {
             keysPayload[username.toLowerCase()] = customEntry;
             keysPayload[username.toLowerCase().replace(/\./g, '_')] = customEntry;

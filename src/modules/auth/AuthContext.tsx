@@ -81,13 +81,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
       const applyResolvedProfile = (rawProfileData: any) => {
         if (!active) return;
-        const sanitized = sanitizeUserRoleAndPermissions({
+        const isCommOrCustom = rawProfileData?.externalType === 'commission' || rawProfileData?.externalType === 'custom';
+        const rawResolved = {
           ...baseUser,
           ...rawProfileData,
-        });
+          ...(isCommOrCustom ? {
+            assignedBranch: '',
+            workplace: rawProfileData?.externalEntity || rawProfileData?.workplace || '',
+            department: rawProfileData?.externalEntity || rawProfileData?.department || '',
+          } : {})
+        };
+        const sanitized = sanitizeUserRoleAndPermissions(rawResolved);
         const fullUser = {
           ...baseUser,
           ...sanitized,
+          ...(isCommOrCustom ? { assignedBranch: '' } : {}),
           isActive: sanitized.isActive !== false,
           getIdToken: getTokenHelper,
         };
@@ -108,7 +116,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           externalEntity: sanitized.externalEntity || '',
           externalEntities: Array.isArray(sanitized.externalEntities) ? sanitized.externalEntities : (sanitized.externalEntity ? [sanitized.externalEntity] : []),
           isExternalEntity: Boolean(sanitized.isExternalEntity),
-          assignedBranch: sanitized.assignedBranch || '',
+          assignedBranch: isCommOrCustom ? '' : (sanitized.assignedBranch || ''),
           assignedReportKey: sanitized.assignedReportKey || 'none',
           reportAccessLevel: sanitized.reportAccessLevel || 'edit',
           isActive: true,
@@ -173,45 +181,39 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             const sysData = sysPermsSnap.data();
             const saved = sysData[cleanUsername] || sysData[firebaseUser.uid] || sysData[underscoreUsername];
             if (saved && typeof saved === 'object') {
-              const dataTime = data?._localUpdated || (data?.updatedAt?.seconds ? data.updatedAt.seconds * 1000 : (data?.updatedAt ? new Date(data.updatedAt).getTime() : 0));
-              const savedTime = saved?._localUpdated || (saved?.updatedAt?.seconds ? saved.updatedAt.seconds * 1000 : (saved?.updatedAt ? new Date(saved.updatedAt).getTime() : 0));
+              const isExt = saved.accountType === 'external' || data?.accountType === 'external';
+              const extType = saved.externalType || data?.externalType || '';
+              const isCommOrCustom = extType === 'commission' || extType === 'custom';
 
-              if (savedTime > dataTime) {
-                // saved is strictly newer than data
-                data = {
-                  ...(data || {}),
-                  ...saved,
-                  permissions: saved.permissions || data?.permissions || {},
-                  notifications: saved.notifications || data?.notifications || {},
-                  workplace: saved.workplace !== undefined ? saved.workplace : data?.workplace,
-                  department: saved.department !== undefined ? saved.department : data?.department,
-                  externalEntity: saved.externalEntity !== undefined ? saved.externalEntity : data?.externalEntity,
-                  externalEntities: saved.externalEntities !== undefined ? saved.externalEntities : data?.externalEntities,
-                  externalType: saved.externalType !== undefined ? saved.externalType : data?.externalType,
-                  assignedBranch: saved.assignedBranch !== undefined ? saved.assignedBranch : data?.assignedBranch,
-                  permissionsCustomized: true,
-                };
-              } else {
-                // data is newer or equal: keep data's fresh workplace, entity, and branch
-                data = {
-                  ...(saved || {}),
-                  ...(data || {}),
-                  permissions: (data?.permissions && Object.keys(data.permissions).length > 0) ? data.permissions : (saved.permissions || {}),
-                  notifications: data?.notifications || saved.notifications || {},
-                  workplace: data?.workplace || saved?.workplace || '',
-                  department: data?.department || saved?.department || '',
-                  externalEntity: data?.externalEntity !== undefined ? data.externalEntity : (saved?.externalEntity || ''),
-                  externalEntities: (Array.isArray(data?.externalEntities) && data.externalEntities.length > 0) ? data.externalEntities : (saved?.externalEntities || []),
-                  externalType: data?.externalType !== undefined ? data.externalType : (saved?.externalType || ''),
-                  assignedBranch: data?.assignedBranch !== undefined ? data.assignedBranch : (saved?.assignedBranch || ''),
-                  permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized),
-                };
-              }
+              data = {
+                ...(saved || {}),
+                ...(data || {}),
+                accountType: isExt ? 'external' : (data?.accountType || saved.accountType || 'internal'),
+                externalType: extType,
+                permissions: (data?.permissions && Object.keys(data.permissions).length > 0) ? data.permissions : (saved.permissions || {}),
+                notifications: data?.notifications || saved.notifications || {},
+                externalEntity: (saved.externalEntity && isExt) ? saved.externalEntity : (data?.externalEntity || saved?.externalEntity || ''),
+                externalEntities: (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 && isExt) ? saved.externalEntities : (data?.externalEntities || (saved?.externalEntity ? [saved.externalEntity] : [])),
+                workplace: (saved.externalEntity && isCommOrCustom) ? saved.externalEntity : (data?.workplace || saved?.workplace || ''),
+                department: (saved.externalEntity && isCommOrCustom) ? saved.externalEntity : (data?.department || saved?.department || ''),
+                assignedBranch: isCommOrCustom ? '' : (saved.assignedBranch !== undefined ? saved.assignedBranch : (data?.assignedBranch || '')),
+                permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized),
+              };
 
-              // إذا كان الحساب يتبع هيأة مركزية أو جهة مخصصة، يجب تفريغ الفرع التوزيعي لمنع بقاء أي فرع قديم
-              if (data?.externalType === 'commission' || data?.externalType === 'custom') {
-                data.assignedBranch = '';
-              }
+              // مزامنة فورية للمستندين (UID واسم المستخدم) لضمان اتساق البيانات اللحظي
+              try {
+                const syncDoc = {
+                  ...data,
+                  uid: firebaseUser.uid,
+                  username: cleanUsername,
+                  _localUpdated: Date.now(),
+                  updatedAt: new Date().toISOString()
+                };
+                await setDoc(doc(db, 'users_login', firebaseUser.uid), syncDoc, { merge: true });
+                if (cleanUsername && cleanUsername !== firebaseUser.uid) {
+                  await setDoc(doc(db, 'users_login', cleanUsername), syncDoc, { merge: true }).catch(() => null);
+                }
+              } catch (_) {}
             }
           }
         } catch (_) {}

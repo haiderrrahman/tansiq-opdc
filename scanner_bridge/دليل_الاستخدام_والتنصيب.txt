@@ -48,3 +48,4 @@
 - يعمل على ويندوز 10 وويندوز 11 (32 و 64 بت).
 - يدعم جميع الماركات: Canon, HP, Epson, Brother, Ricoh, Fujitsu, Xerox.
 - يدعم التوصيل عبر كابل USB أو عبر شبكة الشركة (Network Scanner).
+

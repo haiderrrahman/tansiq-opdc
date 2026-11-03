@@ -340,9 +340,17 @@ export default function Home() {
     const primarySource = (profileTime >= dbTime && profile) ? profile : (dbUserData || profile || user || {});
     const secondarySource = (primarySource === profile) ? (dbUserData || {}) : (profile || {});
 
+    const isCommOrCustom = primarySource?.externalType === 'commission' || primarySource?.externalType === 'custom' || secondarySource?.externalType === 'commission' || secondarySource?.externalType === 'custom';
+    const activeExternalEntity = primarySource?.externalEntity || secondarySource?.externalEntity || '';
+
     const raw = {
       ...secondarySource,
       ...primarySource,
+      ...(isCommOrCustom ? {
+        assignedBranch: '',
+        workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
+        department: activeExternalEntity || primarySource.department || secondarySource.department || '',
+      } : {}),
       permissions: profile?.permissionsCustomized
         ? profile.permissions
         : (primarySource.permissions || secondarySource.permissions || {}),
