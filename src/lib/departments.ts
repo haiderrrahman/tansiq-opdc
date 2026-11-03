@@ -925,9 +925,6 @@ export function normalizeEntityString(str?: string): string {
 /**
  * فحص ما إذا كان النص أو التشكيل يتبع قسم التنسيق والمتابعة المركزي
  */
-/**
- * فحص ما إذا كان النص أو التشكيل يتبع قسم التنسيق والمتابعة المركزي
- */
 export function isCoordinationDepartment(deptOrWorkplace?: any): boolean {
     if (!deptOrWorkplace) return false;
     const str = Array.isArray(deptOrWorkplace) ? deptOrWorkplace.join(' ') : String(deptOrWorkplace);
@@ -935,10 +932,23 @@ export function isCoordinationDepartment(deptOrWorkplace?: any): boolean {
     const clean = str.trim();
     const norm = normalizeEntityString(clean);
 
+    // استبعاد فوري إذا كان النص يمثل هيأة خارجية أو فرعاً توزيعياً صريحاً (مثل هيأة توزيع بغداد، فرع واسط، هيأة التفتيش...)
+    const isExplicitExternalEntity = 
+        clean.startsWith('فرع ') ||
+        (clean.startsWith('هيأة ') && !clean.includes('تنسيق')) ||
+        (clean.startsWith('هيئة ') && !clean.includes('تنسيق')) ||
+        EXTERNAL_HEADQUARTERS_COMMISSIONS.some(c => norm === normalizeEntityString(c)) ||
+        EXTERNAL_PROVINCIAL_BRANCHES.some(b => norm === normalizeEntityString(b));
+
+    // إذا كان الكيان فرعاً أو هيأة خارجية صريحة، ولا يحتوي على لفظ "شعبة" أو "قسم التنسيق"، فهو ليس قسماً داخلياً أبداً
+    if (isExplicitExternalEntity && !clean.includes('شعبة') && !clean.includes('قسم التنسيق')) {
+        return false;
+    }
+
     // 1. فحص مباشر لقائمة شعب القسم الرسمية
     for (const d of OFFICIAL_COORDINATION_DIVISIONS) {
         const normD = normalizeEntityString(d);
-        if (norm === normD || norm.includes(normD) || normD.includes(norm)) {
+        if (norm === normD || norm.includes(normD)) {
             return true;
         }
     }
@@ -946,7 +956,7 @@ export function isCoordinationDepartment(deptOrWorkplace?: any): boolean {
     // 2. فحص قائمة التشكيلات الموسعة لقسم التنسيق
     for (const d of ALL_COORDINATION_DIVISIONS) {
         const normD = normalizeEntityString(d);
-        if (norm === normD || norm.includes(normD) || normD.includes(norm)) {
+        if (norm === normD || norm.includes(normD)) {
             return true;
         }
     }
@@ -1110,9 +1120,11 @@ export function matchSingleCoordinationDivision(raw?: string): string | null {
 
     // 9. شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد
     if (
-        n.includes('مركزيه') || 
+        n.includes('متابعه مركزيه') || 
+        n.includes('المتابعه المركزيه') || 
+        (n.includes('مركزيه') && (n.includes('شعبه') || n.includes('قسم التنسيق'))) ||
         n.includes('مقر الشركه') || 
-        n.includes('توزيع بغداد') ||
+        (n.includes('توزيع بغداد') && (n.includes('شعبه') || n.includes('متابعه') || n.includes('وحده'))) ||
         n.includes('النقل الثقيل')
     ) {
         return 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد';
@@ -1287,8 +1299,11 @@ export function extractBranchFromWorkplace(workplace?: string): string {
  */
 export function getUserExternalEntity(user: any): string {
     if (!user) return '';
-    // إذا كان الموظف داخلياً في قسم التنسيق، فليس له جهة خارجية
-    if (user.accountType === 'internal' || (!user.accountType && isCoordinationDepartment(user.department || user.workplace))) {
+    // إذا كان الموظف داخلياً في قسم التنسيق صراحة، فليس له جهة خارجية
+    if (user.accountType === 'internal') {
+        return '';
+    }
+    if (!user.accountType && isCoordinationDepartment(user.department || user.workplace) && !user.isExternalEntity && !user.externalEntity) {
         return '';
     }
 
@@ -1323,15 +1338,15 @@ export function getUserExternalEntity(user: any): string {
         }
     }
 
-    // 3. مكان العمل أو القسم للهيئات المركزية والجهات المخصصة
-    if (isCommissionOrCustom) {
+    // 3. مكان العمل أو القسم للهيئات المركزية والجهات المخصصة أو أي حساب خارجي
+    if (isCommissionOrCustom || user.accountType === 'external' || user.isExternalEntity) {
         const wp = String(user?.workplace || '').trim();
         if (wp && !isCoordinationDepartment(wp)) return wp;
         const dp = String(user?.department || '').trim();
         if (dp && !isCoordinationDepartment(dp)) return dp;
     }
 
-    // 4. فرع توزيعي محدد فقط إذا كان نوع الحساب branch
+    // 4. فرع توزيعي محدد فقط إذا كان نوع الحساب branch حصراً
     if (user.externalType === 'branch') {
         if (user?.assignedBranch && String(user.assignedBranch).trim()) {
             const cleanB = String(user.assignedBranch).trim().replace(/^فرع\s+/, '');

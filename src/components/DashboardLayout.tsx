@@ -163,20 +163,32 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const secondarySource = (primarySource === profile) ? (dbUserData || {}) : (profile || {});
 
     const isCommOrCustom = primarySource?.externalType === 'commission' || primarySource?.externalType === 'custom' || secondarySource?.externalType === 'commission' || secondarySource?.externalType === 'custom';
-    const activeExternalEntity = primarySource?.externalEntity || secondarySource?.externalEntity || '';
+    const isExt = Boolean(primarySource?.accountType === 'external' || secondarySource?.accountType === 'external' || primarySource?.isExternalEntity || secondarySource?.isExternalEntity || isCommOrCustom || primarySource?.externalEntity || secondarySource?.externalEntity);
+    const activeExternalEntity = primarySource?.externalEntity || secondarySource?.externalEntity || (isCommOrCustom ? (primarySource.workplace || secondarySource.workplace || primarySource.department || secondarySource.department) : '') || '';
 
     const raw = {
       ...secondarySource,
       ...primarySource,
-      ...(isCommOrCustom ? {
-        assignedBranch: '',
-        workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
-        department: activeExternalEntity || primarySource.department || secondarySource.department || '',
+      ...(isExt ? {
+        accountType: 'external',
+        isExternalEntity: true,
+        externalEntity: activeExternalEntity,
+        externalEntities: activeExternalEntity ? [activeExternalEntity] : (primarySource.externalEntities || secondarySource.externalEntities || []),
+        ...(isCommOrCustom ? {
+          assignedBranch: '',
+          workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
+          department: activeExternalEntity || primarySource.department || secondarySource.department || '',
+        } : {
+          workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
+        })
       } : {}),
-      permissions: profile?.permissionsCustomized
+      permissions: (profile?.permissions && Object.keys(profile.permissions).length > 0)
         ? profile.permissions
         : (primarySource.permissions || secondarySource.permissions || {}),
-      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized),
+      notifications: (profile?.notifications && Object.keys(profile.notifications).length > 0)
+        ? profile.notifications
+        : (primarySource.notifications || secondarySource.notifications || {}),
+      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized || (profile?.permissions && Object.keys(profile.permissions).length > 0)),
     };
     return sanitizeUserRoleAndPermissions(raw);
   }, [dbUserData, profile, user]);

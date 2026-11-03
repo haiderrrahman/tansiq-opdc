@@ -37,6 +37,7 @@ export default function TheatricalMorningStatusAlert() {
     return Boolean(
       effectiveUser?.accountType === 'external' ||
       effectiveUser?.isExternalEntity === true ||
+      effectiveUser?.externalEntity ||
       effectiveUser?.externalType === 'commission' ||
       effectiveUser?.externalType === 'custom' ||
       effectiveUser?.externalType === 'branch' ||
@@ -149,11 +150,12 @@ export default function TheatricalMorningStatusAlert() {
         soundEffects.playTheatricalChime();
       } catch (e) {}
     }
-  }, [user, todayDate, statuses, userDivision, pathname, isCentralAdmin, pendingCount]);
+  }, [user, isExternal, todayDate, statuses, userDivision, pathname, isCentralAdmin, pendingCount]);
 
   // الاستماع للحدث اليدوي لفتح التنبيه
   useEffect(() => {
     const handleManualOpen = () => {
+      if (isExternal) return;
       setIsOpen(true);
       try {
         soundEffects.playTheatricalChime();
@@ -161,7 +163,7 @@ export default function TheatricalMorningStatusAlert() {
     };
     window.addEventListener('openTheatricalMorningStatusAlert', handleManualOpen);
     return () => window.removeEventListener('openTheatricalMorningStatusAlert', handleManualOpen);
-  }, []);
+  }, [isExternal]);
 
   const handleSnooze = (minutes: number = 30) => {
     const snoozeKey = `opdc_morning_alert_snooze_${todayDate}`;

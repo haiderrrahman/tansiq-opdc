@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs } from 'firebase/firestore';
-import { createUserWithEmailAndPassword, getAuth as getClientAuth } from 'firebase/auth';
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, getAuth as getClientAuth } from 'firebase/auth';
 import { initializeApp as initClientApp, getApps as getClientApps } from 'firebase/app';
 import { 
   Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, 
@@ -17,7 +17,7 @@ import {
   RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, 
   BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, 
   CheckCircle, Check, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, 
-  TrendingUp, Globe, Filter, ChevronDown, Bell, BellOff, Sparkles, ShieldAlert, Edit3, Sun
+  TrendingUp, Globe, Filter, ChevronDown, Bell, BellOff, Sparkles, ShieldAlert, Edit3, Sun, Phone
 } from 'lucide-react';
 import { 
   normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, 
@@ -899,6 +899,7 @@ function UsersContent() {
   // حفظ بيانات المستخدم الأساسية لمنع فقدانها عند التنقل بين التبويبات
   const [formName, setFormName] = useState<string>('');
   const [formUsername, setFormUsername] = useState<string>('');
+  const [formPhone, setFormPhone] = useState<string>('');
   const [formPassword, setFormPassword] = useState<string>('');
   const [formRole, setFormRole] = useState<string>('employee');
   const [formUnit, setFormUnit] = useState<string>('');
@@ -1045,6 +1046,7 @@ function UsersContent() {
         const sanitizedEditing = sanitizeUserRoleAndPermissions(editingUser);
         setFormName(sanitizedEditing.name || '');
         setFormUsername(sanitizedEditing.username || '');
+        setFormPhone(sanitizedEditing.phone || sanitizedEditing.phoneNumber || '');
         setFormPassword('');
         setFormRole(sanitizedEditing.role || 'employee');
         setFormUnit(sanitizedEditing.unit || '');
@@ -1143,6 +1145,7 @@ function UsersContent() {
       // مستخدم جديد
       setFormName('');
       setFormUsername('');
+      setFormPhone('');
       setFormPassword('');
       setFormRole('employee');
       setFormUnit('');
@@ -1790,6 +1793,8 @@ function UsersContent() {
       const userPayload = {
         name,
         username,
+        phone: formPhone.trim(),
+        phoneNumber: formPhone.trim(),
         ...(officialStaff?.id ? { officialId: officialStaff.id } : {}),
         role,
         accountType: isInternalAccount ? 'internal' : 'external',
@@ -1836,6 +1841,8 @@ function UsersContent() {
           notifications: cleanNotifications,
           permissionsCustomized: true,
           preservePermissions: true,
+          phone: formPhone.trim(),
+          phoneNumber: formPhone.trim(),
           accountType: isInternalAccount ? 'internal' : 'external',
           externalType: isInternalAccount ? undefined : selectedExternalType,
           department: realWorkplace,
@@ -2075,14 +2082,87 @@ function UsersContent() {
           console.warn('API user creation fallback to secondary auth...', apiErr);
           const secAuth = getSecondaryAuth();
           const email = `${username}@opdc.local`;
-          const cred = await createUserWithEmailAndPassword(secAuth, email, password);
-          await setDoc(doc(db, 'users_login', cred.user.uid), {
-            ...userPayload,
-            email,
-            createdAt: serverTimestamp(),
-            createdBy: user?.uid || 'admin'
-          }, { merge: true });
-          await secAuth.signOut();
+          let targetUid = '';
+          try {
+            const cred = await createUserWithEmailAndPassword(secAuth, email, password);
+            targetUid = cred.user.uid;
+          } catch (authErr: any) {
+            const isEmailInUse = authErr?.code === 'auth/email-already-in-use' || String(authErr?.message).includes('email-already-in-use');
+            if (isEmailInUse) {
+              try {
+                const cred = await signInWithEmailAndPassword(secAuth, email, password);
+                targetUid = cred.user.uid;
+              } catch (_) {
+                try {
+                  const qDocs = await getDocs(query(collection(db, 'users_login'), where('email', '==', email)));
+                  if (!qDocs.empty) {
+                    targetUid = qDocs.docs[0].id;
+                  }
+                } catch (_) {}
+                if (!targetUid) targetUid = username;
+              }
+            } else {
+              throw authErr;
+            }
+          }
+
+          if (targetUid) {
+            const nowIso = new Date().toISOString();
+            await setDoc(doc(db, 'users_login', targetUid), {
+              ...userPayload,
+              email,
+              createdAt: serverTimestamp(),
+              updatedAt: nowIso,
+              _localUpdated: Date.now(),
+              createdBy: user?.uid || 'admin'
+            }, { merge: true });
+
+            if (username && username !== targetUid) {
+              await setDoc(doc(db, 'users_login', username), {
+                ...userPayload,
+                uid: targetUid,
+                email,
+                createdAt: serverTimestamp(),
+                updatedAt: nowIso,
+                _localUpdated: Date.now(),
+                createdBy: user?.uid || 'admin'
+              }, { merge: true }).catch(() => null);
+            }
+
+            // حفظ فوري ومؤكد في system_settings/custom_user_perms
+            try {
+              const customData = {
+                permissions: cleanPermissions,
+                notifications: cleanNotifications,
+                permissionsCustomized: true,
+                preservePermissions: true,
+                phone: formPhone.trim(),
+                phoneNumber: formPhone.trim(),
+                accountType: isInternalAccount ? 'internal' : 'external',
+                externalType: isInternalAccount ? undefined : selectedExternalType,
+                department: realWorkplace,
+                workplace: realWorkplace,
+                externalEntity,
+                externalEntities,
+                assignedBranch: (!isInternalAccount && selectedExternalType === 'branch') ? (assignedBranch || '') : '',
+                updatedAt: nowIso,
+                _localUpdated: Date.now(),
+                updatedBy: user?.uid || 'admin',
+              };
+              const sysPermsRef = doc(db, 'system_settings', 'custom_user_perms');
+              const keysPayload: Record<string, any> = {
+                [targetUid]: customData,
+                [username]: customData,
+                [username.toLowerCase().replace(/\./g, '_')]: customData,
+                [username.toLowerCase().replace(/_/g, '.')]: customData,
+              };
+              const normN = normalizeArabic(cleanPersonName(name));
+              if (normN) keysPayload[normN] = customData;
+              await setDoc(sysPermsRef, keysPayload, { merge: true });
+            } catch (_) {}
+          }
+
+          try { await secAuth.signOut(); } catch (_) {}
           createSuccess = true;
         }
 
@@ -2380,7 +2460,15 @@ function UsersContent() {
                           </div>
                         </td>
 
-                        <td className="p-4 text-slate-400 font-mono text-xs">{u.username || u.email?.split('@')[0] || '-'}</td>
+                        <td className="p-4 text-slate-400 font-mono text-xs">
+                          <div>{u.username || u.email?.split('@')[0] || '-'}</div>
+                          {(u.phone || u.phoneNumber) && (
+                            <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1 font-mono">
+                              <Phone className="w-3 h-3 shrink-0" />
+                              <span dir="ltr">{u.phone || u.phoneNumber}</span>
+                            </div>
+                          )}
+                        </td>
 
                         <td className="p-4">
                           <div className="text-slate-800 dark:text-white text-xs">{u.jobTitle || '-'}</div>
@@ -2863,6 +2951,25 @@ function UsersContent() {
                           placeholder="مثال: بكالوريوس هندسة، دبلوم، ماجستير..."
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" 
                         />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+                          <span>رقم الهاتف / الموبايل للموظف (للتواصل الإداري السريع)</span>
+                          <span className="text-[10px] font-bold text-amber-500">ميزة جديدة 📞</span>
+                        </label>
+                        <div className="relative">
+                          <input 
+                            name="phone" 
+                            type="tel"
+                            value={formPhone}
+                            onChange={(e) => setFormPhone(e.target.value)}
+                            placeholder="مثال: 07701234567 أو 07801234567" 
+                            className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-amber-500 font-mono pr-10" 
+                            dir="ltr" 
+                          />
+                          <Phone className="w-4 h-4 text-amber-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
                       </div>
                     </div>
                   </div>

@@ -179,19 +179,37 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           const sysPermsSnap = await getDoc(doc(db, 'system_settings', 'custom_user_perms'));
           if (sysPermsSnap.exists()) {
             const sysData = sysPermsSnap.data();
-            const saved = sysData[cleanUsername] || sysData[firebaseUser.uid] || sysData[underscoreUsername];
+            const dotUsername = cleanUsername.replace(/_/g, '.');
+            const saved = 
+              sysData[cleanUsername] || 
+              sysData[firebaseUser.uid] || 
+              sysData[underscoreUsername] || 
+              sysData[dotUsername] ||
+              (data?.name ? sysData[String(data.name).trim()] : undefined) ||
+              (data?.officialId ? sysData[String(data.officialId).toLowerCase()] : undefined);
+
             if (saved && typeof saved === 'object') {
               const savedTime = saved._localUpdated || (saved.updatedAt?.seconds ? saved.updatedAt.seconds * 1000 : (saved.updatedAt ? new Date(saved.updatedAt).getTime() : 0));
               const dataTime = data?._localUpdated || (data?.updatedAt?.seconds ? data.updatedAt.seconds * 1000 : (data?.updatedAt ? new Date(data.updatedAt).getTime() : 0));
               const isSavedNewer = savedTime >= dataTime || !data;
 
-              const isExt = isSavedNewer 
-                ? (saved.accountType === 'external') 
-                : (data?.accountType === 'external' || saved.accountType === 'external');
+              const isExt = Boolean(
+                saved.accountType === 'external' || 
+                data?.accountType === 'external' ||
+                saved.isExternalEntity ||
+                data?.isExternalEntity ||
+                saved.externalEntity ||
+                data?.externalEntity
+              );
+
               const extType = isSavedNewer 
                 ? (saved.externalType || data?.externalType || '') 
                 : (data?.externalType || saved.externalType || '');
               const isCommOrCustom = extType === 'commission' || extType === 'custom';
+
+              const activeExtEntity = (isSavedNewer && saved.externalEntity) 
+                ? saved.externalEntity 
+                : (data?.externalEntity || saved?.externalEntity || saved?.workplace || data?.workplace || '');
 
               const baseObj = isSavedNewer ? { ...(data || {}), ...(saved || {}) } : { ...(saved || {}), ...(data || {}) };
 
@@ -199,14 +217,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 ...baseObj,
                 accountType: isExt ? 'external' : (baseObj.accountType || 'internal'),
                 externalType: extType,
-                permissions: (isSavedNewer && saved.permissions) ? saved.permissions : (data?.permissions || saved.permissions || {}),
-                notifications: (isSavedNewer && saved.notifications) ? saved.notifications : (data?.notifications || saved.notifications || {}),
-                externalEntity: (isSavedNewer && saved.externalEntity) ? saved.externalEntity : (data?.externalEntity || saved?.externalEntity || ''),
-                externalEntities: (isSavedNewer && Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0) ? saved.externalEntities : (data?.externalEntities || (saved?.externalEntity ? [saved.externalEntity] : [])),
-                workplace: isCommOrCustom ? (saved.externalEntity || data?.externalEntity || baseObj.workplace || '') : baseObj.workplace,
-                department: isCommOrCustom ? (saved.externalEntity || data?.externalEntity || baseObj.department || '') : baseObj.department,
-                assignedBranch: isCommOrCustom ? '' : (isSavedNewer ? (saved.assignedBranch !== undefined ? saved.assignedBranch : '') : (data?.assignedBranch || saved?.assignedBranch || '')),
-                permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized),
+                isExternalEntity: isExt,
+                permissions: (saved.permissions && Object.keys(saved.permissions).length > 0) ? saved.permissions : (data?.permissions || {}),
+                notifications: (saved.notifications && Object.keys(saved.notifications).length > 0) ? saved.notifications : (data?.notifications || {}),
+                externalEntity: isExt ? activeExtEntity : '',
+                externalEntities: isExt ? (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 ? saved.externalEntities : (activeExtEntity ? [activeExtEntity] : [])) : [],
+                workplace: (isExt && isCommOrCustom && activeExtEntity) ? activeExtEntity : baseObj.workplace,
+                department: (isExt && isCommOrCustom && activeExtEntity) ? activeExtEntity : baseObj.department,
+                assignedBranch: (isExt && !isCommOrCustom) ? (saved.assignedBranch !== undefined ? saved.assignedBranch : (data?.assignedBranch || '')) : '',
+                permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized || (saved.permissions && Object.keys(saved.permissions).length > 0)),
+                preservePermissions: true,
               };
 
               // مزامنة فورية للمستندين (UID واسم المستخدم) لضمان اتساق البيانات اللحظي

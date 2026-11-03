@@ -765,7 +765,12 @@ export function sanitizeUserRoleAndPermissions<T extends Record<string, any>>(us
   if (!userDoc) return userDoc;
 
   // الحفاظ المطلق على الصلاحيات والإشعارات المخصصة التي حددها المبرمج لأي حساب
-  if (userDoc.permissionsCustomized === true || userDoc.preservePermissions === true) {
+  const hasExistingPerms = Boolean(
+    userDoc.permissions && 
+    typeof userDoc.permissions === 'object' && 
+    Object.keys(userDoc.permissions).length > 0
+  );
+  if (userDoc.permissionsCustomized === true || userDoc.preservePermissions === true || hasExistingPerms) {
     const rawRole = String(userDoc.role || '').trim().toLowerCase();
     const isProg = isProgrammerRole(userDoc);
     const cleanRole = isProg ? 'admin' : (rawRole === 'admin' || rawRole === 'programmer' ? (officialArg?.role || 'employee') : rawRole);

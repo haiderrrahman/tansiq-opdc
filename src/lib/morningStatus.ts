@@ -238,15 +238,14 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
       return (
         norm.includes('متابعه مركزيه') ||
         norm.includes('متابعة مركزية') ||
-        norm.includes('المركزية') ||
-        norm.includes('المركزيه') ||
-        norm.includes('مقر الشركه') ||
-        norm.includes('مقر الشركة') ||
+        norm.includes('شعبة المتابعة المركزية') ||
+        norm.includes('شعبه المتابعه المركزيه') ||
+        (norm.includes('مقر الشركه') && (norm.includes('متابعة') || norm.includes('شعبة') || norm.includes('تنسيق'))) ||
+        (norm.includes('مقر الشركة') && (norm.includes('متابعة') || norm.includes('شعبة') || norm.includes('تنسيق'))) ||
         norm.includes('المتابعة الفنية لبغداد') ||
         norm.includes('المتابعة الفنية لهيأة توزيع بغداد') ||
         (norm.includes('توزيع بغداد') && (norm.includes('متابعة') || norm.includes('شعبة'))) ||
-        (norm.includes('مستودع') && (norm.includes('متابعة') || norm.includes('شعبة'))) ||
-        (norm.includes('مركز') && !norm.includes('الجنوب') && !norm.includes('الغرب') && !norm.includes('الفرات') && !norm.includes('خارج'))
+        (norm.includes('مستودع') && (norm.includes('متابعة') || norm.includes('شعبة')))
       );
     case 'southern':
       return norm.includes('جنوب') || norm.includes('بصر') || norm.includes('ميسان') || norm.includes('ذي قار') || norm.includes('ناصر');

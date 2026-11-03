@@ -70,9 +70,69 @@ function LogisticsContent() {
 
   useEffect(() => {
     if (!user) return;
-    const unsub = onSnapshot(doc(db, 'users_login', user.uid), (d) => { if(d.exists()) setDbUser(d.data()); });
-    return () => unsub();
+    const cleanUser = (user.username || user.email?.split('@')[0] || '').toLowerCase().trim();
+    const unsubs: Array<() => void> = [];
+
+    const u1 = onSnapshot(doc(db, 'users_login', user.uid), (d) => {
+      if (d.exists()) setDbUser((prev: any) => ({ ...(prev || {}), ...d.data() }));
+    });
+    unsubs.push(u1);
+
+    if (cleanUser && cleanUser !== user.uid) {
+      const u2 = onSnapshot(doc(db, 'users_login', cleanUser), (d) => {
+        if (d.exists()) setDbUser((prev: any) => ({ ...(prev || {}), ...d.data() }));
+      });
+      unsubs.push(u2);
+    }
+
+    const u3 = onSnapshot(doc(db, 'system_settings', 'custom_user_perms'), (snap) => {
+      if (snap.exists()) {
+        const sys = snap.data() || {};
+        const saved = sys[user.uid] || sys[cleanUser] || sys[cleanUser.replace(/\./g, '_')] || sys[cleanUser.replace(/_/g, '.')];
+        if (saved && typeof saved === 'object') {
+          setDbUser((prev: any) => ({ ...(prev || {}), ...saved, _localUpdated: Date.now() }));
+        }
+      }
+    });
+    unsubs.push(u3);
+
+    return () => unsubs.forEach(u => u());
   }, [user]);
+
+  const effectiveUser = React.useMemo(() => {
+    const primarySource = profile || dbUser || user || {};
+    const secondarySource = (primarySource === profile) ? (dbUser || {}) : (profile || {});
+
+    const isCommOrCustom = primarySource?.externalType === 'commission' || primarySource?.externalType === 'custom' || secondarySource?.externalType === 'commission' || secondarySource?.externalType === 'custom';
+    const isExt = Boolean(primarySource?.accountType === 'external' || secondarySource?.accountType === 'external' || primarySource?.isExternalEntity || secondarySource?.isExternalEntity || isCommOrCustom || primarySource?.externalEntity || secondarySource?.externalEntity);
+    const activeExternalEntity = primarySource?.externalEntity || secondarySource?.externalEntity || (isCommOrCustom ? (primarySource.workplace || secondarySource.workplace || primarySource.department || secondarySource.department) : '') || '';
+
+    const raw = {
+      ...secondarySource,
+      ...primarySource,
+      ...(isExt ? {
+        accountType: 'external',
+        isExternalEntity: true,
+        externalEntity: activeExternalEntity,
+        externalEntities: activeExternalEntity ? [activeExternalEntity] : (primarySource.externalEntities || secondarySource.externalEntities || []),
+        ...(isCommOrCustom ? {
+          assignedBranch: '',
+          workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
+          department: activeExternalEntity || primarySource.department || secondarySource.department || '',
+        } : {
+          workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
+        })
+      } : {}),
+      permissions: (profile?.permissions && Object.keys(profile.permissions).length > 0)
+        ? profile.permissions
+        : (primarySource.permissions || secondarySource.permissions || {}),
+      notifications: (profile?.notifications && Object.keys(profile.notifications).length > 0)
+        ? profile.notifications
+        : (primarySource.notifications || secondarySource.notifications || {}),
+      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized || (profile?.permissions && Object.keys(profile.permissions).length > 0)),
+    };
+    return sanitizeUserRoleAndPermissions(raw);
+  }, [dbUser, profile, user]);
 
   // الاشتراك الآمن بالعدادات الحية لكافة أقسام الشعبة
   useEffect(() => {
@@ -154,15 +214,6 @@ function LogisticsContent() {
   }, []);
 
   if (loading || !user) return null;
-  const rawEffectiveUser = dbUser
-    ? {
-        ...profile,
-        ...dbUser,
-        permissions: profile?.permissionsCustomized ? profile.permissions : (dbUser.permissions || profile?.permissions || {}),
-        permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized),
-      }
-    : (profile || user || {});
-  const effectiveUser = sanitizeUserRoleAndPermissions(rawEffectiveUser);
 
   const isProgrammer = isProgrammerRole(effectiveUser);
   const isTopLeader = isTopDepartmentLeadership(effectiveUser);
@@ -557,12 +608,12 @@ function LogisticsContent() {
            </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'committees' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><CommitteesTab dbUser={dbUser} user={user} DEPARTMENTS={DEPARTMENTS} /></div>}
-        {!unauthorizedTab && activeTab === 'generators' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><GeneratorsTab dbUser={dbUser} user={user} /></div>}
-        {!unauthorizedTab && activeTab === 'electronic_systems' && <div className="rounded-3xl p-3 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ElectronicSystemsTab dbUser={dbUser} user={user} theme={theme} /></div>}
-        {!unauthorizedTab && activeTab === 'minister' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="minister" /></div>}
-        {!unauthorizedTab && activeTab === 'deputy' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} type="deputy" /></div>}
-        {!unauthorizedTab && activeTab === 'archive' && <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ArchivesTab dbUser={dbUser} theme={theme} /></div>}
+        {!unauthorizedTab && activeTab === 'committees' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><CommitteesTab dbUser={effectiveUser} user={user} DEPARTMENTS={DEPARTMENTS} /></div>}
+        {!unauthorizedTab && activeTab === 'generators' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><GeneratorsTab dbUser={effectiveUser} user={user} /></div>}
+        {!unauthorizedTab && activeTab === 'electronic_systems' && <div className="rounded-3xl p-3 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ElectronicSystemsTab dbUser={effectiveUser} user={user} theme={theme} /></div>}
+        {!unauthorizedTab && activeTab === 'minister' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={effectiveUser} DEPARTMENTS={DEPARTMENTS} type="minister" /></div>}
+        {!unauthorizedTab && activeTab === 'deputy' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={effectiveUser} DEPARTMENTS={DEPARTMENTS} type="deputy" /></div>}
+        {!unauthorizedTab && activeTab === 'archive' && <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ArchivesTab dbUser={effectiveUser} theme={theme} /></div>}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('logistics_stationery') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">

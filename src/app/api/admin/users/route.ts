@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { db as clientDb } from '@/lib/firebase';
-import { collection as clientCollection, getDocs as clientGetDocs, doc as clientDoc, setDoc as clientSetDoc, updateDoc as clientUpdateDoc } from 'firebase/firestore';
+import { collection as clientCollection, getDocs as clientGetDocs, getDoc as clientGetDoc, doc as clientDoc, setDoc as clientSetDoc, updateDoc as clientUpdateDoc } from 'firebase/firestore';
 import { isCoordinationDepartment, isProgrammerRole } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import {
@@ -131,11 +131,65 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // قراءة السجل الدائم المركزي system_settings/custom_user_perms لدمج الصلاحيات والإشعارات المخصصة
+    let customUserPerms: Record<string, any> = {};
+    try {
+      const adminDb = getAdminDb();
+      const sysSnap = await adminDb.collection('system_settings').doc('custom_user_perms').get();
+      if (sysSnap.exists) {
+        customUserPerms = sysSnap.data() || {};
+      }
+    } catch (_) {
+      try {
+        const snap = await clientGetDoc(clientDoc(clientDb, 'system_settings', 'custom_user_perms'));
+        if (snap.exists()) {
+          customUserPerms = snap.data() || {};
+        }
+      } catch (_) {}
+    }
+
     if (!users || users.length === 0) {
       users = buildSeededUsersFromStaff();
-    } else {
-      users = users.map((u: any) => sanitizeUserRoleAndPermissions(u));
     }
+
+    users = users.map((u: any) => {
+      const uId = String(u.id || '').trim().toLowerCase();
+      const uUid = String(u.uid || '').trim().toLowerCase();
+      const uUser = String(u.username || '').trim().toLowerCase();
+      const uOff = String(u.officialId || '').trim().toLowerCase();
+      const uCleanName = cleanPersonName(u.name || u.displayName || '');
+      
+      const savedCustom = 
+        customUserPerms[uId] || 
+        customUserPerms[uUid] || 
+        customUserPerms[uUser] || 
+        customUserPerms[uUser.replace(/\./g, '_')] || 
+        customUserPerms[uUser.replace(/_/g, '.')] || 
+        customUserPerms[uOff] || 
+        (uCleanName ? customUserPerms[uCleanName] : undefined);
+
+      let merged = { ...u };
+      if (savedCustom && typeof savedCustom === 'object') {
+        merged = {
+          ...merged,
+          permissions: (savedCustom.permissions && Object.keys(savedCustom.permissions).length > 0) ? savedCustom.permissions : merged.permissions,
+          notifications: (savedCustom.notifications && Object.keys(savedCustom.notifications).length > 0) ? savedCustom.notifications : (merged.notifications || {}),
+          permissionsCustomized: true,
+          preservePermissions: true,
+          accountType: savedCustom.accountType || merged.accountType,
+          externalType: savedCustom.externalType || merged.externalType,
+          externalEntity: savedCustom.externalEntity || merged.externalEntity,
+          externalEntities: savedCustom.externalEntities || merged.externalEntities,
+          assignedBranch: savedCustom.assignedBranch !== undefined ? savedCustom.assignedBranch : merged.assignedBranch,
+          department: savedCustom.department || merged.department,
+          workplace: savedCustom.workplace || merged.workplace,
+          assignedReportKey: savedCustom.assignedReportKey || merged.assignedReportKey,
+          reportAccessLevel: savedCustom.reportAccessLevel || merged.reportAccessLevel,
+          isExternalEntity: savedCustom.isExternalEntity !== undefined ? savedCustom.isExternalEntity : merged.isExternalEntity,
+        };
+      }
+      return sanitizeUserRoleAndPermissions(merged);
+    });
 
     users.sort((a: any, b: any) => {
       const aTime = a.createdAt?.seconds || (a.createdAt ? new Date(a.createdAt).getTime() / 1000 : 0) || 0;
@@ -275,6 +329,8 @@ export async function POST(req: NextRequest) {
           unit: body.unit || '',
           jobTitle: body.jobTitle || '',
           education: body.education || '',
+          phone: body.phone || body.phoneNumber || '',
+          phoneNumber: body.phoneNumber || body.phone || '',
           workTraining: body.workTraining || '',
           permissions: createPermissions,
           permissionsCustomized: true,
@@ -304,6 +360,8 @@ export async function POST(req: NextRequest) {
               notifications: createNotifications,
               permissionsCustomized: true,
               preservePermissions: true,
+              phone: payload.phone,
+              phoneNumber: payload.phoneNumber,
               accountType: payload.accountType,
               externalType: payload.externalType,
               department: payload.department,
@@ -421,6 +479,8 @@ export async function POST(req: NextRequest) {
         unit: body.unit || '',
         jobTitle: body.jobTitle || '',
         education: body.education || '',
+        phone: body.phone || body.phoneNumber || '',
+        phoneNumber: body.phoneNumber || body.phone || '',
         workTraining: body.workTraining || '',
         permissions: cleanPermissions,
         permissionsCustomized: true,
@@ -507,6 +567,8 @@ export async function POST(req: NextRequest) {
             notifications: cleanNotifications,
             permissionsCustomized: true,
             preservePermissions: true,
+            phone: updateData.phone,
+            phoneNumber: updateData.phoneNumber,
             accountType: updateData.accountType,
             externalType: updateData.externalType,
             department: updateData.department,

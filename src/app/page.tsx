@@ -309,6 +309,8 @@ export default function Home() {
   useEffect(() => {
     if (user?.uid) {
       const unsubs: Array<() => void> = [];
+      const cleanUser = (user.username || user.email?.split('@')[0] || '').toLowerCase().trim();
+
       const u1 = onSnapshot(doc(db, 'users_login', user.uid), (docSnap) => {
         if (docSnap.exists()) {
           const data = sanitizeUserRoleAndPermissions(docSnap.data());
@@ -317,8 +319,8 @@ export default function Home() {
       }, () => {});
       unsubs.push(u1);
 
-      if (user.username && user.username !== user.uid) {
-        const u2 = onSnapshot(doc(db, 'users_login', user.username), (docSnap) => {
+      if (cleanUser && cleanUser !== user.uid) {
+        const u2 = onSnapshot(doc(db, 'users_login', cleanUser), (docSnap) => {
           if (docSnap.exists()) {
             const data = sanitizeUserRoleAndPermissions(docSnap.data());
             setDbUserData((prev: any) => ({ ...(prev || {}), ...data }));
@@ -326,6 +328,18 @@ export default function Home() {
         }, () => {});
         unsubs.push(u2);
       }
+
+      // استماع لحظي لسجل الصلاحيات المخصصة لضمان التحديث الفوري المباشر
+      const u3 = onSnapshot(doc(db, 'system_settings', 'custom_user_perms'), (snap) => {
+        if (snap.exists()) {
+          const sys = snap.data() || {};
+          const saved = sys[user.uid] || sys[cleanUser] || sys[cleanUser.replace(/\./g, '_')] || sys[cleanUser.replace(/_/g, '.')];
+          if (saved && typeof saved === 'object') {
+            setDbUserData((prev: any) => ({ ...(prev || {}), ...saved, _localUpdated: Date.now() }));
+          }
+        }
+      }, () => {});
+      unsubs.push(u3);
 
       return () => {
         unsubs.forEach(u => u());
@@ -341,20 +355,32 @@ export default function Home() {
     const secondarySource = (primarySource === profile) ? (dbUserData || {}) : (profile || {});
 
     const isCommOrCustom = primarySource?.externalType === 'commission' || primarySource?.externalType === 'custom' || secondarySource?.externalType === 'commission' || secondarySource?.externalType === 'custom';
-    const activeExternalEntity = primarySource?.externalEntity || secondarySource?.externalEntity || '';
+    const isExt = Boolean(primarySource?.accountType === 'external' || secondarySource?.accountType === 'external' || primarySource?.isExternalEntity || secondarySource?.isExternalEntity || isCommOrCustom || primarySource?.externalEntity || secondarySource?.externalEntity);
+    const activeExternalEntity = primarySource?.externalEntity || secondarySource?.externalEntity || (isCommOrCustom ? (primarySource.workplace || secondarySource.workplace || primarySource.department || secondarySource.department) : '') || '';
 
     const raw = {
       ...secondarySource,
       ...primarySource,
-      ...(isCommOrCustom ? {
-        assignedBranch: '',
-        workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
-        department: activeExternalEntity || primarySource.department || secondarySource.department || '',
+      ...(isExt ? {
+        accountType: 'external',
+        isExternalEntity: true,
+        externalEntity: activeExternalEntity,
+        externalEntities: activeExternalEntity ? [activeExternalEntity] : (primarySource.externalEntities || secondarySource.externalEntities || []),
+        ...(isCommOrCustom ? {
+          assignedBranch: '',
+          workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
+          department: activeExternalEntity || primarySource.department || secondarySource.department || '',
+        } : {
+          workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
+        })
       } : {}),
-      permissions: profile?.permissionsCustomized
+      permissions: (profile?.permissions && Object.keys(profile.permissions).length > 0)
         ? profile.permissions
         : (primarySource.permissions || secondarySource.permissions || {}),
-      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized),
+      notifications: (profile?.notifications && Object.keys(profile.notifications).length > 0)
+        ? profile.notifications
+        : (primarySource.notifications || secondarySource.notifications || {}),
+      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized || (profile?.permissions && Object.keys(profile.permissions).length > 0)),
     };
     return sanitizeUserRoleAndPermissions(raw);
   }, [dbUserData, profile, user]);
