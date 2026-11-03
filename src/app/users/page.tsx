@@ -861,37 +861,23 @@ function UsersContent() {
   const [selectedExternalType, setSelectedExternalType] = useState<'branch' | 'commission' | 'custom'>('commission');
   const [selectedBranch, setSelectedBranch] = useState<string>(EXTERNAL_PROVINCIAL_BRANCHES[0]);
 
-  // قائمة الهيئات والأقسام المركزية والفروع التوزيعية الموحدة في الشركة
+  // قائمة الهيئات والأقسام المركزية والفروع التوزيعية المعتمدة في الشركة (دون فرض أي عناصر قديمة)
   const [headquartersCommissions, setHeadquartersCommissions] = useState<string[]>(() => {
-    let base = [...EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES];
     if (typeof window !== 'undefined') {
       try {
         const saved = localStorage.getItem('opdc_headquarters_commissions_v2') || localStorage.getItem('opdc_headquarters_commissions_v1');
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            const set = new Set(parsed);
-            base.forEach(b => set.add(b));
-            return Array.from(set);
+            return parsed;
           }
         }
       } catch (_) {}
     }
-    return base;
+    return [...EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES];
   });
 
-  const [selectedCommission, setSelectedCommission] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('opdc_headquarters_commissions_v2') || localStorage.getItem('opdc_headquarters_commissions_v1');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed[0]) return parsed[0];
-        }
-      } catch (_) {}
-    }
-    return EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES[0] || 'هيأة توزيع بغداد';
-  });
+  const [selectedCommission, setSelectedCommission] = useState<string>('');
 
   // حالات نافذة إدارة الهيئات والأقسام المركزية (تعديل - حذف - إضافة)
   const [showCommissionsManager, setShowCommissionsManager] = useState(false);
@@ -1021,26 +1007,15 @@ function UsersContent() {
     showToast('تم حفظ التعديل بنجاح', 'success');
   };
 
-  // حذف هيأة أو قسم مركزي
+  // حذف هيأة أو قسم مركزي أو فرع
   const handleDeleteCommission = async (indexToDelete: number) => {
     const nameToDelete = headquartersCommissions[indexToDelete];
     const updated = headquartersCommissions.filter((_, idx) => idx !== indexToDelete);
     await saveHeadquartersCommissionsList(updated);
     if (selectedCommission === nameToDelete) {
-      setSelectedCommission(updated[0] || '');
+      setSelectedCommission('');
     }
     showToast(`تم حذف "${nameToDelete}" من القائمة`, 'success');
-  };
-
-  // استعادة القائمة الافتراضية الموحدة
-  const handleResetDefaultCommissions = async () => {
-    if (typeof window !== 'undefined' && !window.confirm('هل أنت متأكد من استعادة القائمة الافتراضية الأصلية للهيئات والأقسام والفروع التوزيعية؟')) {
-      return;
-    }
-    const defaults = [...EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES];
-    await saveHeadquartersCommissionsList(defaults);
-    setSelectedCommission(defaults[0] || 'هيأة توزيع بغداد');
-    showToast('تمت استعادة القائمة الافتراضية بنجاح', 'success');
   };
 
   // تهيئة نموذج التعديل أو الإضافة
@@ -1093,7 +1068,7 @@ function UsersContent() {
               c.includes(normalizedTarget) ||
               (normalizedTarget.startsWith('فرع ') && c.includes(normalizedTarget.replace(/^فرع\s+/, '')))
             );
-            setSelectedCommission(matchedC || normalizedTarget || headquartersCommissions[0] || 'هيأة توزيع بغداد');
+            setSelectedCommission(matchedC || normalizedTarget || '');
           }
         }
 
@@ -1147,7 +1122,7 @@ function UsersContent() {
       setSelectedDivision(OFFICIAL_COORDINATION_DIVISIONS[0]);
       setSelectedExternalType('commission');
       setSelectedBranch(EXTERNAL_PROVINCIAL_BRANCHES[0]);
-      setSelectedCommission(headquartersCommissions[0] || 'هيأة توزيع بغداد');
+      setSelectedCommission('');
       setCustomEntityText('');
       setUserPermissions({});
       setUserNotifications({});
@@ -1723,13 +1698,30 @@ function UsersContent() {
         externalEntities = [];
       } else {
         if (selectedExternalType === 'custom') {
-          realWorkplace = customEntityText.trim() || 'جهة خارجية';
+          const customName = customEntityText.trim();
+          if (!customName) {
+            const err = 'يرجى كتابة اسم الجهة الخارجية بدقة (هذا الحقل إلزامي)';
+            setModalTab('basic');
+            setModalError(err);
+            showToast(err, 'error');
+            setSaving(false);
+            return;
+          }
+          realWorkplace = customName;
           assignedBranch = '';
-          externalEntity = realWorkplace;
-          externalEntities = [realWorkplace];
+          externalEntity = customName;
+          externalEntities = [customName];
         } else {
           // الهيئات والاقسام المركزية والفروع التوزيعية في الشركة (القائمة الموحدة)
-          const chosen = (selectedCommission || headquartersCommissions[0] || 'هيأة توزيع بغداد').trim();
+          const chosen = (selectedCommission || '').trim();
+          if (!chosen) {
+            const err = 'يرجى اختيار جهة العمل (الهيأة أو القسم أو الفرع التوزيعي) - هذا الحقل إلزامي';
+            setModalTab('basic');
+            setModalError(err);
+            showToast(err, 'error');
+            setSaving(false);
+            return;
+          }
           const isBaghdad = chosen === 'فرع بغداد' || chosen === 'فرع توزيع بغداد' || chosen === 'هيأة توزيع بغداد';
           const normalizedChosen = isBaghdad ? 'هيأة توزيع بغداد' : chosen;
           const isBranchEntity = isBaghdad || normalizedChosen.startsWith('فرع ');
@@ -2870,8 +2862,11 @@ function UsersContent() {
                             <select
                               value={selectedCommission}
                               onChange={(e) => setSelectedCommission(e.target.value)}
-                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+                              className={`w-full bg-white dark:bg-slate-950 border rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none transition-all ${
+                                !selectedCommission ? 'border-amber-500/80 ring-2 ring-amber-500/30 text-amber-600 dark:text-amber-400' : 'border-slate-200 dark:border-slate-700 focus:border-amber-500'
+                              }`}
                             >
+                              <option value="">-- اختر الهيأة أو القسم المركزي أو الفرع التوزيعي (إلزامي) --</option>
                               {headquartersCommissions.map(c => (
                                 <option key={c} value={c}>{c}</option>
                               ))}
@@ -4127,21 +4122,14 @@ function UsersContent() {
             </div>
 
             {/* Footer */}
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 flex items-center justify-between gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={handleResetDefaultCommissions}
-                className="text-xs font-bold text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition underline underline-offset-4"
-              >
-                استعادة القائمة الافتراضية
-              </button>
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 flex items-center justify-end gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setShowCommissionsManager(false);
                   setEditingCommissionIndex(null);
                 }}
-                className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-black shadow-md shadow-amber-600/20 transition"
+                className="px-6 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-black shadow-md shadow-amber-600/20 transition"
               >
                 تم والعودة للنموذج
               </button>
