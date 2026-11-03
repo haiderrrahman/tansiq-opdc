@@ -32,14 +32,15 @@ import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import BranchPositionsTab from '@/components/BranchPositionsTab';
+import CommitteesTab from '../logistics/components/CommitteesTab';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 import { useOrgChartLive, getLiveDivisionTitle, getLiveUnitTitle, getLiveUnitDesc } from '@/lib/orgChartUnits';
+import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, isCommitteeInDivision } from '@/lib/departments';
 
 function MiddleEuphratesContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -56,6 +57,7 @@ function MiddleEuphratesContent() {
     staffActivity: 0,
     archive: 0,
     stationery: 0,
+    committees: 0,
   });
 
   useEffect(() => {
@@ -96,12 +98,22 @@ function MiddleEuphratesContent() {
       setCounts((prev) => ({ ...prev, stationery: snap.size }));
     }, (err) => console.log('Middle Euphrates stationery listener error:', err));
 
+    const qCommittees = collection(db, 'committees');
+    const unsubCommittees = onSnapshot(qCommittees, (snap) => {
+      let cCnt = 0;
+      snap.forEach((d) => {
+        if (isCommitteeInDivision(d.data(), 'middle')) cCnt++;
+      });
+      setCounts((prev) => ({ ...prev, committees: cCnt }));
+    }, (err) => console.log('Middle Euphrates committees listener error:', err));
+
     return () => {
       unsubStaffMail();
       unsubStaffEval();
       unsubActivity();
       unsubArchive();
       unsubStationery();
+      unsubCommittees();
     };
   }, []);
 
@@ -157,13 +169,14 @@ function MiddleEuphratesContent() {
     stationery: 'middle_euphrates_stationery',
     instructions_circulars: 'middle_euphrates_instructions_circulars',
     forms: 'middle_euphrates_forms',
+    committees: 'committees',
   };
 
   let unauthorizedTab = false;
   if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'admin_archive'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'admin_archive', 'committees'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
@@ -263,6 +276,16 @@ function MiddleEuphratesContent() {
                       <HomeCard href="/departments/middle-euphrates?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
+                  <HomeCard 
+                    href="/departments/middle-euphrates?tab=committees" 
+                    theme={theme} 
+                    badge="وحدة اللجان التحقيقية" 
+                    count={counts.committees} 
+                    countLabel="أمر إداري ولجنة" 
+                    title="موقف اللجان التحقيقية والدائمية" 
+                    desc="متابعة وإدخال لجان فروع الديوانية، المثنى، كربلاء، النجف، وبابل وسحب التقارير" 
+                    icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} 
+                  />
                   {(canViewTab('middle_euphrates_admin') || canViewTab('middle_euphrates_products') || canViewTab('middle_euphrates_factories') || canViewTab('middle_euphrates_stations')) && (
                       <HomeCard href="/departments/middle-euphrates?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={24} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
@@ -281,6 +304,19 @@ function MiddleEuphratesContent() {
               departmentId="middle_euphrates" 
               departmentName="شعبة متابعة فروع الفرات الأوسط" 
               onBack={() => router.push('/departments/middle-euphrates?tab=home')} 
+            />
+          </div>
+        )}
+
+        {/* موقف اللجان التحقيقية والدائمية للشعبة بتصميم وحدة اللجان الموحد */}
+        {!unauthorizedTab && activeTab === 'committees' && (
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <CommitteesTab 
+              dbUser={effectiveUser} 
+              user={user} 
+              DEPARTMENTS={DEPARTMENTS} 
+              divisionScope="middle" 
+              divisionName="شعبة متابعة فروع الفرات الأوسط" 
             />
           </div>
         )}

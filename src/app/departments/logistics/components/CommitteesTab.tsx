@@ -100,7 +100,19 @@ import {
   type CommitteeItem,
   type CommitteeSubCase,
 } from '@/lib/committeesReports';
-import { isProgrammerRole, isExternalEntityUser, getUserExternalEntity, getUserExternalEntities, getMatchedExternalEntity, normalizeEntityString } from '@/lib/departments';
+import { 
+  isProgrammerRole, 
+  isExternalEntityUser, 
+  getUserExternalEntity, 
+  getUserExternalEntities, 
+  getMatchedExternalEntity, 
+  normalizeEntityString,
+  isCommitteeInDivision,
+  getBranchesForDivisionScope,
+  getDivisionKeyFromWorkplace,
+  DIVISION_BRANCH_MAP,
+  normalizeDivisionKey
+} from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
 import { OPDC_LOGO_DATA_URL } from '@/lib/opdcLogoBase64';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
@@ -662,12 +674,35 @@ function getCommitteeWorkflow(c: CommitteeItem): {
 export default function CommitteesTab({
   user,
   dbUser,
-  DEPARTMENTS = []
+  DEPARTMENTS = [],
+  divisionScope,
+  divisionName,
 }: {
   user: any;
   dbUser: any;
   DEPARTMENTS?: string[];
+  divisionScope?: 'logistics' | 'central' | 'middle' | 'middle_euphrates' | 'south' | 'southern' | 'western' | string;
+  divisionName?: string;
 }) {
+  const normDivisionScope = useMemo(() => {
+    return normalizeDivisionKey(divisionScope);
+  }, [divisionScope]);
+
+  const isDivisionView = Boolean(divisionScope && normDivisionScope !== 'logistics');
+  const divisionBranches = useMemo(() => {
+    return isDivisionView ? getBranchesForDivisionScope(normDivisionScope) : [];
+  }, [isDivisionView, normDivisionScope]);
+
+  // إمكانية التبديل بين عرض لجان الشعبة أو كافة اللجان المركزية (لمسؤولي الإدارة والمبرمج)
+  const [scopeFilterMode, setScopeFilterMode] = useState<'division' | 'all'>(() => {
+    return isDivisionView ? 'division' : 'all';
+  });
+
+  useEffect(() => {
+    if (isDivisionView) {
+      setScopeFilterMode('division');
+    }
+  }, [isDivisionView, normDivisionScope]);
   const [firestoreCommittees, setFirestoreCommittees] = useState<CommitteeItem[]>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -1360,11 +1395,20 @@ export default function CommitteesTab({
     return getCommitteeWorkflow(currentWorkflowItem);
   }, [currentWorkflowItem]);
 
-  // البيانات المحصورة وفق الصلاحيات (عزل بيانات الهيآت والأفرع الخارجية)
+  // البيانات المحصورة وفق الصلاحيات ونطاق الشعبة
   const scopedCommittees: CommitteeItem[] = useMemo(() => {
-    if (!isUserRestrictedToEntity) return allCommittees;
-    return allCommittees.filter((c) => isItemAccessibleToUser(c));
-  }, [allCommittees, isUserRestrictedToEntity, isItemAccessibleToUser]);
+    // 1. إذا كان المستخدم مقيداً بجهة معينة (مثل موظف فرع خارجي)
+    if (isUserRestrictedToEntity) {
+      return allCommittees.filter((c) => isItemAccessibleToUser(c));
+    }
+
+    // 2. إذا كان المكون معروضاً داخل شعبة معينة ونمط الفلترة هو الشعبة
+    if (isDivisionView && scopeFilterMode === 'division') {
+      return allCommittees.filter((c) => isCommitteeInDivision(c, normDivisionScope));
+    }
+
+    return allCommittees;
+  }, [allCommittees, isUserRestrictedToEntity, isItemAccessibleToUser, isDivisionView, scopeFilterMode, normDivisionScope]);
 
   // قائمة الشيتات والتبويبات المستوردة المحصورة بنطاق صلاحيات المستخدم حصراً
   const uniqueSheets = useMemo(() => {
@@ -1385,14 +1429,20 @@ export default function CommitteesTab({
       if (userExternalEntity) return [userExternalEntity];
     }
     const set = new Set<string>();
-    allCommittees.forEach((c) => {
+    // إضافة فروع الشعبة المعنية في الصدارة
+    if (isDivisionView && divisionBranches.length > 0) {
+      divisionBranches.forEach((b) => {
+        set.add(b.startsWith('فرع') ? b : `فرع ${b}`);
+      });
+    }
+    scopedCommittees.forEach((c) => {
       const wp = getSafeWorkplace(c);
       if (wp && wp !== '-') {
         set.add(wp);
       }
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
-  }, [allCommittees, isUserRestrictedToEntity, userExternalEntities, userExternalEntity]);
+  }, [scopedCommittees, isUserRestrictedToEntity, userExternalEntities, userExternalEntity, isDivisionView, divisionBranches]);
 
   // قائمة أنواع اللجان
   const uniqueTypes = useMemo(() => {
@@ -2957,9 +3007,18 @@ export default function CommitteesTab({
               }
             }
           } else {
+            const rawWp = getSafeWorkplace(item);
+            const assignedWp = isUserRestrictedToEntity 
+              ? (userExternalEntity || rawWp) 
+              : (rawWp || (isDivisionView && divisionBranches[0] ? (divisionBranches[0].startsWith('فرع') ? divisionBranches[0] : `فرع ${divisionBranches[0]}`) : 'مقر الشركة'));
+            const divKey = getDivisionKeyFromWorkplace(assignedWp);
+            const divFullName = DIVISION_BRANCH_MAP[divKey]?.divisionName || '';
+
             toInsert.push({
               ...item,
-              workplace: isUserRestrictedToEntity ? (userExternalEntity || getSafeWorkplace(item)) : getSafeWorkplace(item),
+              workplace: assignedWp,
+              division: divKey,
+              divisionName: divFullName,
               createdBy: user?.uid || currentDataEntrantName,
               createdByName: currentDataEntrantName,
               userEmail: user?.email || '',
@@ -3066,7 +3125,9 @@ export default function CommitteesTab({
           dgApproval: item.dgApproval || '',
           orderIssued: item.orderIssued || '',
           notes: item.notes || '',
-          workplace: isUserRestrictedToEntity ? (userExternalEntity || getSafeWorkplace(item)) : getSafeWorkplace(item),
+          workplace: item.workplace || (isUserRestrictedToEntity ? (userExternalEntity || getSafeWorkplace(item)) : getSafeWorkplace(item)),
+          division: item.division || getDivisionKeyFromWorkplace(item.workplace || (isUserRestrictedToEntity ? (userExternalEntity || getSafeWorkplace(item)) : getSafeWorkplace(item))),
+          divisionName: item.divisionName || (DIVISION_BRANCH_MAP[getDivisionKeyFromWorkplace(item.workplace || (isUserRestrictedToEntity ? (userExternalEntity || getSafeWorkplace(item)) : getSafeWorkplace(item)))]?.divisionName || ''),
           monthSection: item.monthSection || (extMn ? `شهر ${extMn}` : ''),
           permanentKey: item.permanentKey || '',
           permanentTitle: item.permanentTitle || '',
@@ -3449,16 +3510,47 @@ export default function CommitteesTab({
             </span>
             {isUserRestrictedToEntity
               ? `إدارة ومتابعة لجان (${userExternalEntity})`
-              : 'إدارة اللجان'}
+              : isDivisionView && scopeFilterMode === 'division'
+              ? `موقف اللجان التحقيقية والدائمية (${divisionName || 'الشعبة'})`
+              : 'إدارة اللجان التحقيقية والدائمية المركزية'}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
             {isUserRestrictedToEntity
               ? `إدخال وتحديث اللجان التحقيقية والدائمية والقضايا الفرعية وسحب التقارير الشاملة الخاصة بـ (${userExternalEntity})`
-              : 'متابعة الأوامر الإدارية واللجان التحقيقية والدائمية ولجان النزاهة والقضايا المشتقة'}
+              : isDivisionView && scopeFilterMode === 'division'
+              ? `متابعة وإدخال لجان فروع (${divisionBranches.join('، ')}) وتغذية الموقف المركزي تلقائياً`
+              : 'متابعة الأوامر الإدارية واللجان التحقيقية والدائمية ولجان النزاهة والقضايا المشتقة لكافة الفروع'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-start sm:justify-end">
+          {/* تبديل نطاق العرض للشعبة أو المركز (للمبرمج والإدارة) */}
+          {isDivisionView && (isProgrammer || isDivisionHead) && (
+            <div className="flex items-center bg-slate-100 dark:bg-slate-900/90 p-1 rounded-2xl border border-slate-200 dark:border-slate-700/60 text-xs font-black">
+              <button
+                type="button"
+                onClick={() => setScopeFilterMode('division')}
+                className={`px-3 py-1.5 rounded-xl transition-all ${
+                  scopeFilterMode === 'division'
+                    ? 'bg-cyan-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-white'
+                }`}
+              >
+                فروع الشعبة ({allCommittees.filter((c) => isCommitteeInDivision(c, normDivisionScope)).length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setScopeFilterMode('all')}
+                className={`px-3 py-1.5 rounded-xl transition-all ${
+                  scopeFilterMode === 'all'
+                    ? 'bg-slate-700 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-white'
+                }`}
+              >
+                كافة اللجان ({allCommittees.length})
+              </button>
+            </div>
+          )}
           {/* زر سحب / طباعة PDF المتزامن تماماً مع التبويب النشط */}
           <button
             type="button"
@@ -7063,6 +7155,8 @@ export default function CommitteesTab({
                     type: form.type.value,
                     subject: form.subject.value,
                     workplace: formWorkplace,
+                    division: getDivisionKeyFromWorkplace(formWorkplace),
+                    divisionName: DIVISION_BRANCH_MAP[getDivisionKeyFromWorkplace(formWorkplace)]?.divisionName || '',
                     status: form.status.value,
                     legalRecommendations: form.legalRecommendations.value,
                     dgApproval: form.dgApproval.value,
@@ -7312,8 +7406,8 @@ export default function CommitteesTab({
                           name="workplace"
                           required
                           list="departments-list"
-                          defaultValue={editingItem?.workplace || ''}
-                          placeholder="مثال: الهيأة القانونية / هيأة التفتيش..."
+                          defaultValue={editingItem?.workplace || (isDivisionView && divisionBranches[0] ? (divisionBranches[0].startsWith('فرع') ? divisionBranches[0] : `فرع ${divisionBranches[0]}`) : '')}
+                          placeholder={isDivisionView ? `مثال: ${divisionBranches.map(b => b.startsWith('فرع') ? b : `فرع ${b}`).join(' / ')}` : "مثال: الهيأة القانونية / هيأة التفتيش..."}
                           className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                         />
                         <datalist id="departments-list">

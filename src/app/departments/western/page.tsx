@@ -33,14 +33,15 @@ import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import BranchPositionsTab from '@/components/BranchPositionsTab';
+import CommitteesTab from '../logistics/components/CommitteesTab';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 import { useOrgChartLive, getLiveDivisionTitle, getLiveUnitTitle, getLiveUnitDesc } from '@/lib/orgChartUnits';
+import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, isCommitteeInDivision } from '@/lib/departments';
 
 function WesternContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -57,6 +58,7 @@ function WesternContent() {
     staffActivity: 0,
     archive: 0,
     stationery: 0,
+    committees: 0,
   });
 
   useEffect(() => {
@@ -97,12 +99,22 @@ function WesternContent() {
       setCounts((prev) => ({ ...prev, stationery: snap.size }));
     }, (err) => console.log('Western stationery listener error:', err));
 
+    const qCommittees = collection(db, 'committees');
+    const unsubCommittees = onSnapshot(qCommittees, (snap) => {
+      let cCnt = 0;
+      snap.forEach((d) => {
+        if (isCommitteeInDivision(d.data(), 'western')) cCnt++;
+      });
+      setCounts((prev) => ({ ...prev, committees: cCnt }));
+    }, (err) => console.log('Western committees listener error:', err));
+
     return () => {
       unsubStaffMail();
       unsubStaffEval();
       unsubActivity();
       unsubArchive();
       unsubStationery();
+      unsubCommittees();
     };
   }, []);
 
@@ -159,13 +171,14 @@ function WesternContent() {
     stationery: 'western_stationery',
     instructions_circulars: 'western_instructions_circulars',
     forms: 'western_forms',
+    committees: 'committees',
   };
 
   let unauthorizedTab = false;
   if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'admin_archive'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'admin_archive', 'committees'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
@@ -266,6 +279,16 @@ function WesternContent() {
                       <HomeCard href="/departments/western?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
+                  <HomeCard 
+                    href="/departments/western?tab=committees" 
+                    theme={theme} 
+                    badge="وحدة اللجان التحقيقية" 
+                    count={counts.committees} 
+                    countLabel="أمر إداري ولجنة" 
+                    title="موقف اللجان التحقيقية والدائمية" 
+                    desc="متابعة وإدخال لجان فروع ديالى، كركوك، الأنبار، صلاح الدين، والموصل وسحب التقارير" 
+                    icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} 
+                  />
                   {(canViewTab('western_admin') || canViewTab('western_products') || canViewTab('western_factories') || canViewTab('western_stations') || canViewTab('western_hse')) && (
                       <HomeCard href="/departments/western?tab=positions" theme={theme} badge="34 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={34} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات، والسلامة والبيئة HSE" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
@@ -284,6 +307,19 @@ function WesternContent() {
               departmentId="western" 
               departmentName="شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى" 
               onBack={() => router.push('/departments/western?tab=home')} 
+            />
+          </div>
+        )}
+
+        {/* موقف اللجان التحقيقية والدائمية للشعبة بتصميم وحدة اللجان الموحد */}
+        {!unauthorizedTab && activeTab === 'committees' && (
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <CommitteesTab 
+              dbUser={effectiveUser} 
+              user={user} 
+              DEPARTMENTS={DEPARTMENTS} 
+              divisionScope="western" 
+              divisionName="شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى" 
             />
           </div>
         )}

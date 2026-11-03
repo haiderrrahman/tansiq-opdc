@@ -34,7 +34,8 @@ import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import { isSupervisoryRole, isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory } from '@/lib/departments';
+import CommitteesTab from '../logistics/components/CommitteesTab';
+import { isSupervisoryRole, isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, isCommitteeInDivision } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { db } from '@/lib/firebase';
@@ -58,6 +59,7 @@ function CentralContent() {
     archive: 0,
     stationery: 0,
     inquiries: 0,
+    committees: 0,
   });
 
   useEffect(() => {
@@ -103,6 +105,15 @@ function CentralContent() {
       setCounts((prev) => ({ ...prev, inquiries: snap.size }));
     }, (err) => console.log('Central inquiries listener error:', err));
 
+    const qCommittees = collection(db, 'committees');
+    const unsubCommittees = onSnapshot(qCommittees, (snap) => {
+      let cCnt = 0;
+      snap.forEach((d) => {
+        if (isCommitteeInDivision(d.data(), 'central')) cCnt++;
+      });
+      setCounts((prev) => ({ ...prev, committees: cCnt }));
+    }, (err) => console.log('Central committees listener error:', err));
+
     return () => {
       unsubStaffMail();
       unsubStaffEval();
@@ -110,6 +121,7 @@ function CentralContent() {
       unsubArchive();
       unsubStationery();
       unsubInquiries();
+      unsubCommittees();
     };
   }, []);
 
@@ -191,6 +203,7 @@ function CentralContent() {
     stationery: 'central_stationery',
     instructions_circulars: 'central_instructions_circulars',
     forms: 'central_forms',
+    committees: 'committees',
   };
 
   let unauthorizedTab = false;
@@ -201,9 +214,9 @@ function CentralContent() {
       if (!hasInquiries && hasPositions) {
         unauthorizedTab = true;
       }
-    } else if (['positions', 'admin', 'products', 'factories', 'stations'].includes(activeTab)) {
-      const hasPositions = canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations');
-      if (!hasPositions) {
+    } else if (['positions', 'admin', 'products', 'factories', 'stations', 'committees'].includes(activeTab)) {
+      const hasPositions = canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations') || canViewTab('committees');
+      if (!hasPositions && activeTab !== 'committees') {
         unauthorizedTab = true;
       }
     } else {
@@ -213,7 +226,7 @@ function CentralContent() {
     if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
       unauthorizedTab = true;
     }
-    if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'inquiries', 'archive', 'admin_archive'].includes(activeTab)) {
+    if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'inquiries', 'archive', 'admin_archive', 'committees'].includes(activeTab)) {
       if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
         unauthorizedTab = true;
       }
@@ -356,6 +369,16 @@ function CentralContent() {
                       <HomeCard href="/departments/central?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
+                  <HomeCard 
+                    href="/departments/central?tab=committees" 
+                    theme={theme} 
+                    badge="وحدة اللجان التحقيقية" 
+                    count={counts.committees} 
+                    countLabel="أمر إداري ولجنة" 
+                    title="موقف اللجان التحقيقية والدائمية" 
+                    desc="متابعة وإدخال لجان هيأة توزيع بغداد ومقر الشركة وسحب التقارير" 
+                    icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} 
+                  />
                   {(canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories')) && (
                       <HomeCard href="/departments/central?tab=positions" theme={theme} badge="21 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={21} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل والدوائر" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
@@ -375,6 +398,19 @@ function CentralContent() {
               departmentId="central" 
               departmentName="شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد" 
               onBack={() => router.push('/departments/central?tab=home')} 
+            />
+          </div>
+        )}
+
+        {/* موقف اللجان التحقيقية والدائمية للشعبة بتصميم وحدة اللجان الموحد */}
+        {!unauthorizedTab && activeTab === 'committees' && (
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <CommitteesTab 
+              dbUser={effectiveUser} 
+              user={user} 
+              DEPARTMENTS={DEPARTMENTS} 
+              divisionScope="central" 
+              divisionName="شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد" 
             />
           </div>
         )}

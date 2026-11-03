@@ -32,14 +32,15 @@ import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import BranchPositionsTab from '@/components/BranchPositionsTab';
+import CommitteesTab from '../logistics/components/CommitteesTab';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 import { useOrgChartLive, getLiveDivisionTitle, getLiveUnitTitle, getLiveUnitDesc } from '@/lib/orgChartUnits';
+import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, isCommitteeInDivision } from '@/lib/departments';
 
 function SouthernContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -56,6 +57,7 @@ function SouthernContent() {
     staffActivity: 0,
     archive: 0,
     stationery: 0,
+    committees: 0,
   });
 
   useEffect(() => {
@@ -96,12 +98,22 @@ function SouthernContent() {
       setCounts((prev) => ({ ...prev, stationery: snap.size }));
     }, (err) => console.log('Southern stationery listener error:', err));
 
+    const qCommittees = collection(db, 'committees');
+    const unsubCommittees = onSnapshot(qCommittees, (snap) => {
+      let cCnt = 0;
+      snap.forEach((d) => {
+        if (isCommitteeInDivision(d.data(), 'south')) cCnt++;
+      });
+      setCounts((prev) => ({ ...prev, committees: cCnt }));
+    }, (err) => console.log('Southern committees listener error:', err));
+
     return () => {
       unsubStaffMail();
       unsubStaffEval();
       unsubActivity();
       unsubArchive();
       unsubStationery();
+      unsubCommittees();
     };
   }, []);
 
@@ -157,13 +169,14 @@ function SouthernContent() {
     stationery: 'southern_stationery',
     instructions_circulars: 'southern_instructions_circulars',
     forms: 'southern_forms',
+    committees: 'committees',
   };
 
   let unauthorizedTab = false;
   if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
     unauthorizedTab = true;
   }
-  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'admin_archive'].includes(activeTab)) {
+  if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'admin_archive', 'committees'].includes(activeTab)) {
     if (tabPermMap[activeTab] && !canViewTab(tabPermMap[activeTab])) {
       unauthorizedTab = true;
     }
@@ -263,6 +276,16 @@ function SouthernContent() {
                       <HomeCard href="/departments/southern?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
+                  <HomeCard 
+                    href="/departments/southern?tab=committees" 
+                    theme={theme} 
+                    badge="وحدة اللجان التحقيقية" 
+                    count={counts.committees} 
+                    countLabel="أمر إداري ولجنة" 
+                    title="موقف اللجان التحقيقية والدائمية" 
+                    desc="متابعة وإدخال لجان فروع البصرة، ميسان، ذي قار، وواسط وسحب التقارير" 
+                    icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} 
+                  />
                   {(canViewTab('southern_admin') || canViewTab('southern_products') || canViewTab('southern_factories') || canViewTab('southern_stations')) && (
                       <HomeCard href="/departments/southern?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={24} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
@@ -282,6 +305,19 @@ function SouthernContent() {
               departmentId="southern" 
               departmentName="شعبة متابعة المنطقة الجنوبية وفرع واسط" 
               onBack={() => router.push('/departments/southern?tab=home')} 
+            />
+          </div>
+        )}
+
+        {/* موقف اللجان التحقيقية والدائمية للشعبة بتصميم وحدة اللجان الموحد */}
+        {!unauthorizedTab && activeTab === 'committees' && (
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <CommitteesTab 
+              dbUser={effectiveUser} 
+              user={user} 
+              DEPARTMENTS={DEPARTMENTS} 
+              divisionScope="south" 
+              divisionName="شعبة متابعة المنطقة الجنوبية وفرع واسط" 
             />
           </div>
         )}

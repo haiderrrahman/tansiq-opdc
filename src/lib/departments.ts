@@ -1430,6 +1430,160 @@ export const PROVINCIAL_BRANCHES = [
     'الأنبار', 'نينوى', 'كركوك', 'صلاح الدين', 'ديالى'
 ];
 
+export interface DivisionBranchMapping {
+    divisionKey: string;
+    divisionId: string;
+    divisionName: string;
+    route: string;
+    branches: string[];
+    aliases: string[];
+}
+
+export const DIVISION_BRANCH_MAP: Record<string, DivisionBranchMapping> = {
+    central: {
+        divisionKey: 'central',
+        divisionId: 'central',
+        divisionName: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
+        route: '/departments/central',
+        branches: ['بغداد', 'هيأة توزيع بغداد', 'مقر الشركة', 'الهيئات والاقسام المركزية'],
+        aliases: ['بغداد', 'توزيع بغداد', 'هيأة توزيع بغداد', 'مقر الشركة', 'مركزية', 'المركزية']
+    },
+    middle: {
+        divisionKey: 'middle',
+        divisionId: 'middle-euphrates',
+        divisionName: 'شعبة متابعة فروع الفرات الأوسط',
+        route: '/departments/middle-euphrates',
+        branches: ['الديوانية', 'المثنى', 'كربلاء', 'النجف', 'بابل'],
+        aliases: [
+            'الديوانية', 'فرع الديوانية', 'القادسية',
+            'المثنى', 'فرع المثنى', 'السماوة',
+            'كربلاء', 'كربلاء المقدسة', 'فرع كربلاء', 'فرع كربلاء المقدسة',
+            'النجف', 'النجف الاشرف', 'النجف الأشرف', 'فرع النجف', 'فرع النجف الاشرف',
+            'بابل', 'فرع بابل', 'الحلة'
+        ]
+    },
+    south: {
+        divisionKey: 'south',
+        divisionId: 'southern',
+        divisionName: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
+        route: '/departments/southern',
+        branches: ['البصرة', 'ميسان', 'ذي قار', 'واسط'],
+        aliases: [
+            'البصرة', 'فرع البصرة',
+            'ميسان', 'فرع ميسان', 'العمارة',
+            'ذي قار', 'فرع ذي قار', 'الناصرية',
+            'واسط', 'فرع واسط', 'الكوت'
+        ]
+    },
+    western: {
+        divisionKey: 'western',
+        divisionId: 'western',
+        divisionName: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
+        route: '/departments/western',
+        branches: ['ديالى', 'كركوك', 'الأنبار', 'صلاح الدين', 'نينوى', 'الموصل'],
+        aliases: [
+            'ديالى', 'فرع ديالى', 'بعقوبة',
+            'كركوك', 'فرع كركوك',
+            'الانبار', 'الأنبار', 'فرع الانبار', 'فرع الأنبار', 'الرمادي',
+            'صلاح الدين', 'فرع صلاح الدين', 'تكريت',
+            'نينوى', 'الموصل', 'فرع نينوى', 'فرع الموصل'
+        ]
+    },
+    logistics: {
+        divisionKey: 'logistics',
+        divisionId: 'logistics',
+        divisionName: 'شعبة المتابعة اللوجستية',
+        route: '/departments/logistics',
+        branches: ['كافة الفروع والهيئات'],
+        aliases: []
+    }
+};
+
+/**
+ * جلب مفتاح الشعبة الموحد (e.g. 'central' | 'middle' | 'south' | 'western' | 'logistics')
+ */
+export function normalizeDivisionKey(keyOrId?: string): string {
+    if (!keyOrId) return 'logistics';
+    const k = keyOrId.toLowerCase().trim();
+    if (k === 'middle' || k === 'middle-euphrates' || k === 'middle_euphrates' || k.includes('فرات')) return 'middle';
+    if (k === 'south' || k === 'southern' || k.includes('جنوب')) return 'south';
+    if (k === 'west' || k === 'western' || k.includes('غرب')) return 'western';
+    if (k === 'central' || k.includes('مركز')) return 'central';
+    return 'logistics';
+}
+
+/**
+ * جلب فروع الشعبة المعنية
+ */
+export function getBranchesForDivisionScope(divisionKeyOrId?: string): string[] {
+    const normKey = normalizeDivisionKey(divisionKeyOrId);
+    return DIVISION_BRANCH_MAP[normKey]?.branches || [];
+}
+
+/**
+ * فحص ما إذا كانت اللجنة تخص فروع الشعبة المحددة
+ */
+export function isCommitteeInDivision(committee: any, divisionKeyOrId?: string): boolean {
+    if (!committee) return false;
+    const normKey = normalizeDivisionKey(divisionKeyOrId);
+    if (normKey === 'logistics' || normKey === 'all') return true;
+
+    const divConfig = DIVISION_BRANCH_MAP[normKey];
+    if (!divConfig) return true;
+
+    const wp = String(committee.workplace || committee.entity || '').trim();
+    const subj = String(committee.subject || committee.name || '').trim();
+    const members = String(committee.headAndMembers || committee.headName || '').trim();
+    const commDiv = String(committee.division || '').toLowerCase().trim();
+
+    // 1. تطابق صريح مع حقل division المخزن في اللجنة
+    if (commDiv === normKey || commDiv === divConfig.divisionId) return true;
+
+    // 2. فحص مكان العمل والأعضاء والموضوع مع أسماء فروع الشعبة
+    const textToScan = `${wp} ${members} ${subj}`.toLowerCase();
+    const cleanWp = wp.replace(/^فرع\s+/, '').trim();
+
+    // فحص مباشر مع قائمة الفروع
+    for (const b of divConfig.branches) {
+        const cleanB = b.replace(/^فرع\s+/, '').trim();
+        if (wp === b || wp.includes(b) || cleanWp === cleanB) return true;
+    }
+
+    // فحص مع الأسماء والبدائل (Aliases)
+    for (const alias of divConfig.aliases) {
+        if (wp.includes(alias)) return true;
+    }
+
+    // إذا كان مكان العمل غير محدد ولكن مذكور في سطر رئيس اللجنة
+    if (!wp || wp === '-' || wp === 'مقر العمل') {
+        for (const alias of divConfig.aliases) {
+            if (textToScan.includes(alias.toLowerCase())) return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * استخراج مفتاح الشعبة التابع لها الفرع أو مكان العمل تلقائياً
+ */
+export function getDivisionKeyFromWorkplace(workplace?: string): string {
+    if (!workplace) return 'central';
+    const clean = workplace.replace(/^فرع\s+/, '').trim().toLowerCase();
+
+    for (const [key, conf] of Object.entries(DIVISION_BRANCH_MAP)) {
+        if (key === 'logistics') continue;
+        for (const b of conf.branches) {
+            const cleanB = b.replace(/^فرع\s+/, '').trim().toLowerCase();
+            if (clean === cleanB || clean.includes(cleanB) || cleanB.includes(clean)) return key;
+        }
+        for (const alias of conf.aliases) {
+            if (clean.includes(alias.toLowerCase())) return key;
+        }
+    }
+    return 'central';
+}
+
 export function getDivisionForBranch(branchName: string): { divisionKey: string; route: string; label: string } {
     if (!branchName) return { divisionKey: 'south', route: '/departments/southern', label: 'شعبة متابعة المنطقة الجنوبية وفرع واسط' };
     const clean = branchName.replace(/^فرع\s+/, '').trim();
