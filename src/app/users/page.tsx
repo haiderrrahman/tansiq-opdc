@@ -1809,9 +1809,11 @@ function UsersContent() {
       };
 
       if (editingUser) {
+        const branchVal = (!isInternalAccount && selectedExternalType === 'branch') ? (assignedBranch || '') : '';
         // تحديث مباشر وفوري لقاعدة البيانات لمنع التعليق
         const directPayload: Record<string, any> = {
           ...userPayload,
+          assignedBranch: branchVal,
           permissions: cleanPermissions,
           notifications: cleanNotifications,
           permissionsCustomized: true,
@@ -1836,7 +1838,7 @@ function UsersContent() {
           workplace: realWorkplace,
           externalEntity,
           externalEntities,
-          assignedBranch,
+          assignedBranch: branchVal,
           updatedAt: nowIso,
           _localUpdated: Date.now(),
           updatedBy: user?.uid || 'admin',

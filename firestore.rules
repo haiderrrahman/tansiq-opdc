@@ -426,6 +426,9 @@ service cloud.firestore {
     match /daily_morning_status/{docId=**} {
       allow read, write: if true;
     }
+    match /{branchCol}/{docId=**} {
+      allow read, write: if branchCol.matches('.*_morning_status');
+    }
     match /admin_broadcast_responses/{docId} {
       allow read, create, update: if isSignedIn();
       allow delete: if isAdmin() || isDepartmentManager() || (isSignedIn() && (resource.data.senderId == request.auth.uid || resource.data.userId == request.auth.uid));

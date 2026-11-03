@@ -1295,17 +1295,19 @@ export function getUserExternalEntity(user: any): string {
     const isCommissionOrCustom = user.externalType === 'commission' || user.externalType === 'custom';
 
     // 1. الأولوية المطلقة للاسم المحدد صراحة في externalEntity
-    if (user?.externalEntity && typeof user.externalEntity === 'string' && user.externalEntity.trim()) {
-        const ent = user.externalEntity.trim();
-        // إذا كان نوع الحساب هيأة/قسم مركزي أو جهة مخصصة، نرجعه فوراً ودون أي تفكير في الفروع
+    const rawEntity = user?.externalEntity ? String(user.externalEntity).trim() : '';
+    if (rawEntity) {
         if (isCommissionOrCustom) {
-            return ent;
+            return rawEntity;
         }
-        // أو إذا لم يكن مصنفاً كفرع، نرجعه فوراً
-        if (!ent.startsWith('فرع ') && !PROVINCIAL_BRANCHES.some(b => ent === b)) {
-            return ent;
+        if (user.externalType === 'branch') {
+            return rawEntity.startsWith('فرع ') ? rawEntity : `فرع ${rawEntity}`;
         }
-        return ent.startsWith('فرع ') ? ent : `فرع ${ent}`;
+        // إذا لم يكن نوع الحساب فرعاً، نرجعه كما هو دون إضافة كلمة فرع
+        if (!rawEntity.startsWith('فرع ') && !PROVINCIAL_BRANCHES.some(b => rawEntity === b)) {
+            return rawEntity;
+        }
+        return rawEntity.startsWith('فرع ') ? rawEntity : `فرع ${rawEntity}`;
     }
 
     // 2. مصفوفة الجهات الخارجية
@@ -1313,6 +1315,7 @@ export function getUserExternalEntity(user: any): string {
         const ent0 = String(user.externalEntities[0]).trim();
         if (ent0) {
             if (isCommissionOrCustom) return ent0;
+            if (user.externalType === 'branch') return ent0.startsWith('فرع ') ? ent0 : `فرع ${ent0}`;
             if (!ent0.startsWith('فرع ') && !PROVINCIAL_BRANCHES.some(b => ent0 === b)) {
                 return ent0;
             }
@@ -1320,7 +1323,7 @@ export function getUserExternalEntity(user: any): string {
         }
     }
 
-    // 3. إذا كان نوع الحساب هيأة مركزية أو جهة مخصصة، نعتمد مكان العمل أو القسم مباشرة
+    // 3. مكان العمل أو القسم للهيئات المركزية والجهات المخصصة
     if (isCommissionOrCustom) {
         const wp = String(user?.workplace || '').trim();
         if (wp && !isCoordinationDepartment(wp)) return wp;
@@ -1328,27 +1331,25 @@ export function getUserExternalEntity(user: any): string {
         if (dp && !isCoordinationDepartment(dp)) return dp;
     }
 
-    // 4. إذا كان الموظف يتبع فرعاً توزيعياً محدداً (فقط إذا لم يكن نوع الحساب هيأة مركزية أو جهة مخصصة)
-    if (!isCommissionOrCustom) {
+    // 4. فرع توزيعي محدد فقط إذا كان نوع الحساب branch
+    if (user.externalType === 'branch') {
         if (user?.assignedBranch && String(user.assignedBranch).trim()) {
             const cleanB = String(user.assignedBranch).trim().replace(/^فرع\s+/, '');
             return `فرع ${cleanB}`;
         }
-
-        // 5. استخراج الفرع من مكان العمل أو القسم
         const branch = extractBranchFromWorkplace(user?.workplace || user?.department);
         if (branch) return `فرع ${branch}`;
     }
 
-    // 6. مسار الاحتياط العام
+    // 5. مسار الاحتياط العام
     const list = getUserExternalEntities(user);
     if (list.length > 0) return list[0];
-    if (user?.workplace && !isCoordinationDepartment(user.workplace)) {
-        return String(user.workplace).trim();
+
+    const wpFallback = String(user?.workplace || user?.department || '').trim();
+    if (wpFallback && !isCoordinationDepartment(wpFallback)) {
+        return wpFallback;
     }
-    if (user?.department && !isCoordinationDepartment(user.department)) {
-        return String(user.department).trim();
-    }
+
     return '';
 }
 
@@ -1444,7 +1445,10 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
     const cards: ExternalPortalCard[] = [];
 
     const reportKey = user.assignedReportKey;
-    const cleanBranch = (user.assignedBranch || extractBranchFromWorkplace(user.workplace || user.department) || '').replace(/^فرع\s+/, '').trim();
+    const isBranchAccount = user.externalType === 'branch';
+    const cleanBranch = isBranchAccount 
+        ? (user.assignedBranch || extractBranchFromWorkplace(user.workplace || user.department) || '').replace(/^فرع\s+/, '').trim()
+        : '';
     const divInfo = getDivisionForBranch(cleanBranch);
 
     // 1. أولوية عليا: إذا كانت الصفحة أو الموقف محدداً بصراحة (عزل تام وتخصيص دقيق للموقف المطلوب)

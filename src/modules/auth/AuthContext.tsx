@@ -181,22 +181,31 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             const sysData = sysPermsSnap.data();
             const saved = sysData[cleanUsername] || sysData[firebaseUser.uid] || sysData[underscoreUsername];
             if (saved && typeof saved === 'object') {
-              const isExt = saved.accountType === 'external' || data?.accountType === 'external';
-              const extType = saved.externalType || data?.externalType || '';
+              const savedTime = saved._localUpdated || (saved.updatedAt?.seconds ? saved.updatedAt.seconds * 1000 : (saved.updatedAt ? new Date(saved.updatedAt).getTime() : 0));
+              const dataTime = data?._localUpdated || (data?.updatedAt?.seconds ? data.updatedAt.seconds * 1000 : (data?.updatedAt ? new Date(data.updatedAt).getTime() : 0));
+              const isSavedNewer = savedTime >= dataTime || !data;
+
+              const isExt = isSavedNewer 
+                ? (saved.accountType === 'external') 
+                : (data?.accountType === 'external' || saved.accountType === 'external');
+              const extType = isSavedNewer 
+                ? (saved.externalType || data?.externalType || '') 
+                : (data?.externalType || saved.externalType || '');
               const isCommOrCustom = extType === 'commission' || extType === 'custom';
 
+              const baseObj = isSavedNewer ? { ...(data || {}), ...(saved || {}) } : { ...(saved || {}), ...(data || {}) };
+
               data = {
-                ...(saved || {}),
-                ...(data || {}),
-                accountType: isExt ? 'external' : (data?.accountType || saved.accountType || 'internal'),
+                ...baseObj,
+                accountType: isExt ? 'external' : (baseObj.accountType || 'internal'),
                 externalType: extType,
-                permissions: (data?.permissions && Object.keys(data.permissions).length > 0) ? data.permissions : (saved.permissions || {}),
-                notifications: data?.notifications || saved.notifications || {},
-                externalEntity: (saved.externalEntity && isExt) ? saved.externalEntity : (data?.externalEntity || saved?.externalEntity || ''),
-                externalEntities: (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 && isExt) ? saved.externalEntities : (data?.externalEntities || (saved?.externalEntity ? [saved.externalEntity] : [])),
-                workplace: (saved.externalEntity && isCommOrCustom) ? saved.externalEntity : (data?.workplace || saved?.workplace || ''),
-                department: (saved.externalEntity && isCommOrCustom) ? saved.externalEntity : (data?.department || saved?.department || ''),
-                assignedBranch: isCommOrCustom ? '' : (saved.assignedBranch !== undefined ? saved.assignedBranch : (data?.assignedBranch || '')),
+                permissions: (isSavedNewer && saved.permissions) ? saved.permissions : (data?.permissions || saved.permissions || {}),
+                notifications: (isSavedNewer && saved.notifications) ? saved.notifications : (data?.notifications || saved.notifications || {}),
+                externalEntity: (isSavedNewer && saved.externalEntity) ? saved.externalEntity : (data?.externalEntity || saved?.externalEntity || ''),
+                externalEntities: (isSavedNewer && Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0) ? saved.externalEntities : (data?.externalEntities || (saved?.externalEntity ? [saved.externalEntity] : [])),
+                workplace: isCommOrCustom ? (saved.externalEntity || data?.externalEntity || baseObj.workplace || '') : baseObj.workplace,
+                department: isCommOrCustom ? (saved.externalEntity || data?.externalEntity || baseObj.department || '') : baseObj.department,
+                assignedBranch: isCommOrCustom ? '' : (isSavedNewer ? (saved.assignedBranch !== undefined ? saved.assignedBranch : '') : (data?.assignedBranch || saved?.assignedBranch || '')),
                 permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized),
               };
 

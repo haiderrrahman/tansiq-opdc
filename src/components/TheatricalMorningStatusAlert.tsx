@@ -14,6 +14,7 @@ import {
   findMorningDivision,
   isUserInDivision
 } from '@/lib/morningStatus';
+import { isExternalInquiryUser, isExternalEntityUser } from '@/lib/departments';
 import { 
   Clock, BellRing, CheckCircle2, AlertTriangle, ArrowLeft, 
   X, Volume2, ShieldAlert, Sparkles, Building2, ChevronRight 
@@ -31,8 +32,23 @@ export default function TheatricalMorningStatusAlert() {
   const todayDate = useMemo(() => getTodayDateString(), []);
   const effectiveUser = useMemo(() => profile || user || {}, [profile, user]);
 
+  // التنبيه والموقف الصباحي يخص حصراً شعب ووحدات قسم التنسيق والمتابعة الداخلي وليس للجهات الخارجية
+  const isExternal = useMemo(() => {
+    return Boolean(
+      effectiveUser?.accountType === 'external' ||
+      effectiveUser?.isExternalEntity === true ||
+      effectiveUser?.externalType === 'commission' ||
+      effectiveUser?.externalType === 'custom' ||
+      effectiveUser?.externalType === 'branch' ||
+      effectiveUser?.assignedBranch ||
+      isExternalInquiryUser(effectiveUser) ||
+      isExternalEntityUser(effectiveUser)
+    );
+  }, [effectiveUser]);
+
   // تحديد الشعبة أو التشكيل التابع للمستخدم الحالي بدقة
   const userDivision = useMemo(() => {
+    if (isExternal) return undefined;
     const fieldsToTry = [
       effectiveUser?.department,
       effectiveUser?.unit,
@@ -55,10 +71,11 @@ export default function TheatricalMorningStatusAlert() {
     }
 
     return undefined;
-  }, [effectiveUser]);
+  }, [effectiveUser, isExternal]);
 
   // التحقق من الصلاحية الإدارية المركزية (مدير النظام، المبرمج، مدير القسم، معاونو المدير، أو وحدة البصمة)
   const isCentralAdmin = useMemo(() => {
+    if (isExternal) return false;
     const role = effectiveUser?.role || '';
     const unit = effectiveUser?.unit || '';
     const perms = (effectiveUser?.permissions && typeof effectiveUser?.permissions === 'object') 
@@ -78,7 +95,7 @@ export default function TheatricalMorningStatusAlert() {
       perms.admin_morning_status_all === 'view' ||
       perms.admin_morning_status_all === 'edit'
     );
-  }, [effectiveUser]);
+  }, [effectiveUser, isExternal]);
 
   // الاستماع اللحظي لمواقف اليوم
   useEffect(() => {
@@ -96,7 +113,7 @@ export default function TheatricalMorningStatusAlert() {
 
   // التحقق من شروط ظهور التنبيه المسرحي الساعة 8:00 صباحاً عدا الجمعة والسبت
   useEffect(() => {
-    if (!user) return;
+    if (!user || isExternal) return;
 
     // عدم إطلاق التنبيه التلقائي إذا كان المستخدم يتصفح داخل إحدى صفحات الشعب لتجنب إبطاء أو حجب الدخول
     if (pathname && pathname.includes('/departments/')) return;
@@ -158,7 +175,7 @@ export default function TheatricalMorningStatusAlert() {
     router.push(`${path}?tab=morning_status`);
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || isExternal) return null;
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xl animate-in fade-in duration-300">

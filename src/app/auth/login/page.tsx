@@ -58,23 +58,32 @@ export default function LoginPage() {
             const sysData = sysPermsSnap.data();
             const saved = sysData[cleanUser] || sysData[cred.user.uid] || sysData[underscoreUser];
             if (saved && typeof saved === 'object') {
-              const isExt = saved.accountType === 'external' || profileData?.accountType === 'external';
-              const extType = saved.externalType || profileData?.externalType || '';
+              const savedTime = saved._localUpdated || (saved.updatedAt?.seconds ? saved.updatedAt.seconds * 1000 : (saved.updatedAt ? new Date(saved.updatedAt).getTime() : 0));
+              const dataTime = profileData?._localUpdated || (profileData?.updatedAt?.seconds ? profileData.updatedAt.seconds * 1000 : (profileData?.updatedAt ? new Date(profileData.updatedAt).getTime() : 0));
+              const isSavedNewer = savedTime >= dataTime || !profileData;
+
+              const isExt = isSavedNewer 
+                ? (saved.accountType === 'external') 
+                : (profileData?.accountType === 'external' || saved.accountType === 'external');
+              const extType = isSavedNewer 
+                ? (saved.externalType || profileData?.externalType || '') 
+                : (profileData?.externalType || saved.externalType || '');
               const isCommOrCustom = extType === 'commission' || extType === 'custom';
 
+              const baseObj = isSavedNewer ? { ...(profileData || {}), ...(saved || {}) } : { ...(saved || {}), ...(profileData || {}) };
+
               profileData = {
-                ...(profileData || {}),
-                ...saved,
-                accountType: isExt ? 'external' : (profileData?.accountType || saved.accountType || 'internal'),
+                ...baseObj,
+                accountType: isExt ? 'external' : (baseObj.accountType || 'internal'),
                 externalType: extType,
-                permissions: saved.permissions || profileData?.permissions || {},
-                notifications: saved.notifications || profileData?.notifications || {},
-                workplace: (saved.externalEntity && isCommOrCustom) ? saved.externalEntity : (saved.workplace || profileData?.workplace || ''),
-                department: (saved.externalEntity && isCommOrCustom) ? saved.externalEntity : (saved.department || profileData?.department || ''),
-                externalEntity: saved.externalEntity !== undefined ? saved.externalEntity : (profileData?.externalEntity || ''),
-                externalEntities: (Array.isArray(saved.externalEntities) && saved.externalEntities.length > 0) ? saved.externalEntities : (profileData?.externalEntities || (saved.externalEntity ? [saved.externalEntity] : [])),
-                assignedBranch: isCommOrCustom ? '' : (saved.assignedBranch !== undefined ? saved.assignedBranch : (profileData?.assignedBranch || '')),
-                permissionsCustomized: true,
+                permissions: (isSavedNewer && saved.permissions) ? saved.permissions : (profileData?.permissions || saved.permissions || {}),
+                notifications: (isSavedNewer && saved.notifications) ? saved.notifications : (profileData?.notifications || saved.notifications || {}),
+                externalEntity: (isSavedNewer && saved.externalEntity) ? saved.externalEntity : (profileData?.externalEntity || saved?.externalEntity || ''),
+                externalEntities: (isSavedNewer && Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0) ? saved.externalEntities : (profileData?.externalEntities || (saved?.externalEntity ? [saved.externalEntity] : [])),
+                workplace: isCommOrCustom ? (saved.externalEntity || profileData?.externalEntity || baseObj.workplace || '') : baseObj.workplace,
+                department: isCommOrCustom ? (saved.externalEntity || profileData?.externalEntity || baseObj.department || '') : baseObj.department,
+                assignedBranch: isCommOrCustom ? '' : (isSavedNewer ? (saved.assignedBranch !== undefined ? saved.assignedBranch : '') : (profileData?.assignedBranch || saved?.assignedBranch || '')),
+                permissionsCustomized: Boolean(profileData?.permissionsCustomized || saved?.permissionsCustomized),
               };
             }
           }

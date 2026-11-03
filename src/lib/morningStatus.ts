@@ -242,9 +242,11 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
         norm.includes('المركزيه') ||
         norm.includes('مقر الشركه') ||
         norm.includes('مقر الشركة') ||
-        norm.includes('بغداد') ||
-        norm.includes('مستودع') ||
-        (norm.includes('مركز') && !norm.includes('الجنوب') && !norm.includes('الغرب') && !norm.includes('الفرات'))
+        norm.includes('المتابعة الفنية لبغداد') ||
+        norm.includes('المتابعة الفنية لهيأة توزيع بغداد') ||
+        (norm.includes('توزيع بغداد') && (norm.includes('متابعة') || norm.includes('شعبة'))) ||
+        (norm.includes('مستودع') && (norm.includes('متابعة') || norm.includes('شعبة'))) ||
+        (norm.includes('مركز') && !norm.includes('الجنوب') && !norm.includes('الغرب') && !norm.includes('الفرات') && !norm.includes('خارج'))
       );
     case 'southern':
       return norm.includes('جنوب') || norm.includes('بصر') || norm.includes('ميسان') || norm.includes('ذي قار') || norm.includes('ناصر');
@@ -503,65 +505,7 @@ export async function saveDivisionMorningStatus(
     } catch (e) {}
   }
 
-  // 1. المسار الأساسي: الحفظ عبر مسار الخادم API بواسطة Firebase Admin SDK
-  // هذا يضمن تمكين كافة الموظفين العاديين وتجاوز أي قيود في قواعد Firestore في البيئة السحابية (Missing or insufficient permissions)
-  if (typeof window !== 'undefined') {
-    try {
-      let token = '';
-      try {
-        if (auth.currentUser) {
-          token = await auth.currentUser.getIdToken();
-        } else if (typeof userProfile?.getIdToken === 'function') {
-          token = await userProfile.getIdToken();
-        }
-      } catch (tokenErr) {
-        console.warn('Could not extract Firebase token:', tokenErr);
-      }
-
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const res = await fetch('/api/morning-status/save', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          docId,
-          statusData: cleanPayload,
-          userProfile: {
-            uid: actorUid,
-            name: actorName,
-            email: userProfile?.email || auth.currentUser?.email || '',
-            role: userProfile?.role || 'employee',
-            department: userProfile?.department || '',
-            unit: userProfile?.unit || '',
-          }
-        })
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.success) {
-          if (typeof window !== 'undefined') {
-            try {
-              localStorage.setItem(`opdc_morning_status_${docId}`, JSON.stringify(cleanPayload));
-            } catch (e) {}
-          }
-          return { docId, isNewSubmission: Boolean(data.isNewSubmission) };
-        }
-      } else {
-        const errJson = await res.json().catch(() => ({}));
-        console.warn('Server API save responded with error, trying client fallback:', errJson?.error);
-      }
-    } catch (apiErr: any) {
-      console.warn('Server API save failed, attempting client Firestore SDK fallback:', apiErr?.message);
-    }
-  }
-
-  // 2. خطة احتياطية (Fallback): الكتابة المباشرة عبر Client Firestore SDK
+  // 1. الكتابة المباشرة عبر Client Firestore SDK لضمان الحفظ اللحظي والتسجيل الفوري
   const prefix = getDepartmentMorningCollectionPrefix(statusData.departmentId);
   const branchColName = `${prefix}_morning_status`;
 
@@ -601,7 +545,13 @@ export async function saveDivisionMorningStatus(
   }
   cleanPayload.updatedAt = serverTimestamp();
 
-  // الكتابة إلى مجموعة الشعبة المسموحة 100% في قواعد Firestore
+  // الكتابة المؤكدة لكلا المجموعتين: المركزية ومجموعة الشعبة
+  try {
+    await setDoc(doc(db, 'daily_morning_status', docId), cleanPayload, { merge: true });
+  } catch (rootWriteErr) {
+    console.warn('Write to root daily_morning_status notice:', rootWriteErr);
+  }
+
   try {
     await setDoc(doc(db, branchColName, docId), cleanPayload, { merge: true });
     await setDoc(doc(db, `${prefix}_daily_morning_status`, docId), cleanPayload, { merge: true }).catch(() => {});
@@ -609,11 +559,40 @@ export async function saveDivisionMorningStatus(
     console.warn(`Write to ${branchColName} warning:`, branchWriteErr);
   }
 
-  // محاولة الكتابة إلى المجموعة المركزية العامة (دون إيقاف أو فشل العملية إن كانت الصلاحيات تمنعها)
-  try {
-    await setDoc(doc(db, 'daily_morning_status', docId), cleanPayload, { merge: true });
-  } catch (rootWriteErr) {
-    console.warn('Write to root daily_morning_status notice (relying on branch collection):', rootWriteErr);
+  // 2. إرسال إلى مسار الخادم API في الخلفية للتأكيد والتكامل مع Admin SDK دون إعاقة أو تأخير
+  if (typeof window !== 'undefined') {
+    (async () => {
+      try {
+        let token = '';
+        try {
+          if (auth.currentUser) {
+            token = await auth.currentUser.getIdToken();
+          } else if (typeof userProfile?.getIdToken === 'function') {
+            token = await userProfile.getIdToken();
+          }
+        } catch (_) {}
+
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        await fetch('/api/morning-status/save', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            docId,
+            statusData: cleanPayload,
+            userProfile: {
+              uid: actorUid,
+              name: actorName,
+              email: userProfile?.email || auth.currentUser?.email || '',
+              role: userProfile?.role || 'employee',
+              department: userProfile?.department || '',
+              unit: userProfile?.unit || '',
+            }
+          })
+        }).catch(() => null);
+      } catch (_) {}
+    })();
   }
 
   try {
@@ -669,6 +648,19 @@ export async function saveDivisionMorningStatus(
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(`opdc_morning_status_${docId}`, JSON.stringify(cleanPayload));
+      const dailyKey = `opdc_daily_morning_statuses_${statusData.date}`;
+      const dailyCached = localStorage.getItem(dailyKey);
+      const map = dailyCached ? JSON.parse(dailyCached) : {};
+      map[statusData.departmentId] = cleanPayload;
+      localStorage.setItem(dailyKey, JSON.stringify(map));
+      window.dispatchEvent(new CustomEvent('opdc_morning_status_saved', {
+        detail: {
+          docId,
+          date: statusData.date,
+          departmentId: statusData.departmentId,
+          data: cleanPayload
+        }
+      }));
     } catch (e) {}
   }
 
@@ -718,6 +710,8 @@ export function listenDailyMorningStatus(
     }
   };
 
+  const unsubs: (() => void)[] = [];
+
   // 1. استرجاع فوري من الذاكرة المحلية
   if (typeof window !== 'undefined') {
     try {
@@ -744,20 +738,44 @@ export function listenDailyMorningStatus(
             }
           });
           notify();
-        } else if (res && res.success && !hasResolvedData) {
-          callback({});
         }
       })
-      .catch(() => {
-        if (!isCancelled && !hasResolvedData) {
-          callback({});
-        }
-      });
+      .catch(() => {});
+
+    // 3. الاستماع اللحظي للحدث الداخلي لحفظ الموقف الصباحي
+    const handleLocalSaved = (e: any) => {
+      const detail = e?.detail;
+      if (detail && detail.date === date && detail.departmentId && detail.data) {
+        combinedMap[detail.departmentId] = detail.data;
+        notify();
+      }
+    };
+    window.addEventListener('opdc_morning_status_saved', handleLocalSaved);
+    unsubs.push(() => window.removeEventListener('opdc_morning_status_saved', handleLocalSaved));
   }
 
-  const unsubs: (() => void)[] = [];
+  // 4. الاستماع المباشر لوثائق الشعب الـ 10 بمفتاح الوثيقة المحدد docId (أسرع وأضمن 100% دون الحاجة إلى فهارس مركبة)
+  for (const div of MORNING_STATUS_DIVISIONS) {
+    try {
+      const specificDocId = `${date}_${div.id}`;
+      const unsubDoc = onSnapshot(doc(db, 'daily_morning_status', specificDocId), (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data() as DivisionMorningStatus;
+          if (data && (data.departmentId || div.id)) {
+            combinedMap[data.departmentId || div.id] = {
+              ...data,
+              id: docSnap.id,
+              departmentId: data.departmentId || div.id
+            };
+            notify();
+          }
+        }
+      }, () => {});
+      unsubs.push(unsubDoc);
+    } catch (_) {}
+  }
 
-  // 3. الاستماع للمجموعة المركزية
+  // 5. الاستماع للمجموعة المركزية العامة
   try {
     const colRef = collection(db, 'daily_morning_status');
     const q = query(colRef, where('date', '==', date));
@@ -781,7 +799,7 @@ export function listenDailyMorningStatus(
     console.warn('listenDailyMorningStatus setup error:', err?.message);
   }
 
-  // 4. الاستماع لمجموعات الفروع لضمان وصول التحديثات 100% حتى لو فرضت السحابة قيوداً على المجموعة المركزية
+  // 6. الاستماع لمجموعات الفروع لضمان وصول التحديثات 100% حتى لو فرضت السحابة قيوداً على المجموعة المركزية
   const branches = ['western', 'southern', 'south', 'middle_euphrates', 'middle', 'central', 'admin', 'logistics', 'tankers', 'private_transport', 'performance'];
   for (const b of branches) {
     try {
@@ -826,6 +844,7 @@ export function listenDivisionMorningStatus(
   const branchColName = `${prefix}_morning_status`;
   let hasResolvedData = false;
   let isCancelled = false;
+  const unsubs: (() => void)[] = [];
 
   // 1. استرجاع فوري من الذاكرة المحلية لمنع أي فقدان للموقف عند إعادة تحميل الصفحة
   if (typeof window !== 'undefined') {
@@ -851,18 +870,20 @@ export function listenDivisionMorningStatus(
             localStorage.setItem(storageKey, JSON.stringify(res.data));
           } catch {}
           callback(res.data);
-        } else if (res && res.success && !res.data && !hasResolvedData) {
-          callback(null);
         }
       })
-      .catch(() => {
-        if (!isCancelled && !hasResolvedData) {
-          callback(null);
-        }
-      });
-  }
+      .catch(() => {});
 
-  const unsubs: (() => void)[] = [];
+    const handleLocalSaved = (e: any) => {
+      const detail = e?.detail;
+      if (detail && detail.date === date && detail.departmentId === departmentId && detail.data) {
+        hasResolvedData = true;
+        callback(detail.data);
+      }
+    };
+    window.addEventListener('opdc_morning_status_saved', handleLocalSaved);
+    unsubs.push(() => window.removeEventListener('opdc_morning_status_saved', handleLocalSaved));
+  }
 
   const handleDocSnap = (docSnap: any) => {
     if (isCancelled || !docSnap.exists()) return;
