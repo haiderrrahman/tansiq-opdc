@@ -1145,9 +1145,9 @@ function UsersContent() {
 
       setAccountType('internal');
       setSelectedDivision(OFFICIAL_COORDINATION_DIVISIONS[0]);
-      setSelectedExternalType('branch');
+      setSelectedExternalType('commission');
       setSelectedBranch(EXTERNAL_PROVINCIAL_BRANCHES[0]);
-      setSelectedCommission(headquartersCommissions[0] || EXTERNAL_HEADQUARTERS_COMMISSIONS[0]);
+      setSelectedCommission(headquartersCommissions[0] || 'هيأة توزيع بغداد');
       setCustomEntityText('');
       setUserPermissions({});
       setUserNotifications({});
@@ -2995,19 +2995,6 @@ function UsersContent() {
                           onChange={(e) => setFormEducation(e.target.value)}
                           placeholder="مثال: بكالوريوس هندسة، دبلوم، ماجستير..."
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" 
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">رقم الهاتف</label>
-                        <input 
-                          name="phone" 
-                          type="tel"
-                          value={formPhone}
-                          onChange={(e) => setFormPhone(e.target.value)}
-                          placeholder="مثال: 07701234567"
-                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
-                          dir="ltr"
                         />
                       </div>
 
