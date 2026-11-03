@@ -1348,13 +1348,17 @@ function UsersContent() {
     // 1. Direct actor match
     if (uId && (log.uid === uId || log.userId === uId)) return true;
     if (u.uid && (log.uid === u.uid || log.userId === u.uid)) return true;
+    if (u.username && (log.uid === u.username || log.userId === u.username)) return true;
     if (u.username && log.username && String(log.username).trim().toLowerCase() === String(u.username).trim().toLowerCase()) return true;
+    if (u.id && log.username && String(log.username).trim().toLowerCase() === String(u.id).trim().toLowerCase()) return true;
     if (u.email && log.email && String(log.email).trim().toLowerCase() === String(u.email).trim().toLowerCase()) return true;
-    if (uName && (log.userName === uName || log.name === uName || clean(log.userName) === cuName)) return true;
+    if (uName && (log.userName === uName || log.name === uName || clean(log.userName) === cuName || clean(log.name) === cuName)) return true;
 
     // 2. Direct target / subject employee match
-    if (uId && (log.employeeId === uId || log.targetEmployeeId === uId)) return true;
-    if (uName && (log.employeeName === uName || log.targetEmployeeName === uName || clean(log.employeeName) === cuName || clean(log.targetEmployeeName) === cuName)) return true;
+    if (uId && (log.employeeId === uId || log.targetEmployeeId === uId || log.targetUserId === uId)) return true;
+    if (u.uid && (log.targetUserId === u.uid || log.employeeId === u.uid)) return true;
+    if (u.username && (log.targetUsername === u.username || log.targetUserId === u.username)) return true;
+    if (uName && (log.employeeName === uName || log.targetEmployeeName === uName || log.targetUserName === uName || clean(log.employeeName) === cuName || clean(log.targetEmployeeName) === cuName || clean(log.targetUserName) === cuName)) return true;
 
     // 3. Array target matches
     if (Array.isArray(log.targetEmployees) && (log.targetEmployees.includes(uId) || log.targetEmployees.includes(uName))) return true;
@@ -1481,7 +1485,7 @@ function UsersContent() {
     const userMatched = allRecentLogs.filter(l => matchLogToUser(l, viewingLogsUser));
     setUserLogs(userMatched);
     const todayCount = userMatched.filter(isLogToday).length;
-    setLogsTimeFilter('today');
+    setLogsTimeFilter(todayCount > 0 ? 'today' : 'all');
     setLogsSearchQuery('');
     setLogsLoading(false);
   }, [viewingLogsUser, allRecentLogs]);
@@ -1962,6 +1966,21 @@ function UsersContent() {
         setEditingUser(null);
         setSaving(false);
 
+        await logActivity(
+          profile || user,
+          'تعديل حساب وصلاحيات المستخدم',
+          `تم تعديل بيانات وصلاحيات الحساب (${name}) [اسم المستخدم: ${username}]. الشعبة/الجهة: (${realWorkplace})، الصلاحيات الممنوحة: (${Object.keys(cleanPermissions).length})`,
+          {
+            targetUserId: editingUser.id || editingUser.uid || username,
+            targetUserName: name,
+            targetUsername: username,
+            employeeName: name,
+            employeeId: officialStaff?.id || editingUser.officialId || username,
+            department: realWorkplace,
+            category: 'إدارة الحسابات والصلاحيات'
+          }
+        ).catch(() => null);
+
         // مزامنة خلفية آمنة وغير معطلة للواجهة (Background Sync)
         (async () => {
           try {
@@ -2092,6 +2111,20 @@ function UsersContent() {
           showToast('تم إنشاء الحساب وتعيين الصلاحيات وتزامنها مع الهيكلية بنجاح', 'success');
           setShowModal(false);
           setEditingUser(null);
+
+          await logActivity(
+            profile || user,
+            'إنشاء حساب مستخدم جديد',
+            `تم إنشاء حساب جديد باسم (${name}) [اسم المستخدم: ${username}]. الشعبة/الجهة: (${realWorkplace})، الدور: (${role})، الصلاحيات الممنوحة: (${Object.keys(cleanPermissions).length})`,
+            {
+              targetUserName: name,
+              targetUsername: username,
+              employeeName: name,
+              employeeId: officialStaff?.id || username,
+              department: realWorkplace,
+              category: 'إدارة الحسابات والصلاحيات'
+            }
+          ).catch(() => null);
         }
       }
     } catch (err: any) {
@@ -3714,6 +3747,18 @@ function UsersContent() {
                     const d = await res.json();
                     if (d.ok) {
                       showToast('تم تعيين كلمة المرور بنجاح', 'success');
+                      await logActivity(
+                        profile || user,
+                        'إعادة تعيين كلمة المرور',
+                        `تمت إعادة تعيين كلمة المرور للحساب (${confirmResetUser.name || confirmResetUser.username}) بواسطة الإدارة`,
+                        {
+                          targetUserId: confirmResetUser.id || confirmResetUser.uid,
+                          targetUserName: confirmResetUser.name,
+                          targetUsername: confirmResetUser.username,
+                          employeeName: confirmResetUser.name,
+                          category: 'إدارة الحسابات والصلاحيات'
+                        }
+                      ).catch(() => null);
                       setConfirmResetUser(null);
                     } else {
                       showToast(d.message || 'فشلت العملية', 'error');

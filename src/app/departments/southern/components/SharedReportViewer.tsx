@@ -28,6 +28,7 @@ import { isSupervisoryRole, isExternalInquiryUser, isProgrammerRole, isTopDepart
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import TableControlToolbar from '@/components/TableControlToolbar';
+import { useAuth } from '@/modules/auth/AuthContext';
 
 const normalizeBranchName = (b: any) => String(b || '')
   .replace(/^فرع\s+/, '')
@@ -215,6 +216,8 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
 const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 1 : d <= 14 ? 2 : d <= 21 ? 3 : 4; };
 
 export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south', initialMonth, initialDate }: any) {
+  const { user, profile } = useAuth();
+  const effectiveUser = dbUser || profile || user;
   const report = config as BranchReportConfig;
   const isWeekly = report.period === 'weekly';
   const isDaily = report.period === 'daily';
@@ -1037,7 +1040,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       };
 
       await setDoc(doc(db, collectionName, metaDocId), payload, { merge: true });
-      await logActivity(dbUser, 'إرفاق مستند رسمي للموقف', `تم إرفاق الموقف الرسمي: ${file.name} لشهر ${periodLabel} في ${report.title}`);
+      await logActivity(effectiveUser, 'إرفاق مستند رسمي للموقف', `تم إرفاق الموقف الرسمي: ${file.name} لشهر ${periodLabel} في ${report.title}`);
 
       // إذا كان الملف المرفق عبارة عن وورد أو إكسل، نقوم باستيراد وتحديث بيانات الجدول تلقائياً وفورياً
       if (isWord) {
@@ -1069,7 +1072,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     globalShowConfirm(`هل أنت متأكد من حذف مرفق الموقف الرسمي لشهر ${periodLabel}؟`, async () => {
       try {
         await deleteDoc(doc(db, collectionName, metaDocId));
-        await logActivity(dbUser, 'حذف مرفق الموقف', `تم حذف المرفق الرسمي لشهر ${periodLabel} من تقرير ${report.title}`);
+        await logActivity(effectiveUser, 'حذف مرفق الموقف', `تم حذف المرفق الرسمي لشهر ${periodLabel} من تقرير ${report.title}`);
         showToast('تم حذف المرفق بنجاح');
       } catch (err: any) {
         console.error(err);
@@ -1235,7 +1238,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     try {
       // استخدام setDoc مع { merge: true } يضمن الحفظ والإضافة دون أي فشل سواء كان السجل جديداً أو معدلاً
       await setDoc(doc(db, collectionName, docId), payload, { merge: true });
-      await logActivity(dbUser, editingItem?.id ? 'تعديل موقف' : 'إضافة موقف', `تم ${editingItem?.id ? 'تعديل' : 'إضافة'} قيد في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
+      await logActivity(effectiveUser, editingItem?.id ? 'تعديل موقف' : 'إضافة موقف', `تم ${editingItem?.id ? 'تعديل' : 'إضافة'} قيد في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
 
       if (keepOpenOnSave) {
         setEditingItem(null);
@@ -1266,7 +1269,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           window.dispatchEvent(new CustomEvent('opdc_report_saved', { detail: { collectionName, id } }));
         }
         await deleteDoc(doc(db, collectionName, id));
-        await logActivity(dbUser, 'حذف موقف', `تم حذف موقف من تقرير: ${report.title}${branchSuffix}`).catch(() => null);
+        await logActivity(effectiveUser, 'حذف موقف', `تم حذف موقف من تقرير: ${report.title}${branchSuffix}`).catch(() => null);
         globalShowAlert('تم الحذف بنجاح', 'success');
       } catch (err) {
         console.error(err);
@@ -1604,7 +1607,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         totals: onlyTemplate ? [{ key: 'dummy', value: '' }] : totals,
         templateRows: 0,
       });
-      await logActivity(dbUser, 'تصدير إكسل', `تم ${onlyTemplate ? 'تنزيل نموذج إكسل فارغ' : 'تصدير الموقف'}: ${report.title}${branchSuffix}`);
+      await logActivity(effectiveUser, 'تصدير إكسل', `تم ${onlyTemplate ? 'تنزيل نموذج إكسل فارغ' : 'تصدير الموقف'}: ${report.title}${branchSuffix}`);
       showToast(onlyTemplate ? 'تم تنزيل نموذج Excel فارغ بنجاح' : 'تم حفظ وتصدير ملف Excel بنجاح');
     } catch (error) {
       console.error(error);
@@ -2052,7 +2055,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }
 
       let imported = allPayloads.length;
-      await logActivity(dbUser, 'استيراد موقف من إكسل', `تم استيراد ${imported} سجلاً من ملف Excel (${file.name}) لموقف ${report.title}${branchSuffix}`).catch(() => null);
+      await logActivity(effectiveUser, 'استيراد موقف من إكسل', `تم استيراد ${imported} سجلاً من ملف Excel (${file.name}) لموقف ${report.title}${branchSuffix}`).catch(() => null);
       showToast(`تم استيراد ${imported} إدخال من ملف Excel وحفظه رسمياً ${isDaily ? `ليوم ${selectedDate}` : `لشهر ${selectedMonth}`} بنجاح`);
     } catch (error: any) {
       console.error('Import error:', error);
@@ -2220,7 +2223,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         console.warn('Auto-save word attachment error:', attachErr);
       }
 
-      await logActivity(dbUser, 'استيراد مستند Word رسمي للموقف', `تم استيراد ${allPayloads.length} سجلاً من مستند Word (${file.name}) لموقف ${report.title}`);
+      await logActivity(effectiveUser, 'استيراد مستند Word رسمي للموقف', `تم استيراد ${allPayloads.length} سجلاً من مستند Word (${file.name}) لموقف ${report.title}`);
       showToast(`تم استيراد ${allPayloads.length} سجلاً من مستند Word وحفظه رسمياً ${isDaily ? `ليوم ${targetDate}` : `لشهر ${targetMonth}`} بنجاح`);
     } catch (error: any) {
       console.error('Error importing Word file:', error);

@@ -178,11 +178,11 @@ export default function DepartmentActivityLogsTab({
   // 2. Fetch Realtime Activity Logs
   useEffect(() => {
     setLoading(true);
-    // Fetch last 500 logs for high responsiveness
+    // Fetch up to 2000 logs for high responsiveness and comprehensive historical visibility
     const q = query(
       collection(db, 'activity_logs'),
       orderBy('timestamp', 'desc'),
-      limit(500)
+      limit(2000)
     );
 
     const unsub = onSnapshot(q, (snapshot) => {
@@ -263,8 +263,21 @@ export default function DepartmentActivityLogsTab({
         }
       } else {
         // إذا كان العرض لمسؤول شعبة معينة: يُحصر السجل بكادر ومنتسبي تلك الشعبة فقط
-        const isSameDept = isSameDepartment(log.department || '', departmentName);
-        const isBranchStaff = availableStaff.some(s => s.name === log.userName || s.id === (log.uid || log.userId));
+        const isSameDept = isSameDepartment(log.department || '', departmentName) ||
+          (log.departmentName && isSameDepartment(log.departmentName, departmentName)) ||
+          (log.departmentId && isSameDepartment(log.departmentId, departmentName));
+
+        const clean = (str: any) => String(str || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+        const isBranchStaff = availableStaff.some(s => {
+          if (!s) return false;
+          const sName = (s.name || '').trim();
+          const lName = (log.userName || log.name || '').trim();
+          if (sName && lName && (sName === lName || clean(sName) === clean(lName))) return true;
+          if (s.id && (s.id === log.uid || s.id === log.userId || s.id === log.username)) return true;
+          if (s.username && (s.username === log.username || s.username === log.uid || s.username === log.userId)) return true;
+          return false;
+        });
+
         if (!isSameDept && !isBranchStaff) {
           return false;
         }
@@ -328,6 +341,12 @@ export default function DepartmentActivityLogsTab({
           if (!act.includes('خروج')) return false;
         } else if (selectedCategory === 'password') {
           if (!act.includes('مرور') && !act.includes('password')) return false;
+        } else if (selectedCategory === 'daily_morning') {
+          if (!act.includes('صباحي') && !act.includes('دوام') && !act.includes('بصمة') && log.category !== 'موقف صباحي ودوام' && log.type !== 'morning_status') return false;
+        } else if (selectedCategory === 'monthly_reports') {
+          if (!act.includes('شهري') && !act.includes('شهر') && log.category !== 'مواقف شهرية ودورية') return false;
+        } else if (selectedCategory === 'attachments') {
+          if (!act.includes('إرفاق') && !act.includes('مرفق') && !act.includes('سكنر') && !act.includes('أرشفة') && !act.includes('وثيقة') && log.category !== 'أرشفة ومرفقات') return false;
         } else if (selectedCategory === 'mail_read') {
           if (!act.includes('قراءة') && !act.includes('معاينة') && !act.includes('اطلاع')) return false;
         } else if (selectedCategory === 'mail_forward') {
@@ -785,6 +804,11 @@ export default function DepartmentActivityLogsTab({
                 <option value="logout">⚪ تسجيلات الخروج من النظام</option>
                 <option value="password">🔑 تغيير وإعادة تعيين كلمة المرور</option>
                 <option value="profile">👤 حركات الملف الشخصي وتحديث الصورة</option>
+              </optgroup>
+              <optgroup label="─── المواقف اليومية والشهرية والمرفقات ───">
+                <option value="daily_morning">🌅 إدخال وإرسال المواقف اليومية والصباحية</option>
+                <option value="monthly_reports">📅 إدخال وتدقيق المواقف الشهرية والدورية</option>
+                <option value="attachments">📎 إرفاق وسحب المستندات والوثائق والسكنر</option>
               </optgroup>
               <optgroup label="─── البريد والمراسلات ───">
                 <option value="mail_read">👁️ قراءة ومعاينة الكتب والبريد</option>

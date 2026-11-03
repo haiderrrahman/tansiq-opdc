@@ -365,6 +365,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             if (logCategoryFilter === 'login') return act.includes('دخول') && !act.includes('خروج');
             if (logCategoryFilter === 'logout') return act.includes('خروج');
             if (logCategoryFilter === 'password') return combined.includes('مرور') || combined.includes('password');
+            if (logCategoryFilter === 'daily_morning') return combined.includes('صباحي') || combined.includes('موقف يومي') || combined.includes('بصمة') || log.category === 'موقف صباحي ودوام' || log.category === 'مواقف يومية';
+            if (logCategoryFilter === 'monthly_reports') return combined.includes('شهري') || combined.includes('موقف شهري') || log.category === 'مواقف شهرية ودورية';
+            if (logCategoryFilter === 'attachments') return combined.includes('إرفاق') || combined.includes('مرفق') || combined.includes('سكنر') || combined.includes('أرشفة') || combined.includes('وثيقة') || log.category === 'أرشفة ومرفقات';
             if (logCategoryFilter === 'mail_read') return combined.includes('قراءة') || combined.includes('معاينة') || combined.includes('اطلاع');
             if (logCategoryFilter === 'mail_forward') return combined.includes('تحويل') || combined.includes('إحالة') || combined.includes('احالة') || combined.includes('توجيه');
             if (logCategoryFilter === 'signatures') return combined.includes('توقيع') || combined.includes('مصادقة') || combined.includes('هامش') || combined.includes('تهميش');
@@ -385,12 +388,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         const q = query(
             collection(db, 'activity_logs'),
             orderBy('timestamp', 'desc'),
-            limit(500)
+            limit(2000)
         );
         const unsub = onSnapshot(q, (snap) => {
             const rawEmpName = (profile?.name || user?.displayName || user?.name || employeeUserData?.name || '').trim();
             const rawEmpEmail = (user?.email || employeeUserData?.email || '').trim().toLowerCase();
             const rawEmpId = employeeId || user?.uid || profile?.id || '';
+            const rawEmpUsername = (profile?.username || user?.username || employeeUserData?.username || '').trim().toLowerCase();
 
             const clean = (s: any) => String(s || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
             const cEmpName = clean(rawEmpName);
@@ -398,19 +402,25 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
             const all = snap.docs.map(d => ({ id: d.id, ...d.data() as any }))
                 .filter(l => {
+                    const logUsername = String(l.username || l.userId || '').trim().toLowerCase();
+
                     // 1. Direct Actor match
                     if (rawEmpId && (l.uid === rawEmpId || l.userId === rawEmpId)) return true;
+                    if (rawEmpUsername && logUsername && (rawEmpUsername === logUsername || rawEmpUsername.replace(/\./g, '_') === logUsername.replace(/\./g, '_'))) return true;
+                    if (rawEmpUsername && (l.uid === rawEmpUsername || l.userId === rawEmpUsername)) return true;
+                    if (rawEmpId && (logUsername === rawEmpId.toLowerCase() || l.uid === rawEmpId || l.userId === rawEmpId)) return true;
                     if (rawEmpEmail && l.email && String(l.email).trim().toLowerCase() === rawEmpEmail) return true;
                     if (rawEmpName && (l.userName === rawEmpName || l.name === rawEmpName)) return true;
                     if (cEmpName && (clean(l.userName) === cEmpName || clean(l.name) === cEmpName)) return true;
 
                     // 2. Direct Target / Subject Employee match
-                    if (rawEmpId && (l.employeeId === rawEmpId || l.targetEmployeeId === rawEmpId)) return true;
-                    if (rawEmpName && (l.employeeName === rawEmpName || l.targetEmployeeName === rawEmpName)) return true;
-                    if (cEmpName && (clean(l.employeeName) === cEmpName || clean(l.targetEmployeeName) === cEmpName)) return true;
+                    if (rawEmpId && (l.employeeId === rawEmpId || l.targetEmployeeId === rawEmpId || l.targetUserId === rawEmpId)) return true;
+                    if (rawEmpUsername && (l.targetUsername === rawEmpUsername || l.targetUserId === rawEmpUsername)) return true;
+                    if (rawEmpName && (l.employeeName === rawEmpName || l.targetEmployeeName === rawEmpName || l.targetUserName === rawEmpName)) return true;
+                    if (cEmpName && (clean(l.employeeName) === cEmpName || clean(l.targetEmployeeName) === cEmpName || clean(l.targetUserName) === cEmpName)) return true;
 
                     // 3. Array target matches (e.g. targetEmployees, targetEmployeeNames, employeeNames)
-                    if (Array.isArray(l.targetEmployees) && (l.targetEmployees.includes(rawEmpId) || l.targetEmployees.includes(rawEmpName))) return true;
+                    if (Array.isArray(l.targetEmployees) && (l.targetEmployees.includes(rawEmpId) || l.targetEmployees.includes(rawEmpName) || l.targetEmployees.includes(rawEmpUsername))) return true;
                     if (Array.isArray(l.targetEmployeeNames) && l.targetEmployeeNames.some((n: any) => clean(n) === cEmpName || (n && firstTwoWords && n.includes(firstTwoWords)))) return true;
                     if (Array.isArray(l.employeeNames) && l.employeeNames.some((n: any) => clean(n) === cEmpName || (n && firstTwoWords && n.includes(firstTwoWords)))) return true;
 
@@ -1089,6 +1099,11 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                         <option value="logout">⚪ تسجيلات الخروج من النظام</option>
                                         <option value="password">🔑 تغيير وإعادة تعيين كلمة المرور</option>
                                         <option value="profile">👤 حركات وتحديثات الملف الشخصي والصورة</option>
+                                    </optgroup>
+                                    <optgroup label="─── المواقف اليومية والشهرية والمرفقات ───">
+                                        <option value="daily_morning">🌅 إدخال وإرسال المواقف اليومية والصباحية</option>
+                                        <option value="monthly_reports">📅 إدخال وتدقيق المواقف الشهرية والدورية</option>
+                                        <option value="attachments">📎 إرفاق وسحب المستندات والوثائق والسكنر</option>
                                     </optgroup>
                                     <optgroup label="─── البريد والمراسلات ───">
                                         <option value="mail_read">👁️ قراءة ومعاينة الكتب والبريد</option>

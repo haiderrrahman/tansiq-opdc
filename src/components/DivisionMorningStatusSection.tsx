@@ -21,6 +21,7 @@ import {
 } from '@/lib/morningStatus';
 import { syncQualityRosterFromServer, writeStaffCache } from '@/lib/qualityRoster';
 import { getOfficialDivisionHead, resolveDynamicDivisionHead, getDivisionHeadTitle } from '@/lib/departments';
+import { logActivity } from '@/lib/activityLog';
 import { 
   Clock, Users, CheckCircle2, AlertTriangle, Printer, FileSpreadsheet, 
   Save, RefreshCw, Search, ArrowRight, Sparkles, Building2, UserCheck, 
@@ -542,8 +543,20 @@ export default function DivisionMorningStatusSection({
 
       if (isAlreadySubmitted || !res.isNewSubmission) {
         globalShowAlert('تم حفظ وتعديل الموقف الصباحي بنجاح وتحديث السجل المعتمد لدى وحدة البصمة', 'success');
+        await logActivity(
+          effectiveUser,
+          'تعديل الموقف الصباحي للشعبة',
+          `تم تعديل الموقف الصباحي لشعبة (${departmentName}) لتاريخ (${selectedDate}). الحضور: ${stats.present}، الإجازات: ${stats.leaves}، الغياب: ${stats.absence}`,
+          { departmentId, departmentName, morningDate: selectedDate, category: 'موقف صباحي ودوام' }
+        ).catch(() => null);
       } else {
         globalShowAlert('تم اعتماد وإرسال الموقف الصباحي للشعبة بنجاح إلى وحدة البصمة (الموقف مقفل الآن)', 'success');
+        await logActivity(
+          effectiveUser,
+          'إرسال الموقف الصباحي للشعبة',
+          `تم اعتماد وإرسال الموقف الصباحي لشعبة (${departmentName}) لتاريخ (${selectedDate}). الكادر: ${stats.total}، الحضور: ${stats.present}، الإجازات: ${stats.leaves}، الغياب: ${stats.absence}`,
+          { departmentId, departmentName, morningDate: selectedDate, category: 'موقف صباحي ودوام' }
+        ).catch(() => null);
       }
       setTimeout(() => setSaveSuccess(false), 4000);
     } catch (err: any) {
@@ -555,7 +568,7 @@ export default function DivisionMorningStatusSection({
   };
 
   // تصدير إكسل رسمي
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     const fields: XlsxField[] = [
       { name: 'index', label: 'ت' },
       { name: 'name', label: 'اسم الموظف' },
@@ -583,10 +596,22 @@ export default function DivisionMorningStatusSection({
       rows,
       fileName: `الموقف_الصباحي_${departmentName}_${selectedDate}.xlsx`
     });
+    await logActivity(
+      effectiveUser,
+      'تصدير إكسل للموقف الصباحي',
+      `تم تصدير كشف الموقف الصباحي لشعبة (${departmentName}) لتاريخ (${selectedDate}) بصيغة Excel`,
+      { departmentId, departmentName, morningDate: selectedDate, category: 'موقف صباحي ودوام' }
+    ).catch(() => null);
   };
 
   // طباعة ورقة الموقف الرسمية بدقة متناهية وبدون أي سواد أو تظليل نهائياً
   const handlePrint = () => {
+    logActivity(
+      effectiveUser,
+      'طباعة الموقف الصباحي',
+      `تمت طباعة الموقف الصباحي الرسمي لشعبة (${departmentName}) لتاريخ (${selectedDate})`,
+      { departmentId, departmentName, morningDate: selectedDate, category: 'موقف صباحي ودوام' }
+    ).catch(() => null);
     const printableElement = document.getElementById('division-morning-status-printable');
     if (!printableElement) {
       window.print();
