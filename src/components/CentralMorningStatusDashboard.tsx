@@ -9,7 +9,7 @@ import {
   CheckCircle, ChevronLeft, Table2, Layers
 } from 'lucide-react';
 import { db, auth } from '@/lib/firebase';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, updateDoc, doc } from 'firebase/firestore';
 import { 
   MORNING_STATUS_DIVISIONS, 
   DivisionMorningStatus, 
@@ -104,6 +104,56 @@ export default function CentralMorningStatusDashboard({
     highlightStaffName?: string;
   } | null>(null);
   const [sidePanelSearch, setSidePanelSearch] = useState<string>('');
+
+  const isDeptManager = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(effectiveUser?.role);
+  const [morningLeavesApprovals, setMorningLeavesApprovals] = useState<Record<string, any>>({});
+  const [approvingLeaveId, setApprovingLeaveId] = useState<string | null>(null);
+
+  // الاستماع المباشر لسجل الإجازات في central_employee_records ومتابعة مصادقة مدير القسم
+  useEffect(() => {
+    const qLeaves = query(
+      collection(db, 'central_employee_records'),
+      where('morningStatusDate', '==', selectedDate)
+    );
+    const unsub = onSnapshot(qLeaves, (snap) => {
+      const map: Record<string, any> = {};
+      snap.forEach((d) => {
+        const data = d.data();
+        if (data.employeeName) {
+          map[data.employeeName.trim()] = data;
+        }
+        if (data.employeeId) {
+          map[data.employeeId.trim()] = data;
+        }
+        map[d.id] = data;
+      });
+      setMorningLeavesApprovals(map);
+    }, (err) => console.warn('morning leaves approvals listener notice:', err));
+
+    return () => unsub();
+  }, [selectedDate]);
+
+  const handleDirectorApproveLeave = async (leaveDocId: string, employeeName: string) => {
+    if (!leaveDocId) return;
+    setApprovingLeaveId(leaveDocId);
+    try {
+      await updateDoc(doc(db, 'central_employee_records', leaveDocId), {
+        stage: 'completed',
+        status: 'approved_by_director',
+        statusLabel: 'معتمدة بموافقة مدير القسم',
+        directorApproved: true,
+        decidedBy: 'مدير القسم',
+        decidedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+      globalShowAlert?.(`تمت مصادقة مدير القسم على إجازة (${employeeName}) ورجوع الموافقة لوحدة البصمة بنجاح ✓`, 'success');
+    } catch (err: any) {
+      console.warn('Error approving leave:', err);
+      globalShowAlert?.('حدث خطأ أثناء مصادقة الإجازة', 'error');
+    } finally {
+      setApprovingLeaveId(null);
+    }
+  };
 
   // 1. الاستماع المباشر لمستخدمي النظام والملاك لضمان التطابق 100% مع جدول الملاك في وحدة الجودة
   useEffect(() => {
@@ -1304,17 +1354,39 @@ export default function CentralMorningStatusDashboard({
                                 <span>حاضر بالقسم</span>
                               </span>
                             )}
-                            {isLeave && (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
-                                <Sun className="w-3.5 h-3.5" />
-                                <span>إجازة رسمية</span>
-                              </span>
-                            )}
-                            {isSick && (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-300 dark:border-purple-700">
-                                <Plus className="w-3.5 h-3.5" />
-                                <span>إجازة مرضية</span>
-                              </span>
+                            {(isLeave || isSick) && (
+                              <div className="flex flex-col items-center gap-1">
+                                {isLeave && (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                                    <Sun className="w-3.5 h-3.5" />
+                                    <span>إجازة رسمية</span>
+                                  </span>
+                                )}
+                                {isSick && (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-300 dark:border-purple-700">
+                                    <Plus className="w-3.5 h-3.5" />
+                                    <span>إجازة مرضية</span>
+                                  </span>
+                                )}
+                                {(() => {
+                                  const approval = morningLeavesApprovals[item.employeeName] || (item.employeeId ? morningLeavesApprovals[item.employeeId] : null);
+                                  const isApproved = approval?.directorApproved || approval?.status === 'approved_by_director' || approval?.status === 'approved' || approval?.stage === 'completed';
+                                  if (isApproved) {
+                                    return (
+                                      <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                                        <CheckCircle2 className="w-2.5 h-2.5" />
+                                        <span>معتمدة بموافقة المدير ✓</span>
+                                      </span>
+                                    );
+                                  }
+                                  return (
+                                    <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                                      <Clock className="w-2.5 h-2.5" />
+                                      <span>محالة لمدير القسم</span>
+                                    </span>
+                                  );
+                                })()}
+                              </div>
                             )}
                             {isTimeOff && (
                               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-lime-100 text-lime-800 dark:bg-lime-950/70 dark:text-lime-300 border border-lime-300 dark:border-lime-700">
@@ -1559,6 +1631,55 @@ export default function CentralMorningStatusDashboard({
                                     })()}
                                   </div>
                                 </div>
+
+                                {/* بطاقة مصادقة وموافقة مدير القسم على الإجازة */}
+                                {(isLeave || isSick) && (() => {
+                                  const cleanEmpKey = (item.employeeId || item.employeeName || '').replace(/[\s/\\.]+/g, '_');
+                                  const leaveDocId = `morning_leave_${selectedDate}_${cleanEmpKey}`;
+                                  const approval = morningLeavesApprovals[item.employeeName] || (item.employeeId ? morningLeavesApprovals[item.employeeId] : null) || morningLeavesApprovals[leaveDocId];
+                                  const isApproved = approval?.directorApproved || approval?.status === 'approved_by_director' || approval?.status === 'approved' || approval?.stage === 'completed';
+
+                                  return (
+                                    <div className={`p-3.5 rounded-xl border space-y-2 mt-2 ${isApproved ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800' : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'}`}>
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                          <ShieldCheck className={`w-5 h-5 ${isApproved ? 'text-emerald-600' : 'text-amber-600'}`} />
+                                          <div>
+                                            <div className="text-xs font-black text-slate-800 dark:text-white">
+                                              موافقة مدير القسم على إجازة ({item.employeeName})
+                                            </div>
+                                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                              مرسلة تلقائياً من الموقف الصباحي لمدير القسم وترجع الموافقة رسمياً لوحدة البصمة
+                                            </div>
+                                          </div>
+                                        </div>
+                                        <span className={`text-[10px] font-black px-2.5 py-1 rounded-full ${isApproved ? 'bg-emerald-500 text-white' : 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30'}`}>
+                                          {isApproved ? 'معتمدة بموافقة مدير القسم ✓' : 'محالة لمدير القسم وبانتظار المصادقة ⏳'}
+                                        </span>
+                                      </div>
+
+                                      {approval?.directorNotes && (
+                                        <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs font-bold">
+                                          توجيه مدير القسم: {approval.directorNotes}
+                                        </div>
+                                      )}
+
+                                      {isDeptManager && !isApproved && (
+                                        <div className="pt-1 flex justify-end">
+                                          <button
+                                            type="button"
+                                            disabled={approvingLeaveId === (approval?.id || leaveDocId)}
+                                            onClick={() => handleDirectorApproveLeave(approval?.id || leaveDocId, item.employeeName)}
+                                            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50 cursor-pointer"
+                                          >
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            <span>{approvingLeaveId === (approval?.id || leaveDocId) ? 'جارٍ تسجيل المصادقة...' : 'مصادقة واعتماد مدير القسم للإجازة فوراً'}</span>
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </div>
                             </td>
                           </tr>

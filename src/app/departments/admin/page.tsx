@@ -145,6 +145,15 @@ function AdminContent() {
     return getUnitManagerFromRoster('u_fingerprint', 'وحدة البصمة', 'admin', cachedStaff);
   }, [cachedStaff]);
 
+  const fingerprintStaff = React.useMemo(() => {
+    return (cachedStaff || []).filter(s => {
+      const active = s.employmentStatus !== 'منقول' && s.employmentStatus !== 'متقاعد' && s.isActive !== false;
+      const unitMatch = s.unit === 'وحدة البصمة' || (s.unit && s.unit.includes('بصمة'));
+      const deptMatch = s.department === 'وحدة البصمة';
+      return active && (unitMatch || deptMatch);
+    });
+  }, [cachedStaff]);
+
   useEffect(() => {
     const mode = searchParams.get('mode');
     if (mode === 'central') {
@@ -689,6 +698,77 @@ function AdminContent() {
                     <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-6 bg-violet-500/10 border border-violet-500/20 rounded-xl px-4 py-3">
                         📋 بيانات البصمة تُدخل مركزياً من جهاز البصمة وتتوزع تلقائياً على ملف كل موظف في الشعبة
                     </p>
+
+                    {/* كادر وملاك وحدة البصمة - تحديث حي ومباشر من جدول الملاك في وحدة الجودة */}
+                    <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-violet-500/30 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2.5 rounded-2xl bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
+                                    <Users className="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                                        <span>كادر وحدة البصمة</span>
+                                        <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
+                                            {fingerprintStaff.length} موظف
+                                        </span>
+                                    </h3>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
+                                        الملاك المعتمد والمحدث تلقائياً ومباشرة من جدول الملاك في وحدة الجودة وتقييم الأداء
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                                    <span>مربوط لحظياً مع جدول الملاك (وحدة الجودة)</span>
+                                </span>
+                                <Link 
+                                    href="/departments/performance?tab=staff"
+                                    className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-violet-50 dark:hover:bg-violet-950/40 text-slate-700 dark:text-slate-300 hover:text-violet-600 text-xs font-black transition-all border border-slate-200 dark:border-slate-700 flex items-center gap-1"
+                                >
+                                    <span>جدول الملاك بالجودة</span>
+                                </Link>
+                            </div>
+                        </div>
+
+                        {fingerprintStaff.length === 0 ? (
+                            <div className="p-6 text-center text-slate-400 text-xs font-bold bg-slate-50 dark:bg-slate-950/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
+                                لا يوجد موظفون مسجلون بوحدة البصمة في جدول الملاك حالياً. أي إضافة أو نقل إلى وحدة البصمة في وحدة الجودة ستظهر هنا فوراً.
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                {fingerprintStaff.map((staff: any) => (
+                                    <div 
+                                        key={staff.id || staff.name}
+                                        className="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-850/60 border border-slate-200/80 dark:border-slate-750 flex items-center justify-between gap-3 hover:border-violet-500/50 transition-all group"
+                                    >
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="w-10 h-10 rounded-xl bg-violet-500/10 border border-violet-500/20 text-violet-700 dark:text-violet-300 flex items-center justify-center font-black text-sm shrink-0">
+                                                {(staff.name || 'م').charAt(0)}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <div className="font-black text-sm text-slate-900 dark:text-white truncate group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
+                                                    {staff.name}
+                                                </div>
+                                                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-bold truncate">
+                                                    {staff.jobTitle || 'موظف'} {staff.position ? `• ${staff.position}` : ''}
+                                                </div>
+                                                {(staff.phone || staff.phoneNumber) && (
+                                                    <div className="text-[10px] text-amber-600 dark:text-amber-400 font-mono mt-0.5">
+                                                        {staff.phone || staff.phoneNumber}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 border ${staff.employmentType === 'عقد' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'}`}>
+                                            {staff.employmentType === 'عقد' ? 'عقد' : 'ملاك'}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 justify-center">
                         <HomeCard id="morning_status" href="/departments/admin?tab=morning_status&mode=central" title="الموقف الصباحي لكافة الشعب" icon={<Sun className="w-10 h-10 sm:w-12 sm:h-12 text-amber-400"/>} bg="bg-amber-500/20" borderC="border-amber-500/50" />
                         {(isDeptManager || canView('fp_attendance')) && <HomeCard id="attendance" title="حضور الموظفين" icon={<CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />}

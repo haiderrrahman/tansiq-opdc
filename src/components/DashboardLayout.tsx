@@ -162,9 +162,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const primarySource = (profileTime >= dbTime && profile) ? profile : (dbUserData || profile || user || {});
     const secondarySource = (primarySource === profile) ? (dbUserData || {}) : (profile || {});
 
-    const isCommOrCustom = primarySource?.externalType === 'commission' || primarySource?.externalType === 'custom' || secondarySource?.externalType === 'commission' || secondarySource?.externalType === 'custom';
-    const isExt = Boolean(primarySource?.accountType === 'external' || secondarySource?.accountType === 'external' || primarySource?.isExternalEntity || secondarySource?.isExternalEntity || isCommOrCustom || primarySource?.externalEntity || secondarySource?.externalEntity);
-    const activeExternalEntity = primarySource?.externalEntity || secondarySource?.externalEntity || (isCommOrCustom ? (primarySource.workplace || secondarySource.workplace || primarySource.department || secondarySource.department) : '') || '';
+    const isBranch = primarySource?.externalType === 'branch' || secondarySource?.externalType === 'branch';
+    const isExt = Boolean(primarySource?.accountType === 'external' || secondarySource?.accountType === 'external' || primarySource?.isExternalEntity || secondarySource?.isExternalEntity || primarySource?.externalEntity || secondarySource?.externalEntity || primarySource?.externalType || secondarySource?.externalType);
+    const activeExternalEntity = primarySource?.externalEntity || secondarySource?.externalEntity || primarySource?.workplace || secondarySource?.workplace || primarySource?.department || secondarySource?.department || '';
 
     const raw = {
       ...secondarySource,
@@ -174,13 +174,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         isExternalEntity: true,
         externalEntity: activeExternalEntity,
         externalEntities: activeExternalEntity ? [activeExternalEntity] : (primarySource.externalEntities || secondarySource.externalEntities || []),
-        ...(isCommOrCustom ? {
-          assignedBranch: '',
-          workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
-          department: activeExternalEntity || primarySource.department || secondarySource.department || '',
-        } : {
-          workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
-        })
+        workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
+        department: activeExternalEntity || primarySource.department || secondarySource.department || '',
+        assignedBranch: isBranch ? (primarySource.assignedBranch || secondarySource.assignedBranch || '') : '',
       } : {}),
       permissions: (profile?.permissions && Object.keys(profile.permissions).length > 0)
         ? profile.permissions

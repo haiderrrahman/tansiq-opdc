@@ -1307,53 +1307,28 @@ export function getUserExternalEntity(user: any): string {
         return '';
     }
 
-    const isCommissionOrCustom = user.externalType === 'commission' || user.externalType === 'custom';
-
     // 1. الأولوية المطلقة للاسم المحدد صراحة في externalEntity
     const rawEntity = user?.externalEntity ? String(user.externalEntity).trim() : '';
     if (rawEntity) {
-        if (isCommissionOrCustom) {
-            return rawEntity;
-        }
-        if (user.externalType === 'branch') {
-            return rawEntity.startsWith('فرع ') ? rawEntity : `فرع ${rawEntity}`;
-        }
-        // إذا لم يكن نوع الحساب فرعاً، نرجعه كما هو دون إضافة كلمة فرع
-        if (!rawEntity.startsWith('فرع ') && !PROVINCIAL_BRANCHES.some(b => rawEntity === b)) {
-            return rawEntity;
-        }
-        return rawEntity.startsWith('فرع ') ? rawEntity : `فرع ${rawEntity}`;
+        return rawEntity;
     }
 
     // 2. مصفوفة الجهات الخارجية
     if (Array.isArray(user?.externalEntities) && user.externalEntities.length > 0 && user.externalEntities[0]) {
         const ent0 = String(user.externalEntities[0]).trim();
-        if (ent0) {
-            if (isCommissionOrCustom) return ent0;
-            if (user.externalType === 'branch') return ent0.startsWith('فرع ') ? ent0 : `فرع ${ent0}`;
-            if (!ent0.startsWith('فرع ') && !PROVINCIAL_BRANCHES.some(b => ent0 === b)) {
-                return ent0;
-            }
-            return ent0.startsWith('فرع ') ? ent0 : `فرع ${ent0}`;
-        }
+        if (ent0) return ent0;
     }
 
     // 3. مكان العمل أو القسم للهيئات المركزية والجهات المخصصة أو أي حساب خارجي
-    if (isCommissionOrCustom || user.accountType === 'external' || user.isExternalEntity) {
-        const wp = String(user?.workplace || '').trim();
-        if (wp && !isCoordinationDepartment(wp)) return wp;
-        const dp = String(user?.department || '').trim();
-        if (dp && !isCoordinationDepartment(dp)) return dp;
-    }
+    const wp = String(user?.workplace || '').trim();
+    if (wp && !isCoordinationDepartment(wp)) return wp;
+    const dp = String(user?.department || '').trim();
+    if (dp && !isCoordinationDepartment(dp)) return dp;
 
     // 4. فرع توزيعي محدد فقط إذا كان نوع الحساب branch حصراً
-    if (user.externalType === 'branch') {
-        if (user?.assignedBranch && String(user.assignedBranch).trim()) {
-            const cleanB = String(user.assignedBranch).trim().replace(/^فرع\s+/, '');
-            return `فرع ${cleanB}`;
-        }
-        const branch = extractBranchFromWorkplace(user?.workplace || user?.department);
-        if (branch) return `فرع ${branch}`;
+    if (user.externalType === 'branch' && user?.assignedBranch && String(user.assignedBranch).trim()) {
+        const cleanB = String(user.assignedBranch).trim().replace(/^فرع\s+/, '');
+        return `فرع ${cleanB}`;
     }
 
     // 5. مسار الاحتياط العام

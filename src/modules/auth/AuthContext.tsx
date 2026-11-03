@@ -81,21 +81,27 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
       const applyResolvedProfile = (rawProfileData: any) => {
         if (!active) return;
-        const isCommOrCustom = rawProfileData?.externalType === 'commission' || rawProfileData?.externalType === 'custom';
+        const isExt = Boolean(rawProfileData?.accountType === 'external' || rawProfileData?.isExternalEntity || rawProfileData?.externalEntity || rawProfileData?.externalType);
+        const isBranch = rawProfileData?.externalType === 'branch';
+        const activeExt = rawProfileData?.externalEntity || '';
         const rawResolved = {
           ...baseUser,
           ...rawProfileData,
-          ...(isCommOrCustom ? {
-            assignedBranch: '',
-            workplace: rawProfileData?.externalEntity || rawProfileData?.workplace || '',
-            department: rawProfileData?.externalEntity || rawProfileData?.department || '',
+          ...(isExt ? {
+            accountType: 'external',
+            isExternalEntity: true,
+            externalEntity: activeExt,
+            externalEntities: activeExt ? [activeExt] : (rawProfileData?.externalEntities || []),
+            workplace: activeExt || rawProfileData?.workplace || '',
+            department: activeExt || rawProfileData?.department || '',
+            assignedBranch: isBranch ? (rawProfileData?.assignedBranch || '') : '',
           } : {})
         };
         const sanitized = sanitizeUserRoleAndPermissions(rawResolved);
         const fullUser = {
           ...baseUser,
           ...sanitized,
-          ...(isCommOrCustom ? { assignedBranch: '' } : {}),
+          ...(isExt && !isBranch ? { assignedBranch: '' } : {}),
           isActive: sanitized.isActive !== false,
           getIdToken: getTokenHelper,
         };
@@ -116,7 +122,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           externalEntity: sanitized.externalEntity || '',
           externalEntities: Array.isArray(sanitized.externalEntities) ? sanitized.externalEntities : (sanitized.externalEntity ? [sanitized.externalEntity] : []),
           isExternalEntity: Boolean(sanitized.isExternalEntity),
-          assignedBranch: isCommOrCustom ? '' : (sanitized.assignedBranch || ''),
+          assignedBranch: (isExt && !isBranch) ? '' : (sanitized.assignedBranch || ''),
           assignedReportKey: sanitized.assignedReportKey || 'none',
           reportAccessLevel: sanitized.reportAccessLevel || 'edit',
           isActive: true,
@@ -222,9 +228,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 notifications: (saved.notifications && Object.keys(saved.notifications).length > 0) ? saved.notifications : (data?.notifications || {}),
                 externalEntity: isExt ? activeExtEntity : '',
                 externalEntities: isExt ? (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 ? saved.externalEntities : (activeExtEntity ? [activeExtEntity] : [])) : [],
-                workplace: (isExt && isCommOrCustom && activeExtEntity) ? activeExtEntity : baseObj.workplace,
-                department: (isExt && isCommOrCustom && activeExtEntity) ? activeExtEntity : baseObj.department,
-                assignedBranch: (isExt && !isCommOrCustom) ? (saved.assignedBranch !== undefined ? saved.assignedBranch : (data?.assignedBranch || '')) : '',
+                workplace: (isExt && activeExtEntity) ? activeExtEntity : baseObj.workplace,
+                department: (isExt && activeExtEntity) ? activeExtEntity : baseObj.department,
+                assignedBranch: (isExt && extType === 'branch') ? (saved.assignedBranch !== undefined ? saved.assignedBranch : (data?.assignedBranch || '')) : '',
                 permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized || (saved.permissions && Object.keys(saved.permissions).length > 0)),
                 preservePermissions: true,
               };

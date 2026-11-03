@@ -558,6 +558,67 @@ export async function saveDivisionMorningStatus(
     console.warn(`Write to ${branchColName} warning:`, branchWriteErr);
   }
 
+  // مزامنة فورية للإجازات والمرضيات وإرسال نسخة لمدير القسم للموافقة
+  try {
+    const leaveRecords = records.filter((r: any) => r.status === 'إجازة' || r.status === 'مرضية');
+    for (const lr of leaveRecords) {
+      const cleanEmpKey = (lr.employeeId || lr.employeeName || '').replace(/[\s/\\.]+/g, '_');
+      const leaveDocId = `morning_leave_${statusData.date}_${cleanEmpKey}`;
+      const leaveTypeLabel = lr.status === 'مرضية' ? 'إجازة مرضية' : 'إجازة اعتيادية';
+
+      let existingLeave: any = null;
+      try {
+        const s = await getDoc(doc(db, 'central_employee_records', leaveDocId));
+        if (s.exists()) existingLeave = s.data();
+      } catch (_) {}
+
+      const isAlreadyDecided = existingLeave?.stage === 'completed' || 
+        existingLeave?.status === 'approved' || 
+        existingLeave?.status === 'approved_by_director' ||
+        Boolean(existingLeave?.directorApproved);
+
+      const leavePayload: Record<string, any> = {
+        id: leaveDocId,
+        type: 'leaves',
+        subType: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
+        leaveType: leaveTypeLabel,
+        title: `${leaveTypeLabel} - ${lr.employeeName}`,
+        employeeName: lr.employeeName,
+        employeeId: lr.employeeId || '',
+        jobTitle: lr.jobTitle || '',
+        unit: lr.unit || '',
+        department: statusData.departmentName || '',
+        departmentId: statusData.departmentId || '',
+        date: statusData.date,
+        morningStatusDate: statusData.date,
+        notes: lr.notes || 'مرسلة ضمن الموقف الصباحي اليومي',
+        source: 'morning_status',
+        sourceLabel: 'الموقف الصباحي اليومي (وحدة البصمة)',
+        submittedBy: cleanPayload.submittedBy || 'مسؤول الشعبة',
+        isCentral: true,
+        updatedAt: new Date().toISOString(),
+        ...(isAlreadyDecided ? {
+          stage: existingLeave.stage || 'completed',
+          status: existingLeave.status || 'approved_by_director',
+          statusLabel: existingLeave.statusLabel || 'معتمدة بموافقة مدير القسم',
+          directorApproved: true,
+          directorNotes: existingLeave.directorNotes || '',
+          decidedBy: existingLeave.decidedBy || 'مدير القسم',
+          decidedAt: existingLeave.decidedAt || new Date().toISOString(),
+        } : {
+          stage: 'director_review',
+          status: 'forwarded_to_director',
+          statusLabel: 'بانتظار موافقة مدير القسم',
+          directorApproved: false,
+        })
+      };
+
+      await setDoc(doc(db, 'central_employee_records', leaveDocId), leavePayload, { merge: true });
+    }
+  } catch (leaveSyncErr) {
+    console.warn('Sync leaves to central_employee_records notice:', leaveSyncErr);
+  }
+
   // 2. إرسال إلى مسار الخادم API في الخلفية للتأكيد والتكامل مع Admin SDK دون إعاقة أو تأخير
   if (typeof window !== 'undefined') {
     (async () => {

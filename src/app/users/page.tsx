@@ -1885,7 +1885,13 @@ function UsersContent() {
           const qSnap = await getDocs(qUser);
           qSnap.forEach((d: any) => candidateDocIds.add(d.id));
 
-          const qEmail = query(collection(db, 'users_login'), where('email', '==', `${username}@opdc.local`));
+          if (username.toLowerCase() !== username) {
+            const qUserLower = query(collection(db, 'users_login'), where('username', '==', username.toLowerCase()));
+            const qSnapLower = await getDocs(qUserLower);
+            qSnapLower.forEach((d: any) => candidateDocIds.add(d.id));
+          }
+
+          const qEmail = query(collection(db, 'users_login'), where('email', '==', `${username.toLowerCase()}@opdc.local`));
           const qEmailSnap = await getDocs(qEmail);
           qEmailSnap.forEach((d: any) => candidateDocIds.add(d.id));
         } catch (qErr) {
@@ -2087,22 +2093,41 @@ function UsersContent() {
             const cred = await createUserWithEmailAndPassword(secAuth, email, password);
             targetUid = cred.user.uid;
           } catch (authErr: any) {
-            const isEmailInUse = authErr?.code === 'auth/email-already-in-use' || String(authErr?.message).includes('email-already-in-use');
+            const isEmailInUse = 
+              authErr?.code === 'auth/email-already-in-use' || 
+              String(authErr?.message).toLowerCase().includes('email-already-in-use') ||
+              String(apiErr?.message).toLowerCase().includes('email-already-in-use') ||
+              String(apiErr?.message).toLowerCase().includes('email_exists');
+
             if (isEmailInUse) {
               try {
                 const cred = await signInWithEmailAndPassword(secAuth, email, password);
                 targetUid = cred.user.uid;
               } catch (_) {
                 try {
-                  const qDocs = await getDocs(query(collection(db, 'users_login'), where('email', '==', email)));
+                  const qDocs = await getDocs(query(collection(db, 'users_login'), where('username', '==', username)));
                   if (!qDocs.empty) {
                     targetUid = qDocs.docs[0].id;
                   }
                 } catch (_) {}
+                if (!targetUid) {
+                  try {
+                    const qDocs2 = await getDocs(query(collection(db, 'users_login'), where('email', '==', email)));
+                    if (!qDocs2.empty) {
+                      targetUid = qDocs2.docs[0].id;
+                    }
+                  } catch (_) {}
+                }
                 if (!targetUid) targetUid = username;
               }
             } else {
-              throw authErr;
+              try {
+                const qDocs = await getDocs(query(collection(db, 'users_login'), where('username', '==', username)));
+                if (!qDocs.empty) {
+                  targetUid = qDocs.docs[0].id;
+                }
+              } catch (_) {}
+              if (!targetUid) targetUid = username;
             }
           }
 
@@ -2209,8 +2234,12 @@ function UsersContent() {
       }
     } catch (err: any) {
       console.error('Error saving user:', err);
-      setModalError(err.message || 'حدث خطأ أثناء حفظ المستخدم');
-      showToast(err.message || 'فشل حفظ المستخدم', 'error');
+      const isDuplicate = String(err?.message || '').toLowerCase().includes('email-already-in-use') || String(err?.message || '').toLowerCase().includes('email_exists');
+      const msg = isDuplicate 
+        ? 'اسم المستخدم مسجل مسبقاً في النظام. يمكنك تعديل صلاحياته وبياناته مباشرة من جدول الحسابات.' 
+        : (err.message || 'حدث خطأ أثناء حفظ المستخدم');
+      setModalError(msg);
+      showToast(msg, isDuplicate ? 'success' : 'error');
     } finally {
       setSaving(false);
     }
@@ -2950,6 +2979,19 @@ function UsersContent() {
                           onChange={(e) => setFormEducation(e.target.value)}
                           placeholder="مثال: بكالوريوس هندسة، دبلوم، ماجستير..."
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" 
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">رقم الهاتف</label>
+                        <input 
+                          name="phone" 
+                          type="tel"
+                          value={formPhone}
+                          onChange={(e) => setFormPhone(e.target.value)}
+                          placeholder="مثال: 07701234567"
+                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
+                          dir="ltr"
                         />
                       </div>
 
