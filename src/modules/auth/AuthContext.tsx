@@ -10,6 +10,7 @@ import {
   getDefaultPermissionsForStaff,
   sanitizeUserRoleAndPermissions,
 } from '@/lib/syncEngine';
+import { logActivity } from '@/lib/activityLog';
 
 const AuthContext = createContext<any>(null);
 
@@ -323,6 +324,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
 
         applyResolvedProfile(data);
+
+        // توثيق تسجيل الدخول وبدء الجلسة تلقائياً في سجل العمليات
+        if (typeof window !== 'undefined') {
+          const sessionKey = `opdc_session_logged_${firebaseUser.uid}`;
+          if (!sessionStorage.getItem(sessionKey)) {
+            sessionStorage.setItem(sessionKey, 'true');
+            const uName = data?.name || data?.displayName || firebaseUser.displayName || cleanUsername || 'الموظف';
+            logActivity(
+              { ...data, uid: firebaseUser.uid, email: firebaseUser.email }, 
+              'تسجيل دخول', 
+              `قام (${uName}) بتسجيل الدخول إلى النظام وبدء الجلسة`, 
+              { type: 'login', sessionStart: true }
+            ).catch(() => {});
+          }
+        }
 
         // Realtime listener so live permission edits from /users take effect immediately
         const unsubs: Array<() => void> = [];

@@ -29,7 +29,13 @@ function inferActivityCategory(action: string, details: string = '', extra: Reco
   if (combined.includes('دخول') || combined.includes('خروج') || combined.includes('login') || combined.includes('logout') || combined.includes('جلسة')) {
     return 'أمان وتسجيل دخول';
   }
-  if (combined.includes('صباحي') || combined.includes('بصمة') || combined.includes('حضور') || combined.includes('غياب') || combined.includes('إجازة') || combined.includes('دوام')) {
+  if (combined.includes('إجازة') || combined.includes('اجازة') || combined.includes('مرضية') || combined.includes('زمنية') || combined.includes('واجب عمل') || combined.includes('طلب إجازة')) {
+    return 'إجازات وموافقات الدوام';
+  }
+  if (combined.includes('مقترح') || combined.includes('اقتراح')) {
+    return 'اقتراحات وأفكار تطويرية';
+  }
+  if (combined.includes('صباحي') || combined.includes('بصمة') || combined.includes('حضور') || combined.includes('غياب') || combined.includes('دوام')) {
     return 'موقف صباحي ودوام';
   }
   if (combined.includes('شهري') || combined.includes('شهر') || combined.includes('موقف شهري') || combined.includes('فصلي') || combined.includes('تقرير دوري')) {
@@ -41,7 +47,7 @@ function inferActivityCategory(action: string, details: string = '', extra: Reco
   if (combined.includes('بريد') || combined.includes('وارد') || combined.includes('صادر') || combined.includes('إحالة') || combined.includes('كتاب')) {
     return 'بريد وتوجيهات';
   }
-  if (combined.includes('إرفاق') || combined.includes('مرفق') || combined.includes('ملف') || combined.includes('سكنر') || combined.includes('أرشفة') || combined.includes('مستند') || combined.includes('وثيقة')) {
+  if (combined.includes('إرفاق') || combined.includes('ارفاق') || combined.includes('مرفق') || combined.includes('ملف') || combined.includes('سكنر') || combined.includes('أرشفة') || combined.includes('مستند') || combined.includes('وثيقة')) {
     return 'أرشفة ومرفقات';
   }
   if (combined.includes('لجنة') || combined.includes('تحقيق') || combined.includes('أمر إداري') || combined.includes('دائمية')) {
@@ -90,7 +96,7 @@ export async function logActivity(
     const email = resolvedUser.email || auth.currentUser?.email || '';
     const username = resolvedUser.username || (resolvedUser.id && !resolvedUser.id.includes('-') ? resolvedUser.id : '') || (email ? email.split('@')[0] : '') || '';
     
-    let userName = resolvedUser.name || resolvedUser.displayName || (typeof window !== 'undefined' ? localStorage.getItem('opdc_cached_name') : '') || username || email || 'مستخدم النظام';
+    let userName = extra.employeeName || extra.userName || resolvedUser.name || resolvedUser.displayName || (typeof window !== 'undefined' ? localStorage.getItem('opdc_cached_name') : '') || username || email || 'مستخدم النظام';
     userName = String(userName).trim();
 
     // استخراج الشعبة، الدور، والعنوان الوظيفي بدقة
@@ -150,7 +156,23 @@ export async function logActivity(
       if (v !== undefined) cleanPayload[k] = v;
     });
 
-    await addDoc(collection(db, 'activity_logs'), cleanPayload);
+    // 1. الحفظ في Firestore من العميل
+    try {
+      await addDoc(collection(db, 'activity_logs'), cleanPayload);
+    } catch (clientErr) {
+      console.warn('Client activity_logs write warning:', clientErr);
+    }
+
+    // 2. الحفظ أيضاً عبر السيرفر كمسار موازٍ يضمن عدم ضياع أي سجل (خاصة عند تسجيل الخروج أو ضعف الشبكة)
+    if (typeof window !== 'undefined') {
+      try {
+        fetch('/api/activity-log', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(cleanPayload)
+        }).catch(() => {});
+      } catch (_) {}
+    }
   } catch (error) {
     console.warn('Activity log write notice:', error);
   }

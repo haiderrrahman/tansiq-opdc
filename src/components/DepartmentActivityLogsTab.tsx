@@ -59,7 +59,7 @@ export default function DepartmentActivityLogsTab({
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '3days' | '7days' | 'month' | 'custom'>('today');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '3days' | '7days' | 'month' | 'custom'>('all');
   const [customStartDate, setCustomStartDate] = useState<string>('');
   const [customEndDate, setCustomEndDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -223,18 +223,18 @@ export default function DepartmentActivityLogsTab({
     return () => unsub();
   }, [canonicalStaffList]);
 
-  // 3. Available staff for filters (Internal Department Staff only)
+  // 3. Available staff for filters
   const availableStaff = useMemo(() => {
     if (isCentralDirector) {
       const list: { id: string; name: string; position?: string; jobTitle?: string; department?: string; role?: string }[] = [...canonicalStaffList];
       systemUsers.forEach(u => {
-        if (isCoordinationStaff(u) && !list.some(s => s.name === u.name || s.id === u.id)) {
+        if (!list.some(s => s.name === u.name || s.id === u.id)) {
           list.push({
             id: u.id,
             name: u.name,
             position: u.jobTitle || u.position || '',
             jobTitle: u.jobTitle || '',
-            department: u.department || 'قسم التنسيق والمتابعة المركزي',
+            department: u.department || u.workplace || 'قسم التنسيق والمتابعة المركزي',
             role: u.role || 'employee'
           });
         }
@@ -242,7 +242,7 @@ export default function DepartmentActivityLogsTab({
       return list;
     }
     return getStaffForDepartment(departmentName);
-  }, [isCentralDirector, departmentName, systemUsers]);
+  }, [isCentralDirector, departmentName, systemUsers, canonicalStaffList]);
 
   // 3. Filtered Logs Computation
   const filteredLogs = useMemo(() => {
@@ -253,16 +253,9 @@ export default function DepartmentActivityLogsTab({
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
 
     return logs.filter(log => {
-      const uDoc = findUserDoc(log);
-
       // Branch / Central boundary check
-      // إذا كان العرض لمدير القسم المركزي: يُحصر السجل بموظفي قسم التنسيق والمتابعة الداخليين فقط ويُمنع أي مستخدم خارجي
-      if (isCentralDirector) {
-        if (!isLogFromDepartmentStaff(log, uDoc)) {
-          return false;
-        }
-      } else {
-        // إذا كان العرض لمسؤول شعبة معينة: يُحصر السجل بكادر ومنتسبي تلك الشعبة فقط
+      if (!isCentralDirector) {
+        // إذا كان العرض لمسؤول شعبة معينة: يُحصر السجل بكادر ومنتسبي تلك الشعبة أو الفروع التابعة لها
         const isSameDept = isSameDepartment(log.department || '', departmentName) ||
           (log.departmentName && isSameDepartment(log.departmentName, departmentName)) ||
           (log.departmentId && isSameDepartment(log.departmentId, departmentName));
@@ -336,9 +329,11 @@ export default function DepartmentActivityLogsTab({
       if (selectedCategory !== 'all') {
         const act = (log.action || log.activity || '').toLowerCase();
         if (selectedCategory === 'login') {
-          if (!act.includes('دخول') || act.includes('خروج')) return false;
+          if ((!act.includes('دخول') && !act.includes('login')) || act.includes('خروج') || act.includes('logout')) return false;
         } else if (selectedCategory === 'logout') {
-          if (!act.includes('خروج')) return false;
+          if (!act.includes('خروج') && !act.includes('logout')) return false;
+        } else if (selectedCategory === 'leaves') {
+          if (!act.includes('إجازة') && !act.includes('اجازة') && !act.includes('إجازات') && !act.includes('اجازات') && !act.includes('بصمة') && !act.includes('دوام') && log.category !== 'إجازات وموافقات الدوام') return false;
         } else if (selectedCategory === 'password') {
           if (!act.includes('مرور') && !act.includes('password')) return false;
         } else if (selectedCategory === 'daily_morning') {
@@ -805,7 +800,8 @@ export default function DepartmentActivityLogsTab({
                 <option value="password">🔑 تغيير وإعادة تعيين كلمة المرور</option>
                 <option value="profile">👤 حركات الملف الشخصي وتحديث الصورة</option>
               </optgroup>
-              <optgroup label="─── المواقف اليومية والشهرية والمرفقات ───">
+              <optgroup label="─── الإجازات والدوام والمواقف ───">
+                <option value="leaves">🏖️ طلبات وموافقات الإجازات والدوام</option>
                 <option value="daily_morning">🌅 إدخال وإرسال المواقف اليومية والصباحية</option>
                 <option value="monthly_reports">📅 إدخال وتدقيق المواقف الشهرية والدورية</option>
                 <option value="attachments">📎 إرفاق وسحب المستندات والوثائق والسكنر</option>

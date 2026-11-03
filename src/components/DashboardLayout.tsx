@@ -1015,16 +1015,48 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   const handleLogout = async () => { 
       document.body.style.backgroundColor = '#0f172a';
+      const actorName = profile?.name || dbUserData?.name || user?.displayName || user?.name || user?.email || 'المستخدم';
+      const currentUid = user?.uid || profile?.uid || '';
+      
+      // 1. تسجيل حركة الخروج في سجل العمليات فوراً (محلياً وخادمياً)
       try { 
-        const actorName = profile?.name || user?.displayName || user?.email || 'المستخدم';
-        await logActivity(profile || user, 'تسجيل خروج', `قام ${actorName} بتسجيل الخروج من النظام`, { type: 'logout' }); 
-      } catch {}
+        await logActivity(
+          profile || user, 
+          'تسجيل خروج', 
+          `قام (${actorName}) بتسجيل الخروج من النظام وإنهاء الجلسة`, 
+          { type: 'logout', uid: currentUid, userName: actorName }
+        ); 
+      } catch (err) {
+        console.warn('Logout log error:', err);
+      }
+
+      // 2. ضمان الإرسال عبر API الخادم قبل فك جلسة Firebase Auth
       if (typeof window !== 'undefined') {
+        try {
+          fetch('/api/activity-log', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              uid: currentUid,
+              userName: actorName,
+              action: 'تسجيل خروج',
+              activity: 'تسجيل خروج',
+              details: `قام (${actorName}) بتسجيل الخروج من النظام وإنهاء الجلسة`,
+              category: 'أمان وتسجيل دخول',
+              type: 'logout',
+              department: profile?.department || user?.department || 'قسم التنسيق والمتابعة المركزي',
+              role: currentRole || profile?.role || 'موظف',
+            })
+          }).catch(() => {});
+        } catch (_) {}
+
         localStorage.removeItem('opdc_cached_name');
         localStorage.removeItem('opdc_cached_photo');
         localStorage.removeItem('opdc_last_user');
         localStorage.removeItem('currentRole');
+        if (currentUid) sessionStorage.removeItem(`opdc_session_logged_${currentUid}`);
       }
+
       await signOut(auth); 
       router.push('/auth/login'); 
   };

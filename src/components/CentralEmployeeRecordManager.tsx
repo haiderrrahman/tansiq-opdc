@@ -491,6 +491,23 @@ export default function CentralEmployeeRecordManager({
                 await setDoc(doc(db, 'employee_records', forwardingSuggestion.id), forwardPayload, { merge: true });
             } catch (_) {}
 
+            try {
+                await logActivity(
+                    profile || user,
+                    isLeave ? 'موافقة مسؤول الشعبة على طلب إجازة' : 'إحالة مقترح إلى مدير القسم',
+                    isLeave 
+                      ? `تمت موافقة مسؤول الشعبة على طلب إجازة للموظف (${forwardingSuggestion.employeeName || forwardingSuggestion.name || 'موظف'}) وإحالتها للمدير ووحدة البصمة: ${branchRecommendationText.trim()}`
+                      : `تمت إحالة مقترح الموظف (${forwardingSuggestion.employeeName || forwardingSuggestion.name || 'موظف'}) بتوصية مسؤول الشعبة: ${branchRecommendationText.trim()}`,
+                    {
+                        recordId: forwardingSuggestion.id,
+                        recordType: forwardingSuggestion.type,
+                        employeeName: forwardingSuggestion.employeeName || forwardingSuggestion.name,
+                        employeeId: forwardingSuggestion.employeeId || forwardingSuggestion.uid,
+                        notes: branchRecommendationText.trim()
+                    }
+                );
+            } catch (_) {}
+
             globalShowAlert(isLeave ? 'تمت موافقة مسؤول الشعبة/الوكيل بنجاح وإحالة الإجازة للإدارة ووحدة البصمة ومدير القسم' : 'تمت إحالة المقترح بنجاح إلى مدير القسم مع إشعار شعبة الإدارة', 'success');
             setForwardingSuggestion(null);
             setBranchRecommendationText('');
@@ -531,6 +548,23 @@ export default function CentralEmployeeRecordManager({
             } catch (_) {}
             try {
                 await setDoc(doc(db, 'employee_records', directingSuggestion.id), approvalPayload, { merge: true });
+            } catch (_) {}
+
+            try {
+                await logActivity(
+                    profile || user,
+                    isLeave ? 'مصادقة وموافقة مدير القسم على إجازة' : 'اعتماد وتوجيه مقترح من مدير القسم',
+                    isLeave
+                      ? `تمت مصادقة مدير القسم على إجازة الموظف (${directingSuggestion.employeeName || directingSuggestion.name || 'موظف'}): ${directorDirectiveText.trim()}`
+                      : `تم اعتماد وتوجيه مقترح الموظف (${directingSuggestion.employeeName || directingSuggestion.name || 'موظف'}) بتوجيه مدير القسم: ${directorDirectiveText.trim()}`,
+                    {
+                        recordId: directingSuggestion.id,
+                        recordType: directingSuggestion.type,
+                        employeeName: directingSuggestion.employeeName || directingSuggestion.name,
+                        employeeId: directingSuggestion.employeeId || directingSuggestion.uid,
+                        notes: directorDirectiveText.trim()
+                    }
+                );
             } catch (_) {}
 
             globalShowAlert(isLeave ? 'تمت الموافقة الكلية والمصادقة النهائية على الإجازة وحفظها بملف الموظف والموقف الصباحي ووحدة البصمة' : 'تم تسجيل توجيه مدير القسم بنجاح وإعلام الموظف وشعبة الإدارة', 'success');

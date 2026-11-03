@@ -8,6 +8,7 @@
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { db } from '@/lib/firebase';
+import { logActivity } from '@/lib/activityLog';
 import {
   collection, addDoc, updateDoc, deleteDoc, doc,
   onSnapshot, query, orderBy, serverTimestamp, writeBatch, getDocs
@@ -155,6 +156,22 @@ export function useArchiveDB() {
       }
     }
 
+    try {
+      await logActivity(
+        null,
+        'إضافة سجل أرشفة',
+        `تمت إضافة قيد أرشفة جديد (كتاب وارد: ${payload.incomingBookNo || '-'} / صادر: ${payload.outgoingBookNo || '-'} - ${payload.subject || 'بدون موضوع'})`,
+        {
+          recordId: docRef.id,
+          incomingBookNo: payload.incomingBookNo,
+          outgoingBookNo: payload.outgoingBookNo,
+          subject: payload.subject,
+          hasIncomingFile: Boolean(payload.incomingFileName),
+          hasOutgoingFile: Boolean(payload.outgoingFileName)
+        }
+      );
+    } catch (_) {}
+
     return docRef.id;
   }, []);
 
@@ -181,6 +198,18 @@ export function useArchiveDB() {
     }
 
     await updateDoc(doc(db, COLLECTION, id), updates);
+
+    try {
+      await logActivity(
+        null,
+        'تعديل سجل أرشفة',
+        `تم تعديل قيد أرشفة (المعرف: ${id}) ${updates.subject ? `- الموضوع: ${updates.subject}` : ''}`,
+        {
+          recordId: id,
+          ...updates
+        }
+      );
+    } catch (_) {}
   }, []);
 
   // ── Attach local file (from folder) to existing record ──────────────────────
@@ -196,6 +225,19 @@ export function useArchiveDB() {
       [`${type}FileName`]: fileHandle.name,
       updatedAt: serverTimestamp(),
     });
+
+    try {
+      await logActivity(
+        null,
+        'إرفاق ملف في الأرشفة',
+        `تم إرفاق مستند محلي (${fileHandle.name}) بالقيد ${recordId} كملف ${type === 'incoming' ? 'وارد' : 'صادر'}`,
+        {
+          recordId,
+          fileName: fileHandle.name,
+          type
+        }
+      );
+    } catch (_) {}
   }, []);
 
   // ── Delete record ───────────────────────────────────────────────────────────
@@ -203,6 +245,19 @@ export function useArchiveDB() {
     if (record.incomingFileRef) await deleteFileHandle(record.incomingFileRef).catch(() => {});
     if (record.outgoingFileRef) await deleteFileHandle(record.outgoingFileRef).catch(() => {});
     await deleteDoc(doc(db, COLLECTION, record.id));
+
+    try {
+      await logActivity(
+        null,
+        'حذف سجل أرشفة',
+        `تم حذف قيد أرشفة (${record.subject || record.incomingBookNo || record.id})`,
+        {
+          recordId: record.id,
+          subject: record.subject,
+          incomingBookNo: record.incomingBookNo
+        }
+      );
+    } catch (_) {}
   }, []);
 
   // ── Open local file ─────────────────────────────────────────────────────────

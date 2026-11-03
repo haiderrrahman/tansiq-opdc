@@ -384,7 +384,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     }, [employeeLogs, logCategoryFilter]);
 
     useEffect(() => {
-        if (activeTab !== 'activity_log') return;
+        if (activeTab !== 'activity_log' && activeTab !== 'activity_logs') return;
         setLogsLoading(true);
         const q = query(
             collection(db, 'activity_logs'),
@@ -485,7 +485,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     ];
 
     useEffect(() => {
-        if (activeTab === 'home' || activeTab === 'password_change' || activeTab === 'profile_photo' || activeTab === 'activity_log') return;
+        if (activeTab === 'home' || activeTab === 'password_change' || activeTab === 'profile_photo' || activeTab === 'activity_log' || activeTab === 'activity_logs') return;
         
         // الدورات والتعليمات المركزية واستمارات ملء المعلومات والعلاوات وتغيير العنوان تُرسل من الإدارة ووحدة تقييم الأداء لكادر القسم
         if (activeTab === 'courses' || activeTab === 'instructions_circulars' || activeTab === 'forms' || activeTab === 'bonuses_title') {
@@ -1121,7 +1121,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         )}
                     </div>
                 </div>
-            ) : activeTab === 'activity_log' ? (
+            ) : (activeTab === 'activity_log' || activeTab === 'activity_logs') ? (
                 <div className="max-w-4xl mx-auto bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-3xl shadow-xl border border-slate-200 dark:border-slate-700 animate-in fade-in duration-300">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-slate-700">
                         <div className="flex items-center gap-3">
