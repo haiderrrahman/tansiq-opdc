@@ -64,14 +64,12 @@ function DepartmentFollowupContent() {
   useEffect(() => {
     if (!user) return;
     try {
-      const qLeaves = query(
-        collection(db, 'central_employee_records'),
-        where('type', '==', 'leaves')
-      );
+      const qLeaves = query(collection(db, 'central_employee_records'));
       const unsub = onSnapshot(qLeaves, (s) => {
         const pending = s.docs.filter(d => {
           const data = d.data();
-          const isPending = (data.stage === 'director_review' || data.status === 'forwarded_to_director' || data.status === 'بانتظار موافقة مدير القسم') && !data.directorApproved;
+          if (data.type !== 'leaves' && data.type !== 'sick_leaves' && !data.leaveType) return false;
+          const isPending = (data.stage === 'director_review' || data.status === 'forwarded_to_director' || data.status === 'بانتظار موافقة مدير القسم' || data.status === 'pending_director') && !data.directorApproved && data.status !== 'approved_by_director' && data.status !== 'approved';
           return isPending;
         }).length;
         setPendingLeavesCount(pending);

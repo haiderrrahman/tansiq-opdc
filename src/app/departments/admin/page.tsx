@@ -741,10 +741,10 @@ function AdminContent() {
                                 {fingerprintStaff.map((staff: any) => (
                                     <div 
                                         key={staff.id || staff.name}
-                                        className="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-850/60 border border-slate-200/80 dark:border-slate-750 flex items-center justify-between gap-3 hover:border-violet-500/50 transition-all group"
+                                        className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 flex items-center justify-between gap-3 hover:border-violet-500/50 transition-all group shadow-sm"
                                     >
                                         <div className="flex items-center gap-3 min-w-0">
-                                            <div className="w-10 h-10 rounded-xl bg-violet-500/10 border border-violet-500/20 text-violet-700 dark:text-violet-300 flex items-center justify-center font-black text-sm shrink-0">
+                                            <div className="w-10 h-10 rounded-xl bg-violet-500/10 dark:bg-violet-500/20 border border-violet-500/20 dark:border-violet-500/30 text-violet-700 dark:text-violet-300 flex items-center justify-center font-black text-sm shrink-0">
                                                 {(staff.name || 'م').charAt(0)}
                                             </div>
                                             <div className="min-w-0">

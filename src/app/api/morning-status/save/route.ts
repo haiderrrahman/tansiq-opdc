@@ -206,80 +206,172 @@ export async function POST(req: NextRequest) {
       console.warn('clientDb write warning:', clientWriteErr);
     }
 
-    // 3. إرسال نسخة من كافة الإجازات والمرضيات ضمن الموقف الصباحي لمدير القسم للموافقة
+    // 3. إرسال نسخة من كافة الإجازات والمرضيات والحضور والواجبات لمدير القسم والملف الشخصي ووحدة البصمة
     try {
-      const leaveRecords = records.filter((r: any) => r.status === 'إجازة' || r.status === 'مرضية');
-      for (const lr of leaveRecords) {
-        const cleanEmpKey = (lr.employeeId || lr.employeeName || '').replace(/[\s/\\.]+/g, '_');
-        const leaveDocId = `morning_leave_${statusData.date}_${cleanEmpKey}`;
-        const leaveTypeLabel = lr.status === 'مرضية' ? 'إجازة مرضية' : 'إجازة اعتيادية';
-
-        let existingLeave: any = null;
-        if (adminDb) {
-          try {
-            const prevSnap = await adminDb.collection('central_employee_records').doc(leaveDocId).get();
-            if (prevSnap.exists) existingLeave = prevSnap.data();
-          } catch (_) {}
-        }
-        if (!existingLeave) {
-          try {
-            const prevClientSnap = await clientGetDoc(clientDoc(clientDb, 'central_employee_records', leaveDocId));
-            if (prevClientSnap.exists()) existingLeave = prevClientSnap.data();
-          } catch (_) {}
-        }
-
-        const isAlreadyDecided = existingLeave?.stage === 'completed' || 
-          existingLeave?.status === 'approved' || 
-          existingLeave?.status === 'approved_by_director' ||
-          Boolean(existingLeave?.directorApproved);
-
-        const leavePayload: Record<string, any> = {
-          id: leaveDocId,
-          type: 'leaves',
-          subType: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
-          leaveType: leaveTypeLabel,
-          title: `${leaveTypeLabel} - ${lr.employeeName}`,
-          employeeName: lr.employeeName,
-          employeeId: lr.employeeId || '',
-          jobTitle: lr.jobTitle || '',
-          unit: lr.unit || '',
-          department: statusData.departmentName || '',
-          departmentId: statusData.departmentId || '',
-          date: statusData.date,
-          morningStatusDate: statusData.date,
-          notes: lr.notes || 'مرسلة ضمن الموقف الصباحي اليومي',
-          source: 'morning_status',
-          sourceLabel: 'الموقف الصباحي اليومي (وحدة البصمة)',
-          submittedBy: payload.submittedBy || 'مسؤول الشعبة',
-          isCentral: true,
-          updatedAt: new Date().toISOString(),
-          ...(isAlreadyDecided ? {
-            stage: existingLeave.stage || 'completed',
-            status: existingLeave.status || 'approved_by_director',
-            statusLabel: existingLeave.statusLabel || 'معتمدة بموافقة مدير القسم',
-            directorApproved: true,
-            directorNotes: existingLeave.directorNotes || '',
-            decidedBy: existingLeave.decidedBy || 'مدير القسم',
-            decidedAt: existingLeave.decidedAt || new Date().toISOString(),
-          } : {
-            stage: 'director_review',
-            status: 'forwarded_to_director',
-            statusLabel: 'بانتظار موافقة مدير القسم',
-            directorApproved: false,
-          })
-        };
-
-        if (adminDb) {
-          try {
-            await adminDb.collection('central_employee_records').doc(leaveDocId).set(leavePayload, { merge: true });
-          } catch (_) {}
-        }
+      const getDayNameArabic = (dateStr: string): string => {
         try {
-          await clientSetDoc(clientDoc(clientDb, 'central_employee_records', leaveDocId), leavePayload, { merge: true });
-        } catch (_) {}
+          const d = new Date(dateStr);
+          return ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][d.getDay()] || '';
+        } catch {
+          return '';
+        }
+      };
+
+      for (const lr of records) {
+        const cleanEmpKey = (lr.employeeId || lr.employeeName || '').replace(/[\s/\\.]+/g, '_');
+        const targetEmployees = [lr.employeeId, cleanEmpKey, lr.employeeName].filter(Boolean);
+
+        const isLeave = lr.status === 'إجازة' || lr.status === 'مرضية';
+        if (isLeave) {
+          const leaveDocId = `morning_leave_${statusData.date}_${cleanEmpKey}`;
+          const leaveTypeLabel = lr.status === 'مرضية' ? 'إجازة مرضية' : 'إجازة اعتيادية';
+
+          let existingLeave: any = null;
+          if (adminDb) {
+            try {
+              const prevSnap = await adminDb.collection('central_employee_records').doc(leaveDocId).get();
+              if (prevSnap.exists) existingLeave = prevSnap.data();
+            } catch (_) {}
+          }
+          if (!existingLeave) {
+            try {
+              const prevClientSnap = await clientGetDoc(clientDoc(clientDb, 'central_employee_records', leaveDocId));
+              if (prevClientSnap.exists()) existingLeave = prevClientSnap.data();
+            } catch (_) {}
+          }
+
+          const isAlreadyDecided = existingLeave?.stage === 'completed' || 
+            existingLeave?.status === 'approved' || 
+            existingLeave?.status === 'approved_by_director' ||
+            Boolean(existingLeave?.directorApproved);
+
+          const leavePayload: Record<string, any> = {
+            id: leaveDocId,
+            type: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
+            subType: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
+            leaveType: leaveTypeLabel,
+            title: `طلب إجازة (${leaveTypeLabel}) - ${lr.employeeName}`,
+            details: lr.notes || (lr.status === 'مرضية' ? 'إجازة مرضية رسمية مرسلة ومثبتة ضمن الموقف الصباحي للشعبة' : 'طلب إجازة رسمي مرسل ومثبت ضمن الموقف الصباحي للشعبة'),
+            startDate: statusData.date,
+            endDate: statusData.date,
+            daysCount: '1',
+            circumstances: lr.notes || 'عائلية / خاصة (مرسلة بالموقف الصباحي)',
+            startDayName: getDayNameArabic(statusData.date),
+            endDayName: getDayNameArabic(statusData.date),
+            employeeName: lr.employeeName,
+            employeeId: lr.employeeId || '',
+            jobTitle: lr.jobTitle || '',
+            unit: lr.unit || '',
+            department: statusData.departmentName || '',
+            departmentId: statusData.departmentId || '',
+            date: statusData.date,
+            morningStatusDate: statusData.date,
+            notes: lr.notes || 'مرسلة ضمن الموقف الصباحي اليومي',
+            source: 'morning_status',
+            sourceLabel: 'الموقف الصباحي اليومي (وحدة البصمة)',
+            submittedBy: payload.submittedBy || 'مسؤول الشعبة',
+            submittedBySupervisor: true,
+            forwardedToDirector: true,
+            visibleToAdmin: true,
+            isCentral: true,
+            targetEmployees,
+            updatedAt: new Date().toISOString(),
+            branchHeadNotes: 'معتمدة ومحالة ضمن الموقف الصباحي للشعبة إلى الإدارة ووحدة البصمة ومدير القسم للموافقة',
+            ...(isAlreadyDecided ? {
+              stage: existingLeave.stage || 'completed',
+              status: existingLeave.status || 'approved_by_director',
+              statusLabel: existingLeave.statusLabel || 'معتمدة بموافقة مدير القسم',
+              directorApproved: true,
+              directorNotes: existingLeave.directorNotes || '',
+              decidedBy: existingLeave.decidedBy || 'مدير القسم',
+              decidedAt: existingLeave.decidedAt || new Date().toISOString(),
+            } : {
+              stage: 'director_review',
+              status: 'forwarded_to_director',
+              statusLabel: 'موافقة مسؤول الشعبة (تمت بالموقف الصباحي) - بانتظار موافقة مدير القسم',
+              directorApproved: false,
+            })
+          };
+
+          if (adminDb) {
+            try {
+              await adminDb.collection('central_employee_records').doc(leaveDocId).set(leavePayload, { merge: true });
+              await adminDb.collection('employee_records').doc(leaveDocId).set(leavePayload, { merge: true });
+            } catch (_) {}
+          }
+          try {
+            await clientSetDoc(clientDoc(clientDb, 'central_employee_records', leaveDocId), leavePayload, { merge: true });
+            await clientSetDoc(clientDoc(clientDb, 'employee_records', leaveDocId), leavePayload, { merge: true });
+          } catch (_) {}
+        } else {
+          let recType = '';
+          let recTitle = '';
+          let recDetails = '';
+
+          if (lr.status === 'حضور') {
+            recType = 'attendance';
+            recTitle = `حضور دوام رسمي - ${statusData.date}`;
+            recDetails = `حضور رسمي مثبت ضمن الموقف الصباحي لشعبة (${statusData.departmentName || ''})`;
+          } else if (lr.status === 'إيفاد') {
+            recType = 'missions';
+            recTitle = `إيفاد عمل رسمي - ${lr.notes || lr.employeeName}`;
+            recDetails = lr.notes || 'إيفاد عمل رسمي مسجل ومثبت ضمن الموقف الصباحي';
+          } else if (lr.status === 'واجب عمل') {
+            recType = 'work_duties';
+            recTitle = `واجب عمل رسمي - ${lr.notes || lr.employeeName}`;
+            recDetails = lr.notes || 'واجب عمل رسمي مسجل ومثبت ضمن الموقف الصباحي';
+          } else if (lr.status === 'زمنية') {
+            recType = 'time_offs';
+            recTitle = `إجازة زمنية جزئية - ${lr.notes || statusData.date}`;
+            recDetails = lr.notes || 'إجازة زمنية جزئية مسجلة ضمن الموقف الصباحي';
+          } else if (lr.status === 'غياب') {
+            recType = 'absences';
+            recTitle = `غياب عن الدوام - ${statusData.date}`;
+            recDetails = lr.notes || 'غياب مسجل ومثبت ضمن الموقف الصباحي للشعبة';
+          }
+
+          if (recType) {
+            const recDocId = `morning_${recType}_${statusData.date}_${cleanEmpKey}`;
+            const dailyPayload: Record<string, any> = {
+              id: recDocId,
+              type: recType,
+              title: recTitle,
+              details: recDetails,
+              date: statusData.date,
+              dutyDate: statusData.date,
+              dutyLocation: lr.notes || (recType === 'missions' ? 'إيفاد خارجي' : ''),
+              employeeName: lr.employeeName,
+              employeeId: lr.employeeId || '',
+              jobTitle: lr.jobTitle || '',
+              unit: lr.unit || '',
+              department: statusData.departmentName || '',
+              departmentId: statusData.departmentId || '',
+              notes: lr.notes || '',
+              source: 'morning_status',
+              sourceLabel: 'الموقف الصباحي اليومي (وحدة البصمة)',
+              submittedBy: payload.submittedBy || 'مسؤول الشعبة',
+              isCentral: true,
+              visibleToAdmin: true,
+              targetEmployees,
+              status: 'approved',
+              updatedAt: new Date().toISOString()
+            };
+
+            if (adminDb) {
+              try {
+                await adminDb.collection('central_employee_records').doc(recDocId).set(dailyPayload, { merge: true });
+                await adminDb.collection('employee_records').doc(recDocId).set(dailyPayload, { merge: true });
+              } catch (_) {}
+            }
+            try {
+              await clientSetDoc(clientDoc(clientDb, 'central_employee_records', recDocId), dailyPayload, { merge: true });
+              await clientSetDoc(clientDoc(clientDb, 'employee_records', recDocId), dailyPayload, { merge: true });
+            } catch (_) {}
+          }
+        }
       }
     } catch (serverLeaveErr) {
-      console.warn('Server sync morning status leaves notice:', serverLeaveErr);
+      console.warn('Server sync morning status records notice:', serverLeaveErr);
     }
 
     return NextResponse.json({

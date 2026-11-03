@@ -2447,7 +2447,7 @@ export default function DeveloperSupportChat({
               </button>
               <button
                 onClick={() => setStageNotification(null)}
-                className="py-2.5 px-4 rounded-2xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-white font-bold text-xs transition-colors"
+                className="py-2.5 px-4 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs transition-colors"
               >
                 إغلاق
               </button>

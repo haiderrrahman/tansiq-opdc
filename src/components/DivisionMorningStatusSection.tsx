@@ -215,31 +215,40 @@ export default function DivisionMorningStatusSection({
   }, [effectiveUser]);
 
   useEffect(() => {
-    let unsub: (() => void) | null = null;
+    let unsub1: (() => void) | null = null;
+    let unsub2: (() => void) | null = null;
     try {
-      unsub = onSnapshot(collection(db, 'employee_records'), (snap) => {
-        const leaves: any[] = [];
-        snap.forEach(d => {
+      const leavesMap = new Map<string, any>();
+      const updateApproved = () => {
+        setApprovedLeaves(Array.from(leavesMap.values()));
+      };
+
+      const checkAndAdd = (snap: any) => {
+        snap.forEach((d: any) => {
           const data = d.data();
-          if (data.type === 'leaves' || data.type === 'sick_leaves') {
-            const isApproved = data.status === 'approved' || data.stage === 'completed';
-            if (isApproved && data.startDate) {
-              const start = data.startDate;
-              const end = data.endDate || data.startDate;
+          if (data.type === 'leaves' || data.type === 'sick_leaves' || data.leaveType) {
+            const isApproved = data.status === 'approved' || data.status === 'approved_by_director' || data.stage === 'completed' || Boolean(data.directorApproved);
+            if (isApproved && (data.startDate || data.date || data.morningStatusDate)) {
+              const start = data.startDate || data.date || data.morningStatusDate;
+              const end = data.endDate || start;
               if (selectedDate >= start && selectedDate <= end) {
-                leaves.push({ id: d.id, ...data });
+                leavesMap.set(d.id, { id: d.id, ...data });
               }
             }
           }
         });
-        setApprovedLeaves(leaves);
-      }, (err) => console.warn('Leaves sync error:', err));
+        updateApproved();
+      };
+
+      unsub1 = onSnapshot(collection(db, 'employee_records'), checkAndAdd, (err) => console.warn('Employee leaves sync notice:', err));
+      unsub2 = onSnapshot(collection(db, 'central_employee_records'), checkAndAdd, (err) => console.warn('Central leaves sync notice:', err));
     } catch (err) {
       console.warn('Leaves listener setup error:', err);
     }
     return () => {
       try {
-        if (unsub) unsub();
+        if (unsub1) unsub1();
+        if (unsub2) unsub2();
       } catch {}
     };
   }, [selectedDate]);
@@ -1293,7 +1302,7 @@ export default function DivisionMorningStatusSection({
         {/* شريط الإجراءات السريعة وحالة الدوام مع زر الإرسال المباشر */}
         <div className={`p-3.5 sm:p-4 rounded-2xl border flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-md transition-all ${
           isDark 
-            ? 'bg-gradient-to-r from-slate-900/90 via-slate-850/90 to-slate-900/90 border-slate-700/80' 
+            ? 'bg-gradient-to-r from-slate-900/90 via-slate-800/90 to-slate-900/90 border-slate-700/80' 
             : 'bg-gradient-to-r from-cyan-50/80 via-white to-slate-50 border-cyan-200/80'
         }`}>
           {/* الجانب الأيمن: حالة الدوام وتحديد الكل حضور */}

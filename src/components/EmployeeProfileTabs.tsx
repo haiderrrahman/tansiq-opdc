@@ -18,6 +18,7 @@ import { logActivity } from '@/lib/activityLog';
 import { readStaffCache, buildQualityStaffRoster } from '@/lib/qualityRoster';
 import { STAFF_DATA } from '@/lib/staffData';
 import { printOfficialLeaveForm, getArabicDayName, formatLeaveDateArabic } from '@/lib/officialDocumentTemplates';
+import { normalizeArabicText } from '@/lib/morningStatus';
 
 const compressImage = async (file: File): Promise<string> => {
     return compressAvatarFile(file);
@@ -529,6 +530,36 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             return () => unsub();
         }
 
+        const empName = (employeeUserData?.name || profile?.name || user?.displayName || user?.name || '').trim();
+        const empNorm = empName ? normalizeArabicText(empName) : '';
+
+        let data1: any[] = [];
+        let data2: any[] = [];
+        let data3: any[] = [];
+        let data4: any[] = [];
+
+        const updateAllRecords = () => {
+            const map = new Map<string, any>();
+            data2.forEach((d: any) => map.set(d.id, { ...d, isCentral: true }));
+            data4.forEach((d: any) => map.set(d.id, { ...(map.get(d.id) || {}), ...d, isCentral: true }));
+            data1.forEach((d: any) => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
+            data3.forEach((d: any) => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
+
+            const list = Array.from(map.values()).filter((r: any) => {
+                if (r.employeeId && (r.employeeId === employeeId || (employeeUserData?.id && r.employeeId === employeeUserData.id))) return true;
+                if (Array.isArray(r.targetEmployees) && (r.targetEmployees.includes(employeeId) || (empName && r.targetEmployees.includes(empName)))) return true;
+                if (empName && r.employeeName && (r.employeeName.trim() === empName || (empNorm && normalizeArabicText(r.employeeName) === empNorm))) return true;
+                return r.employeeId === employeeId;
+            });
+
+            list.sort((a: any, b: any) => {
+                const timeA = a.timestamp?.seconds || (a.date ? new Date(a.date).getTime() / 1000 : 0) || 0;
+                const timeB = b.timestamp?.seconds || (b.date ? new Date(b.date).getTime() / 1000 : 0) || 0;
+                return timeB - timeA;
+            });
+            setRecords(list);
+        };
+
         const q1 = query(
             collection(db, 'employee_records'),
             where('employeeId', '==', employeeId),
@@ -542,26 +573,46 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         );
         
         const unsub1 = onSnapshot(q1, (snap1) => {
-            const data1 = snap1.docs.map(d => ({ id: d.id, ...d.data() }));
-            setRecords(prev => {
-                const otherRecords = prev.filter((r: any) => r.targetEmployees !== undefined);
-                const combined = [...data1, ...otherRecords];
-                combined.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
-                return combined;
-            });
+            data1 = snap1.docs.map(d => ({ id: d.id, ...d.data() }));
+            updateAllRecords();
         });
 
         const unsub2 = onSnapshot(q2, (snap2) => {
-            const data2 = snap2.docs.map(d => ({ id: d.id, ...d.data() }));
-            setRecords(prev => {
-                const otherRecords = prev.filter((r: any) => r.targetEmployees === undefined);
-                const combined = [...otherRecords, ...data2];
-                combined.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
-                return combined;
-            });
+            data2 = snap2.docs.map(d => ({ id: d.id, ...d.data() }));
+            updateAllRecords();
         });
+
+        let unsub3: (() => void) | null = null;
+        let unsub4: (() => void) | null = null;
+
+        if (empName && empName !== employeeId) {
+            const q3 = query(
+                collection(db, 'employee_records'),
+                where('employeeName', '==', empName),
+                where('type', '==', activeTab)
+            );
+            unsub3 = onSnapshot(q3, (snap3) => {
+                data3 = snap3.docs.map(d => ({ id: d.id, ...d.data() }));
+                updateAllRecords();
+            });
+
+            const q4 = query(
+                collection(db, 'central_employee_records'),
+                where('targetEmployees', 'array-contains', empName),
+                where('type', '==', activeTab)
+            );
+            unsub4 = onSnapshot(q4, (snap4) => {
+                data4 = snap4.docs.map(d => ({ id: d.id, ...d.data() }));
+                updateAllRecords();
+            });
+        }
         
-        return () => { unsub1(); unsub2(); };
+        return () => { 
+            unsub1(); 
+            unsub2(); 
+            if (unsub3) unsub3();
+            if (unsub4) unsub4();
+        };
     }, [activeTab, employeeId, profile?.name, user?.displayName, user?.name, user?.username, user?.uid, profile?.username, employeeUserData?.name]);
 
     useEffect(() => {
@@ -1285,7 +1336,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     {/* قائمة الاستمارات المطلوبة من الإدارة */}
                     <div className="space-y-4">
                         {records.length === 0 ? (
-                            <div className="py-12 text-center bg-white dark:bg-slate-850 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8">
+                            <div className="py-12 text-center bg-white dark:bg-slate-900/60 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8">
                                 <ClipboardList className="w-14 h-14 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
                                 <h4 className="text-base font-black text-slate-700 dark:text-slate-300 mb-1">
                                     لا توجد استمارات أو طلبات معلومات واردة من الإدارة حالياً
@@ -2240,26 +2291,33 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     <span>علاوة / تغيير عنوان</span>
                                                 </span>
                                             )}
-                                            {(record.isSuggestion || activeTab === 'suggestions' || activeTab === 'leaves') && (
+                                            {record.source === 'morning_status' && (
+                                                <span className="bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300 border border-purple-300 dark:border-purple-500/40 px-2 py-0.5 rounded-lg text-[10px] font-black">
+                                                    الموقف الصباحي (وحدة البصمة)
+                                                </span>
+                                            )}
+                                            {(record.isSuggestion || activeTab === 'suggestions' || activeTab === 'leaves' || activeTab === 'sick_leaves' || record.leaveType) && (
                                                 <>
                                                     {(!record.stage || record.stage === 'branch_review' || record.status === 'pending_branch') && (
                                                         <span className="bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400 border border-amber-300 dark:border-amber-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black">
-                                                            {activeTab === 'leaves' ? 'بانتظار موافقة مسؤول الشعبة' : 'بانتظار مراجعة مسؤول الشعبة'}
+                                                            {activeTab === 'leaves' || activeTab === 'sick_leaves' || record.leaveType ? 'بانتظار موافقة مسؤول الشعبة' : 'بانتظار مراجعة مسؤول الشعبة'}
                                                         </span>
                                                     )}
-                                                    {(record.stage === 'director_review' || record.status === 'forwarded_to_director') && (
-                                                        <span className="bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-300 dark:border-blue-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black">
-                                                            {activeTab === 'leaves' ? 'محال للإدارة ومدير القسم للمصادقة' : 'محال لمدير القسم بتوصية'}
+                                                    {(record.stage === 'director_review' || record.status === 'forwarded_to_director' || record.status === 'pending_director') && (
+                                                        <span className="bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-300 dark:border-blue-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black flex items-center gap-1">
+                                                            <Clock className="w-3 h-3 text-blue-500" />
+                                                            <span>{activeTab === 'leaves' || activeTab === 'sick_leaves' || record.leaveType ? 'محال للإدارة ومدير القسم للمصادقة' : 'محال لمدير القسم بتوصية'}</span>
                                                         </span>
                                                     )}
-                                                    {(record.stage === 'completed' || record.status === 'approved') && (
-                                                        <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black">
-                                                            {activeTab === 'leaves' ? 'إجازة معتمدة ومصادق عليها' : 'معتمد وموجه من مدير القسم'}
+                                                    {(record.stage === 'completed' || record.status === 'approved' || record.status === 'approved_by_director' || record.directorApproved) && (
+                                                        <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/40 px-2.5 py-0.5 rounded-lg text-[10px] font-black flex items-center gap-1">
+                                                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                                            <span>{activeTab === 'leaves' || activeTab === 'sick_leaves' || record.leaveType ? 'إجازة معتمدة بموافقة مدير القسم ✓' : 'معتمد وموجه من مدير القسم'}</span>
                                                         </span>
                                                     )}
                                                 </>
                                             )}
-                                            {['work_duties', 'sick_leaves'].includes(activeTab) && (
+                                            {['work_duties'].includes(activeTab) && (
                                                 <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-lg border ${
                                                     record.status === 'approved' 
                                                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30'
@@ -2270,6 +2328,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                             )}
                                         </div>
                                         <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap">{record.details}</p>
+
+                                        {record.directorNotes && (
+                                            <div className="mt-2.5 p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                                                <Award className="w-4 h-4 text-emerald-600 shrink-0" />
+                                                <span>موافقة وتوجيه مدير القسم: {record.directorNotes}</span>
+                                            </div>
+                                        )}
 
                                         {/* بطاقة معلومات الإجازة واستمارة النموذج الرسمي */}
                                         {record.leaveType && (

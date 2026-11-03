@@ -956,7 +956,7 @@ export default function DepartmentActivityLogsTab({
 
                     {/* عرض التفاصيل الكاملة مباشرة بجانب السطر دون أي تحريك للشريط */}
                     {isExpanded && (
-                      <tr className="bg-gradient-to-r from-indigo-50/80 via-slate-50 to-indigo-50/80 dark:from-slate-900 dark:via-slate-850 dark:to-slate-900 border-y-2 border-indigo-500/30 animate-in fade-in slide-in-from-top-1 duration-200">
+                      <tr className="bg-gradient-to-r from-indigo-50/80 via-slate-50 to-indigo-50/80 dark:from-slate-900 dark:via-slate-800 dark:to-slate-900 border-y-2 border-indigo-500/30 animate-in fade-in slide-in-from-top-1 duration-200">
                         <td colSpan={isCentralDirector ? 7 : 6} className="p-4 sm:p-6">
                           <div className="bg-white dark:bg-[#0c1222] rounded-2xl p-5 border border-indigo-200 dark:border-indigo-900/60 shadow-xl space-y-4 text-right" dir="rtl">
                             

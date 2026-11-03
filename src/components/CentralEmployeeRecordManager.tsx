@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where, updateDoc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where, updateDoc, setDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { 
@@ -264,8 +264,15 @@ export default function CentralEmployeeRecordManager({
             let empDocs: any[] = [];
 
             const updateCombined = () => {
-                const combined = [...empDocs, ...centralDocs];
-                combined.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+                const map = new Map<string, any>();
+                centralDocs.forEach(d => map.set(d.id, d));
+                empDocs.forEach(d => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
+                const combined = Array.from(map.values());
+                combined.sort((a, b) => {
+                    const timeA = a.timestamp?.seconds || (a.date ? new Date(a.date).getTime() / 1000 : 0) || 0;
+                    const timeB = b.timestamp?.seconds || (b.date ? new Date(b.date).getTime() / 1000 : 0) || 0;
+                    return timeB - timeA;
+                });
                 setRecords(combined);
             };
 
@@ -466,9 +473,8 @@ export default function CentralEmployeeRecordManager({
 
         setSubmittingAction(true);
         try {
-            const targetCollection = forwardingSuggestion.isCentral ? 'central_employee_records' : 'employee_records';
-            const isLeave = forwardingSuggestion.type === 'leaves';
-            await updateDoc(doc(db, targetCollection, forwardingSuggestion.id), {
+            const isLeave = forwardingSuggestion.type === 'leaves' || forwardingSuggestion.type === 'sick_leaves';
+            const forwardPayload = {
                 stage: 'director_review',
                 status: 'forwarded_to_director',
                 statusLabel: isLeave ? 'موافقة مسؤول الشعبة/الوكيل (تمت) - محال للإدارة ووحدة البصمة ومدير القسم للموافقة الكلية' : 'محال لمدير القسم بتوصية مسؤول الشعبة',
@@ -477,7 +483,13 @@ export default function CentralEmployeeRecordManager({
                 forwardedToDirector: true,
                 forwardedAt: serverTimestamp(),
                 visibleToAdmin: true
-            });
+            };
+            try {
+                await setDoc(doc(db, 'central_employee_records', forwardingSuggestion.id), forwardPayload, { merge: true });
+            } catch (_) {}
+            try {
+                await setDoc(doc(db, 'employee_records', forwardingSuggestion.id), forwardPayload, { merge: true });
+            } catch (_) {}
 
             globalShowAlert(isLeave ? 'تمت موافقة مسؤول الشعبة/الوكيل بنجاح وإحالة الإجازة للإدارة ووحدة البصمة ومدير القسم' : 'تمت إحالة المقترح بنجاح إلى مدير القسم مع إشعار شعبة الإدارة', 'success');
             setForwardingSuggestion(null);
@@ -501,21 +513,27 @@ export default function CentralEmployeeRecordManager({
 
         setSubmittingAction(true);
         try {
-            const targetCollection = directingSuggestion.isCentral ? 'central_employee_records' : 'employee_records';
-            const isLeave = directingSuggestion.type === 'leaves';
-            await updateDoc(doc(db, targetCollection, directingSuggestion.id), {
+            const isLeave = directingSuggestion.type === 'leaves' || directingSuggestion.type === 'sick_leaves';
+            const approvalPayload = {
                 stage: 'completed',
-                status: 'approved',
-                statusLabel: isLeave ? 'إجازة معتمدة ومصادق عليها كلياً' : 'معتمد وموجه من مدير القسم',
+                status: 'approved_by_director',
+                statusLabel: isLeave ? 'معتمدة بموافقة مدير القسم' : 'معتمد وموجه من مدير القسم',
+                directorApproved: true,
                 directorNotes: directorDirectiveText.trim(),
                 decidedBy: profile?.name || 'مدير قسم التنسيق والمتابعة المركزي',
                 decidedAt: serverTimestamp(),
                 approvedAt: serverTimestamp(),
                 approvedBy: profile?.name || 'مدير قسم التنسيق والمتابعة المركزي',
                 visibleToAdmin: true
-            });
+            };
+            try {
+                await setDoc(doc(db, 'central_employee_records', directingSuggestion.id), approvalPayload, { merge: true });
+            } catch (_) {}
+            try {
+                await setDoc(doc(db, 'employee_records', directingSuggestion.id), approvalPayload, { merge: true });
+            } catch (_) {}
 
-            globalShowAlert(isLeave ? 'تمت الموافقة الكلية والمصادقة النهائية على الإجازة وحفظها بملف الموظف والموقف الصباحي' : 'تم تسجيل توجيه مدير القسم بنجاح وإعلام الموظف وشعبة الإدارة', 'success');
+            globalShowAlert(isLeave ? 'تمت الموافقة الكلية والمصادقة النهائية على الإجازة وحفظها بملف الموظف والموقف الصباحي ووحدة البصمة' : 'تم تسجيل توجيه مدير القسم بنجاح وإعلام الموظف وشعبة الإدارة', 'success');
             setDirectingSuggestion(null);
             setDirectorDirectiveText('');
         } catch (error) {
@@ -668,7 +686,9 @@ export default function CentralEmployeeRecordManager({
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {displayList.map(record => {
-                        const recStage = record.stage || 'branch_review';
+                        const recStage = (record.directorApproved || record.status === 'approved_by_director' || record.status === 'approved') 
+                            ? 'completed' 
+                            : (record.stage || (record.status === 'forwarded_to_director' ? 'director_review' : 'branch_review'));
                         const recDept = record.department || '';
                         const isMyBranch = !userDept || !recDept || normalizeDepartmentName(userDept) === normalizeDepartmentName(recDept);
                         const canBranchHeadAct = (isBranchSupervisor || isLeadership) && isMyBranch && recStage === 'branch_review';
@@ -687,21 +707,26 @@ export default function CentralEmployeeRecordManager({
                                     {/* الترويسة وبادجات الحالة */}
                                     <div className="flex flex-wrap items-center gap-2 mb-2 pr-8">
                                         <h4 className="font-black text-slate-800 dark:text-white text-lg">{record.title}</h4>
-                                        {(activeTab === 'suggestions' || activeTab === 'leaves') && (
+                                        {record.source === 'morning_status' && (
+                                            <span className="bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300 border border-purple-300 dark:border-purple-500/30 text-[10px] font-black px-2 py-0.5 rounded-lg">
+                                                الموقف الصباحي (وحدة البصمة)
+                                            </span>
+                                        )}
+                                        {(activeTab === 'suggestions' || activeTab === 'leaves' || activeTab === 'sick_leaves' || record.leaveType) && (
                                             <>
                                                 {recStage === 'branch_review' && (
                                                     <span className="bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400 border border-amber-300 dark:border-amber-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-lg">
-                                                        {activeTab === 'leaves' ? 'بانتظار موافقة مسؤول الشعبة' : 'بانتظار مسؤول الشعبة'}
+                                                        {activeTab === 'leaves' || activeTab === 'sick_leaves' || record.leaveType ? 'بانتظار موافقة مسؤول الشعبة' : 'بانتظار مسؤول الشعبة'}
                                                     </span>
                                                 )}
                                                 {recStage === 'director_review' && (
                                                     <span className="bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-300 dark:border-blue-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-lg">
-                                                        {activeTab === 'leaves' ? 'محال للإدارة ومدير القسم للمصادقة' : 'محال لمدير القسم'}
+                                                        {activeTab === 'leaves' || activeTab === 'sick_leaves' || record.leaveType ? 'محال للإدارة ومدير القسم للمصادقة' : 'محال لمدير القسم'}
                                                     </span>
                                                 )}
                                                 {recStage === 'completed' && (
                                                     <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-lg">
-                                                        {activeTab === 'leaves' ? 'إجازة معتمدة ومصادق عليها' : 'معتمد وموجه من المدير'}
+                                                        {activeTab === 'leaves' || activeTab === 'sick_leaves' || record.leaveType ? 'إجازة معتمدة بموافقة مدير القسم ✓' : 'معتمد وموجه من المدير'}
                                                     </span>
                                                 )}
                                             </>

@@ -9,7 +9,7 @@ import {
   CheckCircle, ChevronLeft, Table2, Layers
 } from 'lucide-react';
 import { db, auth } from '@/lib/firebase';
-import { collection, onSnapshot, query, where, updateDoc, doc } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, updateDoc, doc, setDoc } from 'firebase/firestore';
 import { 
   MORNING_STATUS_DIVISIONS, 
   DivisionMorningStatus, 
@@ -109,44 +109,62 @@ export default function CentralMorningStatusDashboard({
   const [morningLeavesApprovals, setMorningLeavesApprovals] = useState<Record<string, any>>({});
   const [approvingLeaveId, setApprovingLeaveId] = useState<string | null>(null);
 
-  // الاستماع المباشر لسجل الإجازات في central_employee_records ومتابعة مصادقة مدير القسم
+  // الاستماع المباشر لسجل الإجازات في central_employee_records و employee_records ومتابعة مصادقة مدير القسم
   useEffect(() => {
-    const qLeaves = query(
-      collection(db, 'central_employee_records'),
-      where('morningStatusDate', '==', selectedDate)
-    );
-    const unsub = onSnapshot(qLeaves, (snap) => {
-      const map: Record<string, any> = {};
-      snap.forEach((d) => {
+    let unsub1: (() => void) | null = null;
+    let unsub2: (() => void) | null = null;
+    const map: Record<string, any> = {};
+
+    const processSnap = (snap: any) => {
+      snap.forEach((d: any) => {
         const data = d.data();
+        const isLeaveType = data.type === 'leaves' || data.type === 'sick_leaves' || data.leaveType;
+        if (!isLeaveType) return;
+        const dateMatch = data.morningStatusDate === selectedDate || data.startDate === selectedDate || data.date === selectedDate;
+        if (!dateMatch) return;
         if (data.employeeName) {
-          map[data.employeeName.trim()] = data;
+          map[data.employeeName.trim()] = { ...(map[data.employeeName.trim()] || {}), ...data };
         }
         if (data.employeeId) {
-          map[data.employeeId.trim()] = data;
+          map[data.employeeId.trim()] = { ...(map[data.employeeId.trim()] || {}), ...data };
         }
-        map[d.id] = data;
+        map[d.id] = { ...(map[d.id] || {}), ...data };
       });
-      setMorningLeavesApprovals(map);
-    }, (err) => console.warn('morning leaves approvals listener notice:', err));
+      setMorningLeavesApprovals({ ...map });
+    };
 
-    return () => unsub();
+    unsub1 = onSnapshot(collection(db, 'central_employee_records'), processSnap, (err) => console.warn('central morning leaves listener notice:', err));
+    unsub2 = onSnapshot(collection(db, 'employee_records'), processSnap, (err) => console.warn('employee morning leaves listener notice:', err));
+
+    return () => {
+      if (unsub1) unsub1();
+      if (unsub2) unsub2();
+    };
   }, [selectedDate]);
 
   const handleDirectorApproveLeave = async (leaveDocId: string, employeeName: string) => {
     if (!leaveDocId) return;
     setApprovingLeaveId(leaveDocId);
     try {
-      await updateDoc(doc(db, 'central_employee_records', leaveDocId), {
+      const approvalData = {
         stage: 'completed',
         status: 'approved_by_director',
         statusLabel: 'معتمدة بموافقة مدير القسم',
         directorApproved: true,
-        decidedBy: 'مدير القسم',
+        decidedBy: 'مدير قسم التنسيق والمتابعة المركزي',
         decidedAt: new Date().toISOString(),
+        approvedAt: new Date().toISOString(),
+        approvedBy: 'مدير قسم التنسيق والمتابعة المركزي',
         updatedAt: new Date().toISOString(),
-      });
-      globalShowAlert?.(`تمت مصادقة مدير القسم على إجازة (${employeeName}) ورجوع الموافقة لوحدة البصمة بنجاح ✓`, 'success');
+      };
+      await setDoc(doc(db, 'central_employee_records', leaveDocId), approvalData, { merge: true });
+      await setDoc(doc(db, 'employee_records', leaveDocId), approvalData, { merge: true });
+      setMorningLeavesApprovals(prev => ({
+        ...prev,
+        [leaveDocId]: { ...(prev[leaveDocId] || {}), ...approvalData },
+        [employeeName]: { ...(prev[employeeName] || {}), ...approvalData }
+      }));
+      globalShowAlert?.(`تمت مصادقة مدير القسم على إجازة (${employeeName}) ورجوع الموافقة لوحدة البصمة والملف الشخصي بنجاح ✓`, 'success');
     } catch (err: any) {
       console.warn('Error approving leave:', err);
       globalShowAlert?.('حدث خطأ أثناء مصادقة الإجازة', 'error');
