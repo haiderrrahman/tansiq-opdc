@@ -2838,14 +2838,24 @@ export default function BranchMailSystem({
                                 href="/OPDC_Scanner_Bridge.zip"
                                 download="OPDC_Scanner_Bridge.zip"
                                 onClick={() => {
-                                    globalShowAlert('جاري تحميل حزمة السكنر (ZIP)... فك ضغطها وشغّل ملف تشغيل_السكنر_فوري.bat', 'success');
+                                    globalShowAlert('جاري تحميل حزمة السكنر (ZIP)... فك ضغطها وشغّل ملف تثبيت_برنامج_سكنر_الأرشفة.bat', 'success');
                                 }}
                                 className="w-full py-3 px-4 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2 text-sm"
                             >
-                                <Download className="w-5 h-5"/> تحميل حزمة ربط السكنر الشاملة (ZIP)
+                                <Download className="w-5 h-5"/> تحميل برنامج ربط السكنر الشامل لويندوز (ZIP)
                             </a>
 
                             <div className="flex gap-2">
+                                <a
+                                    href="/OPDCScannerBridge_Setup.bat"
+                                    download="تثبيت_سكنر_ويندوز_تلقائي.bat"
+                                    onClick={() => {
+                                        globalShowAlert('جاري تحميل مثبت السكنر التلقائي... شغله كمسؤول لتنصيبه كخدمة دائمة!', 'success');
+                                    }}
+                                    className="flex-1 py-2.5 px-3 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-bold rounded-xl border border-emerald-500/30 text-xs flex items-center justify-center gap-1.5 transition-colors"
+                                >
+                                    <Download className="w-3.5 h-3.5 text-emerald-400"/> برنامج التثبيت الدائم (.BAT)
+                                </a>
                                 <a
                                     href="/Start_Scanner_Now.bat"
                                     download="تشغيل_السكنر_فوري.bat"
@@ -2854,17 +2864,7 @@ export default function BranchMailSystem({
                                     }}
                                     className="flex-1 py-2.5 px-3 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-200 font-bold rounded-xl border border-indigo-500/30 text-xs flex items-center justify-center gap-1.5 transition-colors"
                                 >
-                                    <FileText className="w-3.5 h-3.5 text-indigo-400"/> تشغيل فوري مباشر (.BAT)
-                                </a>
-                                <a
-                                    href="/ScannerBridge.ps1"
-                                    download="ScannerBridge.ps1"
-                                    onClick={() => {
-                                        globalShowAlert('جاري تحميل كود الباورشيل المباشر (ScannerBridge.ps1)...', 'success');
-                                    }}
-                                    className="flex-1 py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl border border-slate-700 text-xs flex items-center justify-center gap-1.5 transition-colors"
-                                >
-                                    <FileText className="w-3.5 h-3.5 text-cyan-400"/> كود باور شيل (.PS1)
+                                    <FileText className="w-3.5 h-3.5 text-indigo-400"/> تشغيل فوري بدون تثبيت
                                 </a>
                             </div>
 

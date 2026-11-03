@@ -1,32 +1,31 @@
 @echo off
 chcp 65001 >nul
-title تشغيل OPDC Scanner Bridge - مباشر
+title تشغيل سكنر الأرشفة - شركة توزيع المنتجات النفطية
 color 0B
 cls
-echo ========================================================
-echo   تشغيل خدمة سكنر ويندوز المباشرة (OPDC Scanner Bridge)
-echo   شركة توزيع المنتجات النفطية
-echo ========================================================
+
+echo ==============================================================================
+echo     تشغيل خدمة ماسح الأرشفة المباشر (OPDC Scanner Bridge)
+echo     شركة توزيع المنتجات النفطية - قسم التنسيق والمتابعة المركزي
+echo ==============================================================================
 echo.
 
-set "TARGET_DIR=%LOCALAPPDATA%OPDCScannerBridge"
+set "TARGET_DIR=%LOCALAPPDATA%\OPDCScannerBridge"
 if not exist "%TARGET_DIR%" mkdir "%TARGET_DIR%"
 
-rem إيقاف أي عملية سابقة عالقة على المنفذ 8000
+:: إيقاف أي عملية سابقة عالقة
 for /f "tokens=5" %%a in ('netstat -aon 2^>nul ^| findstr :8000 ^| findstr LISTENING') do (
     taskkill /F /PID %%a >nul 2>&1
 )
 
-if not exist "%TARGET_DIR%ScannerBridge.ps1" (
-    echo [*] جاري إعداد ملفات السكنر لأول مرة...
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[System.IO.File]::WriteAllText('%TARGET_DIR%ScannerBridge.ps1', [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('')), [System.Text.Encoding]::UTF8)"
+if exist "%~dp0ScannerBridge.ps1" (
+    copy /y "%~dp0ScannerBridge.ps1" "%TARGET_DIR%\ScannerBridge.ps1" >nul
 )
 
-rem تسجيل WIA COM DLL
-regsvr32 /s "%SystemRoot%System32wiaaut.dll" >nul 2>&1
-if exist "%SystemRoot%SysWOW64wiaaut.dll" regsvr32 /s "%SystemRoot%SysWOW64wiaaut.dll" >nul 2>&1
-
-echo [*] جاري تشغيل خادم الماسح الضوئي (أبقِ هذه النافذة مفتوحة أثناء استخدام السكنر)...
+echo [*] جاري تشغيل خادم السكنر المحلي على المنفذ 8000...
+echo [*] اترك هذه النافذة مفتوحة أثناء استخدام السكنر والأرشفة في المتصفح.
 echo.
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TARGET_DIR%ScannerBridge.ps1"
+
+powershell.exe -ExecutionPolicy Bypass -NoProfile -File "%TARGET_DIR%\ScannerBridge.ps1"
+
 pause
