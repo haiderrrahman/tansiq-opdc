@@ -946,6 +946,30 @@ export default function CommitteesTab({
       (!dbUser?.permissions?.committees || dbUser?.permissions?.committees !== 'view')
     ));
 
+  // فحص انتماء الموظف لشعبة اللوجستية (سواء من جهة العمل، القسم، الوحدة، أو الصلاحيات)
+  const isLogisticsStaff = Boolean(
+    isProgrammer ||
+    isDivisionHead ||
+    ['admin', 'director', 'department_manager'].includes((dbUser?.role || '').toLowerCase().trim()) ||
+    (dbUser?.department && (dbUser.department.includes('لوجست') || dbUser.department.includes('اللوجستية'))) ||
+    (dbUser?.workplace && (dbUser.workplace.includes('لوجست') || dbUser.workplace.includes('اللوجستية'))) ||
+    (dbUser?.unit && (dbUser.unit.includes('لوجست') || dbUser.unit.includes('لجان'))) ||
+    (user?.department && (user.department.includes('لوجست') || user.department.includes('اللوجستية'))) ||
+    (user?.workplace && (user.workplace.includes('لوجست') || user.workplace.includes('اللوجستية'))) ||
+    ['edit', 'manager', true].includes(dbUser?.permissions?.committees) ||
+    ['edit', 'manager', true].includes(dbUser?.permissions?.u_investigative_committees) ||
+    ['edit', 'manager', true].includes(dbUser?.permissions?.logistics_follow_up) ||
+    ['edit', 'manager', true].includes(dbUser?.permissions?.logistics)
+  );
+
+  // صلاحية حذف اللجان المؤقتة: متاحة لموظفي شعبة اللوجستية والمخولين
+  const canDeleteTemporaryCommittee = Boolean(
+    isProgrammer ||
+    isDivisionHead ||
+    canEditComms ||
+    (isLogisticsStaff && dbUser?.role !== 'disabled' && dbUser?.role !== 'viewer')
+  );
+
   // اسم مدخل البيانات في النظام
   const currentDataEntrantName = useMemo(() => {
     return (
@@ -5654,32 +5678,61 @@ export default function CommitteesTab({
                                   setEditingSubCase(null);
                                 }}
                                 className={`h-7 flex items-center justify-center bg-emerald-500/10 hover:bg-emerald-600 text-emerald-600 dark:text-emerald-400 hover:text-white rounded-lg border border-emerald-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs ${
-                                  isProgrammer && c.id ? 'w-7' : 'col-span-2 w-full gap-1 px-1'
+                                  canDeleteTemporaryCommittee && c.id ? 'w-7' : 'col-span-2 w-full gap-1 px-1'
                                 }`}
                                 title="إضافة قضية خاصة أو مشتقة تابعة لهذه اللجنة"
                               >
                                 <PlusCircle className="w-3.5 h-3.5" />
-                                {(!isProgrammer || !c.id) && <span className="text-[10px] font-black">قضية</span>}
+                                {(!canDeleteTemporaryCommittee || !c.id) && <span className="text-[10px] font-black">قضية</span>}
                               </button>
 
-                              {/* 6. حذف اللجنة (صلاحية المبرمج فقط) */}
-                              {isProgrammer && c.id && (
+                              {/* 6. حذف اللجنة (متاح لموظفي ومنتسبي شعبة اللوجستية والمخولين) */}
+                              {canDeleteTemporaryCommittee && c.id && (
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    globalShowConfirm(`هل أنت متأكد من حذف اللجنة "${c.name || c.subject}" نهائياً من النظام؟\n(هذه الصلاحية خاصة بالمبرمج فقط)`, async () => {
-                                      await deleteDoc(doc(db, 'committees', c.id!));
-                                      await logActivity(
-                                        dbUser || user,
-                                        'حذف لجنة',
-                                        `قام المبرمج بحذف اللجنة (${c.name || c.subject}) برقم أمر ${c.orderNumber || '-'} لجهة ${c.workplace || '-'}`,
-                                        { committeeId: c.id, workplace: c.workplace }
-                                      );
-                                      showToast('تم حذف اللجنة بنجاح', 'success');
-                                    });
+                                    const cTitle = c.name || c.subject || 'هذه اللجنة';
+                                    const cOrder = c.orderNumber || c.adminOrderNumberAndDate || '-';
+                                    globalShowConfirm(
+                                      `هل أنت متأكد من حذف اللجنة "${cTitle}" نهائياً من النظام؟\n\n📌 التفاصيل: رقم الأمر (${cOrder}) - جهة العمل (${c.workplace || '-'})\n⚠️ سيتم حذف اللجنة وكافة بياناتها نهائياً وتوثيق الإجراء في سجل العمليات.`,
+                                      async () => {
+                                        try {
+                                          const docId = c.id!;
+                                          // 1. حذف فوري ولحظي من الواجهة والكاش دون أي تأخير
+                                          setFirestoreCommittees((prev) => {
+                                            const next = prev.filter((p) => p.id !== docId && p.seq !== c.seq);
+                                            try {
+                                              localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(next));
+                                            } catch {}
+                                            return next;
+                                          });
+
+                                          showToast('تم حذف اللجنة بنجاح', 'success');
+
+                                          // 2. الحذف المزدوج من Firestore والخادم وسجل العمليات
+                                          await Promise.allSettled([
+                                            deleteDoc(doc(db, 'committees', docId)),
+                                            fetch('/api/committees/save', {
+                                              method: 'POST',
+                                              headers: { 'Content-Type': 'application/json' },
+                                              body: JSON.stringify({ action: 'delete_item', docId }),
+                                            }),
+                                            logActivity(
+                                              dbUser || user,
+                                              'حذف لجنة مؤقتة',
+                                              `تم حذف اللجنة المؤقتة (${cTitle}) برقم أمر (${cOrder}) لجهة (${c.workplace || '-'}) من قبل موظف شعبة اللوجستية`,
+                                              { committeeId: docId, workplace: c.workplace, category: 'لجان وأوامر' }
+                                            ),
+                                          ]);
+                                        } catch (delErr) {
+                                          console.error('Delete committee error:', delErr);
+                                          globalShowAlert('حدث خطأ أثناء حذف اللجنة', 'error');
+                                        }
+                                      }
+                                    );
                                   }}
                                   className="w-7 h-7 flex items-center justify-center bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white rounded-lg border border-rose-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs"
-                                  title="حذف اللجنة (صلاحية المبرمج فقط)"
+                                  title="حذف اللجنة نهائياً (موظفي شعبة اللوجستية)"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
