@@ -63,18 +63,51 @@ function DepartmentFollowupContent() {
   // متابعة عدد الإجازات المحالة لمدير القسم من الموقف الصباحي للشعب
   useEffect(() => {
     if (!user) return;
+    let unsub1: (() => void) | null = null;
+    let unsub2: (() => void) | null = null;
     try {
-      const qLeaves = query(collection(db, 'central_employee_records'));
-      const unsub = onSnapshot(qLeaves, (s) => {
-        const pending = s.docs.filter(d => {
+      const pendingMap = new Map<string, boolean>();
+
+      const checkCentral = (s: any) => {
+        s.docs.forEach((d: any) => {
           const data = d.data();
-          if (data.type !== 'leaves' && data.type !== 'sick_leaves' && !data.leaveType) return false;
+          if (data.type !== 'leaves' && data.type !== 'sick_leaves' && !data.leaveType) return;
           const isPending = (data.stage === 'director_review' || data.status === 'forwarded_to_director' || data.status === 'بانتظار موافقة مدير القسم' || data.status === 'pending_director') && !data.directorApproved && data.status !== 'approved_by_director' && data.status !== 'approved';
-          return isPending;
-        }).length;
-        setPendingLeavesCount(pending);
-      }, (err) => console.warn("Leaves count warning:", err.message));
-      return () => unsub();
+          if (isPending) {
+            pendingMap.set(d.id, true);
+          } else {
+            pendingMap.delete(d.id);
+          }
+        });
+        setPendingLeavesCount(pendingMap.size);
+      };
+
+      const checkDaily = (s: any) => {
+        s.docs.forEach((d: any) => {
+          const docData = d.data();
+          if (!docData?.date || !Array.isArray(docData?.records)) return;
+          docData.records.forEach((r: any) => {
+            const st = String(r.status || '');
+            const isLeave = st === 'إجازة' || st === 'مرضية' || st.includes('إجازة') || st.includes('مرضية');
+            if (!isLeave) return;
+            const cleanEmpKey = (r.employeeId || r.employeeName || '').trim().replace(/[\s/\\.]+/g, '_');
+            const leaveDocId = `morning_leave_${docData.date}_${cleanEmpKey}`;
+            const isApproved = Boolean(r.directorApproved || r.status === 'approved_by_director' || r.status === 'approved');
+            if (!isApproved) {
+              if (!pendingMap.has(leaveDocId)) pendingMap.set(leaveDocId, true);
+            }
+          });
+        });
+        setPendingLeavesCount(pendingMap.size);
+      };
+
+      unsub1 = onSnapshot(collection(db, 'central_employee_records'), checkCentral, (err) => console.warn("Leaves count warning:", err.message));
+      unsub2 = onSnapshot(collection(db, 'daily_morning_status'), checkDaily, () => {});
+
+      return () => {
+        if (unsub1) unsub1();
+        if (unsub2) unsub2();
+      };
     } catch (e) { console.error(e); }
   }, [user]);
 

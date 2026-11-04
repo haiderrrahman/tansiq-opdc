@@ -82,6 +82,11 @@ export interface UnifiedMorningCadreItem {
   submittedBy?: string;
   dataEntryBy?: string;
   submittedAt?: any;
+  directorApproved?: boolean;
+  directorApprovedAt?: string;
+  directorApprovedBy?: string;
+  directorNotes?: string;
+  statusLabel?: string;
 }
 
 export default function CentralMorningStatusDashboard({
@@ -133,12 +138,15 @@ export default function CentralMorningStatusDashboard({
     const processSnap = (snap: any) => {
       snap.forEach((d: any) => {
         const data = d.data();
-        const isLeaveType = data.type === 'leaves' || data.type === 'sick_leaves' || data.leaveType;
+        const isLeaveType = data.type === 'leaves' || data.type === 'sick_leaves' || data.leaveType || data.source === 'morning_status';
         if (!isLeaveType) return;
-        const dateMatch = data.morningStatusDate === selectedDate || data.startDate === selectedDate || data.date === selectedDate;
+        const dateMatch = data.morningStatusDate === selectedDate || data.startDate === selectedDate || data.date === selectedDate || (!data.morningStatusDate && !data.startDate && !data.date);
         if (!dateMatch) return;
         if (data.employeeName) {
-          map[data.employeeName.trim()] = { ...(map[data.employeeName.trim()] || {}), ...data };
+          const rawName = data.employeeName.trim();
+          map[rawName] = { ...(map[rawName] || {}), ...data };
+          const normName = normalizeArabicText(rawName);
+          if (normName) map[normName] = { ...(map[normName] || {}), ...data };
         }
         if (data.employeeId) {
           map[data.employeeId.trim()] = { ...(map[data.employeeId.trim()] || {}), ...data };
@@ -152,10 +160,29 @@ export default function CentralMorningStatusDashboard({
     unsub2 = onSnapshot(collection(db, 'employee_records'), processSnap, (err) => console.warn('employee morning leaves listener notice:', err));
     unsub3 = onSnapshot(collection(db, 'developer_chats', '__morning_status_records__', 'messages'), processSnap, () => {});
 
+    const handleLeaveApprovedEvent = (e: any) => {
+      const { employeeName, employeeId, leaveDocId, approvalPayload } = e.detail || {};
+      if (employeeName || employeeId || leaveDocId) {
+        setMorningLeavesApprovals(prev => ({
+          ...prev,
+          ...(employeeName ? { [employeeName.trim()]: { ...(prev[employeeName.trim()] || {}), ...approvalPayload } } : {}),
+          ...(employeeName && normalizeArabicText(employeeName) ? { [normalizeArabicText(employeeName)]: { ...(prev[normalizeArabicText(employeeName)] || {}), ...approvalPayload } } : {}),
+          ...(employeeId ? { [employeeId.trim()]: { ...(prev[employeeId.trim()] || {}), ...approvalPayload } } : {}),
+          ...(leaveDocId ? { [leaveDocId]: { ...(prev[leaveDocId] || {}), ...approvalPayload } } : {})
+        }));
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('opdc_morning_leave_approved', handleLeaveApprovedEvent);
+    }
+
     return () => {
       if (unsub1) unsub1();
       if (unsub2) unsub2();
       if (unsub3) unsub3();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('opdc_morning_leave_approved', handleLeaveApprovedEvent);
+      }
     };
   }, [selectedDate]);
 
@@ -163,25 +190,49 @@ export default function CentralMorningStatusDashboard({
     if (!leaveDocId) return;
     setApprovingLeaveId(leaveDocId);
     try {
+      const nowIso = new Date().toISOString();
       const approvalData = {
         stage: 'completed',
         status: 'approved_by_director',
         statusLabel: 'معتمدة بموافقة مدير القسم',
         directorApproved: true,
         decidedBy: 'مدير قسم التنسيق والمتابعة المركزي',
-        decidedAt: new Date().toISOString(),
-        approvedAt: new Date().toISOString(),
+        decidedAt: nowIso,
+        approvedAt: nowIso,
         approvedBy: 'مدير قسم التنسيق والمتابعة المركزي',
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
       };
       await setDoc(doc(db, 'developer_chats', '__morning_status_records__', 'messages', leaveDocId), approvalData, { merge: true }).catch(() => {});
       await setDoc(doc(db, 'central_employee_records', leaveDocId), approvalData, { merge: true }).catch(() => {});
       await setDoc(doc(db, 'employee_records', leaveDocId), approvalData, { merge: true }).catch(() => {});
+
+      if (employeeName) {
+        const cleanKey = employeeName.trim().replace(/[\s/\\.]+/g, '_');
+        const aliasId = `leave_approval_${selectedDate}_${cleanKey}`;
+        await setDoc(doc(db, 'central_employee_records', aliasId), {
+          ...approvalData,
+          id: aliasId,
+          type: 'leaves',
+          employeeName,
+          morningStatusDate: selectedDate,
+          date: selectedDate,
+        }, { merge: true }).catch(() => {});
+      }
+
       setMorningLeavesApprovals(prev => ({
         ...prev,
         [leaveDocId]: { ...(prev[leaveDocId] || {}), ...approvalData },
-        [employeeName]: { ...(prev[employeeName] || {}), ...approvalData }
+        [employeeName]: { ...(prev[employeeName] || {}), ...approvalData },
+        ...(normalizeArabicText(employeeName) ? { [normalizeArabicText(employeeName)]: { ...(prev[normalizeArabicText(employeeName)] || {}), ...approvalData } } : {})
       }));
+
+      // إطلاق حدث محلي في المتصفح لتحديث كافة الشاشات فوراً
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('opdc_morning_leave_approved', {
+          detail: { leaveDocId, employeeName, approvalPayload: approvalData }
+        }));
+      }
+
       globalShowAlert?.(`تمت مصادقة مدير القسم على إجازة (${employeeName}) ورجوع الموافقة لوحدة البصمة والملف الشخصي بنجاح ✓`, 'success');
     } catch (err: any) {
       console.warn('Error approving leave:', err);
@@ -317,7 +368,12 @@ export default function CentralMorningStatusDashboard({
             isDivisionSubmitted: true,
             submittedBy: rosterHead || st.submittedBy || '',
             dataEntryBy: st.dataEntryBy || st.submittedBy || '',
-            submittedAt: st.submittedAt
+            submittedAt: st.submittedAt,
+            directorApproved: rec?.directorApproved || false,
+            directorApprovedAt: rec?.directorApprovedAt || '',
+            directorApprovedBy: rec?.directorApprovedBy || '',
+            directorNotes: rec?.directorNotes || '',
+            statusLabel: rec?.statusLabel || ''
           });
         });
       } else {
@@ -1462,13 +1518,19 @@ export default function CentralMorningStatusDashboard({
                                   </span>
                                 )}
                                 {(() => {
-                                  const approval = morningLeavesApprovals[item.employeeName] || (item.employeeId ? morningLeavesApprovals[item.employeeId] : null);
-                                  const isApproved = approval?.directorApproved || approval?.status === 'approved_by_director' || approval?.status === 'approved' || approval?.stage === 'completed';
+                                  const normName = normalizeArabicText(item.employeeName);
+                                  const cleanEmpKey = (item.employeeId || item.employeeName || '').replace(/[\s/\\.]+/g, '_');
+                                  const leaveDocId = `morning_leave_${selectedDate}_${cleanEmpKey}`;
+                                  const approval = morningLeavesApprovals[item.employeeName] || 
+                                                   (normName ? morningLeavesApprovals[normName] : null) || 
+                                                   (item.employeeId ? morningLeavesApprovals[item.employeeId] : null) ||
+                                                   morningLeavesApprovals[leaveDocId];
+                                  const isApproved = approval?.directorApproved || approval?.status === 'approved_by_director' || approval?.status === 'approved' || approval?.stage === 'completed' || Boolean(item.directorApproved);
                                   if (isApproved) {
                                     return (
                                       <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
                                         <CheckCircle2 className="w-2.5 h-2.5" />
-                                        <span>معتمدة بموافقة المدير ✓</span>
+                                        <span>مصادق عليها من مدير القسم ✓</span>
                                       </span>
                                     );
                                   }
@@ -1748,8 +1810,9 @@ export default function CentralMorningStatusDashboard({
                                 {(isLeave || isSick) && (() => {
                                   const cleanEmpKey = (item.employeeId || item.employeeName || '').replace(/[\s/\\.]+/g, '_');
                                   const leaveDocId = `morning_leave_${selectedDate}_${cleanEmpKey}`;
-                                  const approval = morningLeavesApprovals[item.employeeName] || (item.employeeId ? morningLeavesApprovals[item.employeeId] : null) || morningLeavesApprovals[leaveDocId];
-                                  const isApproved = approval?.directorApproved || approval?.status === 'approved_by_director' || approval?.status === 'approved' || approval?.stage === 'completed';
+                                  const normName = normalizeArabicText(item.employeeName);
+                                  const approval = morningLeavesApprovals[item.employeeName] || (normName ? morningLeavesApprovals[normName] : null) || (item.employeeId ? morningLeavesApprovals[item.employeeId] : null) || morningLeavesApprovals[leaveDocId];
+                                  const isApproved = approval?.directorApproved || approval?.status === 'approved_by_director' || approval?.status === 'approved' || approval?.stage === 'completed' || Boolean(item.directorApproved);
 
                                   return (
                                     <div className={`p-3.5 rounded-xl border space-y-2 mt-2 ${isApproved ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800' : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'}`}>

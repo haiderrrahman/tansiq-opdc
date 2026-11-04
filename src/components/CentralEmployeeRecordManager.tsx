@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where, updateDoc, setDoc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where, updateDoc, setDoc, getDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { 
@@ -253,25 +253,32 @@ export default function CentralEmployeeRecordManager({
         ].includes(activeTab);
 
         if (isDualCollectionTab) {
-            const qCentral = query(
-                collection(db, 'central_employee_records'),
-                where('type', '==', activeTab)
-            );
-            const qEmp = query(
-                collection(db, 'employee_records'),
-                where('type', '==', activeTab)
-            );
-            const qHub = query(
-                collection(db, 'developer_chats', '__morning_status_records__', 'messages'),
-                where('type', '==', activeTab)
-            );
+            const isLeavesTab = activeTab === 'leaves';
+            const centralCol = collection(db, 'central_employee_records');
+            const empCol = collection(db, 'employee_records');
+            const hubCol = collection(db, 'developer_chats', '__morning_status_records__', 'messages');
+
+            const qCentral = isLeavesTab
+                ? query(centralCol, where('type', 'in', ['leaves', 'sick_leaves']))
+                : query(centralCol, where('type', '==', activeTab));
+
+            const qEmp = isLeavesTab
+                ? query(empCol, where('type', 'in', ['leaves', 'sick_leaves']))
+                : query(empCol, where('type', '==', activeTab));
+
+            const qHub = isLeavesTab
+                ? query(hubCol, where('type', 'in', ['leaves', 'sick_leaves']))
+                : query(hubCol, where('type', '==', activeTab));
+
             let centralDocs: any[] = [];
             let empDocs: any[] = [];
             let hubDocs: any[] = [];
+            let morningStatusDocs: any[] = [];
 
             const updateCombined = () => {
                 const map = new Map<string, any>();
-                hubDocs.forEach(d => map.set(d.id, d));
+                morningStatusDocs.forEach(d => map.set(d.id, d));
+                hubDocs.forEach(d => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
                 centralDocs.forEach(d => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
                 empDocs.forEach(d => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
                 const combined = Array.from(map.values());
@@ -310,12 +317,95 @@ export default function CentralEmployeeRecordManager({
                 updateCombined();
             }, () => {});
 
+            // إذا كان التبويب هو الإجازات، نقوم بالاستماع الحي لمواقف الشعب الصباحية لاستخراج أي إجازات محالة لمدير القسم فوراً
+            let unsubMorningDaily: (() => void) | null = null;
+            let unsubMorningHub: (() => void) | null = null;
+            if (isLeavesTab) {
+                const processMorningDocs = (snapDocs: any[]) => {
+                    const list: any[] = [];
+                    snapDocs.forEach(d => {
+                        const docData = typeof d.data === 'function' ? d.data() : d;
+                        if (!docData || !docData.date || !Array.isArray(docData.records)) return;
+                        const date = docData.date;
+                        const deptName = docData.departmentName || '';
+                        const deptId = docData.departmentId || '';
+
+                        docData.records.forEach((r: any) => {
+                            const st = String(r.status || '');
+                            const isLeave = st === 'إجازة' || st === 'مرضية' || st === 'إجازة 5 سنوات' || st === 'أمومة' || st.includes('إجازة') || st.includes('مرضية');
+                            if (!isLeave) return;
+
+                            const cleanEmpKey = (r.employeeId || r.employeeName || '').trim().replace(/[\s/\\.]+/g, '_');
+                            const leaveDocId = `morning_leave_${date}_${cleanEmpKey}`;
+                            const isSick = st === 'مرضية' || st.includes('مرضية');
+                            const leaveTypeLabel = isSick ? 'إجازة مرضية' : (st === 'أمومة' ? 'إجازة أمومة' : (st === 'إجازة 5 سنوات' ? 'إجازة 5 سنوات' : 'إجازة اعتيادية'));
+                            const isApproved = Boolean(r.directorApproved || r.status === 'approved_by_director' || r.status === 'approved');
+
+                            const itemPayload = {
+                                id: leaveDocId,
+                                type: isSick ? 'sick_leaves' : 'leaves',
+                                subType: 'leaves',
+                                leaveType: leaveTypeLabel,
+                                title: `طلب إجازة (${leaveTypeLabel}) - ${r.employeeName}`,
+                                details: r.notes || (isSick ? 'إجازة مرضية رسمية مرسلة ومثبتة ضمن الموقف الصباحي للشعبة' : 'طلب إجازة رسمي مرسل ومثبت ضمن الموقف الصباحي للشعبة'),
+                                startDate: date,
+                                endDate: date,
+                                daysCount: '1',
+                                circumstances: r.notes || 'عائلية / خاصة (مرسلة بالموقف الصباحي)',
+                                employeeName: r.employeeName,
+                                employeeId: r.employeeId || '',
+                                jobTitle: r.jobTitle || '',
+                                unit: r.unit || deptName,
+                                department: deptName,
+                                departmentId: deptId,
+                                date: date,
+                                morningStatusDate: date,
+                                notes: r.notes || 'مرسلة ضمن الموقف الصباحي اليومي',
+                                source: 'morning_status',
+                                sourceLabel: 'الموقف الصباحي اليومي (وحدة البصمة)',
+                                submittedBy: docData.submittedBy || 'مسؤول الشعبة',
+                                submittedBySupervisor: true,
+                                forwardedToDirector: true,
+                                visibleToAdmin: true,
+                                isCentral: true,
+                                stage: isApproved ? 'completed' : 'director_review',
+                                status: isApproved ? 'approved_by_director' : 'forwarded_to_director',
+                                statusLabel: isApproved ? 'معتمدة بموافقة مدير القسم' : 'موافقة مسؤول الشعبة (تمت بالموقف الصباحي) - بانتظار موافقة مدير القسم',
+                                directorApproved: isApproved,
+                                directorNotes: r.directorNotes || '',
+                                updatedAt: docData.updatedAt || date,
+                            };
+                            list.push(itemPayload);
+
+                            // حفظ صامت في central_employee_records لضمان بقائه في قواعد البيانات
+                            setDoc(doc(db, 'central_employee_records', leaveDocId), itemPayload, { merge: true }).catch(() => {});
+                        });
+                    });
+                    morningStatusDocs = list;
+                    updateCombined();
+                };
+
+                try {
+                    unsubMorningDaily = onSnapshot(collection(db, 'daily_morning_status'), (snap) => {
+                        processMorningDocs(snap.docs);
+                    }, () => {});
+                } catch (_) {}
+
+                try {
+                    unsubMorningHub = onSnapshot(collection(db, 'developer_chats', '__morning_status_hub__', 'messages'), (snap) => {
+                        processMorningDocs(snap.docs);
+                    }, () => {});
+                } catch (_) {}
+            }
+
             return () => { 
                 window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
                 unsubEmps(); 
                 unsubCentral(); 
                 unsubEmp(); 
                 unsubHub();
+                if (unsubMorningDaily) unsubMorningDaily();
+                if (unsubMorningHub) unsubMorningHub();
             };
         } else {
             // Fetch Central Records for other tabs (without strict orderBy to prevent dropping docs missing timestamp)
@@ -563,51 +653,133 @@ export default function CentralEmployeeRecordManager({
     const handleDirectorDirective = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!directingSuggestion) return;
-        if (!directorDirectiveText.trim()) {
-            globalShowAlert('يرجى إدخال توجيه مدير القسم', 'warning');
-            return;
-        }
+        const directiveText = directorDirectiveText.trim() || 'تمت المصادقة والموافقة الرسمية من قبل مدير القسم';
 
         setSubmittingAction(true);
         try {
-            const isLeave = directingSuggestion.type === 'leaves' || directingSuggestion.type === 'sick_leaves';
-            const approvalPayload = {
+            const isLeave = directingSuggestion.type === 'leaves' || directingSuggestion.type === 'sick_leaves' || Boolean(directingSuggestion.leaveType) || activeTab === 'leaves';
+            const nowIso = new Date().toISOString();
+            const approvalPayload: Record<string, any> = {
                 stage: 'completed',
                 status: 'approved_by_director',
                 statusLabel: isLeave ? 'معتمدة بموافقة مدير القسم' : 'معتمد وموجه من مدير القسم',
                 directorApproved: true,
-                directorNotes: directorDirectiveText.trim(),
+                directorNotes: directiveText,
                 decidedBy: profile?.name || 'مدير قسم التنسيق والمتابعة المركزي',
-                decidedAt: serverTimestamp(),
-                approvedAt: serverTimestamp(),
+                decidedAt: nowIso,
+                approvedAt: nowIso,
                 approvedBy: profile?.name || 'مدير قسم التنسيق والمتابعة المركزي',
-                visibleToAdmin: true
+                visibleToAdmin: true,
+                updatedAt: nowIso,
             };
+
+            // 1. تحديث في central_employee_records
             try {
                 await setDoc(doc(db, 'central_employee_records', directingSuggestion.id), approvalPayload, { merge: true });
             } catch (_) {}
+            // 2. تحديث في employee_records
             try {
                 await setDoc(doc(db, 'employee_records', directingSuggestion.id), approvalPayload, { merge: true });
             } catch (_) {}
+            // 3. تحديث في developer_chats/__morning_status_records__/messages
+            try {
+                await setDoc(doc(db, 'developer_chats', '__morning_status_records__', 'messages', directingSuggestion.id), approvalPayload, { merge: true });
+            } catch (_) {}
+
+            // 4. إذا كانت إجازة، نحدث الموقف الصباحي للشعبة في daily_morning_status وقناة المزامنة hub والملف الشخصي
+            if (isLeave) {
+                const empName = directingSuggestion.employeeName || directingSuggestion.name || '';
+                const empId = directingSuggestion.employeeId || '';
+                const targetDate = directingSuggestion.morningStatusDate || directingSuggestion.date || directingSuggestion.startDate || '';
+                const deptId = directingSuggestion.departmentId || '';
+
+                // كتابة وثيقة اعتماد صريحة باسم الموظف لضمان التقاطها في الموقف الصباحي فوراً
+                if (empName) {
+                    const cleanNameKey = empName.trim().replace(/[\s/\\.]+/g, '_');
+                    const aliasDocId = `leave_approval_${targetDate}_${cleanNameKey}`;
+                    await setDoc(doc(db, 'central_employee_records', aliasDocId), {
+                        ...approvalPayload,
+                        id: aliasDocId,
+                        type: 'leaves',
+                        leaveType: directingSuggestion.leaveType || 'إجازة اعتيادية',
+                        employeeName: empName,
+                        employeeId: empId,
+                        morningStatusDate: targetDate,
+                        date: targetDate,
+                    }, { merge: true }).catch(() => {});
+                    await setDoc(doc(db, 'developer_chats', '__morning_status_records__', 'messages', aliasDocId), {
+                        ...approvalPayload,
+                        id: aliasDocId,
+                        type: 'leaves',
+                        employeeName: empName,
+                        employeeId: empId,
+                    }, { merge: true }).catch(() => {});
+                }
+
+                // تحديث سجل الموظف في وثيقة الموقف الصباحي للشعبة في كلا المجموعتين
+                if (targetDate && deptId) {
+                    const statusDocId = `${targetDate}_${deptId}`;
+                    try {
+                        const dailyRef = doc(db, 'daily_morning_status', statusDocId);
+                        const hubRef = doc(db, 'developer_chats', '__morning_status_hub__', 'messages', statusDocId);
+                        const snap = await getDoc(dailyRef);
+                        if (snap.exists()) {
+                            const data = snap.data();
+                            const recs = (data.records || []).map((r: any) => {
+                                if (r.employeeName === empName || (empName && r.employeeName && (r.employeeName.includes(empName) || empName.includes(r.employeeName)))) {
+                                    return {
+                                        ...r,
+                                        directorApproved: true,
+                                        directorApprovedAt: nowIso,
+                                        directorApprovedBy: profile?.name || 'مدير قسم التنسيق والمتابعة المركزي',
+                                        directorNotes: directiveText,
+                                        statusLabel: 'معتمدة بموافقة مدير القسم'
+                                    };
+                                }
+                                return r;
+                            });
+                            await setDoc(dailyRef, { records: recs, updatedAt: nowIso }, { merge: true }).catch(() => {});
+                            await setDoc(hubRef, { records: recs, updatedAt: nowIso }, { merge: true }).catch(() => {});
+                        }
+                    } catch (e) {
+                        console.warn('Update daily morning status on leave approval notice:', e);
+                    }
+                }
+
+                // إطلاق حدث محلي في المتصفح لتحديث كافة الشاشات المفتوحة في 0ms
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('opdc_morning_leave_approved', {
+                        detail: {
+                            leaveDocId: directingSuggestion.id,
+                            employeeName: empName,
+                            employeeId: empId,
+                            approvalPayload
+                        }
+                    }));
+                }
+            }
+
+            // تحديث محلي فوري للحالة
+            setRecords(prev => prev.map(r => r.id === directingSuggestion.id ? { ...r, ...approvalPayload } : r));
 
             try {
                 await logActivity(
                     profile || user,
                     isLeave ? 'مصادقة وموافقة مدير القسم على إجازة' : 'اعتماد وتوجيه مقترح من مدير القسم',
                     isLeave
-                      ? `تمت مصادقة مدير القسم على إجازة الموظف (${directingSuggestion.employeeName || directingSuggestion.name || 'موظف'}): ${directorDirectiveText.trim()}`
-                      : `تم اعتماد وتوجيه مقترح الموظف (${directingSuggestion.employeeName || directingSuggestion.name || 'موظف'}) بتوجيه مدير القسم: ${directorDirectiveText.trim()}`,
+                      ? `تمت مصادقة مدير القسم على إجازة الموظف (${directingSuggestion.employeeName || directingSuggestion.name || 'موظف'}): ${directiveText}`
+                      : `تم اعتماد وتوجيه مقترح الموظف (${directingSuggestion.employeeName || directingSuggestion.name || 'موظف'}) بتوجيه مدير القسم: ${directiveText}`,
                     {
                         recordId: directingSuggestion.id,
                         recordType: directingSuggestion.type,
                         employeeName: directingSuggestion.employeeName || directingSuggestion.name,
                         employeeId: directingSuggestion.employeeId || directingSuggestion.uid,
-                        notes: directorDirectiveText.trim()
+                        notes: directiveText
                     }
                 );
             } catch (_) {}
 
-            globalShowAlert(isLeave ? 'تمت الموافقة الكلية والمصادقة النهائية على الإجازة وحفظها بملف الموظف والموقف الصباحي ووحدة البصمة' : 'تم تسجيل توجيه مدير القسم بنجاح وإعلام الموظف وشعبة الإدارة', 'success');
+            globalShowAlert(isLeave ? 'تمت مصادقة مدير القسم على الإجازة بنجاح ورجوع الموافقة فوراً إلى الموقف الصباحي ووحدة البصمة ✓' : 'تم تسجيل توجيه مدير القسم بنجاح وإعلام الموظف وشعبة الإدارة', 'success');
             setDirectingSuggestion(null);
             setDirectorDirectiveText('');
         } catch (error) {
@@ -692,7 +864,12 @@ export default function CentralEmployeeRecordManager({
             </div>
 
             {/* أدوات التصفية والفرز الخاصة بالمقترحات والإجازات */}
-            {(activeTab === 'suggestions' || activeTab === 'leaves') && (
+            {(activeTab === 'suggestions' || activeTab === 'leaves') && (() => {
+                const pendingDirectorCount = records.filter(r => (r.stage === 'director_review' || r.status === 'forwarded_to_director' || r.status === 'بانتظار موافقة مدير القسم') && !r.directorApproved && r.status !== 'approved_by_director' && r.status !== 'approved').length;
+                const approvedCount = records.filter(r => r.directorApproved || r.status === 'approved_by_director' || r.status === 'approved' || r.stage === 'completed').length;
+                const pendingBranchCount = records.filter(r => (r.stage === 'branch_review' || r.status === 'pending_branch') && !r.directorApproved && r.status !== 'approved_by_director' && r.status !== 'approved').length;
+
+                return (
                 <div className="bg-slate-50/70 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         {/* أزرار تصفية المراحل */}
@@ -707,19 +884,19 @@ export default function CentralEmployeeRecordManager({
                                 onClick={() => setSuggestionStageFilter('branch_review')}
                                 className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'branch_review' ? 'bg-amber-500 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
                             >
-                                ⏳ بانتظار مسؤول الشعبة
+                                ⏳ بانتظار مسؤول الشعبة ({pendingBranchCount})
                             </button>
                             <button
                                 onClick={() => setSuggestionStageFilter('director_review')}
                                 className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'director_review' ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
                             >
-                                🚀 محال لمدير القسم
+                                🚀 محال لمدير القسم ({pendingDirectorCount})
                             </button>
                             <button
                                 onClick={() => setSuggestionStageFilter('completed')}
                                 className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'completed' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
                             >
-                                {activeTab === 'leaves' ? '✅ إجازات مصادق عليها' : '✅ معتمد وموجه'}
+                                {activeTab === 'leaves' ? `✅ إجازات مصادق عليها (${approvedCount})` : `✅ معتمد وموجه (${approvedCount})`}
                             </button>
                         </div>
 
@@ -745,17 +922,18 @@ export default function CentralEmployeeRecordManager({
                     <div className="text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 px-3 py-1.5 rounded-xl flex items-center justify-between">
                         <div className="flex items-center gap-1.5">
                             <Building2 className="w-3.5 h-3.5" />
-                            <span>سجل المتابعة المركزي: لشعبة الإدارة والحاسبة حق الاطلاع الإداري المستمر على كافة المقترحات ومراحل إحالتها.</span>
+                            <span>{activeTab === 'leaves' ? 'سجل متابعة إجازات الموقف الصباحي: إشعار واعتماد فوري بين الشعبة والإدارة ووحدة البصمة ومدير القسم.' : 'سجل المتابعة المركزي: لشعبة الإدارة والحاسبة حق الاطلاع الإداري المستمر على كافة المقترحات ومراحل إحالتها.'}</span>
                         </div>
-                        <span className="font-mono text-[10px]">المقترحات المعروضة: {displayList.length}</span>
+                        <span className="font-mono text-[10px]">{activeTab === 'leaves' ? 'الإجازات المعروضة' : 'المقترحات المعروضة'}: {displayList.length}</span>
                     </div>
                 </div>
-            )}
+                );
+            })()}
 
             {/* قائمة البطاقات */}
             {displayList.length === 0 ? (
                 <div className="py-12 text-center text-slate-500 font-bold bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
-                    {activeTab === 'suggestions' ? 'لا توجد مقترحات واردة مطابقة للمرحلة أو الشعبة المحددة حالياً' : 'لا توجد سجلات حالياً في هذا القسم'}
+                    {activeTab === 'suggestions' ? 'لا توجد مقترحات واردة مطابقة للمرحلة أو الشعبة المحددة حالياً' : activeTab === 'leaves' ? 'لا توجد إجازات واردة مطابقة للمرحلة أو الشعبة المحددة حالياً' : 'لا توجد سجلات حالياً في هذا القسم'}
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1199,32 +1377,48 @@ export default function CentralEmployeeRecordManager({
             )}
 
             {/* نافذة توجيه وقرار مدير القسم */}
-            {directingSuggestion && (
+            {directingSuggestion && (() => {
+                const isLeaveRec = directingSuggestion.type === 'leaves' || directingSuggestion.type === 'sick_leaves' || Boolean(directingSuggestion.leaveType) || activeTab === 'leaves';
+                return (
                 <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
                     <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
                         <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
                             <div className="flex items-center gap-2">
                                 <Award className="w-5 h-5 text-emerald-500" />
-                                <h3 className="font-black text-base text-slate-900 dark:text-white">توجيه وتهميش مدير القسم</h3>
+                                <h3 className="font-black text-base text-slate-900 dark:text-white">
+                                    {isLeaveRec ? 'مصادقة واعتماد مدير القسم للإجازة' : 'توجيه وتهميش مدير القسم'}
+                                </h3>
                             </div>
                             <button onClick={() => setDirectingSuggestion(null)} className="p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl">
                                 <X className="w-5 h-5" />
                             </button>
                         </div>
 
-                        {/* معلومات المقترح وتوصية مسؤول الشعبة */}
+                        {/* معلومات السجل وتوصية مسؤول الشعبة */}
                         <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs space-y-2">
                             <div className="flex justify-between">
-                                <span className="text-slate-400 font-bold">المقترح:</span>
+                                <span className="text-slate-400 font-bold">{isLeaveRec ? 'طلب الإجازة:' : 'المقترح:'}</span>
                                 <strong className="text-slate-800 dark:text-white font-black">{directingSuggestion.title}</strong>
                             </div>
                             <div className="flex justify-between">
-                                <span className="text-slate-400 font-bold">صاحب المقترح:</span>
-                                <span className="text-slate-700 dark:text-slate-200 font-bold">{directingSuggestion.addedBy || directingSuggestion.employeeName} ({directingSuggestion.department || 'بدون شعبة'})</span>
+                                <span className="text-slate-400 font-bold">{isLeaveRec ? 'الموظف المجاز:' : 'صاحب المقترح:'}</span>
+                                <span className="text-slate-700 dark:text-slate-200 font-bold">
+                                    {directingSuggestion.employeeName || directingSuggestion.addedBy || 'الموظف'} ({directingSuggestion.department || 'بدون شعبة'})
+                                </span>
                             </div>
+                            {isLeaveRec && (
+                                <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700">
+                                    <span className="text-slate-400 font-bold">تاريخ وسياق الإجازة:</span>
+                                    <span className="text-slate-700 dark:text-slate-200 font-bold font-mono">
+                                        {directingSuggestion.startDate || directingSuggestion.date || directingSuggestion.morningStatusDate} ({directingSuggestion.daysCount || '1'} يوم)
+                                    </span>
+                                </div>
+                            )}
                             {directingSuggestion.branchHeadNotes && (
                                 <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-[11px] space-y-0.5">
-                                    <span className="font-black text-blue-700 dark:text-blue-300">توصية مسؤول الشعبة ({directingSuggestion.branchHeadName || 'المسؤول'}):</span>
+                                    <span className="font-black text-blue-700 dark:text-blue-300">
+                                        {isLeaveRec ? 'إحالة وتأكيد الشعبة بالموقف الصباحي:' : `توصية مسؤول الشعبة (${directingSuggestion.branchHeadName || 'المسؤول'}):`}
+                                    </span>
                                     <p className="text-slate-700 dark:text-slate-200 font-bold leading-relaxed">{directingSuggestion.branchHeadNotes}</p>
                                 </div>
                             )}
@@ -1232,13 +1426,17 @@ export default function CentralEmployeeRecordManager({
 
                         {/* مقترحات توجيه سريعة */}
                         <div>
-                            <span className="text-[10px] font-bold text-slate-400 block mb-1">صيغ توجيه سريعة:</span>
+                            <span className="text-[10px] font-bold text-slate-400 block mb-1">صيغ سريعة ومختصرة:</span>
                             <div className="flex flex-wrap gap-1.5">
-                                {[
+                                {(isLeaveRec ? [
+                                    'موافق على الإجازة وتعتمد رسمياً',
+                                    'مصادق عليها وتُشعر وحدة البصمة وشعبة الإدارة',
+                                    'معتمدة لظروف العمل المذكورة'
+                                ] : [
                                     'موافق عليه للتطبيق والاعتماد',
                                     'يحال للشعبة المختصة لدراسة الجدوى وتقديم خطة',
                                     'يحفظ المقترح مع تقديم الشكر والتقدير للموظف'
-                                ].map(preset => (
+                                ]).map(preset => (
                                     <button
                                         key={preset}
                                         type="button"
@@ -1255,14 +1453,14 @@ export default function CentralEmployeeRecordManager({
                         <form onSubmit={handleDirectorDirective} className="space-y-4">
                             <div>
                                 <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                                    نص قرار وتوجيه مدير القسم <span className="text-rose-500">* إلزامي</span>
+                                    {isLeaveRec ? 'نص قرار ومصادقة مدير القسم' : 'نص قرار وتوجيه مدير القسم'} <span className="text-rose-500">* إلزامي</span>
                                 </label>
                                 <textarea
                                     value={directorDirectiveText}
                                     onChange={(e) => setDirectorDirectiveText(e.target.value)}
                                     rows={4}
                                     required
-                                    placeholder="اكتب توجيه مدير القسم والقرار المعتمد بشأن هذا المقترح..."
+                                    placeholder={isLeaveRec ? 'اكتب قرار مدير القسم بشأن مصادقة الإجازة أو اختر من الصيغ أعلاه...' : 'اكتب توجيه مدير القسم والقرار المعتمد بشأن هذا المقترح...'}
                                     className="w-full rounded-2xl border border-slate-300/80 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 resize-none"
                                 />
                             </div>
@@ -1273,13 +1471,14 @@ export default function CentralEmployeeRecordManager({
                                 </button>
                                 <button type="submit" disabled={submittingAction} className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-500/30 disabled:opacity-50">
                                     <Award className="w-3.5 h-3.5" />
-                                    <span>{submittingAction ? 'جاري الاعتماد...' : 'اعتماد توجيه المدير'}</span>
+                                    <span>{submittingAction ? 'جاري الاعتماد...' : (isLeaveRec ? 'مصادقة واعتماد الإجازة' : 'اعتماد توجيه المدير')}</span>
                                 </button>
                             </div>
                         </form>
                     </div>
                 </div>
-            )}
+                );
+            })()}
 
             {/* نافذة معاينة المرفق */}
             {viewingAttachment && (

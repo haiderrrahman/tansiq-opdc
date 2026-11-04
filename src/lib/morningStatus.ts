@@ -47,6 +47,11 @@ export interface MorningStaffRecord {
   statusNotes?: string;
   status: MorningAttendanceStatus;
   notes?: string;
+  directorApproved?: boolean;
+  directorApprovedAt?: string;
+  directorApprovedBy?: string;
+  directorNotes?: string;
+  statusLabel?: string;
 }
 
 export interface DivisionMorningStatus {
@@ -687,10 +692,11 @@ export async function saveDivisionMorningStatus(
         const { found: matchedUser, uid: matchedUid } = findMatchedStaff(lr.employeeName, lr.employeeId || cleanEmpKey);
         const targetEmployees = Array.from(new Set([matchedUid, lr.employeeId, cleanEmpKey, lr.employeeName, normName])).filter(Boolean);
 
-        const isLeave = lr.status === 'إجازة' || lr.status === 'مرضية';
+        const isLeave = lr.status === 'إجازة' || lr.status === 'مرضية' || lr.status === 'إجازة 5 سنوات' || lr.status === 'أمومة' || lr.status === 'عجز طبي' || String(lr.status).includes('إجازة') || String(lr.status).includes('مرضية');
         if (isLeave) {
           const leaveDocId = `morning_leave_${statusData.date}_${cleanEmpKey}`;
-          const leaveTypeLabel = lr.status === 'مرضية' ? 'إجازة مرضية' : 'إجازة اعتيادية';
+          const isSick = lr.status === 'مرضية' || String(lr.status).includes('مرضية');
+          const leaveTypeLabel = isSick ? 'إجازة مرضية' : (lr.status === 'أمومة' ? 'إجازة أمومة' : (lr.status === 'إجازة 5 سنوات' ? 'إجازة 5 سنوات' : 'إجازة اعتيادية'));
 
           let existingLeave: any = null;
           try {
@@ -715,13 +721,21 @@ export async function saveDivisionMorningStatus(
             existingLeave?.status === 'approved_by_director' ||
             Boolean(existingLeave?.directorApproved);
 
+          if (isAlreadyDecided) {
+            lr.directorApproved = true;
+            lr.directorApprovedAt = existingLeave.decidedAt || existingLeave.approvedAt;
+            lr.directorApprovedBy = existingLeave.decidedBy || existingLeave.approvedBy;
+            lr.directorNotes = existingLeave.directorNotes || '';
+            lr.statusLabel = 'معتمدة بموافقة مدير القسم';
+          }
+
           const leavePayload: Record<string, any> = {
             id: leaveDocId,
-            type: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
-            subType: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
+            type: isSick ? 'sick_leaves' : 'leaves',
+            subType: 'leaves',
             leaveType: leaveTypeLabel,
             title: `طلب إجازة (${leaveTypeLabel}) - ${lr.employeeName}`,
-            details: lr.notes || (lr.status === 'مرضية' ? 'إجازة مرضية رسمية مرسلة ومثبتة ضمن الموقف الصباحي للشعبة' : 'طلب إجازة رسمي مرسل ومثبت ضمن الموقف الصباحي للشعبة'),
+            details: lr.notes || (isSick ? 'إجازة مرضية رسمية مرسلة ومثبتة ضمن الموقف الصباحي للشعبة' : 'طلب إجازة رسمي مرسل ومثبت ضمن الموقف الصباحي للشعبة'),
             startDate: statusData.date,
             endDate: statusData.date,
             daysCount: '1',

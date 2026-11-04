@@ -519,10 +519,11 @@ export async function POST(req: NextRequest) {
         const cleanEmpKey = (lr.employeeId || lr.employeeName || '').replace(/[\s/\\.]+/g, '_');
         const targetEmployees = [lr.employeeId, cleanEmpKey, lr.employeeName].filter(Boolean);
 
-        const isLeave = lr.status === 'إجازة' || lr.status === 'مرضية';
+        const isLeave = lr.status === 'إجازة' || lr.status === 'مرضية' || lr.status === 'إجازة 5 سنوات' || lr.status === 'أمومة' || lr.status === 'عجز طبي' || String(lr.status).includes('إجازة') || String(lr.status).includes('مرضية');
         if (isLeave) {
           const leaveDocId = `morning_leave_${statusData.date}_${cleanEmpKey}`;
-          const leaveTypeLabel = lr.status === 'مرضية' ? 'إجازة مرضية' : 'إجازة اعتيادية';
+          const isSick = lr.status === 'مرضية' || String(lr.status).includes('مرضية');
+          const leaveTypeLabel = isSick ? 'إجازة مرضية' : (lr.status === 'أمومة' ? 'إجازة أمومة' : (lr.status === 'إجازة 5 سنوات' ? 'إجازة 5 سنوات' : 'إجازة اعتيادية'));
 
           let existingLeave: any = dateRecordMap.get(leaveDocId) || null;
           if (!existingLeave && adminDb) {
@@ -546,10 +547,18 @@ export async function POST(req: NextRequest) {
             existingLeave?.status === 'approved_by_director' ||
             Boolean(existingLeave?.directorApproved);
 
+          if (isAlreadyDecided) {
+            lr.directorApproved = true;
+            lr.directorApprovedAt = existingLeave.decidedAt || existingLeave.approvedAt;
+            lr.directorApprovedBy = existingLeave.decidedBy || existingLeave.approvedBy;
+            lr.directorNotes = existingLeave.directorNotes || '';
+            lr.statusLabel = 'معتمدة بموافقة مدير القسم';
+          }
+
           const leavePayload: Record<string, any> = {
             id: leaveDocId,
-            type: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
-            subType: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
+            type: isSick ? 'sick_leaves' : 'leaves',
+            subType: 'leaves',
             leaveType: leaveTypeLabel,
             title: `طلب إجازة (${leaveTypeLabel}) - ${lr.employeeName}`,
             details:

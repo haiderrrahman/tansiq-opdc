@@ -1501,6 +1501,30 @@ export default function DivisionMorningStatusSection({
                           <span className="text-[11px] text-slate-400 font-semibold block truncate">
                             {r.jobTitle || '-'} • {r.unit || departmentName}
                           </span>
+                          {(r.status === 'إجازة' || r.status === 'مرضية') && (() => {
+                            const normName = normalizeArabicText(r.employeeName || '');
+                            const isLeaveApproved = Boolean(r.directorApproved) || approvedLeaves.some(l => {
+                              const lName = normalizeArabicText(l.employeeName || '');
+                              return (l.employeeId && l.employeeId === r.employeeId) || (lName && (lName === normName || normName.includes(lName) || lName.includes(normName)));
+                            });
+                            return (
+                              <span className={`inline-flex items-center gap-1 text-[10px] font-black mt-0.5 ${
+                                isLeaveApproved ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                              }`}>
+                                {isLeaveApproved ? (
+                                  <>
+                                    <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500" />
+                                    <span>مصادق عليها من مدير القسم ✓</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Clock className="w-2.5 h-2.5 text-amber-500" />
+                                    <span>محالة لمدير القسم</span>
+                                  </>
+                                )}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </div>
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
@@ -1647,6 +1671,30 @@ export default function DivisionMorningStatusSection({
                               <span className={`font-black text-sm block ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                 {r.employeeName}
                               </span>
+                              {(r.status === 'إجازة' || r.status === 'مرضية') && (() => {
+                                const normName = normalizeArabicText(r.employeeName || '');
+                                const isLeaveApproved = Boolean(r.directorApproved) || approvedLeaves.some(l => {
+                                  const lName = normalizeArabicText(l.employeeName || '');
+                                  return (l.employeeId && l.employeeId === r.employeeId) || (lName && (lName === normName || normName.includes(lName) || lName.includes(normName)));
+                                });
+                                return (
+                                  <span className={`inline-flex items-center gap-1 text-[10px] font-black mt-0.5 ${
+                                    isLeaveApproved ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                                  }`}>
+                                    {isLeaveApproved ? (
+                                      <>
+                                        <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500" />
+                                        <span>مصادق عليها من مدير القسم ✓</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Clock className="w-2.5 h-2.5 text-amber-500" />
+                                        <span>محالة لمدير القسم</span>
+                                      </>
+                                    )}
+                                  </span>
+                                );
+                              })()}
                             </div>
                           </div>
                         </td>
