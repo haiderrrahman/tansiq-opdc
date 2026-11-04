@@ -972,7 +972,14 @@ export default function CommitteesTab({
   const isExternalEntity = isExternalEntityUser(dbUser || user);
   const userExternalEntity = getUserExternalEntity(dbUser || user);
   const userExternalEntities = getUserExternalEntities(dbUser || user);
-  const isUserRestrictedToEntity = isExternalEntity && !isDivisionHead && dbUser?.role !== 'admin';
+  // أي مستخدم يتبع فرعاً أو جهة خارجية (مثل فرع واسط) يتم تقييده حصراً بفرعه ولا تظهر له لجان الفروع الأخرى أو لجان بغداد
+  const isUserRestrictedToEntity = Boolean(
+    isExternalEntity || 
+    userExternalEntity || 
+    (dbUser?.accountType === 'external') || 
+    Boolean(dbUser?.isExternalEntity) ||
+    (dbUser?.externalType === 'branch')
+  ) && !isProgrammer && dbUser?.role !== 'admin';
 
   // صلاحية إدخال وتعديل وحذف اللجان والقضايا الفرعية (للمؤقتة والدائمية)
   const hasEditOrAddPerm = (val: any) =>
@@ -1896,7 +1903,9 @@ export default function CommitteesTab({
     return MONTH_SECTIONS_LIST.filter((m) => (monthSectionCounts[m] || 0) > 0);
   }, [monthSectionCounts]);
 
-  // تجميع اللجان التحقيقية الدائمية وقضاياها في تبويبات مستقلة متكاملة (16 لجنة دائمية معتمدة ببغداد + اللجان المضافة)
+  // تجميع اللجان التحقيقية الدائمية وقضاياها في تبويبات مستقلة متكاملة
+  // قاعدة جوهرية: اللجان الـ (16) الدائمية في بغداد ومقر الشركة مختصة بشعبة المتابعة اللوجستية حصراً
+  // أما الشعب الأخرى (الجنوبية، الغربية، الفرات، المركزية) والفروع والجهات الخارجية فتظهر لها فقط اللجان الدائمية الخاصة بفروعها والمرتبطة بها
   const permanentCommitteesList = useMemo(() => {
     const map = new Map<string, {
       key: string;
@@ -1913,26 +1922,65 @@ export default function CommitteesTab({
       delayedCount: number;
     }>();
 
-    // 1. تهيئة اللجان الـ 16 الدائمية المعتمدة رسمياً في بغداد
-    PERM_COMMITTEE_DEFINITIONS.forEach((def) => {
-      const cfg = permanentConfigs[def.key];
-      map.set(def.key, {
-        key: def.key,
-        priority: def.priority,
-        title: cfg?.title || def.title,
-        orderNo: cfg?.orderNo || '-',
-        orderDate: cfg?.orderDate || '-',
-        headName: cfg?.headName || '-',
-        members: cfg?.members || '-',
-        entity: cfg?.entity || 'مقر الشركة / بغداد',
-        cases: [],
-        doneCount: 0,
-        inProgressCount: 0,
-        delayedCount: 0,
+    // 1. تهيئة اللجان الـ 16 الدائمية المعتمدة رسمياً في بغداد ومقر الشركة
+    // حصرياً لشعبة المتابعة اللوجستية (أو عند تصفح السجل المركزي غير المقيد)
+    const shouldSeedBaghdadPerms = !isUserRestrictedToEntity && (!isDivisionView || normDivisionScope === 'logistics');
+
+    if (shouldSeedBaghdadPerms) {
+      PERM_COMMITTEE_DEFINITIONS.forEach((def) => {
+        const cfg = permanentConfigs[def.key];
+        map.set(def.key, {
+          key: def.key,
+          priority: def.priority,
+          title: cfg?.title || def.title,
+          orderNo: cfg?.orderNo || '-',
+          orderDate: cfg?.orderDate || '-',
+          headName: cfg?.headName || '-',
+          members: cfg?.members || '-',
+          entity: cfg?.entity || 'مقر الشركة / بغداد',
+          cases: [],
+          doneCount: 0,
+          inProgressCount: 0,
+          delayedCount: 0,
+        });
       });
+    }
+
+    // 1-ب. تهيئة اللجان الدائمية المخصصة المخزنة في الإعدادات والتي تطابق نطاق العرض
+    Object.entries(permanentConfigs).forEach(([k, cfg]) => {
+      if (!cfg || !cfg.title) return;
+      if (map.has(k)) return;
+
+      const ent = cfg.entity || '';
+      let isAllowed = false;
+      if (isUserRestrictedToEntity) {
+        isAllowed = matchesUserEntity(ent) || matchesUserEntity(cfg.title);
+      } else if (isDivisionView && normDivisionScope !== 'logistics') {
+        isAllowed = divisionBranches.some(b => ent.includes(b) || cfg.title.includes(b)) ||
+                    isCommitteeInDivision({ workplace: ent, name: cfg.title }, normDivisionScope);
+      } else {
+        isAllowed = true;
+      }
+
+      if (isAllowed) {
+        map.set(k, {
+          key: k,
+          priority: 95,
+          title: cfg.title,
+          orderNo: cfg.orderNo || '-',
+          orderDate: cfg.orderDate || '-',
+          headName: cfg.headName || '-',
+          members: cfg.members || '-',
+          entity: ent || (isUserRestrictedToEntity ? userExternalEntity : (divisionBranches[0] || 'الفرع')),
+          cases: [],
+          doneCount: 0,
+          inProgressCount: 0,
+          delayedCount: 0,
+        });
+      }
     });
 
-    // 2. ربط القضايا الخاصة بكل لجنة دائمية حصراً
+    // 2. ربط القضايا الخاصة بكل لجنة دائمية ضمن النطاق المعتمد (فروع الشعبة أو الفرع الخارجي)
     scopedCommittees.forEach((c) => {
       if (!isPermanentCommitteeItem(c)) return;
 
@@ -1952,18 +2000,23 @@ export default function CommitteesTab({
         }
       }
 
+      // إذا كانت اللجنة لا تملك مفتاحاً، ننشئ لها مفتاحاً مستقراً بناءً على اسمها
+      if (!matchedKey) {
+        matchedKey = `perm_${(c.name || c.subject || 'committee').replace(/[\s/\\.]+/g, '_')}`;
+      }
+
       if (matchedKey) {
         const cfg = permanentConfigs[matchedKey];
         if (!map.has(matchedKey)) {
           map.set(matchedKey, {
             key: matchedKey,
             priority: 90,
-            title: cfg?.title || c.permanentTitle || c.name || 'لجنة تحقيقية دائمية جديدة',
+            title: cfg?.title || c.permanentTitle || c.name || 'لجنة تحقيقية دائمية',
             orderNo: cfg?.orderNo || c.orderNumber || c.adminOrderNumber || '-',
             orderDate: cfg?.orderDate || c.orderDate || c.adminOrderDate || '-',
             headName: cfg?.headName || c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-'),
             members: cfg?.members || c.headAndMembers || '-',
-            entity: cfg?.entity || getSafeWorkplace(c) || 'مقر الشركة / بغداد',
+            entity: cfg?.entity || getSafeWorkplace(c) || (isUserRestrictedToEntity ? userExternalEntity : (divisionBranches[0] || 'فرع')),
             cases: [],
             doneCount: 0,
             inProgressCount: 0,
@@ -2019,19 +2072,34 @@ export default function CommitteesTab({
 
     const allList = Array.from(map.values()).sort((a, b) => (a.priority || 99) - (b.priority || 99));
 
-    // إذا كان المستخدم محصوراً بفرع/هيأة، نظهر له فقط اللجان الدائمية التي تتبع فرعه أو تحوي قضاياه أو تم تشكيلها من قبله
+    // 3. فلترة نهائية حازمة ودقيقة:
+    // أ) إذا كان المستخدم محصوراً بفرع خارجي (مثل فرع واسط)، تظهر له لجان فرعه فقط
     if (isUserRestrictedToEntity) {
       return allList.filter((perm) => {
-        if (perm.cases.length > 0) return true;
-        if (matchesUserEntity(perm.title)) return true;
         if (matchesUserEntity(perm.entity)) return true;
-        if (perm.key.startsWith('perm_custom_')) return true;
+        if (matchesUserEntity(perm.title)) return true;
+        if (perm.cases.some((cs) => matchesUserEntity(getSafeWorkplace(cs)) || matchesUserEntity(cs.name))) return true;
+        return false;
+      });
+    }
+
+    // ب) إذا كان العرض داخل شعبة معينة (مثل شعبة الجنوبية)، تظهر فقط اللجان الخاصة بفروع تلك الشعبة
+    if (isDivisionView && normDivisionScope !== 'logistics') {
+      return allList.filter((perm) => {
+        // فحص مكان عمل اللجنة أو عنوانها مع فروع الشعبة
+        const isBranchMatch = divisionBranches.some((b) => {
+          const cleanB = b.replace(/^فرع\s+/, '').trim();
+          return perm.entity.includes(b) || perm.entity.includes(cleanB) || perm.title.includes(b) || perm.title.includes(cleanB);
+        });
+        if (isBranchMatch) return true;
+        // فحص قضايا اللجنة إن كانت تتبع فروع الشعبة
+        if (perm.cases.some((cs) => isCommitteeInDivision(cs, normDivisionScope))) return true;
         return false;
       });
     }
 
     return allList;
-  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity]);
+  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity, isDivisionView, normDivisionScope, divisionBranches, userExternalEntity]);
 
   // إيجاد القضايا المشتقة التابعة للجنة (سواء مخزنة بـ subCases أو مشتقة عبر الأمر)
   const getSubCasesForCommittee = (item: CommitteeItem) => {
@@ -5570,13 +5638,19 @@ export default function CommitteesTab({
           }`}
         >
           <Clock className="w-4 h-4 text-cyan-300" />
-          <span>اللجان التحقيقية المؤقتة (الأوامر الإدارية)</span>
+          <span>
+            {isUserRestrictedToEntity
+              ? `اللجان التحقيقية المؤقتة (${userExternalEntity})`
+              : isDivisionView && normDivisionScope !== 'logistics'
+              ? `اللجان التحقيقية المؤقتة (${divisionName || 'فروع الشعبة'})`
+              : 'اللجان التحقيقية المؤقتة (الأوامر الإدارية)'}
+          </span>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
             {investigativeCommittees.length} أمر
           </span>
         </button>
 
-        {/* التبويب 2: اللجان التحقيقية الدائمية (16 لجنة ببغداد) */}
+        {/* التبويب 2: اللجان التحقيقية الدائمية */}
         <button
           type="button"
           onClick={() => {
@@ -5590,7 +5664,13 @@ export default function CommitteesTab({
           }`}
         >
           <Scale className="w-4 h-4 text-amber-300" />
-          <span>{isUserRestrictedToEntity ? `اللجان التحقيقية الدائمية (${permanentCommitteesList.length} لجنة)` : 'اللجان التحقيقية الدائمية (16 لجنة في بغداد)'}</span>
+          <span>
+            {isUserRestrictedToEntity
+              ? `اللجان التحقيقية الدائمية (${userExternalEntity})`
+              : isDivisionView && normDivisionScope !== 'logistics'
+              ? `اللجان التحقيقية الدائمية (${divisionName || 'فروع الشعبة'})`
+              : 'اللجان التحقيقية الدائمية (16 لجنة في بغداد ومقر الشركة)'}
+          </span>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
             {permanentCommitteesList.length} لجنة ({permanentCommitteesList.reduce((acc, p) => acc + p.cases.length, 0)} قضية)
           </span>
@@ -5607,7 +5687,13 @@ export default function CommitteesTab({
           }`}
         >
           <Layers className="w-4 h-4 text-indigo-300" />
-          <span>السجل المركزي الموحد (كافة اللجان)</span>
+          <span>
+            {isUserRestrictedToEntity
+              ? `السجل المركزي الموحد (${userExternalEntity})`
+              : isDivisionView && normDivisionScope !== 'logistics'
+              ? `السجل المركزي الموحد (${divisionName || 'فروع الشعبة'})`
+              : 'السجل المركزي الموحد (كافة اللجان)'}
+          </span>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
             {scopedCommittees.length} سجل
           </span>
@@ -6482,11 +6568,19 @@ export default function CommitteesTab({
                   <Scale className="w-5 h-5" />
                 </span>
                 <h3 className="text-xl font-black text-slate-800 dark:text-white">
-                  منظومة اللجان التحقيقية الدائمية وقضاياها
+                  {isUserRestrictedToEntity
+                    ? `منظومة اللجان التحقيقية الدائمية وقضاياها - ${userExternalEntity}`
+                    : isDivisionView && normDivisionScope !== 'logistics'
+                    ? `منظومة اللجان التحقيقية الدائمية وقضاياها - ${divisionName || 'فروع الشعبة'}`
+                    : 'منظومة اللجان التحقيقية الدائمية وقضاياها (مقر الشركة وهيأة بغداد)'}
                 </h3>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
-                تبويب مخصص لكل لجنة دائمية يحوي كافة القضايا المحالة إليها • مقر الفرع أو الهيأة يتبع رئيس اللجنة أصولياً
+                {isUserRestrictedToEntity
+                  ? `تبويب مخصص لكل لجنة دائمية خاصة بـ (${userExternalEntity}) يحوي كافة القضايا المحالة إليها أصولياً`
+                  : isDivisionView && normDivisionScope !== 'logistics'
+                  ? `تبويب مخصص لكل لجنة دائمية خاصة بفروع (${divisionName || 'الشعبة'}) يحوي كافة القضايا المحالة إليها`
+                  : 'تبويب مخصص لكل لجنة دائمية يحوي كافة القضايا المحالة إليها • مقر الشركة وهيأة توزيع بغداد'}
               </p>
             </div>
 
@@ -6495,13 +6589,16 @@ export default function CommitteesTab({
                 <button
                   type="button"
                   onClick={() => {
-                    setEditingItem(null);
-                    setShowCommitteeForm(true);
+                    setShowAddPermanentModal(true);
                   }}
                   className="px-4 py-2 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-md shadow-amber-600/20"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>إضافة لجنة دائمية جديدة</span>
+                  <span>
+                    {isUserRestrictedToEntity
+                      ? `إضافة لجنة دائمية لـ (${userExternalEntity})`
+                      : 'إضافة لجنة دائمية جديدة'}
+                  </span>
                 </button>
               )}
             </div>
@@ -6509,22 +6606,24 @@ export default function CommitteesTab({
 
           {/* تبويبات اللجان الدائمية (Pills Bar) */}
           <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setSelectedPermanentKey('all')}
-              className={`px-4 py-2.5 rounded-2xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-2 shrink-0 ${
-                selectedPermanentKey === 'all'
-                  ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white shadow-md shadow-amber-500/30 ring-2 ring-amber-400/50'
-                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-              }`}
-            >
-              <span>كافة اللجان الدائمية</span>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                selectedPermanentKey === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-              }`}>
-                {permanentCommitteesList.reduce((acc, p) => acc + p.cases.length, 0)} قضية
-              </span>
-            </button>
+            {permanentCommitteesList.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setSelectedPermanentKey('all')}
+                className={`px-4 py-2.5 rounded-2xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-2 shrink-0 ${
+                  selectedPermanentKey === 'all'
+                    ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white shadow-md shadow-amber-500/30 ring-2 ring-amber-400/50'
+                    : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <span>كافة اللجان الدائمية</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                  selectedPermanentKey === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                }`}>
+                  {permanentCommitteesList.reduce((acc, p) => acc + p.cases.length, 0)} قضية
+                </span>
+              </button>
+            ) : null}
 
             {permanentCommitteesList.map((perm) => {
               const isSelected = selectedPermanentKey === perm.key;
@@ -6559,8 +6658,34 @@ export default function CommitteesTab({
 
             if (displayedGroups.length === 0) {
               return (
-                <div className="text-center py-12 text-slate-400 font-bold">
-                  لا توجد لجان دائمية مسجلة مطابقة للاختيار
+                <div className="text-center py-12 px-4 rounded-3xl border border-dashed border-amber-500/30 bg-amber-500/5 my-4 space-y-3">
+                  <Scale className="w-10 h-10 text-amber-500 mx-auto opacity-70" />
+                  <h4 className="text-sm font-black text-slate-800 dark:text-white">
+                    {isUserRestrictedToEntity
+                      ? `لا توجد لجان تحقيقية دائمية مسجلة لـ (${userExternalEntity}) حتى الآن`
+                      : isDivisionView && normDivisionScope !== 'logistics'
+                      ? `لا توجد لجان تحقيقية دائمية مسجلة لفروع (${divisionName || 'الشعبة'}) حتى الآن`
+                      : 'لا توجد لجان تحقيقية دائمية مسجلة مطابقة للاختيار'}
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                    {canEditComms
+                      ? 'يمكنكم تشكيل وإضافة لجنة تحقيقية دائمية وتخصيص تبويب لقضاياها الرسمية عبر زر الإضافة.'
+                      : 'ستظهر هنا اللجان الدائمية وقضاياها التابعة فور إضافتها واعتمادها من قبل الفرع أو الشعبة.'}
+                  </p>
+                  {canEditComms && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddPermanentModal(true)}
+                      className="px-5 py-2.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white rounded-xl text-xs font-black inline-flex items-center gap-1.5 shadow-md shadow-amber-600/20"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>
+                        {isUserRestrictedToEntity
+                          ? `تشكيل وإضافة لجنة دائمية لـ (${userExternalEntity})`
+                          : 'تشكيل وإضافة لجنة دائمية جديدة'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               );
             }
@@ -8786,24 +8911,47 @@ export default function CommitteesTab({
 
                 <div>
                   <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
-                    الهيأة أو الجهة المعنية (المقر)
+                    الهيأة أو الجهة المعنية (المقر أو الفرع)
                   </label>
-                  <input
-                    type="text"
-                    name="permEntity"
-                    defaultValue={isUserRestrictedToEntity ? userExternalEntity : 'مقر الشركة / بغداد'}
-                    readOnly={isUserRestrictedToEntity}
-                    placeholder="مقر الشركة / هيأة النقل / فرع البصرة..."
-                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 ${
-                      isUserRestrictedToEntity
-                        ? 'bg-slate-200/60 dark:bg-slate-800/60 text-slate-500 cursor-not-allowed font-black'
-                        : 'bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100'
-                    } text-xs font-bold focus:outline-none focus:ring-2 focus:ring-cyan-500`}
-                  />
-                  {isUserRestrictedToEntity && (
-                    <p className="text-[10px] text-cyan-600 dark:text-cyan-400 mt-1 font-bold">
-                      تم تثبيت الجهة تلقائياً بحسب حسابكم ({userExternalEntity}) لتوثيق اللجنة ضمن فرعكم أصولياً.
-                    </p>
+                  {isUserRestrictedToEntity ? (
+                    <>
+                      <input
+                        type="text"
+                        name="permEntity"
+                        value={userExternalEntity}
+                        readOnly
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-cyan-500 bg-slate-100 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300 font-black text-xs cursor-not-allowed"
+                      />
+                      <p className="text-[10px] text-cyan-600 dark:text-cyan-400 mt-1 font-bold">
+                        تم تثبيت الجهة تلقائياً بحسب حسابكم ({userExternalEntity}) لتوثيق اللجنة الدائمية ضمن فرعكم أصولياً.
+                      </p>
+                    </>
+                  ) : isDivisionView && normDivisionScope !== 'logistics' && divisionBranches.length > 0 ? (
+                    <>
+                      <select
+                        name="permEntity"
+                        required
+                        defaultValue={divisionBranches[0].startsWith('فرع') ? divisionBranches[0] : `فرع ${divisionBranches[0]}`}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                      >
+                        {divisionBranches.map((b, idx) => {
+                          const bName = b.startsWith('فرع') ? b : `فرع ${b}`;
+                          return <option key={idx} value={bName}>{bName}</option>;
+                        })}
+                        <option value={divisionName || 'الشعبة'}>{divisionName || 'الشعبة'}</option>
+                      </select>
+                      <p className="text-[10px] text-slate-400 mt-1 font-medium">
+                        حدد الفرع التابع للشعبة الذي تتشكل اللجنة الدائمية وتنعقد قضاياه ضمنه أصولياً.
+                      </p>
+                    </>
+                  ) : (
+                    <input
+                      type="text"
+                      name="permEntity"
+                      defaultValue="مقر الشركة / بغداد"
+                      placeholder="مقر الشركة / هيأة النقل / فرع..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
                   )}
                 </div>
 

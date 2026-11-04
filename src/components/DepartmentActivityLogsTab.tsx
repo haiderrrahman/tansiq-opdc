@@ -17,7 +17,7 @@ import {
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache, buildQualityStaffRoster, isStaffActive, listenQualityStaffRoster } from '@/lib/qualityRoster';
-import { listenUnifiedActivityLogs } from '@/lib/activityLog';
+import { listenUnifiedActivityLogs, getActivityLogTimeMs } from '@/lib/activityLog';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { AnimatePresence } from 'motion/react';
@@ -267,7 +267,9 @@ export default function DepartmentActivityLogsTab({
         // إذا كان العرض لمسؤول شعبة معينة: يُحصر السجل بكادر ومنتسبي تلك الشعبة أو الفروع التابعة لها
         const isSameDept = isSameDepartment(log.department || '', departmentName) ||
           (log.departmentName && isSameDepartment(log.departmentName, departmentName)) ||
-          (log.departmentId && isSameDepartment(log.departmentId, departmentName));
+          (log.departmentId && isSameDepartment(log.departmentId, departmentName)) ||
+          (log.department && (log.department.includes(departmentName) || departmentName.includes(log.department))) ||
+          (log.workplace && (log.workplace.includes(departmentName) || departmentName.includes(log.workplace)));
 
         const clean = (str: any) => String(str || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
         const isBranchStaff = availableStaff.some(s => {
@@ -387,9 +389,7 @@ export default function DepartmentActivityLogsTab({
       }
 
       // Date filter
-      const logTime = log.timestamp?.seconds 
-        ? log.timestamp.seconds * 1000 
-        : (log.createdAt ? new Date(log.createdAt).getTime() : 0);
+      const logTime = log._timeMs || getActivityLogTimeMs(log) || (log.timestamp?.seconds ? log.timestamp.seconds * 1000 : (log.createdAt ? new Date(log.createdAt).getTime() : 0));
 
       if (dateFilter === 'today' && logTime < todayStart) return false;
       if (dateFilter === '3days' && logTime < threeDaysAgo) return false;

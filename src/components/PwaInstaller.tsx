@@ -112,31 +112,13 @@ export default function PwaInstaller() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    // تسجيل الـ Service Worker مع التحديث التلقائي الفوري لكافة النوافذ
+    // تسجيل الـ Service Worker بسلاسة في الخلفية دون إعادة تحميل قسرية تعيق المستخدم
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js")
         .then((reg) => {
           reg.update().catch(() => {});
-          reg.addEventListener("updatefound", () => {
-            const newWorker = reg.installing;
-            if (newWorker) {
-              newWorker.addEventListener("statechange", () => {
-                if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-                  window.location.reload();
-                }
-              });
-            }
-          });
         })
         .catch((err) => console.warn("SW register notice:", err));
-
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (!refreshing) {
-          refreshing = true;
-          window.location.reload();
-        }
-      });
     }
 
     const standalone = isStandaloneMode();

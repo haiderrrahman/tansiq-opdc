@@ -531,7 +531,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user) return;
     try {
-        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
+        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'), limit(60));
         const unsub = onSnapshot(q, (snap) => {
             const allMail = snap.docs.map(d => ({ id: d.id, ...d.data() }));
             const isExecutiveMargin = isExecutiveMarginRole(currentRole);
@@ -799,6 +799,41 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                             message: b.message || 'تمت إضافة أو تحديث موقف لجنة تحقيقية لمتابعة أعمالها.',
                             timestamp: b.timestamp?.seconds ? b.timestamp.seconds * 1000 : Date.now(),
                             dept: b.supervisingDivisionName || 'شعبة المتابعة اللوجستية'
+                        });
+                    }
+                    return;
+                }
+
+                if (b.type === 'leave_approval_confirmed_fp') {
+                    // تأكيد موافقة مدير القسم لوحدة البصمة والإدارة
+                    if (isAdminStationeryStaff || isExecutiveLeadership || currentRole === 'admin' || currentRole === 'programmer') {
+                        bNotifs.push({
+                            id: `notif_leave_fp_${b.id}`,
+                            type: 'leave_approval_fp',
+                            tab: 'fingerprint',
+                            targetUrl: '/departments/admin?tab=fingerprint',
+                            title: b.title || 'تأكيد مصادقة إجازة (وحدة البصمة)',
+                            message: b.message || `صادق مدير القسم على إجازة الموظف (${b.employeeName || 'موظف'}) للشعبة (${b.department || 'الشعبة'}) واعتمادها بالبصمة ✓`,
+                            timestamp: b.timestamp?.seconds ? b.timestamp.seconds * 1000 : (typeof b.timestamp === 'number' ? b.timestamp : Date.now()),
+                            dept: 'شعبة الإدارة والحاسبة'
+                        });
+                    }
+                    return;
+                }
+
+                if (b.type === 'leave_approval_division_copy') {
+                    // نسخة الشعبة المعنية بالموافقة ضمن الموقف الصباحي
+                    const isConcernedStaff = currentRole === 'admin' || currentRole === 'programmer' || userDepts.some(d => isSameDepartment(d, b.department)) || (b.department && userDept && (userDept.includes(b.department) || b.department.includes(userDept)));
+                    if (isConcernedStaff) {
+                        bNotifs.push({
+                            id: `notif_leave_div_${b.id}`,
+                            type: 'leave_approval_division',
+                            tab: 'morning_status',
+                            targetUrl: b.departmentId ? `/departments/${b.departmentId}?tab=morning_status` : '',
+                            title: b.title || 'نسخة الشعبة: موافقة مدير القسم على الإجازة بالموقف الصباحي',
+                            message: b.message || `تمت مصادقة وموافقة مدير القسم الرسمية على إجازة الموظف (${b.employeeName || 'موظف'}) ضمن الموقف الصباحي لشعبتكم ✓`,
+                            timestamp: b.timestamp?.seconds ? b.timestamp.seconds * 1000 : (typeof b.timestamp === 'number' ? b.timestamp : Date.now()),
+                            dept: b.department
                         });
                     }
                     return;
@@ -1266,6 +1301,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                        <NavItem theme={theme} href="/employee-profile?tab=absences" icon={<X className="w-4 h-4 text-red-400"/>} label="الغيابات" active={currentTab === 'absences'} />
                        <NavItem theme={theme} href="/employee-profile?tab=sick_leaves" icon={<Plus className="w-4 h-4 text-pink-400"/>} label="المرضيات" active={currentTab === 'sick_leaves'} />
                        <NavItem theme={theme} href="/employee-profile?tab=suggestions" icon={<Lightbulb className="w-4 h-4 text-yellow-400"/>} label="اقتراحي" active={currentTab === 'suggestions'} />
+                       <NavItem theme={theme} href="/employee-profile?tab=activity_log" icon={<Activity className="w-4 h-4 text-sky-400"/>} label="سجل نشاطاتي وعملياتي" active={['activity_log', 'activity_logs', 'logs', 'staff_activity_log'].includes(currentTab)} />
                        <NavItem theme={theme} href="/employee-profile?tab=password_change" icon={<Key className="w-4 h-4 text-amber-400"/>} label="تبديل كلمة المرور" active={currentTab === 'password_change'} />
                        <NavItem theme={theme} href="/employee-profile?tab=profile_photo" icon={<UserCircle className="w-4 h-4 text-cyan-400"/>} label="تبديل صورة الملف الشخصي" active={currentTab === 'profile_photo'} />
                     </div>
@@ -1282,6 +1318,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                        <>
                           <NavItem theme={theme} href="/departments/logistics?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
                           <NavItem theme={theme} href="/departments/logistics?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                           <NavItem theme={theme} href="/departments/logistics?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />
                           <NavItem theme={theme} href="/departments/logistics?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
                        </>
                     )}
@@ -1333,6 +1370,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                        <>
                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_mail`} icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_evaluations`} icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_activity_log`} icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />
                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=suggestions`} icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
                        </>
                     )}
@@ -1434,6 +1472,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
                     {/* اقتراحات الموظفين */}
                     <NavItem theme={theme} href="/departments/department-followup?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات الموظفين" active={currentTab === 'suggestions'} />
+                    <NavItem theme={theme} href="/departments/department-followup?tab=operations_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل العمليات والحركات المركزي" active={currentTab === 'operations_log'} />
                     
 
                     {/* الموقف الكلي للشعب */}
@@ -1599,6 +1638,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                           <>
                              <NavItem theme={theme} href="/departments/private-transport?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
                              <NavItem theme={theme} href="/departments/private-transport?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                              <NavItem theme={theme} href="/departments/private-transport?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />
                              <NavItem theme={theme} href="/departments/private-transport?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
                           </>
                        )}
@@ -1664,6 +1704,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         {(isSupervisory || canView('staff_evaluations')) && (
                            <NavItem theme={theme} href="/departments/admin?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
                         )}
+                        {isSupervisory && (
+                           <NavItem theme={theme} href="/departments/admin?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />
+                        )}
                         <NavItem theme={theme} href="/departments/admin?tab=admin_forwarded_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="البريد المحول للإدارة" active={currentTab === 'admin_forwarded_mail'} />
                         {canView('admin_instructions') && <NavItem theme={theme} href="/departments/admin?tab=instructions_circulars" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} label="التعليمات والتعاميم المركزية" active={currentTab === 'instructions_circulars'} />}
                         {canView('admin_forms') && <NavItem theme={theme} href="/departments/admin?tab=forms" icon={<ClipboardList className="w-5 h-5 text-emerald-400"/>} label="ملء المعلومات والاستمارات" active={currentTab === 'forms'} />}
@@ -1709,6 +1752,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                            <>
                               <NavItem theme={theme} href="/departments/tankers?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
                               <NavItem theme={theme} href="/departments/tankers?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
+                               <NavItem theme={theme} href="/departments/tankers?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />
                               <NavItem theme={theme} href="/departments/tankers?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
                            </>
                         )}
@@ -1721,7 +1765,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {isUsers && (
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-indigo-700 border-slate-200 dark:text-indigo-400 dark:border-slate-800`}><ShieldCheck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">إدارة النظام</h3></div>
-                    <NavItem theme={theme} href="/users" icon={<Users className="w-5 h-5"/>} label="المستخدمين والصلاحيات" active={true} />
+                    <NavItem theme={theme} href="/users?tab=users" icon={<Users className="w-5 h-5"/>} label="المستخدمين والصلاحيات" active={currentTab !== 'operations_log' && currentTab !== 'logs'} />
+                     <NavItem theme={theme} href="/users?tab=operations_log" icon={<Activity className="w-5 h-5 text-teal-400"/>} label="سجل العمليات المركزي" active={currentTab === 'operations_log' || currentTab === 'logs'} />
                  </>
               )}
 

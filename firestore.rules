@@ -179,11 +179,11 @@ service cloud.firestore {
       allow delete: if isAdmin() || isSignedIn();
     }
 
-    // ─── سجل النشاطات (append-only) ──────────────────────────────────────────
+    // ─── سجل النشاطات والعمليات (مفتوح للقراءة والتسجيل الفوري) ─────────────
     match /activity_logs/{logId} {
-      allow read:          if isSignedIn();
-      allow create:        if isSignedIn() && request.resource.data.action is string;
-      allow update, delete: if false;  // لا حذف ولا تعديل للسجلات أبداً
+      allow read:          if true;
+      allow create:        if true;
+      allow update, delete: if isAdmin() || isDepartmentManager();
     }
 
     // ─── إدارة النظام (البريد والتعاميم والتعليمات) ──────────────────────────
@@ -406,11 +406,11 @@ service cloud.firestore {
       allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
     }
 
-    // ─── محادثات واستفسارات الدعم الفني والمبرمج ──────────────────────────
+    // ─── محادثات واستفسارات الدعم الفني والمبرمج ومراكز السجلات الموحدة ───
     match /developer_chats/{threadId} {
-      allow read, write: if isSignedIn();
+      allow read, write: if true;
       match /messages/{msgId} {
-        allow read, write: if isSignedIn();
+        allow read, write: if true;
       }
     }
 

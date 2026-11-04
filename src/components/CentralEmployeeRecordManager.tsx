@@ -716,35 +716,81 @@ export default function CentralEmployeeRecordManager({
                     }, { merge: true }).catch(() => {});
                 }
 
-                // تحديث سجل الموظف في وثيقة الموقف الصباحي للشعبة في كلا المجموعتين
-                if (targetDate && deptId) {
-                    const statusDocId = `${targetDate}_${deptId}`;
-                    try {
+                // تحديث سجل الموظف في وثيقة الموقف الصباحي للشعبة في كافة المجموعات وقنوات المزامنة
+                if (targetDate) {
+                    const updateRecordsList = (recordsList: any[]) => {
+                        return (recordsList || []).map((r: any) => {
+                            const isMatch = r.employeeName === empName || 
+                                (empName && r.employeeName && (r.employeeName.includes(empName) || empName.includes(r.employeeName))) ||
+                                (empId && r.employeeId === empId);
+                            if (isMatch) {
+                                return {
+                                    ...r,
+                                    directorApproved: true,
+                                    directorApprovedAt: nowIso,
+                                    directorApprovedBy: profile?.name || 'مدير قسم التنسيق والمتابعة المركزي',
+                                    directorNotes: directiveText,
+                                    statusLabel: 'معتمدة بموافقة مدير القسم'
+                                };
+                            }
+                            return r;
+                        });
+                    };
+
+                    const tryUpdateDoc = async (docRef: any) => {
+                        try {
+                            const s = await getDoc(docRef);
+                            if (s.exists()) {
+                                const d = s.data() as any;
+                                const updatedRecs = updateRecordsList(d?.records || []);
+                                await setDoc(docRef, { records: updatedRecs, updatedAt: nowIso }, { merge: true });
+                            }
+                        } catch (_) {}
+                    };
+
+                    if (deptId) {
+                        const statusDocId = `${targetDate}_${deptId}`;
                         const dailyRef = doc(db, 'daily_morning_status', statusDocId);
                         const hubRef = doc(db, 'developer_chats', '__morning_status_hub__', 'messages', statusDocId);
-                        const snap = await getDoc(dailyRef);
-                        if (snap.exists()) {
-                            const data = snap.data();
-                            const recs = (data.records || []).map((r: any) => {
-                                if (r.employeeName === empName || (empName && r.employeeName && (r.employeeName.includes(empName) || empName.includes(r.employeeName)))) {
-                                    return {
-                                        ...r,
-                                        directorApproved: true,
-                                        directorApprovedAt: nowIso,
-                                        directorApprovedBy: profile?.name || 'مدير قسم التنسيق والمتابعة المركزي',
-                                        directorNotes: directiveText,
-                                        statusLabel: 'معتمدة بموافقة مدير القسم'
-                                    };
-                                }
-                                return r;
-                            });
-                            await setDoc(dailyRef, { records: recs, updatedAt: nowIso }, { merge: true }).catch(() => {});
-                            await setDoc(hubRef, { records: recs, updatedAt: nowIso }, { merge: true }).catch(() => {});
-                        }
-                    } catch (e) {
-                        console.warn('Update daily morning status on leave approval notice:', e);
+                        await tryUpdateDoc(dailyRef);
+                        await tryUpdateDoc(hubRef);
                     }
                 }
+
+                // إنشاء إشعار رسمي فوري لـ (وحدة البصمة) و (الشعبة المعنية)
+                try {
+                    const notifBase = {
+                        leaveDocId: directingSuggestion.id,
+                        employeeName: empName,
+                        employeeId: empId,
+                        department: directingSuggestion.department || 'الشعبة',
+                        departmentId: deptId || '',
+                        directorApproved: true,
+                        directorNotes: directiveText,
+                        timestamp: serverTimestamp(),
+                        createdAt: nowIso,
+                    };
+
+                    // إشعار لوحدة البصمة
+                    await addDoc(collection(db, 'admin_broadcasts'), {
+                        ...notifBase,
+                        type: 'leave_approval_confirmed_fp',
+                        target: 'fingerprint_unit',
+                        title: 'تأكيد مصادقة إجازة (وحدة البصمة)',
+                        message: `تمت مصادقة مدير القسم على إجازة الموظف (${empName}) للشعبة (${directingSuggestion.department || 'الشعبة'}) واعتمادها بالبصمة ✓`,
+                        department: 'شعبة الإدارة والحاسبة',
+                    }).catch(() => {});
+
+                    // نسخة للشعبة المعنية
+                    await addDoc(collection(db, 'admin_broadcasts'), {
+                        ...notifBase,
+                        type: 'leave_approval_division_copy',
+                        target: 'concerned_division',
+                        title: 'نسخة الشعبة: موافقة مدير القسم على الإجازة بالموقف الصباحي',
+                        message: `تمت مصادقة وموافقة مدير القسم الرسمية على إجازة الموظف (${empName}) المرفوعة ضمن الموقف الصباحي لشعبتكم ✓`,
+                        department: directingSuggestion.department || 'الكل',
+                    }).catch(() => {});
+                } catch (_) {}
 
                 // إطلاق حدث محلي في المتصفح لتحديث كافة الشاشات المفتوحة في 0ms
                 if (typeof window !== 'undefined') {
@@ -753,6 +799,8 @@ export default function CentralEmployeeRecordManager({
                             leaveDocId: directingSuggestion.id,
                             employeeName: empName,
                             employeeId: empId,
+                            department: directingSuggestion.department,
+                            departmentId: deptId,
                             approvalPayload
                         }
                     }));

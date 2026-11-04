@@ -72,7 +72,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         try {
           const cached = sanitizeUserRoleAndPermissions(JSON.parse(cachedRaw));
           const cachedUser = { ...baseUser, ...cached, getIdToken: getTokenHelper };
-          setUser(cachedUser); setProfile(cachedUser);
+          setUser(cachedUser); 
+          setProfile(cachedUser);
+          setAuthStatus('authenticated');
+          setLoading(false);
         } catch { 
           setUser(baseUser); setProfile(baseUser); 
         }
@@ -80,8 +83,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setUser(baseUser); setProfile(baseUser);
       }
 
+      let lastAppliedHash = '';
       const applyResolvedProfile = (rawProfileData: any) => {
         if (!active) return;
+        const currentDataHash = JSON.stringify({
+          role: rawProfileData?.role,
+          name: rawProfileData?.name,
+          department: rawProfileData?.department,
+          externalEntity: rawProfileData?.externalEntity,
+          accountType: rawProfileData?.accountType,
+          permissions: rawProfileData?.permissions,
+          notifications: rawProfileData?.notifications,
+          updatedAt: rawProfileData?.updatedAt,
+          _localUpdated: rawProfileData?._localUpdated
+        });
+        if (lastAppliedHash && lastAppliedHash === currentDataHash) {
+          // البيانات متطابقة تماماً - لا داعي لإعادة تصيير المكونات
+          return;
+        }
+        lastAppliedHash = currentDataHash;
         const isExt = Boolean(rawProfileData?.accountType === 'external' || rawProfileData?.isExternalEntity || rawProfileData?.externalEntity || rawProfileData?.externalType);
         const isBranch = rawProfileData?.externalType === 'branch';
         const activeExt = rawProfileData?.externalEntity || '';

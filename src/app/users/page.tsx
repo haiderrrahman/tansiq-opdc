@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs } from 'firebase/firestore';
@@ -834,6 +835,20 @@ const ASSIGNED_REPORT_OPTIONS = [
 function UsersContent() {
   const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams?.get('tab');
+  const [activeMainTab, setActiveMainTab] = useState<'users' | 'operations_log'>(() => {
+    return (urlTab === 'operations_log' || urlTab === 'logs') ? 'operations_log' : 'users';
+  });
+
+  useEffect(() => {
+    if (urlTab === 'operations_log' || urlTab === 'logs') {
+      setActiveMainTab('operations_log');
+    } else if (urlTab === 'users') {
+      setActiveMainTab('users');
+    }
+  }, [urlTab]);
+
   const [users, setUsers] = useState<any[]>(() => buildMergedUsersList([]));
   const [showLogsModal, setShowLogsModal] = useState(false);
   const [viewingLogsUser, setViewingLogsUser] = useState<any>(null);
@@ -1350,6 +1365,8 @@ function UsersContent() {
 
   // Helper to check if a log was created today
   const isLogToday = (log: any): boolean => {
+    const todayStr = new Date().toISOString().split('T')[0];
+    if (log?.date && String(log.date).trim().startsWith(todayStr)) return true;
     let logDate: Date | null = null;
     if (log?.timestamp?.toDate) {
       logDate = log.timestamp.toDate();
@@ -1357,6 +1374,9 @@ function UsersContent() {
       logDate = new Date(log.timestamp.seconds * 1000);
     } else if (log?.createdAt) {
       const d = new Date(log.createdAt);
+      if (!isNaN(d.getTime())) logDate = d;
+    } else if (log?.date) {
+      const d = new Date(log.date);
       if (!isNaN(d.getTime())) logDate = d;
     }
     if (!logDate) return false;
@@ -1373,6 +1393,10 @@ function UsersContent() {
     if (log?.timestamp?.seconds) return new Date(log.timestamp.seconds * 1000);
     if (log?.createdAt) {
       const d = new Date(log.createdAt);
+      if (!isNaN(d.getTime())) return d;
+    }
+    if (log?.date) {
+      const d = new Date(log.date);
       if (!isNaN(d.getTime())) return d;
     }
     return null;
@@ -2399,7 +2423,7 @@ function UsersContent() {
             </div>
           </div>
           
-          {isAdmin && (
+          {isAdmin && activeMainTab === 'users' && (
             <div className="flex items-center gap-2.5 flex-wrap">
               <button 
                 onClick={() => { setEditingUser(null); setShowModal(true); }} 
@@ -2411,6 +2435,51 @@ function UsersContent() {
           )}
         </div>
 
+        {/* التبويبات العلوية الرئيسية: إدارة الصلاحيات | سجل العمليات المركزي */}
+        <div className="flex items-center gap-3 border-b border-slate-200 dark:border-slate-800 pb-3 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveMainTab('users');
+              router.push('/users?tab=users');
+            }}
+            className={`px-5 py-2.5 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all ${
+              activeMainTab === 'users'
+                ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-600/30 ring-2 ring-indigo-400/50'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>إدارة الحسابات والصلاحيات ({users.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveMainTab('operations_log');
+              router.push('/users?tab=operations_log');
+            }}
+            className={`px-5 py-2.5 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all ${
+              activeMainTab === 'operations_log'
+                ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-lg shadow-teal-600/30 ring-2 ring-teal-400/50'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            <Activity className="w-4 h-4 text-teal-400" />
+            <span>سجل العمليات والحركات المركزي ({allRecentLogs.length})</span>
+            {allRecentLogs.filter(isLogToday).length > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] bg-white/20 text-white font-mono font-bold">
+                {allRecentLogs.filter(isLogToday).length} حركة اليوم
+              </span>
+            )}
+          </button>
+        </div>
+
+        {activeMainTab === 'operations_log' ? (
+          <div className="bg-white/80 dark:bg-slate-800/60 rounded-[2.5rem] p-4 sm:p-8 shadow-xl border border-slate-200 dark:border-slate-700">
+            <DepartmentActivityLogsTab departmentName="مكتب مدير القسم" isDirectorView={true} />
+          </div>
+        ) : (
+          <>
         {/* شريط البحث والفلترة */}
         <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-center">
           <div className="relative flex-1">
@@ -2621,6 +2690,8 @@ function UsersContent() {
               </table>
             </div>
           </div>
+        )}
+          </>
         )}
 
       </div>

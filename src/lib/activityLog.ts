@@ -482,6 +482,41 @@ async function collectOperationalBackfillLogs(): Promise<any[]> {
       `op_ms_${docId}`
     );
     if (item) results.push(item);
+
+    // توثيق حركات الإجازات وموافقات الدوام الفردية للموظفين لربطها بملف الموظف وسجل القسم
+    if (Array.isArray(d.records)) {
+      d.records.forEach((rec: any, idx: number) => {
+        if (!rec || !rec.name) return;
+        const recStatus = rec.status || 'حضور';
+        const isLeaveOrSpecial = recStatus === 'إجازة' || recStatus === 'إجازة مرضية' || recStatus === 'مرضية' || recStatus === 'زمنية' || recStatus === 'إيفاد' || recStatus === 'واجب عمل' || recStatus === 'غياب' || rec.leaveType;
+        if (isLeaveOrSpecial) {
+          const leaveLabel = rec.leaveType ? `${recStatus} (${rec.leaveType})` : recStatus;
+          const isApproved = rec.managerApprovalStatus === 'approved' || rec.approvalStatus === 'approved';
+          const recAction = isApproved ? `مصادقة إجازة: ${leaveLabel}` : `تسجيل ${leaveLabel} بالموقف الصباحي`;
+          const recDetails = `الموظف: ${rec.name} (${deptName}) - الحالة: ${leaveLabel}${rec.note ? ` - ملاحظات: ${rec.note}` : ''}${rec.orderNumber ? ` - الأمر: ${rec.orderNumber}` : ''}${isApproved ? ' [تمت مصادقة مدير القسم]' : ''}`;
+          
+          const empLog = normalizeActivityLogItem(
+            {
+              id: `op_ms_emp_${docId}_${idx}`,
+              userName: rec.name,
+              employeeName: rec.name,
+              targetEmployeeName: rec.name,
+              employeeId: rec.id || rec.officialId || '',
+              department: deptName,
+              action: recAction,
+              details: recDetails,
+              category: 'إجازات وموافقات الدوام',
+              type: 'morning_status_leave',
+              date: dateStr,
+              createdAt,
+              timestamp: d.timestamp || d.updatedAt || d.submittedAt,
+            },
+            `op_ms_emp_${docId}_${idx}`
+          );
+          if (empLog) results.push(empLog);
+        }
+      });
+    }
   };
 
   try {
@@ -498,21 +533,23 @@ async function collectOperationalBackfillLogs(): Promise<any[]> {
 
   // 2. اللجان التحقيقية والدائمية (committees + __committees_hub__)
   const processCommitteeDoc = (docId: string, d: any) => {
-    if (!d || d._deleted || (!d.committeeName && !d.orderNumber && !d.subject)) return;
-    const isPerm = d.committeeType === 'permanent' || d.type === 'permanent' || d.category === 'دائمية';
-    const typeLabel = isPerm ? 'لجنة دائمية' : 'لجنة تحقيقية / إدارية';
-    const actor = d.updatedByName || d.createdByName || d.createdBy || d.userName || 'مسؤول وحدة اللجان';
-    const dept = resolveDepartmentArabicName(d.department || d.division || 'الشعبة اللوجستية');
-    const title = d.committeeName || d.subject || `أمر إداري رقم ${d.orderNumber || ''}`;
-    const details = `${typeLabel}: ${title}${d.orderNumber ? ` - الأمر الإداري: ${d.orderNumber}` : ''}${d.orderDate ? ` بتاريخ ${d.orderDate}` : ''}`;
-    const createdAt = d.updatedAt || d.createdAt || d.orderDate || new Date().toISOString();
+    if (!d || d._deleted || (!d.committeeName && !d.orderNumber && !d.subject && !d.name)) return;
+    const isPerm = d.committeeType === 'permanent' || d.type === 'permanent' || d.category === 'دائمية' || d.permanentKey;
+    const typeLabel = isPerm ? 'لجنة دائمية' : 'لجنة تحقيقية / أمر إداري';
+    const actor = d.updatedByName || d.createdByName || d.createdBy || d.userName || d.headName || 'مسؤول وحدة اللجان';
+    const dept = resolveDepartmentArabicName(d.department || d.division || d.workplace || 'شعبة المتابعة اللوجستية');
+    const title = d.committeeName || d.name || d.subject || d.permanentTitle || `أمر إداري رقم ${d.orderNumber || d.adminOrderNumber || ''}`;
+    const ordNo = d.orderNumber || d.adminOrderNumber || '';
+    const ordDate = d.orderDate || d.adminOrderDate || '';
+    const details = `${typeLabel}: ${title}${ordNo ? ` - الأمر: ${ordNo}` : ''}${ordDate ? ` بتاريخ ${ordDate}` : ''}${d.headName ? ` - رئيس اللجنة: ${d.headName}` : ''}`;
+    const createdAt = d.updatedAt || d.createdAt || ordDate || new Date().toISOString();
 
     const item = normalizeActivityLogItem(
       {
         id: `op_comm_${docId}`,
         userName: actor,
         department: dept,
-        action: d.updatedAt && d.updatedAt !== d.createdAt ? `تحديث بيانات ${typeLabel}` : `إضافة ${typeLabel}`,
+        action: d.updatedAt && d.updatedAt !== d.createdAt ? `تحديث بيانات ${typeLabel}` : `تشكيل ${typeLabel}`,
         details,
         category: 'لجان وأوامر',
         createdAt,
@@ -521,6 +558,30 @@ async function collectOperationalBackfillLogs(): Promise<any[]> {
       `op_comm_${docId}`
     );
     if (item) results.push(item);
+
+    // توثيق القضايا المستقلة التابعة للجان
+    if (Array.isArray(d.cases)) {
+      d.cases.forEach((cs: any, cIdx: number) => {
+        if (!cs || (!cs.subject && !cs.name)) return;
+        const caseTitle = cs.subject || cs.name || `قضية رقم ${cIdx + 1}`;
+        const csActor = cs.updatedByName || cs.createdByName || actor;
+        const csDetails = `قضية تحقيقية: ${caseTitle} - تابعة لـ (${title})${cs.status ? ` - الموقف: ${cs.status}` : ''}${cs.decisionNumber ? ` - القرار: ${cs.decisionNumber}` : ''}`;
+        const csItem = normalizeActivityLogItem(
+          {
+            id: `op_comm_case_${docId}_${cIdx}`,
+            userName: csActor,
+            department: dept,
+            action: `تسجيل / متابعة قضية: ${caseTitle}`,
+            details: csDetails,
+            category: 'لجان وأوامر',
+            createdAt: cs.updatedAt || cs.createdAt || createdAt,
+            timestamp: cs.timestamp || d.timestamp,
+          },
+          `op_comm_case_${docId}_${cIdx}`
+        );
+        if (csItem) results.push(csItem);
+      });
+    }
   };
 
   try {
@@ -808,30 +869,17 @@ export function listenUnifiedActivityLogs(
     () => {}
   );
 
-  // 3. الاستماع اللحظي لمجموعة activity_logs القياسية (مع مسار احتياطي بدون orderBy)
-  let unsubPrimaryFallback: (() => void) | null = null;
+  // 3. الاستماع اللحظي الشامل لمجموعة activity_logs القياسية مباشرة
   const unsubPrimary = onSnapshot(
-    query(collection(db, 'activity_logs'), orderBy('timestamp', 'desc'), limit(2000)),
+    query(collection(db, 'activity_logs'), limit(2500)),
     (snap) => {
       snap.docs.forEach((d) => {
         primaryMap.set(d.id, { id: d.id, ...d.data() });
       });
       emitMerged();
     },
-    () => {
-      // في حال فشل الاستعلام المرتب، نجرب استعلاماً مباشراً بدون orderBy
-      try {
-        unsubPrimaryFallback = onSnapshot(
-          query(collection(db, 'activity_logs'), limit(1500)),
-          (snap2) => {
-            snap2.docs.forEach((d) => {
-              primaryMap.set(d.id, { id: d.id, ...d.data() });
-            });
-            emitMerged();
-          },
-          () => {}
-        );
-      } catch (_) {}
+    (err) => {
+      console.warn('Activity logs primary snapshot notice:', err);
     }
   );
 
@@ -975,7 +1023,6 @@ export function listenUnifiedActivityLogs(
     }
     unsubHub();
     unsubPrimary();
-    if (unsubPrimaryFallback) unsubPrimaryFallback();
     if (unsubMorningHub) unsubMorningHub();
     if (unsubCommHub) unsubCommHub();
   };

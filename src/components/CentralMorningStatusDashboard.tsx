@@ -9,7 +9,7 @@ import {
   CheckCircle, ChevronLeft, Table2, Layers
 } from 'lucide-react';
 import { db, auth } from '@/lib/firebase';
-import { collection, onSnapshot, query, where, updateDoc, doc, setDoc } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, updateDoc, doc, setDoc, getDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { 
   MORNING_STATUS_DIVISIONS, 
   MorningDivisionDef,
@@ -218,6 +218,71 @@ export default function CentralMorningStatusDashboard({
           date: selectedDate,
         }, { merge: true }).catch(() => {});
       }
+
+      // تحديث وثائق الموقف الصباحي للشعبة في قاعدة البيانات وقنوات المزامنة
+      try {
+        const updateRecsInDoc = async (docRef: any) => {
+          const s = await getDoc(docRef);
+          if (s.exists()) {
+            const d = s.data() as any;
+            const updated = (d?.records || []).map((r: any) => {
+              if (r.employeeName === employeeName || (employeeName && r.employeeName && (r.employeeName.includes(employeeName) || employeeName.includes(r.employeeName)))) {
+                return {
+                  ...r,
+                  directorApproved: true,
+                  directorApprovedAt: nowIso,
+                  directorApprovedBy: 'مدير قسم التنسيق والمتابعة المركزي',
+                  statusLabel: 'معتمدة بموافقة مدير القسم'
+                };
+              }
+              return r;
+            });
+            await setDoc(docRef, { records: updated, updatedAt: nowIso }, { merge: true });
+          }
+        };
+
+        const matchingCadre = unifiedCadre.find(u => u.employeeName === employeeName);
+        const deptId = matchingCadre?.departmentId || '';
+        if (deptId) {
+          const statusDocId = `${selectedDate}_${deptId}`;
+          await updateRecsInDoc(doc(db, 'daily_morning_status', statusDocId)).catch(() => {});
+          await updateRecsInDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', statusDocId)).catch(() => {});
+        }
+      } catch (_) {}
+
+      // إنشاء إشعار رسمي فوري لـ (وحدة البصمة) و (الشعبة المعنية)
+      try {
+        const matchingCadre = unifiedCadre.find(u => u.employeeName === employeeName);
+        const notifBase = {
+          leaveDocId,
+          employeeName,
+          department: matchingCadre?.departmentName || 'الشعبة',
+          departmentId: matchingCadre?.departmentId || '',
+          directorApproved: true,
+          timestamp: serverTimestamp(),
+          createdAt: nowIso,
+        };
+
+        // إشعار لوحدة البصمة
+        await addDoc(collection(db, 'admin_broadcasts'), {
+          ...notifBase,
+          type: 'leave_approval_confirmed_fp',
+          target: 'fingerprint_unit',
+          title: 'تأكيد مصادقة إجازة (وحدة البصمة)',
+          message: `تمت مصادقة مدير القسم على إجازة الموظف (${employeeName}) للشعبة (${matchingCadre?.departmentName || 'الشعبة'}) واعتمادها بالبصمة ✓`,
+          department: 'شعبة الإدارة والحاسبة',
+        }).catch(() => {});
+
+        // نسخة للشعبة المعنية
+        await addDoc(collection(db, 'admin_broadcasts'), {
+          ...notifBase,
+          type: 'leave_approval_division_copy',
+          target: 'concerned_division',
+          title: 'نسخة الشعبة: موافقة مدير القسم على الإجازة بالموقف الصباحي',
+          message: `تمت مصادقة وموافقة مدير القسم الرسمية على إجازة الموظف (${employeeName}) المرفوعة ضمن الموقف الصباحي لشعبتكم ✓`,
+          department: matchingCadre?.departmentName || 'الكل',
+        }).catch(() => {});
+      } catch (_) {}
 
       setMorningLeavesApprovals(prev => ({
         ...prev,

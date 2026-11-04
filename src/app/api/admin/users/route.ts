@@ -111,12 +111,20 @@ export async function GET(req: NextRequest) {
         try {
           const logsSnap = await adminDb
             .collection('activity_logs')
-            .orderBy('timestamp', 'desc')
-            .limit(1000)
+            .limit(1500)
             .get();
           logs = logsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-        } catch (_) {}
-
+        } catch (_) {
+          try {
+            const logsSnap = await adminDb
+              .collection('developer_chats')
+              .doc('__activity_logs_hub__')
+              .collection('messages')
+              .limit(1500)
+              .get();
+            logs = logsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+          } catch (_) {}
+        }
       }
     } catch (adminErr) {
       console.warn('[GET /api/admin/users] Admin SDK fallback to client Firestore:', adminErr);

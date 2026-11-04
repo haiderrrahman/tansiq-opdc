@@ -433,7 +433,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
     useEffect(() => {
         if (urlTab) {
-            setActiveTab(urlTab);
+            const normalizedTab = (urlTab === 'logs' || urlTab === 'activity_logs' || urlTab === 'staff_activity_log') ? 'activity_log' : urlTab;
+            setActiveTab(normalizedTab);
         } else {
             setActiveTab('home');
         }
