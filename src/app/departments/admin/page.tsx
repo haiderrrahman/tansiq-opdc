@@ -2159,20 +2159,44 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
 }
 
 function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any) {
+  const getBtnBg = () => {
+    switch (btnColor) {
+      case 'teal': return 'bg-teal-600 hover:bg-teal-500 shadow-teal-500/30';
+      case 'rose': return 'bg-rose-600 hover:bg-rose-500 shadow-rose-500/30';
+      case 'emerald': return 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30';
+      case 'amber': return 'bg-amber-600 hover:bg-amber-500 shadow-amber-500/30';
+      case 'purple': return 'bg-purple-600 hover:bg-purple-500 shadow-purple-500/30';
+      case 'blue': return 'bg-blue-600 hover:bg-blue-500 shadow-blue-500/30';
+      default: return 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-500/30';
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
-         <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-md overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
-            <form onSubmit={onSubmit} className="p-6">
-               {children}
-               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
-                  <button type="button" onClick={onClose} className="px-5 py-2.5 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button>
-                  <button type="submit" className={`px-5 py-2.5 bg-${btnColor}-600 text-slate-800 dark:text-white font-black rounded-xl shadow-lg shadow-${btnColor}-500/30 hover:bg-${btnColor}-500 transition-all`}>حفظ البيانات</button>
-               </div>
-            </form>
-         </div>
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-5 overflow-hidden overscroll-contain animate-in fade-in zoom-in-95"
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
+      }}
+      dir="rtl"
+    >
+      <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-[2rem] shadow-[0_20px_60px_rgba(0,0,0,0.8)] w-full max-w-md max-h-[82vh] max-h-[82dvh] sm:max-h-[88dvh] flex flex-col overflow-hidden border-2 border-indigo-500/40 dark:border-slate-700 my-auto">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 dark:border-slate-700/70 flex justify-between items-center bg-slate-50 dark:bg-[#0a0f1c] shrink-0">
+          <h3 className="text-base sm:text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3>
+          <button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+        </div>
+        <form onSubmit={onSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain custom-scrollbar flex-1 min-h-0">
+            {children}
+          </div>
+          <div className="flex items-center justify-between sm:justify-end gap-3 px-4 py-3 sm:px-6 sm:py-4 border-t-2 border-slate-200 dark:border-slate-700/70 bg-slate-100/95 dark:bg-[#0a0f1c] shrink-0 z-20">
+            <button type="submit" className={`flex-1 sm:flex-initial justify-center px-6 py-2.5 ${getBtnBg()} text-white font-black rounded-xl shadow-lg transition-all text-xs sm:text-sm cursor-pointer`}>حفظ البيانات</button>
+            <button type="button" onClick={onClose} className="px-5 py-2.5 text-slate-700 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition-all text-xs sm:text-sm cursor-pointer">إلغاء</button>
+          </div>
+        </form>
       </div>
-   )
+    </div>
+  );
 }
 
 function HomeCard(props: any) {

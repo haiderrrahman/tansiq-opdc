@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp, deleteDoc, arrayUnion, setDoc } from 'firebase/firestore';
 import { Search, Plus, Trash2, Send, Download, Image as ImageIcon, QrCode, Lock, Edit2, CheckCircle2, MessageCircle, X, Eye, User, MessageSquare, PenTool, Building } from 'lucide-react';
@@ -1079,60 +1080,98 @@ function InquiriesTracker({
 }
 
 function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const formId = `inquiry-modal-form-${String(title || 'default').replace(/\s+/g, '-')}`;
+
   const getBtnBg = () => {
     switch (btnColor) {
-      case 'teal': return 'bg-teal-600 hover:bg-teal-500 shadow-teal-500/30';
-      case 'rose': return 'bg-rose-600 hover:bg-rose-500 shadow-rose-500/30';
-      case 'emerald': return 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30';
-      default: return 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-500/30';
+      case 'teal': return 'bg-teal-600 hover:bg-teal-500 shadow-teal-500/30 border-teal-400/40';
+      case 'rose': return 'bg-rose-600 hover:bg-rose-500 shadow-rose-500/30 border-rose-400/40';
+      case 'emerald': return 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/30 border-emerald-400/40';
+      default: return 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-500/30 border-indigo-400/40';
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in zoom-in-95">
-         <div className="bg-white/95 dark:bg-[#0c1322]/95 backdrop-blur-2xl rounded-[2rem] shadow-[0_20px_60px_rgba(0,0,0,0.6)] w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden border border-slate-300/70 dark:border-slate-700/80">
-            {/* رأس النافذة - ثابت في الأعلى */}
-            <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-slate-200/60 dark:border-slate-800/80 flex justify-between items-center bg-slate-50/90 dark:bg-[#080d19]/90 flex-shrink-0">
-               <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
-                  {icon} {title}
-               </h3>
-               <button 
-                  type="button" 
-                  onClick={onClose} 
-                  className="text-slate-400 hover:text-rose-500 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"
-                  title="إغلاق"
-               >
-                  <X className="w-5 h-5" />
-               </button>
-            </div>
-            
-            {/* نموذج الإدخال مع شريط تمرير داخلي مرن */}
-            <form onSubmit={onSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-               <div className="p-4 sm:p-6 overflow-y-auto flex-1 custom-scrollbar space-y-3.5">
-                  {children}
-               </div>
+  const getBorderColor = () => {
+    switch (btnColor) {
+      case 'teal': return 'border-teal-500/60 dark:border-teal-400/50';
+      case 'rose': return 'border-rose-500/60 dark:border-rose-400/50';
+      case 'emerald': return 'border-emerald-500/60 dark:border-emerald-400/50';
+      default: return 'border-indigo-500/60 dark:border-indigo-400/50';
+    }
+  };
 
-               {/* أزرار الحفظ والإلغاء ثابتة ومرئية دائماً في الأسفل */}
-               <div className="flex items-center justify-end gap-3 p-3.5 sm:px-6 sm:py-4 border-t border-slate-200/70 dark:border-slate-800/80 bg-slate-50/95 dark:bg-[#080d19]/95 flex-shrink-0 shadow-[0_-5px_15px_rgba(0,0,0,0.05)]">
-                  <button 
-                     type="button" 
-                     onClick={onClose} 
-                     className="px-4 py-2.5 sm:px-5 text-slate-600 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all text-xs sm:text-sm"
-                  >
-                     إلغاء
-                  </button>
-                  <button 
-                     type="submit" 
-                     className={`px-5 py-2.5 sm:px-7 ${getBtnBg()} text-white font-black rounded-xl shadow-lg transition-all text-xs sm:text-sm flex items-center gap-2`}
-                  >
-                     <CheckCircle2 className="w-4 h-4" />
-                     <span>حفظ البيانات</span>
-                  </button>
-               </div>
-            </form>
-         </div>
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-sm px-3 py-4 sm:p-5 overflow-hidden overscroll-contain animate-in fade-in zoom-in-95"
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
+      }}
+      dir="rtl"
+    >
+      <div
+        className={`bg-white dark:bg-[#0c1322] rounded-2xl sm:rounded-[1.75rem] shadow-[0_20px_60px_rgba(0,0,0,0.9)] w-full max-w-lg max-h-[76vh] max-h-[76dvh] sm:max-h-[85dvh] flex flex-col overflow-hidden border-2 ${getBorderColor()} ring-2 ring-white/10 my-auto`}
+      >
+        {/* رأس النافذة - ثابت في الأعلى مع زر حفظ سريع للموبايل */}
+        <div className="px-3.5 py-2.5 sm:px-6 sm:py-3.5 border-b-2 border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-100 dark:bg-[#080d19] shrink-0 gap-2">
+          <h3 className="text-sm sm:text-lg font-black text-slate-800 dark:text-white flex items-center gap-2 truncate">
+            {icon} <span>{title}</span>
+          </h3>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="submit"
+              form={formId}
+              className={`px-3 py-1.5 sm:px-3.5 sm:py-1.5 ${getBtnBg()} border text-white font-black rounded-xl shadow-md transition-all text-[11px] sm:text-xs flex items-center gap-1 cursor-pointer active:scale-95`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>حفظ</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-slate-400 hover:text-rose-500 p-1.5 sm:p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+              title="إغلاق"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* نموذج الإدخال مع شريط تمرير داخلي مرن ومحصور داخل حدود النافذة */}
+        <form id={formId} onSubmit={onSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="p-3.5 sm:p-5 overflow-y-auto overscroll-contain flex-1 min-h-0 custom-scrollbar space-y-2.5 sm:space-y-3">
+            {children}
+          </div>
+
+          {/* أزرار الحفظ والإلغاء ثابتة ومرئية دائماً في الأسفل داخل حدود النافذة */}
+          <div className="flex items-center justify-start gap-2.5 sm:gap-3 px-3.5 py-2.5 sm:px-6 sm:py-3.5 border-t-2 border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-[#080d19] shrink-0 z-20 shadow-[0_-8px_20px_rgba(0,0,0,0.2)]">
+            <button
+              type="submit"
+              className={`flex-1 sm:flex-initial justify-center px-5 py-2.5 sm:px-8 ${getBtnBg()} border text-white font-black rounded-xl shadow-lg transition-all text-xs sm:text-sm flex items-center gap-2 cursor-pointer active:scale-95`}
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>حفظ السجل والبيانات</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 sm:px-6 text-slate-700 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/90 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all text-xs sm:text-sm cursor-pointer active:scale-95"
+            >
+              إلغاء
+            </button>
+          </div>
+        </form>
       </div>
-   );
+    </div>
+  );
+
+  if (!mounted || typeof document === 'undefined') return null;
+  return createPortal(modalContent, document.body);
 }
 
 export default function InquiriesModule({ displayFullName, resolveUserName }: { displayFullName: string, resolveUserName: (s: string) => string }) {
