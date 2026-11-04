@@ -222,12 +222,21 @@ function LogisticsContent() {
   const canView = (module: string) => {
     if (isProgrammer) return true;
     const perms = effectiveUser?.permissions || {};
+    const hasAllowedVal = (val: any) =>
+      val === 'view' || val === 'edit' || val === 'add' || val === 'manager' || val === 'full' || val === true;
+    const checkModulePerm = (mod: string) => {
+      if (hasAllowedVal(perms[mod])) return true;
+      if (mod === 'committees') {
+        if (hasAllowedVal(perms['u_investigative_committees']) || hasAllowedVal(perms['logistics_follow_up'])) return true;
+        if (effectiveUser?.unit && String(effectiveUser.unit).includes('لجان') && perms['committees'] !== false) return true;
+      }
+      return false;
+    };
     if (effectiveUser?.permissionsCustomized) {
-      return perms[module] === 'view' || perms[module] === 'edit' || perms[module] === true;
+      return checkModulePerm(module);
     }
     if (isTopLeader) return true;
-    const p = perms[module];
-    if (p === 'view' || p === 'edit' || p === true) return true;
+    if (checkModulePerm(module)) return true;
     if (Array.isArray(perms) && perms.includes(module)) return true;
     if (effectiveUser?.assignedReportKey === module) return true;
     return false;

@@ -75,12 +75,28 @@ export async function POST(req: NextRequest) {
     // 1. حفظ وتعديل قضية أو أمر في سجل اللجان (committees)
     if (action === 'save_item') {
       const item = body.item || body.payload || {};
-      const docId = body.docId || item.id || `comm_${Date.now()}`;
-      const payload = {
+      const docId = String(body.docId || item.id || `comm_${Date.now()}`).trim();
+      const firestoreDocId = String(body.firestoreDocId || item.firestoreDocId || '').trim();
+      const seedId = String(body.seedId || item.seedId || item.id || docId).trim();
+
+      const syncedFollowup = item.followupInquiries ?? item.ourActions ?? '';
+      const syncedResponse = item.headResponse ?? item.responses ?? '';
+
+      const payload: Record<string, any> = {
         ...item,
         id: docId,
+        seedId,
+        firestoreDocId: docId,
+        followupInquiries: syncedFollowup,
+        ourActions: syncedFollowup,
+        headResponse: syncedResponse,
+        responses: syncedResponse,
+        isDeleted: false,
         updatedAt: new Date().toISOString(),
       };
+
+      // تنظيف أي حقول مساعدة مؤقتة لا داعي لتخزينها كنسخ مكررة
+      delete payload._mergedGroupIds;
 
       if (adminDb) {
         try {
@@ -88,6 +104,25 @@ export async function POST(req: NextRequest) {
             ...payload,
             updatedAt: FieldValue.serverTimestamp(),
           }, { merge: true });
+
+          // حذف أي مستند مكرر قديم يحمل نفس المعرف الداخلي (id / seedId) ولكن بمعرف مستند عشوائي مختلف
+          if (firestoreDocId && firestoreDocId !== docId) {
+            await adminDb.collection('committees').doc(firestoreDocId).delete().catch(() => {});
+          }
+          const dupByIdSnap = await adminDb.collection('committees').where('id', '==', docId).get().catch(() => ({ docs: [] }));
+          for (const d of dupByIdSnap.docs) {
+            if (d.id !== docId) {
+              await d.ref.delete().catch(() => {});
+            }
+          }
+          if (seedId && seedId !== docId) {
+            const dupBySeedSnap = await adminDb.collection('committees').where('id', '==', seedId).get().catch(() => ({ docs: [] }));
+            for (const d of dupBySeedSnap.docs) {
+              if (d.id !== docId) {
+                await d.ref.delete().catch(() => {});
+              }
+            }
+          }
         } catch (adminErr) {
           console.warn('adminDb committee save warning:', adminErr);
         }
@@ -95,6 +130,9 @@ export async function POST(req: NextRequest) {
 
       try {
         await clientSetDoc(clientDoc(clientDb, 'committees', docId), payload, { merge: true });
+        if (firestoreDocId && firestoreDocId !== docId) {
+          await clientDeleteDoc(clientDoc(clientDb, 'committees', firestoreDocId)).catch(() => {});
+        }
       } catch (clientErr) {
         console.warn('clientDb committee save warning:', clientErr);
       }
@@ -153,6 +191,7 @@ export async function POST(req: NextRequest) {
             const ref = adminDb.collection('committees').doc(id);
             batch.set(ref, {
               ...updates,
+              id,
               updatedAt: FieldValue.serverTimestamp(),
             }, { merge: true });
             count++;
@@ -175,6 +214,7 @@ export async function POST(req: NextRequest) {
         for (const id of ids) {
           clientBatch.set(clientDoc(clientDb, 'committees', id), {
             ...updates,
+            id,
             updatedAt: new Date().toISOString(),
           }, { merge: true });
           cCount++;
@@ -190,23 +230,123 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, updatedCount: ids.length });
     }
 
-    // 4. حذف قضية أو أمر إداري
+    // 4. حذف قضية أو أمر إداري (مع منع عودة السجل من بيانات البذور أو المستندات المكررة)
     if (action === 'delete_item') {
-      const docId = body.docId;
-      if (!docId) {
+      const docId = String(body.docId || '').trim();
+      const firestoreDocId = String(body.firestoreDocId || '').trim();
+      const seedId = String(body.seedId || '').trim();
+      const mergedDocIds: string[] = Array.isArray(body.mergedDocIds) ? body.mergedDocIds.map((x: any) => String(x || '').trim()).filter(Boolean) : [];
+      const permanentKey = String(body.permanentKey || '').trim();
+      const sheetName = String(body.sheetName || '').trim();
+      const seq = body.seq !== undefined && body.seq !== null ? String(body.seq).trim() : '';
+      const subject = String(body.subject || '').trim();
+
+      const targetIds = new Set<string>(
+        [docId, firestoreDocId, seedId, ...mergedDocIds].filter(Boolean)
+      );
+
+      if (targetIds.size === 0 && !seq) {
         return NextResponse.json({ success: false, error: 'معرف المستند مطلوب.' }, { status: 400 });
       }
 
+      const deletedKeysToRecord = new Set<string>(Array.from(targetIds));
+      if (permanentKey && seq) {
+        deletedKeysToRecord.add(`perm_${permanentKey}_${seq}`);
+      }
+      if (sheetName && seq) {
+        deletedKeysToRecord.add(`sheet_${sheetName}_${seq}`);
+      }
+
+      const targetIdsList = Array.from(targetIds);
+
       if (adminDb) {
         try {
-          await adminDb.collection('committees').doc(docId).delete();
-        } catch (_) {}
+          // 1. حذف مباشر لكل المعرفات المعروفة
+          for (const tid of targetIdsList) {
+            await adminDb.collection('committees').doc(tid).delete().catch(() => {});
+          }
+
+          // 2. مسح أي مستندات تحمل نفس المعرف داخل الحقل الداخلي id أو seedId أو تطابق نفس القضية
+          const allSnap = await adminDb.collection('committees').get().catch(() => ({ docs: [] }));
+          for (const d of allSnap.docs) {
+            const data = d.data() || {};
+            const internalId = String(data.id || '').trim();
+            const internalSeedId = String(data.seedId || '').trim();
+            const dPermKey = String(data.permanentKey || '').trim();
+            const dSheet = String(data.sheetName || '').trim();
+            const dSeq = data.seq !== undefined && data.seq !== null ? String(data.seq).trim() : '';
+            const dSubj = String(data.subject || '').trim();
+
+            const matchesId =
+              targetIds.has(d.id) ||
+              (internalId && targetIds.has(internalId)) ||
+              (internalSeedId && targetIds.has(internalSeedId));
+
+            const matchesPermCase =
+              Boolean(permanentKey && seq && dPermKey === permanentKey && dSeq === seq && (!subject || !dSubj || dSubj === subject));
+
+            const matchesTempRow =
+              Boolean(!permanentKey && sheetName && seq && dSheet === sheetName && dSeq === seq && (!subject || !dSubj || dSubj === subject));
+
+            if (matchesId || matchesPermCase || matchesTempRow) {
+              deletedKeysToRecord.add(d.id);
+              if (internalId) deletedKeysToRecord.add(internalId);
+              if (internalSeedId) deletedKeysToRecord.add(internalSeedId);
+              await d.ref.delete().catch(() => {});
+            }
+          }
+
+          // 3. توثيق المعرفات المحذوفة في system_settings/deleted_committees لمنع ظهورها مجدداً من seedCommittees
+          const keysArr = Array.from(deletedKeysToRecord).filter(Boolean);
+          if (keysArr.length > 0) {
+            await adminDb.collection('system_settings').doc('deleted_committees').set({
+              ids: FieldValue.arrayUnion(...keysArr),
+              updatedAt: new Date().toISOString(),
+            }, { merge: true }).catch(() => {});
+          }
+        } catch (adminDelErr) {
+          console.warn('adminDb delete_item warning:', adminDelErr);
+        }
       }
+
       try {
-        await clientDeleteDoc(clientDoc(clientDb, 'committees', docId));
+        for (const tid of targetIdsList) {
+          await clientDeleteDoc(clientDoc(clientDb, 'committees', tid)).catch(() => {});
+        }
+        const snap = await clientGetDocs(clientCollection(clientDb, 'committees')).catch(() => ({ docs: [] as any[] }));
+        for (const d of snap.docs) {
+          const data = d.data() || {};
+          const internalId = String(data.id || '').trim();
+          const internalSeedId = String(data.seedId || '').trim();
+          if (
+            targetIds.has(d.id) ||
+            (internalId && targetIds.has(internalId)) ||
+            (internalSeedId && targetIds.has(internalSeedId))
+          ) {
+            deletedKeysToRecord.add(d.id);
+            if (internalId) deletedKeysToRecord.add(internalId);
+            await clientDeleteDoc(clientDoc(clientDb, 'committees', d.id)).catch(() => {});
+          }
+        }
+        const keysArr = Array.from(deletedKeysToRecord).filter(Boolean);
+        if (keysArr.length > 0) {
+          const existingDelSnap = await clientGetDoc(clientDoc(clientDb, 'system_settings', 'deleted_committees')).catch(() => null);
+          const existingIds: string[] = existingDelSnap && existingDelSnap.exists() && Array.isArray(existingDelSnap.data()?.ids)
+            ? existingDelSnap.data()!.ids
+            : [];
+          const mergedDeletedIds = Array.from(new Set([...existingIds, ...keysArr]));
+          await clientSetDoc(clientDoc(clientDb, 'system_settings', 'deleted_committees'), {
+            ids: mergedDeletedIds,
+            updatedAt: new Date().toISOString(),
+          }, { merge: true }).catch(() => {});
+        }
       } catch (_) {}
 
-      return NextResponse.json({ success: true, docId });
+      return NextResponse.json({
+        success: true,
+        docId: docId || Array.from(targetIds)[0],
+        deletedIds: Array.from(deletedKeysToRecord),
+      });
     }
 
     return NextResponse.json({ success: false, error: 'إجراء غير معروف.' }, { status: 400 });
@@ -225,24 +365,61 @@ export async function GET(req: NextRequest) {
 
     let committeesDocs: any[] = [];
     let configsDocs: any[] = [];
+    let deletedIds: string[] = [];
 
     if (adminDb) {
       try {
         const snap = await adminDb.collection('committees').get();
-        committeesDocs = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+        committeesDocs = snap.docs.map((d: any) => {
+          const data = d.data() || {};
+          const canonicalId = data.id || d.id;
+          return {
+            ...data,
+            id: canonicalId,
+            seedId: data.seedId || data.id || d.id,
+            firestoreDocId: d.id,
+            followupInquiries: data.followupInquiries ?? data.ourActions ?? '',
+            ourActions: data.ourActions ?? data.followupInquiries ?? '',
+            headResponse: data.headResponse ?? data.responses ?? '',
+            responses: data.responses ?? data.headResponse ?? '',
+          };
+        });
         const cfgSnap = await adminDb.collection('permanent_committee_configs').get().catch(() => ({ docs: [] }));
         configsDocs = cfgSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+        const delSnap = await adminDb.collection('system_settings').doc('deleted_committees').get().catch(() => null);
+        if (delSnap && delSnap.exists && Array.isArray(delSnap.data()?.ids)) {
+          deletedIds = delSnap.data().ids;
+        }
       } catch (_) {}
     }
 
     if (committeesDocs.length === 0) {
       try {
         const snap = await clientGetDocs(clientCollection(clientDb, 'committees'));
-        committeesDocs = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+        committeesDocs = snap.docs.map((d: any) => {
+          const data = d.data() || {};
+          const canonicalId = data.id || d.id;
+          return {
+            ...data,
+            id: canonicalId,
+            seedId: data.seedId || data.id || d.id,
+            firestoreDocId: d.id,
+            followupInquiries: data.followupInquiries ?? data.ourActions ?? '',
+            ourActions: data.ourActions ?? data.followupInquiries ?? '',
+            headResponse: data.headResponse ?? data.responses ?? '',
+            responses: data.responses ?? data.headResponse ?? '',
+          };
+        });
       } catch (_) {}
       try {
         const cfgSnap = await clientGetDocs(clientCollection(clientDb, 'permanent_committee_configs'));
         configsDocs = cfgSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+      } catch (_) {}
+      try {
+        const delSnap = await clientGetDoc(clientDoc(clientDb, 'system_settings', 'deleted_committees'));
+        if (delSnap && delSnap.exists() && Array.isArray(delSnap.data()?.ids)) {
+          deletedIds = delSnap.data()!.ids;
+        }
       } catch (_) {}
     }
 
@@ -250,10 +427,10 @@ export async function GET(req: NextRequest) {
       success: true,
       committees: committeesDocs,
       configs: configsDocs,
+      deletedIds,
     });
   } catch (err: any) {
     console.error('GET /api/committees/save error:', err);
-    return NextResponse.json({ success: true, committees: [], configs: [] });
+    return NextResponse.json({ success: true, committees: [], configs: [], deletedIds: [] });
   }
 }
-

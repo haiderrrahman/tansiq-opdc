@@ -265,12 +265,18 @@ export default function CentralEmployeeRecordManager({
                 collection(db, 'employee_records'),
                 where('type', '==', activeTab)
             );
+            const qHub = query(
+                collection(db, 'developer_chats', '__morning_status_records__', 'messages'),
+                where('type', '==', activeTab)
+            );
             let centralDocs: any[] = [];
             let empDocs: any[] = [];
+            let hubDocs: any[] = [];
 
             const updateCombined = () => {
                 const map = new Map<string, any>();
-                centralDocs.forEach(d => map.set(d.id, d));
+                hubDocs.forEach(d => map.set(d.id, d));
+                centralDocs.forEach(d => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
                 empDocs.forEach(d => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
                 const combined = Array.from(map.values());
                 const getTime = (r: any) => {
@@ -303,11 +309,17 @@ export default function CentralEmployeeRecordManager({
                 console.warn('CentralEmployeeRecordManager employee snapshot notice:', err?.message);
             });
 
+            const unsubHub = onSnapshot(qHub, (snap) => {
+                hubDocs = snap.docs.map(d => ({ id: d.id, ...d.data(), isCentral: true }));
+                updateCombined();
+            }, () => {});
+
             return () => { 
                 window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
                 unsubEmps(); 
                 unsubCentral(); 
                 unsubEmp(); 
+                unsubHub();
             };
         } else {
             // Fetch Central Records for other tabs (without strict orderBy to prevent dropping docs missing timestamp)

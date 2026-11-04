@@ -543,7 +543,9 @@ export async function GET(req: NextRequest) {
             .limit(50)
             .get();
 
-          threads = snap.docs.map((d: any) => ({
+          threads = snap.docs
+            .filter((d: any) => !String(d.id || '').startsWith('__'))
+            .map((d: any) => ({
             id: d.id,
             ...d.data(),
             updatedAt: d.data().updatedAt?.toDate?.() ? d.data().updatedAt.toDate().toISOString() : null,

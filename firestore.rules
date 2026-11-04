@@ -60,7 +60,7 @@ service cloud.firestore {
         (isActiveUser() && hasProfile() && myProfile().data.role == 'unit_manager');
     }
 
-    // ✅ Permissions stored as Map: permissions.key == 'view'|'edit'|'manager'
+    // ✅ Permissions stored as Map: permissions.key == 'view'|'add'|'edit'|'manager'|true
     function hasPerm(perm) {
       return isActiveUser() && (
         isAdmin() || isDepartmentManager() || (
@@ -68,8 +68,10 @@ service cloud.firestore {
           myProfile().data.permissions != null &&
           myProfile().data.permissions[perm] != null &&
           (myProfile().data.permissions[perm] == 'view' ||
+           myProfile().data.permissions[perm] == 'add' ||
            myProfile().data.permissions[perm] == 'edit' ||
-           myProfile().data.permissions[perm] == 'manager')
+           myProfile().data.permissions[perm] == 'manager' ||
+           myProfile().data.permissions[perm] == true)
         )
       );
     }
@@ -80,8 +82,10 @@ service cloud.firestore {
           hasProfile() &&
           myProfile().data.permissions != null &&
           myProfile().data.permissions[perm] != null &&
-          (myProfile().data.permissions[perm] == 'edit' ||
-           myProfile().data.permissions[perm] == 'manager')
+          (myProfile().data.permissions[perm] == 'add' ||
+           myProfile().data.permissions[perm] == 'edit' ||
+           myProfile().data.permissions[perm] == 'manager' ||
+           myProfile().data.permissions[perm] == true)
         )
       );
     }
@@ -134,7 +138,8 @@ service cloud.firestore {
             (myProfile().data.unit != null && myProfile().data.unit is string && (
               myProfile().data.unit.matches('.*تنسيق.*') ||
               myProfile().data.unit.matches('.*متابعة.*') ||
-              myProfile().data.unit.matches('.*لوجست.*')
+              myProfile().data.unit.matches('.*لوجست.*') ||
+              myProfile().data.unit.matches('.*لجان.*')
             ))
           )
         )
@@ -156,8 +161,11 @@ service cloud.firestore {
           myProfile().data.assignedReportKey == 'committees' ||
           (myProfile().data.permissions != null && (
             myProfile().data.permissions.committees == true ||
+            myProfile().data.permissions.committees == 'add' ||
             myProfile().data.permissions.committees == 'edit' ||
-            myProfile().data.permissions.committees == 'manager'
+            myProfile().data.permissions.committees == 'manager' ||
+            myProfile().data.permissions.u_investigative_committees == true ||
+            myProfile().data.permissions.u_investigative_committees == 'add'
           ))
         ))
       );

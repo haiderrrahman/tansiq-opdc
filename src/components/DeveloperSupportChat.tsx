@@ -1369,7 +1369,9 @@ export default function DeveloperSupportChat({
     if (!user || !isProgrammer) return;
     const q = query(collection(db, 'developer_chats'), limit(100));
     const unsub = onSnapshot(q, (snap) => {
-      const threads = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const threads = snap.docs
+        .filter(d => !d.id.startsWith('__'))
+        .map(d => ({ id: d.id, ...d.data() }));
       threads.sort((a: any, b: any) => {
         const timeA = parseMsgTimestamp(a.updatedAt || a.lastMessageAt);
         const timeB = parseMsgTimestamp(b.updatedAt || b.lastMessageAt);

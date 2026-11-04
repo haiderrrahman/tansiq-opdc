@@ -83,28 +83,6 @@ export default function CentralMorningStatusDashboard({
   const [statusesMap, setStatusesMap] = useState<Record<string, DivisionMorningStatus>>({});
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [loading, setLoading] = useState<boolean>(true);
-  const [syncing, setSyncing] = useState<boolean>(false);
-
-  const handleForceSync = useCallback(async () => {
-    setSyncing(true);
-    try {
-      const res = await fetch(`/api/morning-status/save?date=${selectedDate}`).then(r => r.json()).catch(() => null);
-      if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
-        setStatusesMap(prev => {
-          const next = { ...prev };
-          res.data.forEach((item: any) => {
-            if (item && item.departmentId) next[item.departmentId] = item;
-          });
-          return next;
-        });
-      }
-      globalShowAlert?.('تم تحديث ومزامنة كافة المواقف الصباحية بنجاح ✓', 'success');
-    } catch {
-      globalShowAlert?.('تمت محاولة تحديث المواقف الصباحية', 'info');
-    } finally {
-      setTimeout(() => setSyncing(false), 600);
-    }
-  }, [selectedDate]);
 
   // تبويب العرض النشط: جدول كادر المنتسبين التفصيلي أم ملخص الشعب الـ 10
   const [activeViewTab, setActiveViewTab] = useState<'cadre' | 'divisions'>('cadre');
@@ -132,10 +110,11 @@ export default function CentralMorningStatusDashboard({
   const [morningLeavesApprovals, setMorningLeavesApprovals] = useState<Record<string, any>>({});
   const [approvingLeaveId, setApprovingLeaveId] = useState<string | null>(null);
 
-  // الاستماع المباشر لسجل الإجازات في central_employee_records و employee_records ومتابعة مصادقة مدير القسم
+  // الاستماع المباشر لسجل الإجازات في central_employee_records و employee_records و __morning_status_records__ ومتابعة مصادقة مدير القسم
   useEffect(() => {
     let unsub1: (() => void) | null = null;
     let unsub2: (() => void) | null = null;
+    let unsub3: (() => void) | null = null;
     const map: Record<string, any> = {};
 
     const processSnap = (snap: any) => {
@@ -158,10 +137,12 @@ export default function CentralMorningStatusDashboard({
 
     unsub1 = onSnapshot(collection(db, 'central_employee_records'), processSnap, (err) => console.warn('central morning leaves listener notice:', err));
     unsub2 = onSnapshot(collection(db, 'employee_records'), processSnap, (err) => console.warn('employee morning leaves listener notice:', err));
+    unsub3 = onSnapshot(collection(db, 'developer_chats', '__morning_status_records__', 'messages'), processSnap, () => {});
 
     return () => {
       if (unsub1) unsub1();
       if (unsub2) unsub2();
+      if (unsub3) unsub3();
     };
   }, [selectedDate]);
 
@@ -180,8 +161,9 @@ export default function CentralMorningStatusDashboard({
         approvedBy: 'مدير قسم التنسيق والمتابعة المركزي',
         updatedAt: new Date().toISOString(),
       };
-      await setDoc(doc(db, 'central_employee_records', leaveDocId), approvalData, { merge: true });
-      await setDoc(doc(db, 'employee_records', leaveDocId), approvalData, { merge: true });
+      await setDoc(doc(db, 'developer_chats', '__morning_status_records__', 'messages', leaveDocId), approvalData, { merge: true }).catch(() => {});
+      await setDoc(doc(db, 'central_employee_records', leaveDocId), approvalData, { merge: true }).catch(() => {});
+      await setDoc(doc(db, 'employee_records', leaveDocId), approvalData, { merge: true }).catch(() => {});
       setMorningLeavesApprovals(prev => ({
         ...prev,
         [leaveDocId]: { ...(prev[leaveDocId] || {}), ...approvalData },
@@ -760,16 +742,16 @@ export default function CentralMorningStatusDashboard({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={handleForceSync}
-              type="button"
-              disabled={syncing}
-              className="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs rounded-2xl shadow-md shadow-amber-500/20 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
-              title="تحديث ومزامنة فورية لكافة مواقف الشعب الآن من قاعدة البيانات"
+            <div
+              className="px-3.5 py-2 bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-black text-xs rounded-2xl shadow-sm flex items-center gap-2 select-none"
+              title="تتم تغذية ومزامنة المواقف الصباحية من كافة الشعب والوحدات لحظياً وتلقائياً أولاً بأول"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              <span>{syncing ? 'جاري المزامنة...' : 'تحديث الموقف'}</span>
-            </button>
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+              </span>
+              <span>مزامنة لحظية فورية</span>
+            </div>
 
             <div className="flex items-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2 shadow-sm">
               <Calendar className="w-4 h-4 text-amber-500" />

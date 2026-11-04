@@ -120,6 +120,33 @@ import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 
 const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
 export const STORAGE_CACHE_KEY = 'opdc_committees_cache_v7';
+export const DELETED_COMMITTEES_STORAGE_KEY = 'opdc_deleted_committees_v1';
+
+const getDocTimestampMs = (c: any): number => {
+  if (!c) return 0;
+  const u = c.updatedAt;
+  if (!u) return 0;
+  if (typeof u === 'number') return u;
+  if (typeof u === 'string') {
+    const t = new Date(u).getTime();
+    return isNaN(t) ? 0 : t;
+  }
+  if (typeof u === 'object' && typeof u.seconds === 'number') {
+    return u.seconds * 1000 + (typeof u.nanoseconds === 'number' ? Math.floor(u.nanoseconds / 1e6) : 0);
+  }
+  return 0;
+};
+
+const isCommitteeMarkedDeleted = (c: Partial<CommitteeItem> | null | undefined, deletedSet: Set<string>): boolean => {
+  if (!c) return true;
+  if ((c as any).isDeleted === true) return true;
+  if (c.id && deletedSet.has(String(c.id).trim())) return true;
+  if ((c as any).seedId && deletedSet.has(String((c as any).seedId).trim())) return true;
+  if ((c as any).firestoreDocId && deletedSet.has(String((c as any).firestoreDocId).trim())) return true;
+  if (c.permanentKey && c.seq !== undefined && deletedSet.has(`perm_${c.permanentKey}_${c.seq}`)) return true;
+  if (!c.permanentKey && c.sheetName && c.seq !== undefined && deletedSet.has(`sheet_${String(c.sheetName).trim()}_${c.seq}`)) return true;
+  return false;
+};
 export const MONTH_SECTIONS_LIST = [
   'كانون الثاني',
   'شباط',
@@ -337,7 +364,15 @@ const safeStringIncludes = (source: any, query: any) => {
 
 const normalizeStatus = (status: any, committee?: CommitteeItem) => {
   const s = String(status || '').trim();
-  if (s === 'ملغاة') return 'ملغاة';
+  if (s === 'ملغاة' || s === 'ملغى') return 'ملغاة';
+
+  // إذا قام المستخدم بتعديل حالة اللجنة يدوياً، نحترم اختياره الصريح فوراً
+  if (committee && (committee as any)._statusManuallyEdited) {
+    if (s.includes('منجز') || s.includes('مكتمل')) return 'منجز';
+    if (s.includes('متأخر') || s.includes('متاخر')) return 'متأخر';
+    if (s.includes('ملغاة') || s.includes('ملغاه') || s.includes('ملغى') || s.includes('الغاء')) return 'ملغاة';
+    if (s) return s;
+  }
 
   // فحص ذكي ضمني لحالة الإلغاء أو الإنجاز من كافة حقول وسياق اللجنة
   if (committee) {
@@ -366,7 +401,7 @@ const normalizeStatus = (status: any, committee?: CommitteeItem) => {
       full.includes('انتفاء الحاجة للقضية') ||
       full.includes('حفظ وانتفاء الحاجة') ||
       full.includes('الغاء التحقيق') ||
-      committee.seq === 98
+      (committee.seq === 98 && !(committee as any).updatedByName)
     ) {
       return 'ملغاة';
     }
@@ -730,6 +765,18 @@ export default function CommitteesTab({
     }
     return false;
   });
+  const [deletedCommitteeIds, setDeletedCommitteeIds] = useState<string[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cachedDel = localStorage.getItem(DELETED_COMMITTEES_STORAGE_KEY);
+        if (cachedDel) {
+          const parsedDel = JSON.parse(cachedDel);
+          if (Array.isArray(parsedDel)) return parsedDel;
+        }
+      } catch (e) {}
+    }
+    return [];
+  });
   const [isSyncingSeed, setIsSyncingSeed] = useState(false);
 
   // الفلاتر والبحث
@@ -927,43 +974,63 @@ export default function CommitteesTab({
   const userExternalEntities = getUserExternalEntities(dbUser || user);
   const isUserRestrictedToEntity = isExternalEntity && !isDivisionHead && dbUser?.role !== 'admin';
 
-  // صلاحية إدخال وتعديل اللجان والقضايا الفرعية (للمؤقتة والدائمية)
+  // صلاحية إدخال وتعديل وحذف اللجان والقضايا الفرعية (للمؤقتة والدائمية)
+  const hasEditOrAddPerm = (val: any) =>
+    ['edit', 'add', 'manager', 'full', 'write', true].includes(val);
+
+  const effectivePerms = {
+    ...(user?.permissions && typeof user.permissions === 'object' ? user.permissions : {}),
+    ...(dbUser?.permissions && typeof dbUser.permissions === 'object' ? dbUser.permissions : {}),
+  };
+
+  const isCommitteesUnitOrLogisticsMember = Boolean(
+    dbUser?.department?.includes('اللوجستية') ||
+    dbUser?.department?.includes('لوجست') ||
+    dbUser?.workplace?.includes('اللوجستية') ||
+    dbUser?.workplace?.includes('لوجست') ||
+    dbUser?.unit?.includes('لجان') ||
+    dbUser?.unit?.includes('اللجان') ||
+    dbUser?.unit?.includes('لوجست') ||
+    user?.department?.includes('اللوجستية') ||
+    user?.workplace?.includes('اللوجستية') ||
+    user?.unit?.includes('لجان') ||
+    user?.unit?.includes('اللجان')
+  );
+
   const canEditComms =
     isDivisionHead ||
     isProgrammer ||
-    ['admin', 'branch_manager', 'deputy_branch_manager', 'department_manager', 'director'].includes((dbUser?.role || '').toLowerCase().trim()) ||
-    ['edit', 'manager', true].includes(dbUser?.permissions?.committees) ||
-    ['edit', 'manager', true].includes(dbUser?.permissions?.u_investigative_committees) ||
-    ['edit', 'manager', true].includes(dbUser?.permissions?.logistics_follow_up) ||
-    ['edit', 'manager', true].includes(dbUser?.permissions?.logistics) ||
-    (Boolean(dbUser?.department?.includes('اللوجستية') || dbUser?.workplace?.includes('اللوجستية')) && 
-      dbUser?.permissions?.committees !== 'view' && 
-      dbUser?.permissions?.committees !== false && 
-      dbUser?.role !== 'disabled' && 
+    ['admin', 'branch_manager', 'deputy_branch_manager', 'department_manager', 'director', 'unit_manager', 'central_coordinator'].includes((dbUser?.role || user?.role || '').toLowerCase().trim()) ||
+    hasEditOrAddPerm(effectivePerms.committees) ||
+    hasEditOrAddPerm(effectivePerms.u_investigative_committees) ||
+    hasEditOrAddPerm(effectivePerms.logistics_follow_up) ||
+    hasEditOrAddPerm(effectivePerms.logistics) ||
+    (isCommitteesUnitOrLogisticsMember &&
+      effectivePerms.committees !== 'view' &&
+      effectivePerms.committees !== false &&
+      effectivePerms.u_investigative_committees !== 'view' &&
+      effectivePerms.u_investigative_committees !== false &&
+      dbUser?.role !== 'disabled' &&
       dbUser?.role !== 'viewer') ||
     (isExternalEntity && (
       dbUser?.assignedReportKey === 'committees' ||
-      ['edit', 'manager', true].includes(dbUser?.permissions?.committees) ||
-      (!dbUser?.permissions?.committees || dbUser?.permissions?.committees !== 'view')
+      hasEditOrAddPerm(effectivePerms.committees) ||
+      (!effectivePerms.committees || effectivePerms.committees !== 'view')
     ));
 
-  // فحص انتماء الموظف لشعبة اللوجستية (سواء من جهة العمل، القسم، الوحدة، أو الصلاحيات)
+  // فحص انتماء الموظف لشعبة اللوجستية أو وحدة اللجان (سواء من جهة العمل، القسم، الوحدة، أو الصلاحيات)
   const isLogisticsStaff = Boolean(
     isProgrammer ||
     isDivisionHead ||
-    ['admin', 'director', 'department_manager'].includes((dbUser?.role || '').toLowerCase().trim()) ||
-    (dbUser?.department && (dbUser.department.includes('لوجست') || dbUser.department.includes('اللوجستية'))) ||
-    (dbUser?.workplace && (dbUser.workplace.includes('لوجست') || dbUser.workplace.includes('اللوجستية'))) ||
-    (dbUser?.unit && (dbUser.unit.includes('لوجست') || dbUser.unit.includes('لجان'))) ||
-    (user?.department && (user.department.includes('لوجست') || user.department.includes('اللوجستية'))) ||
-    (user?.workplace && (user.workplace.includes('لوجست') || user.workplace.includes('اللوجستية'))) ||
-    ['edit', 'manager', true].includes(dbUser?.permissions?.committees) ||
-    ['edit', 'manager', true].includes(dbUser?.permissions?.u_investigative_committees) ||
-    ['edit', 'manager', true].includes(dbUser?.permissions?.logistics_follow_up) ||
-    ['edit', 'manager', true].includes(dbUser?.permissions?.logistics)
+    ['admin', 'director', 'department_manager', 'unit_manager'].includes((dbUser?.role || user?.role || '').toLowerCase().trim()) ||
+    isCommitteesUnitOrLogisticsMember ||
+    hasEditOrAddPerm(effectivePerms.committees) ||
+    hasEditOrAddPerm(effectivePerms.u_investigative_committees) ||
+    hasEditOrAddPerm(effectivePerms.logistics_follow_up) ||
+    hasEditOrAddPerm(effectivePerms.logistics)
   );
 
-  // صلاحية حذف اللجان المؤقتة: متاحة لموظفي شعبة اللوجستية والمخولين
+  // صلاحية حذف اللجان المؤقتة والدائمية: متاحة لموظفي شعبة اللوجستية ووحدة اللجان والمخولين بالإضافة والتعديل
   const canDeleteTemporaryCommittee = Boolean(
     isProgrammer ||
     isDivisionHead ||
@@ -1126,13 +1193,59 @@ export default function CommitteesTab({
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // الاستماع لبيانات Firestore لحظياً ودون قيود استبعاد
+  // الاستماع لبيانات Firestore لحظياً ودون قيود استبعاد مع حفظ المعرف الفعلي ومنع التكرار
   useEffect(() => {
     const unsub = onSnapshot(
       collection(db, 'committees'),
       (snapshot) => {
         if (!snapshot.empty) {
-          const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as CommitteeItem));
+          const dedupedById = new Map<string, CommitteeItem>();
+          const staleDuplicateDocIds: string[] = [];
+
+          snapshot.docs.forEach((d) => {
+            const data = d.data() || {};
+            if (data.isDeleted === true) return;
+            const canonicalId = String(data.id || d.id).trim();
+            const syncedFollowup = data.followupInquiries ?? data.ourActions ?? '';
+            const syncedResponse = data.headResponse ?? data.responses ?? '';
+            const mapped: CommitteeItem = {
+              ...data,
+              id: canonicalId,
+              seedId: String(data.seedId || data.id || d.id).trim(),
+              firestoreDocId: d.id,
+              followupInquiries: syncedFollowup,
+              ourActions: syncedFollowup,
+              headResponse: syncedResponse,
+              responses: syncedResponse,
+            };
+
+            const existing = dedupedById.get(canonicalId);
+            if (!existing) {
+              dedupedById.set(canonicalId, mapped);
+            } else {
+              const newTime = getDocTimestampMs(mapped);
+              const oldTime = getDocTimestampMs(existing);
+              const isNewWinner =
+                newTime > oldTime ||
+                (newTime === oldTime && d.id === canonicalId);
+              if (isNewWinner) {
+                if ((existing as any).firestoreDocId && (existing as any).firestoreDocId !== d.id) {
+                  staleDuplicateDocIds.push((existing as any).firestoreDocId);
+                }
+                dedupedById.set(canonicalId, mapped);
+              } else if (d.id !== (existing as any).firestoreDocId) {
+                staleDuplicateDocIds.push(d.id);
+              }
+            }
+          });
+
+          if (staleDuplicateDocIds.length > 0) {
+            staleDuplicateDocIds.forEach((dupId) => {
+              deleteDoc(doc(db, 'committees', dupId)).catch(() => {});
+            });
+          }
+
+          const items = Array.from(dedupedById.values());
           items.sort((a: any, b: any) => {
             const sa = typeof a.seq === 'number' ? a.seq : (parseInt(a.seq, 10) || 999999);
             const sb = typeof b.seq === 'number' ? b.seq : (parseInt(b.seq, 10) || 999999);
@@ -1156,7 +1269,7 @@ export default function CommitteesTab({
     return () => unsub();
   }, []);
 
-  // الاستماع لتعديلات وتكوينات اللجان الدائمية ورؤسائها
+  // الاستماع لتعديلات وتكوينات اللجان الدائمية ورؤسائها وقائمة اللجان المحذوفة
   useEffect(() => {
     const unsub = onSnapshot(
       collection(db, 'permanent_committee_configs'),
@@ -1178,11 +1291,39 @@ export default function CommitteesTab({
       }
     );
 
+    const unsubDeleted = onSnapshot(
+      doc(db, 'system_settings', 'deleted_committees'),
+      (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          if (Array.isArray(data?.ids)) {
+            setDeletedCommitteeIds((prev) => {
+              const merged = Array.from(new Set([...prev, ...data.ids.map((x: any) => String(x || '').trim()).filter(Boolean)]));
+              try {
+                localStorage.setItem(DELETED_COMMITTEES_STORAGE_KEY, JSON.stringify(merged));
+              } catch {}
+              return merged;
+            });
+          }
+        }
+      },
+      () => {}
+    );
+
     // جلب احتياطي من السيرفر لضمان تحميل اللجان الدائمية وتعديلاتها حتى في حال قيود الصلاحيات
     fetch('/api/committees/save')
       .then((res) => res.json())
       .then((data) => {
         if (data && data.success) {
+          if (Array.isArray(data.deletedIds) && data.deletedIds.length > 0) {
+            setDeletedCommitteeIds((prev) => {
+              const merged = Array.from(new Set([...prev, ...data.deletedIds.map((x: any) => String(x || '').trim()).filter(Boolean)]));
+              try {
+                localStorage.setItem(DELETED_COMMITTEES_STORAGE_KEY, JSON.stringify(merged));
+              } catch {}
+              return merged;
+            });
+          }
           if (Array.isArray(data.configs) && data.configs.length > 0) {
             const serverConfigs: Record<string, any> = {};
             data.configs.forEach((cfg: any) => {
@@ -1198,9 +1339,30 @@ export default function CommitteesTab({
           }
           if (Array.isArray(data.committees) && data.committees.length > 0) {
             setFirestoreCommittees((prev) => {
-              const prevMap = new Map((prev || []).map((p) => [p.id, p]));
+              const prevMap = new Map<string, CommitteeItem>();
+              (prev || []).forEach((p) => {
+                if (p && p.id) prevMap.set(p.id, p);
+              });
               data.committees.forEach((c: any) => {
-                if (c && c.id) prevMap.set(c.id, { ...(prevMap.get(c.id) || {}), ...c });
+                if (!c || c.isDeleted === true) return;
+                const cid = String(c.id || c.firestoreDocId || '').trim();
+                if (!cid) return;
+                const syncedFollowup = c.followupInquiries ?? c.ourActions ?? '';
+                const syncedResponse = c.headResponse ?? c.responses ?? '';
+                const normalizedIncoming: CommitteeItem = {
+                  ...c,
+                  id: cid,
+                  seedId: String(c.seedId || c.id || cid).trim(),
+                  firestoreDocId: String(c.firestoreDocId || cid).trim(),
+                  followupInquiries: syncedFollowup,
+                  ourActions: syncedFollowup,
+                  headResponse: syncedResponse,
+                  responses: syncedResponse,
+                };
+                const existing = prevMap.get(cid);
+                if (!existing || getDocTimestampMs(normalizedIncoming) >= getDocTimestampMs(existing)) {
+                  prevMap.set(cid, { ...(existing || {}), ...normalizedIncoming });
+                }
               });
               return Array.from(prevMap.values());
             });
@@ -1210,7 +1372,10 @@ export default function CommitteesTab({
       })
       .catch((err) => console.warn('Fetch /api/committees/save fallback note:', err));
 
-    return () => unsub();
+    return () => {
+      unsub();
+      unsubDeleted();
+    };
   }, []);
 
   // معالجة تصحيحية ذاتية فورية: تنظيف أي سجل يحمل "تم رفع التوصيات" كجهة أو فرع وتصحيحه للهيأة/الفرع الحقيقي
@@ -1223,10 +1388,11 @@ export default function CommitteesTab({
       const batch = writeBatch(db);
       let count = 0;
       for (const d of badDocs) {
-        if (d.id) {
+        const actualDocId = (d as any).firestoreDocId || d.id;
+        if (actualDocId) {
           const members = (d as any)._members || (d.headAndMembers ? [d.headAndMembers] : []);
           const correctEntity = detectCommitteeEntity(members, d.subject);
-          batch.update(doc(db, 'committees', d.id), {
+          batch.update(doc(db, 'committees', actualDocId), {
             workplace: correctEntity,
             updatedAt: new Date().toISOString(),
           });
@@ -1271,7 +1437,7 @@ export default function CommitteesTab({
   }, []);
 
   // دمج اللجان التحقيقية المؤقتة التي تتشابه في رقم وتاريخ الأمر الإداري
-  // بحيث لا ينفصل رئيس اللجنة عن الأعضاء في أسطر مستقلة وتندمج ضمن نفس السلايد
+  // بحيث لا ينفصل رئيس اللجنة عن الأعضاء في أسطر مستقلة وتندمج ضمن نفس السلايد مع الحفاظ التام على تعديلات المستخدم
   const mergeTemporaryItems = useCallback((items: CommitteeItem[]): CommitteeItem[] => {
     const grouped = new Map<string, CommitteeItem[]>();
     const orderKeys: string[] = [];
@@ -1284,7 +1450,8 @@ export default function CommitteesTab({
         .replace(/^المرقم\s*/, '')
         .trim();
       const dt = String(item.orderDate || item.adminOrderDate || '').trim();
-      const key = cleanNo ? `${cleanNo}___${dt}` : (item.id || String(Math.random()));
+      const isRealOrderNo = Boolean(cleanNo && cleanNo !== '-' && cleanNo !== 'بلا' && cleanNo !== 'لا يوجد');
+      const key = isRealOrderNo ? `${cleanNo}___${dt}` : (item.id || `item_${item.seq || Math.random()}`);
       if (!grouped.has(key)) {
         grouped.set(key, []);
         orderKeys.push(key);
@@ -1295,23 +1462,46 @@ export default function CommitteesTab({
     const result: CommitteeItem[] = [];
 
     orderKeys.forEach((key) => {
-      const group = grouped.get(key)!;
+      const rawGroup = grouped.get(key)!;
+      // إزالة أي تكرار لنفس المعرف مع الاحتفاظ بالنسخة الأحدث تعديلاً
+      const uniqueMap = new Map<string, CommitteeItem>();
+      rawGroup.forEach((g) => {
+        const gid = String(g.id || (g as any).seedId || `${g.seq}_${g.subject}`).trim();
+        const ex = uniqueMap.get(gid);
+        if (!ex || getDocTimestampMs(g) >= getDocTimestampMs(ex)) {
+          uniqueMap.set(gid, g);
+        }
+      });
+      const group = Array.from(uniqueMap.values());
+
       if (group.length === 1) {
         result.push(group[0]);
       } else {
+        // ترتيب المجموعة بحيث يكون السجل المعدل مؤخراً هو الأساس (primary)
+        group.sort((a, b) => getDocTimestampMs(b) - getDocTimestampMs(a));
         const primary = group[0];
-        
+        const mergedGroupIds = Array.from(
+          new Set(
+            group
+              .flatMap((g) => [g.id, (g as any).firestoreDocId, (g as any).seedId])
+              .map((x) => String(x || '').trim())
+              .filter(Boolean)
+          )
+        );
+
         let bestSubject = primary.subject || '';
-        for (const it of group) {
-          const s = (it.subject || '').trim();
-          if (s && !['لجنة تحقيقية', 'تشكيل لجنة تحقيقية', 'لجنة تحقيقة'].includes(s)) {
-            bestSubject = s;
-            break;
+        if (!bestSubject || ['لجنة تحقيقية', 'تشكيل لجنة تحقيقية', 'لجنة تحقيقة'].includes(bestSubject.trim())) {
+          for (const it of group) {
+            const s = (it.subject || '').trim();
+            if (s && !['لجنة تحقيقية', 'تشكيل لجنة تحقيقية', 'لجنة تحقيقة'].includes(s)) {
+              bestSubject = s;
+              break;
+            }
           }
         }
 
         const allMembersList: string[] = [];
-        let headName = '';
+        let headName = primary.headName && primary.headName !== '-' ? primary.headName : '';
 
         group.forEach((it) => {
           const text = it.headAndMembers || '';
@@ -1333,42 +1523,55 @@ export default function CommitteesTab({
           headName = allMembersList[0].split('/')[0].trim();
         }
 
-        const combinedMembers = allMembersList.join('\n');
+        const combinedMembers = primary.updatedByName && primary.headAndMembers
+          ? primary.headAndMembers
+          : allMembersList.join('\n');
 
         const combinedActions: string[] = [];
         const combinedResponses: string[] = [];
         group.forEach((it) => {
-          const act = it.ourActions || it.followupInquiries || '';
-          const resp = it.responses || it.headResponse || '';
+          const act = it.followupInquiries || it.ourActions || '';
+          const resp = it.headResponse || it.responses || '';
           if (act && !combinedActions.includes(act)) combinedActions.push(act);
           if (resp && !combinedResponses.includes(resp)) combinedResponses.push(resp);
         });
 
-        const subCases: CommitteeSubCase[] = [];
-        group.forEach((it, idx) => {
-          const s = (it.subject || '').trim();
-          subCases.push({
-            id: `sub_${idx + 1}`,
-            subject: s || 'قضية تابعة للأمر الإداري',
-            status: it.status || 'مستمرة',
-            headAndMembers: it.headAndMembers || combinedMembers,
-            followup: it.ourActions || it.followupInquiries || '',
-            response: it.responses || it.headResponse || '',
-            notes: it.notes || '',
-          });
-        });
+        const finalActions = primary.updatedByName && primary.followupInquiries !== undefined
+          ? primary.followupInquiries
+          : combinedActions.join('\n');
+        const finalResponses = primary.updatedByName && primary.headResponse !== undefined
+          ? primary.headResponse
+          : combinedResponses.join('\n');
+
+        const subCases: CommitteeSubCase[] = Array.isArray(primary.subCases) && primary.subCases.length > 0
+          ? primary.subCases
+          : group.map((it, idx) => {
+              const s = (it.subject || '').trim();
+              return {
+                id: `sub_${idx + 1}`,
+                subject: s || 'قضية تابعة للأمر الإداري',
+                status: it.status || 'مستمرة',
+                headAndMembers: it.headAndMembers || combinedMembers,
+                followup: it.followupInquiries || it.ourActions || '',
+                response: it.headResponse || it.responses || '',
+                notes: it.notes || '',
+              };
+            });
 
         const mergedItem: CommitteeItem = {
           ...primary,
           subject: bestSubject,
           headName: headName || primary.headName || '-',
           headAndMembers: combinedMembers,
-          ourActions: combinedActions.join('\n'),
-          responses: combinedResponses.join('\n'),
+          followupInquiries: finalActions,
+          ourActions: finalActions,
+          headResponse: finalResponses,
+          responses: finalResponses,
           subCases,
           subCasesCount: subCases.length,
-          notes: group.map((g) => g.notes).filter(Boolean).join(' | '),
+          notes: primary.updatedByName ? (primary.notes || '') : group.map((g) => g.notes).filter(Boolean).join(' | '),
           isMergedOrder: true,
+          _mergedGroupIds: mergedGroupIds,
         };
 
         result.push(mergedItem);
@@ -1379,67 +1582,112 @@ export default function CommitteesTab({
   }, []);
 
   const allCommittees: CommitteeItem[] = useMemo(() => {
-    // 1. فهرسة سجلات Firestore بكل المعرفات والمفاتيح الممكنة
+    const deletedSet = new Set<string>(deletedCommitteeIds.map((x) => String(x || '').trim()).filter(Boolean));
+
+    // تصفية سجلات Firestore من أي سجل محذوف
+    const activeFirestoreCommittees = (firestoreCommittees || []).filter(
+      (c) => c && !isCommitteeMarkedDeleted(c, deletedSet)
+    );
+
+    // 1. فهرسة سجلات Firestore بمعرفاتها الدقيقة فقط (دون فهرسة عامة بالتسلسل تمنع التداخل بين اللجان)
     const firestoreById = new Map<string, CommitteeItem>();
     const firestoreBySheetAndSeq = new Map<string, CommitteeItem>();
     const firestoreByPermKeyAndSeq = new Map<string, CommitteeItem>();
-    const firestoreByOrder = new Map<string, CommitteeItem>();
-    const firestoreBySeq = new Map<number, CommitteeItem>();
 
-    firestoreCommittees.forEach((c) => {
+    const putIfNewer = (map: Map<string, CommitteeItem>, key: string, item: CommitteeItem) => {
+      if (!key) return;
+      const existing = map.get(key);
+      if (!existing || getDocTimestampMs(item) >= getDocTimestampMs(existing)) {
+        map.set(key, item);
+      }
+    };
+
+    activeFirestoreCommittees.forEach((c) => {
       if (!c) return;
-      if (c.id) firestoreById.set(c.id, c);
+      if (c.id) putIfNewer(firestoreById, String(c.id).trim(), c);
+      if ((c as any).seedId) putIfNewer(firestoreById, String((c as any).seedId).trim(), c);
+      if ((c as any).firestoreDocId) putIfNewer(firestoreById, String((c as any).firestoreDocId).trim(), c);
+
       const sName = (c.sheetName || '').trim();
       if (sName && c.seq !== undefined) {
-        firestoreBySheetAndSeq.set(`${sName}__${c.seq}`, c);
+        putIfNewer(firestoreBySheetAndSeq, `${sName}__${c.seq}`, c);
       }
       if (c.permanentKey && c.seq !== undefined) {
-        firestoreByPermKeyAndSeq.set(`${c.permanentKey}__${c.seq}`, c);
-      }
-      const ord = String(c.orderNumber || c.adminOrderNumber || '').trim();
-      const dt = String(c.orderDate || c.adminOrderDate || '').trim();
-      if (ord) {
-        firestoreByOrder.set(`${ord}___${dt}`, c);
-      }
-      const seqNum = typeof c.seq === 'number' ? c.seq : parseInt(String(c.seq), 10);
-      if (!isNaN(seqNum)) {
-        firestoreBySeq.set(seqNum, c);
+        putIfNewer(firestoreByPermKeyAndSeq, `${c.permanentKey}__${c.seq}`, c);
       }
     });
 
     const usedFirestoreIds = new Set<string>();
+    const markUsed = (c: CommitteeItem) => {
+      if (c.id) usedFirestoreIds.add(String(c.id).trim());
+      if ((c as any).seedId) usedFirestoreIds.add(String((c as any).seedId).trim());
+      if ((c as any).firestoreDocId) usedFirestoreIds.add(String((c as any).firestoreDocId).trim());
+    };
 
-    // 2. تحديث بذور اللجان المعتمدة بتعديلات المستخدم في Firestore فوراً وبلا تأخير
-    const updatedSeed: CommitteeItem[] = seedCommittees.map((sc) => {
+    const normalizeCommitteeFields = (base: CommitteeItem, override?: CommitteeItem): CommitteeItem => {
+      const merged = override ? { ...base, ...override } : { ...base };
+      const canonicalId = String(
+        base.id || override?.id || (override as any)?.seedId || `comm_${merged.permanentKey || 'temp'}_${merged.seq || '0'}`
+      ).trim();
+
+      const followupVal =
+        override?.followupInquiries !== undefined && override.followupInquiries !== ''
+          ? override.followupInquiries
+          : override?.ourActions !== undefined && override.ourActions !== ''
+          ? override.ourActions
+          : override?.updatedByName && override?.followupInquiries !== undefined
+          ? override.followupInquiries
+          : (base.followupInquiries ?? (base as any).ourActions ?? '');
+
+      const responseVal =
+        override?.headResponse !== undefined && override.headResponse !== ''
+          ? override.headResponse
+          : override?.responses !== undefined && override.responses !== ''
+          ? override.responses
+          : override?.updatedByName && override?.headResponse !== undefined
+          ? override.headResponse
+          : (base.headResponse ?? (base as any).responses ?? '');
+
+      return {
+        ...merged,
+        id: canonicalId,
+        seedId: String(base.id || (override as any)?.seedId || canonicalId).trim(),
+        firestoreDocId: String((override as any)?.firestoreDocId || override?.id || canonicalId).trim(),
+        sheetName: override?.sheetName || base.sheetName,
+        permanentKey: override?.permanentKey || base.permanentKey,
+        isPermanent: override?.isPermanent !== undefined ? override.isPermanent : base.isPermanent,
+        headAndMembers: override?.headAndMembers !== undefined && override.headAndMembers !== '' ? override.headAndMembers : (base.headAndMembers || ''),
+        followupInquiries: followupVal,
+        ourActions: followupVal,
+        headResponse: responseVal,
+        responses: responseVal,
+        subCases: Array.isArray(override?.subCases) ? override!.subCases : (base.subCases || []),
+      };
+    };
+
+    // 2. تحديث بذور اللجان المعتمدة (غير المحذوفة) بتعديلات المستخدم في Firestore فوراً وبلا تأخير
+    const updatedSeed: CommitteeItem[] = [];
+    seedCommittees.forEach((sc) => {
+      if (isCommitteeMarkedDeleted(sc, deletedSet)) return;
+
       const sName = (sc.sheetName || '').trim();
-      const ord = String(sc.orderNumber || sc.adminOrderNumber || '').trim();
-      const dt = String(sc.orderDate || sc.adminOrderDate || '').trim();
       const scSeq = typeof sc.seq === 'number' ? sc.seq : parseInt(String(sc.seq), 10);
 
       const fsMatch =
-        (sc.id && firestoreById.get(sc.id)) ||
-        (sc.permanentKey && !isNaN(scSeq) && firestoreByPermKeyAndSeq.get(`${sc.permanentKey}__${scSeq}`)) ||
-        (sName && !isNaN(scSeq) && firestoreBySheetAndSeq.get(`${sName}__${scSeq}`)) ||
-        (!isNaN(scSeq) && firestoreBySeq.get(scSeq)) ||
-        (ord && firestoreByOrder.get(`${ord}___${dt}`));
+        (sc.id && firestoreById.get(String(sc.id).trim())) ||
+        (sc.permanentKey && !isNaN(scSeq) ? firestoreByPermKeyAndSeq.get(`${sc.permanentKey}__${scSeq}`) : undefined) ||
+        (sName && !isNaN(scSeq) ? firestoreBySheetAndSeq.get(`${sName}__${scSeq}`) : undefined);
 
       if (fsMatch) {
-        if (fsMatch.id) usedFirestoreIds.add(fsMatch.id);
-        return {
-          ...sc,
-          ...fsMatch,
-          id: fsMatch.id || sc.id,
-          sheetName: fsMatch.sheetName || sc.sheetName,
-          permanentKey: fsMatch.permanentKey || sc.permanentKey,
-          isPermanent: fsMatch.isPermanent !== undefined ? fsMatch.isPermanent : sc.isPermanent,
-          headAndMembers: fsMatch.headAndMembers || sc.headAndMembers,
-          subCases: (fsMatch.subCases && fsMatch.subCases.length > 0) ? fsMatch.subCases : sc.subCases,
-        };
+        if (isCommitteeMarkedDeleted(fsMatch, deletedSet)) return;
+        markUsed(fsMatch);
+        updatedSeed.push(normalizeCommitteeFields(sc, fsMatch));
+      } else {
+        updatedSeed.push(normalizeCommitteeFields(sc));
       }
-      return sc;
     });
 
-    // 3. عزل اللجان الدائمية المعتمدة (121 قضية فقط) والأوامر التحقيقية المؤقتة
+    // 3. عزل اللجان الدائمية المعتمدة والأوامر التحقيقية المؤقتة
     const permItems: CommitteeItem[] = [];
     const tempItems: CommitteeItem[] = [];
 
@@ -1451,32 +1699,40 @@ export default function CommitteesTab({
       }
     });
 
-    // إضافة أي قضايا دائمية أو أوامر إدارية جديدة أضافها المستخدم يدوياً في Firestore وتحديث القديم إن تطابق
-    firestoreCommittees.forEach((fc) => {
-      if (!fc || !fc.id || usedFirestoreIds.has(fc.id)) return;
-      if (isPermanentCommitteeItem(fc)) {
-        const pIdx = permItems.findIndex((p) =>
-          (p.id && p.id === fc.id) ||
-          (p.permanentKey && fc.permanentKey && p.permanentKey === fc.permanentKey && p.seq === fc.seq) ||
-          (p.seq !== undefined && fc.seq !== undefined && p.seq === fc.seq && (p.name === fc.name || p.subject === fc.subject))
+    // إضافة أي قضايا دائمية أو أوامر إدارية جديدة أضافها المستخدم يدوياً في Firestore
+    activeFirestoreCommittees.forEach((fc) => {
+      if (!fc || !fc.id) return;
+      if (
+        usedFirestoreIds.has(String(fc.id).trim()) ||
+        ((fc as any).seedId && usedFirestoreIds.has(String((fc as any).seedId).trim())) ||
+        ((fc as any).firestoreDocId && usedFirestoreIds.has(String((fc as any).firestoreDocId).trim()))
+      ) {
+        return;
+      }
+      markUsed(fc);
+      const normFc = normalizeCommitteeFields(fc, fc);
+
+      if (isPermanentCommitteeItem(normFc)) {
+        const pIdx = permItems.findIndex(
+          (p) =>
+            (p.id && p.id === normFc.id) ||
+            (p.permanentKey && normFc.permanentKey && p.permanentKey === normFc.permanentKey && String(p.seq) === String(normFc.seq) && p.subject === normFc.subject)
         );
         if (pIdx !== -1) {
-          permItems[pIdx] = { ...permItems[pIdx], ...fc };
+          if (getDocTimestampMs(normFc) >= getDocTimestampMs(permItems[pIdx])) {
+            permItems[pIdx] = normalizeCommitteeFields(permItems[pIdx], normFc);
+          }
         } else {
-          permItems.push(fc);
+          permItems.push(normFc);
         }
       } else {
-        const ord = String(fc.orderNumber || fc.adminOrderNumber || '').trim();
-        const dt = String(fc.orderDate || fc.adminOrderDate || '').trim();
-        const tIdx = tempItems.findIndex((t) => {
-          const tOrd = String(t.orderNumber || t.adminOrderNumber || '').trim();
-          const tDt = String(t.orderDate || t.adminOrderDate || '').trim();
-          return (fc.id && t.id === fc.id) || (ord && tOrd === ord && tDt === dt) || (t.seq !== undefined && fc.seq !== undefined && t.seq === fc.seq && t.name === fc.name);
-        });
+        const tIdx = tempItems.findIndex((t) => t.id && t.id === normFc.id);
         if (tIdx !== -1) {
-          tempItems[tIdx] = { ...tempItems[tIdx], ...fc };
+          if (getDocTimestampMs(normFc) >= getDocTimestampMs(tempItems[tIdx])) {
+            tempItems[tIdx] = normalizeCommitteeFields(tempItems[tIdx], normFc);
+          }
         } else {
-          tempItems.push(fc);
+          tempItems.push(normFc);
         }
       }
     });
@@ -1492,7 +1748,7 @@ export default function CommitteesTab({
       }
       return c;
     });
-  }, [firestoreCommittees, isPermanentCommitteeItem, mergeTemporaryItems]);
+  }, [firestoreCommittees, deletedCommitteeIds, isPermanentCommitteeItem, mergeTemporaryItems]);
 
   // اللجنة المحددة لعرض مخطط ومسار تقدم العمل (قطار المراحل الستة)
   const currentWorkflowItem = useMemo(() => {
@@ -1739,8 +1995,11 @@ export default function CommitteesTab({
           }
         }
 
-        // مزامنة فورية لبيانات رئيس اللجنة داخل كائن القضية إذا كانت هناك إعدادات مخصصة
-        const syncedCase = cfg
+        // مزامنة فورية لبيانات رئيس اللجنة داخل كائن القضية إذا كانت هناك إعدادات مخصصة أحدث من تعديل القضية الفردي
+        const cTime = getDocTimestampMs(c);
+        const cfgTime = getDocTimestampMs(cfg);
+        const useCfgOverride = Boolean(cfg && (!cTime || cfgTime >= cTime));
+        const syncedCase = useCfgOverride
           ? {
               ...c,
               headName: cfg.headName && cfg.headName !== '-' ? cfg.headName : c.headName,
@@ -2128,16 +2387,24 @@ export default function CommitteesTab({
         updatedAt: new Date().toISOString(),
       };
 
-      const docId = subCaseModalCommittee.id || doc(collection(db, 'committees')).id;
+      const docId = String(subCaseModalCommittee.id || (subCaseModalCommittee as any).seedId || doc(collection(db, 'committees')).id).trim();
+      const firestoreDocId = String((subCaseModalCommittee as any).firestoreDocId || docId).trim();
       const fullDoc = {
         ...subCaseModalCommittee,
         ...payload,
         id: docId,
+        seedId: String((subCaseModalCommittee as any).seedId || docId).trim(),
+        firestoreDocId: docId,
       };
 
       // 1. تحديث الحالة والكاش فوراً لحظياً دون انتظار
       setFirestoreCommittees((prev) => {
-        const idx = prev.findIndex((p) => (p.id && p.id === docId) || (p.seq !== undefined && p.seq === fullDoc.seq));
+        const idx = prev.findIndex(
+          (p) =>
+            (p.id && p.id === docId) ||
+            ((p as any).seedId && (p as any).seedId === docId) ||
+            ((p as any).firestoreDocId && (p as any).firestoreDocId === firestoreDocId)
+        );
         const next = [...prev];
         if (idx !== -1) {
           next[idx] = { ...next[idx], ...fullDoc };
@@ -2169,10 +2436,11 @@ export default function CommitteesTab({
       // 2. الحفظ في قاعدة البيانات بالخلفية
       Promise.allSettled([
         setDoc(doc(db, 'committees', docId), fullDoc, { merge: true }),
+        ...(firestoreDocId && firestoreDocId !== docId ? [deleteDoc(doc(db, 'committees', firestoreDocId))] : []),
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'save_item', item: fullDoc, docId }),
+          body: JSON.stringify({ action: 'save_item', item: fullDoc, docId, firestoreDocId }),
         }),
         logActivity(
           dbUser || user,
@@ -2195,19 +2463,29 @@ export default function CommitteesTab({
         const updatedSubs = currentSubCases.filter((s) => s.id !== subCaseId);
         const payload = { subCases: updatedSubs, updatedAt: new Date().toISOString() };
 
-        const docId = committee.id || doc(collection(db, 'committees')).id;
+        const docId = String(committee.id || (committee as any).seedId || doc(collection(db, 'committees')).id).trim();
+        const firestoreDocId = String((committee as any).firestoreDocId || docId).trim();
         const fullDoc = {
           ...committee,
           ...payload,
           id: docId,
+          seedId: String((committee as any).seedId || docId).trim(),
+          firestoreDocId: docId,
         };
 
         // 1. تحديث الحالة فوراً وحذفها من الشاشة
         setFirestoreCommittees((prev) => {
-          const idx = prev.findIndex((p) => (p.id && p.id === docId) || (p.seq !== undefined && p.seq === fullDoc.seq));
+          const idx = prev.findIndex(
+            (p) =>
+              (p.id && p.id === docId) ||
+              ((p as any).seedId && (p as any).seedId === docId) ||
+              ((p as any).firestoreDocId && (p as any).firestoreDocId === firestoreDocId)
+          );
           const next = [...prev];
           if (idx !== -1) {
             next[idx] = { ...next[idx], ...fullDoc };
+          } else {
+            next.unshift(fullDoc);
           }
           try {
             localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(next));
@@ -2220,10 +2498,11 @@ export default function CommitteesTab({
         // 2. الحفظ في الخلفية
         Promise.allSettled([
           setDoc(doc(db, 'committees', docId), fullDoc, { merge: true }),
+          ...(firestoreDocId && firestoreDocId !== docId ? [deleteDoc(doc(db, 'committees', firestoreDocId))] : []),
           fetch('/api/committees/save', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'save_item', item: fullDoc, docId }),
+            body: JSON.stringify({ action: 'save_item', item: fullDoc, docId, firestoreDocId }),
           }),
           logActivity(
             dbUser || user,
@@ -2237,6 +2516,118 @@ export default function CommitteesTab({
         globalShowAlert('حدث خطأ أثناء حذف القضية', 'error');
       }
     });
+  };
+
+  // دالة مركزية موحدة لحذف أي لجنة أو قضية نهائياً (من الواجهة، الكاش، البذور المعتمدة، وFirestore)
+  const executeDeleteCommitteeItem = async (
+    targetItem: CommitteeItem,
+    options?: {
+      toastText?: string;
+      activityType?: string;
+      activityDesc?: string;
+      permanentKey?: string;
+    }
+  ) => {
+    const docId = String(targetItem.id || '').trim();
+    const firestoreDocId = String((targetItem as any).firestoreDocId || '').trim();
+    const seedId = String((targetItem as any).seedId || targetItem.id || '').trim();
+    const mergedDocIds: string[] = Array.isArray((targetItem as any)._mergedGroupIds)
+      ? (targetItem as any)._mergedGroupIds.map((x: any) => String(x || '').trim()).filter(Boolean)
+      : [];
+    const permKey = String(options?.permanentKey || targetItem.permanentKey || '').trim();
+    const sheetStr = String(targetItem.sheetName || '').trim();
+    const seqVal = targetItem.seq !== undefined && targetItem.seq !== null ? String(targetItem.seq).trim() : '';
+
+    const keysToDelete = Array.from(
+      new Set(
+        [
+          docId,
+          firestoreDocId,
+          seedId,
+          ...mergedDocIds,
+          permKey && seqVal ? `perm_${permKey}_${seqVal}` : '',
+          !permKey && sheetStr && seqVal ? `sheet_${sheetStr}_${seqVal}` : '',
+        ].filter(Boolean)
+      )
+    );
+
+    const deleteKeySet = new Set<string>(keysToDelete);
+
+    // 1. تسجيل المعرفات كمحذوفة فوراً في الذاكرة و localStorage لمنع عودة السجل من seedCommittees
+    let updatedDeletedIdsList: string[] = [];
+    setDeletedCommitteeIds((prev) => {
+      const merged = Array.from(new Set([...prev, ...keysToDelete]));
+      updatedDeletedIdsList = merged;
+      try {
+        localStorage.setItem(DELETED_COMMITTEES_STORAGE_KEY, JSON.stringify(merged));
+      } catch {}
+      return merged;
+    });
+
+    // 2. إزالة السجل فوراً من حالة firestoreCommittees والكاش المحلي
+    setFirestoreCommittees((prev) => {
+      const next = prev.filter((p) => {
+        if (!p) return false;
+        if (isCommitteeMarkedDeleted(p, deleteKeySet)) return false;
+        if (permKey && seqVal && p.permanentKey === permKey && String(p.seq) === seqVal && p.subject === targetItem.subject) return false;
+        if (!permKey && sheetStr && seqVal && String(p.sheetName || '').trim() === sheetStr && String(p.seq) === seqVal && p.subject === targetItem.subject) return false;
+        return true;
+      });
+      try {
+        localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    // تنظيف النوافذ الجانبية أو القطار إن كانت تشير للسجل المحذوف
+    setTrainCommittee((prev) => (prev && isCommitteeMarkedDeleted(prev, deleteKeySet) ? null : prev));
+    setSelectedDetail((prev) => (prev && isCommitteeMarkedDeleted(prev, deleteKeySet) ? null : prev));
+    setSelectedWorkflowItem((prev) => (prev && isCommitteeMarkedDeleted(prev, deleteKeySet) ? null : prev));
+    setSlideDrawerItem((prev) => (prev && isCommitteeMarkedDeleted(prev, deleteKeySet) ? null : prev));
+
+    showToast(options?.toastText || 'تم حذف السجل نهائياً من النظام بنجاح', 'success');
+
+    // 3. الحذف الفعلي المتزامن من Firestore والسيرفر وتوثيق المعرفات المحذوفة
+    const docIdsToRemoveFromCollection = Array.from(
+      new Set([docId, firestoreDocId, seedId, ...mergedDocIds].filter(Boolean))
+    );
+
+    await Promise.allSettled([
+      ...docIdsToRemoveFromCollection.map((idToDel) => deleteDoc(doc(db, 'committees', idToDel))),
+      setDoc(
+        doc(db, 'system_settings', 'deleted_committees'),
+        {
+          ids: updatedDeletedIdsList.length > 0 ? updatedDeletedIdsList : keysToDelete,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      ),
+      fetch('/api/committees/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete_item',
+          docId: docId || firestoreDocId || seedId,
+          firestoreDocId,
+          seedId,
+          mergedDocIds,
+          permanentKey: permKey,
+          sheetName: sheetStr,
+          seq: targetItem.seq,
+          subject: targetItem.subject || '',
+        }),
+      }),
+      logActivity(
+        dbUser || user,
+        options?.activityType || 'حذف لجنة / قضية',
+        options?.activityDesc || `تم حذف (${targetItem.name || targetItem.subject || 'لجنة'}) نهائياً من النظام`,
+        {
+          committeeId: docId || firestoreDocId || seedId,
+          permanentKey: permKey,
+          workplace: targetItem.workplace || '',
+        }
+      ),
+    ]);
   };
 
   // حذف قضية من سجل اللجان التحقيقية الدائمية مع التأكيد وتسجيل الحركة في سجل العمليات
@@ -2257,44 +2648,12 @@ export default function CommitteesTab({
       `هل أنت متأكد من حذف هذه القضية التحقيقية نهائياً من سجل اللجنة؟\n\n📌 القضية: ${caseTitle}\n${refNumText}\nاللجنة: ${group.title}\n\n⚠️ سيتم حذفها وسحبها من النظام وسجل العمليات.`,
       async () => {
         try {
-          const docId = caseItem.id;
-
-          // 1. تحديث الحالة المحلية وفلترة القضية المحذوفة فوراً بلحظتها
-          setFirestoreCommittees((prev) => {
-            const next = prev.filter(
-              (p) =>
-                !(p.id && docId && p.id === docId) &&
-                !(p.seq !== undefined && caseItem.seq !== undefined && p.seq === caseItem.seq && p.subject === caseItem.subject)
-            );
-            try {
-              localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(next));
-            } catch {}
-            return next;
+          await executeDeleteCommitteeItem(caseItem, {
+            toastText: 'تم حذف القضية التحقيقية وسحبها من سجل اللجنة فوراً',
+            activityType: 'حذف قضية في لجنة دائمية',
+            activityDesc: `تم حذف القضية: ${caseTitle} ${refNumText} من ${group.title}`,
+            permanentKey: group.key,
           });
-
-          showToast('تم حذف القضية التحقيقية وسحبها من سجل اللجنة فوراً', 'success');
-
-          // 2. المزامنة بالخلفية
-          if (docId) {
-            Promise.allSettled([
-              fetch('/api/committees/save', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'delete_item', docId }),
-              }),
-              deleteDoc(doc(db, 'committees', docId)),
-              logActivity(
-                dbUser || user,
-                'حذف قضية في لجنة دائمية',
-                `تم حذف القضية: ${caseTitle} ${refNumText} من ${group.title}`,
-                {
-                  committeeId: docId || '',
-                  permanentKey: group.key,
-                  workplace: caseItem.workplace || '',
-                }
-              )
-            ]).catch((bgErr) => console.warn('Delete perm case note:', bgErr));
-          }
         } catch (error: any) {
           console.error('Error deleting permanent case:', error);
           globalShowAlert(`حدث خطأ أثناء حذف القضية: ${error?.message || ''}`, 'error');
@@ -2312,8 +2671,8 @@ export default function CommitteesTab({
       const item = allCommittees.find((x) => x.id === committeeId);
       if (!item) return;
 
-      let updatedFollowups = item.followupInquiries || '';
-      let updatedResponses = item.headResponse || '';
+      let updatedFollowups = item.followupInquiries || item.ourActions || '';
+      let updatedResponses = item.headResponse || item.responses || '';
 
       if (actionType === 'followup') {
         updatedFollowups = updatedFollowups ? `${updatedFollowups}\n${actionText.trim()}` : actionText.trim();
@@ -2323,25 +2682,37 @@ export default function CommitteesTab({
 
       const payload: any = {
         followupInquiries: updatedFollowups,
+        ourActions: updatedFollowups,
         headResponse: updatedResponses,
+        responses: updatedResponses,
+        updatedByName: currentDataEntrantName,
         updatedAt: new Date().toISOString(),
       };
 
       if (newStatus && newStatus !== 'unchanged') {
         payload.status = newStatus;
         payload.statusRaw = newStatus;
+        payload._statusManuallyEdited = true;
       }
 
-      const docId = item.id || doc(collection(db, 'committees')).id;
+      const docId = String(item.id || (item as any).seedId || doc(collection(db, 'committees')).id).trim();
+      const firestoreDocId = String((item as any).firestoreDocId || docId).trim();
       const fullDoc = {
         ...item,
         ...payload,
         id: docId,
+        seedId: String((item as any).seedId || docId).trim(),
+        firestoreDocId: docId,
       };
 
       // 1. تحديث الحالة فوراً بالواجهة والكاش
       setFirestoreCommittees((prev) => {
-        const idx = prev.findIndex((p) => (p.id && p.id === docId) || (p.seq !== undefined && p.seq === fullDoc.seq));
+        const idx = prev.findIndex(
+          (p) =>
+            (p.id && p.id === docId) ||
+            ((p as any).seedId && (p as any).seedId === docId) ||
+            ((p as any).firestoreDocId && (p as any).firestoreDocId === firestoreDocId)
+        );
         const next = [...prev];
         if (idx !== -1) {
           next[idx] = { ...next[idx], ...fullDoc };
@@ -2361,10 +2732,11 @@ export default function CommitteesTab({
       // 2. الحفظ بالخلفية
       Promise.allSettled([
         setDoc(doc(db, 'committees', docId), fullDoc, { merge: true }),
+        ...(firestoreDocId && firestoreDocId !== docId ? [deleteDoc(doc(db, 'committees', firestoreDocId))] : []),
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'save_item', item: fullDoc, docId }),
+          body: JSON.stringify({ action: 'save_item', item: fullDoc, docId, firestoreDocId }),
         })
       ]).catch((bgErr) => console.warn('Action background save note:', bgErr));
     } catch (err) {
@@ -2694,9 +3066,19 @@ export default function CommitteesTab({
             let addCount = 0;
 
             for (const c of seedCommittees) {
-              const newRef = doc(collection(db, 'committees'));
+              const docId = c.id ? String(c.id).trim() : doc(collection(db, 'committees')).id;
+              const newRef = doc(db, 'committees', docId);
+              const syncedFollowup = c.followupInquiries ?? (c as any).ourActions ?? '';
+              const syncedResponse = c.headResponse ?? (c as any).responses ?? '';
               currentAddBatch.set(newRef, {
                 ...c,
+                id: docId,
+                seedId: docId,
+                followupInquiries: syncedFollowup,
+                ourActions: syncedFollowup,
+                headResponse: syncedResponse,
+                responses: syncedResponse,
+                isDeleted: false,
                 updatedAt: new Date().toISOString(),
                 importedAt: serverTimestamp(),
               });
@@ -2711,7 +3093,10 @@ export default function CommitteesTab({
             await Promise.all(addBatches);
           }
 
+          await setDoc(doc(db, 'system_settings', 'deleted_committees'), { ids: [], updatedAt: new Date().toISOString() }).catch(() => {});
+          setDeletedCommitteeIds([]);
           try {
+            localStorage.removeItem(DELETED_COMMITTEES_STORAGE_KEY);
             localStorage.removeItem(STORAGE_CACHE_KEY);
             localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(seedCommittees));
           } catch {}
@@ -3429,7 +3814,9 @@ export default function CommitteesTab({
       status: caseStatus,
       statusRaw: caseStatus,
       followupInquiries: followupInquiries,
+      ourActions: followupInquiries,
       headResponse: headResponse,
+      responses: headResponse,
       legalRecommendations: legalRecs,
       notes: notes,
       userId: user?.uid || '',
@@ -3542,11 +3929,16 @@ export default function CommitteesTab({
         updatedAt: new Date().toISOString(),
       };
 
-      // 2. تحديث القضايا فوراً في الذاكرة والكاش دون أي تأخير
+        // 2. تحديث القضايا فوراً في الذاكرة والكاش دون أي تأخير
       if (syncAllCases && matchingCases.length > 0) {
         setFirestoreCommittees((prev) => {
           const next = prev.map((c) => {
-            const isMatch = matchingCases.some((m) => (m.id && m.id === c.id) || (m.seq !== undefined && m.seq === c.seq && m.name === c.name));
+            const isMatch = matchingCases.some(
+              (m) =>
+                (m.id && m.id === c.id) ||
+                ((m as any).seedId && (m as any).seedId === (c as any).seedId) ||
+                (m.permanentKey && m.permanentKey === c.permanentKey && String(m.seq) === String(c.seq))
+            );
             if (isMatch) {
               return {
                 ...c,
@@ -3558,7 +3950,12 @@ export default function CommitteesTab({
 
           // إضافة أي قضايا كانت ضمن matchingCases ولم تكن بعد في firestoreCommittees
           matchingCases.forEach((m) => {
-            const alreadyInNext = next.some((c) => (c.id && m.id && c.id === m.id) || (c.seq !== undefined && m.seq !== undefined && c.seq === m.seq));
+            const alreadyInNext = next.some(
+              (c) =>
+                (c.id && m.id && c.id === m.id) ||
+                ((c as any).seedId && (m as any).seedId && (c as any).seedId === (m as any).seedId) ||
+                (c.permanentKey && m.permanentKey && c.permanentKey === m.permanentKey && String(c.seq) === String(m.seq))
+            );
             if (!alreadyInNext) {
               next.push({ ...m, ...updatePayload });
             }
@@ -5811,7 +6208,7 @@ export default function CommitteesTab({
                               </button>
 
                               {/* 6. حذف اللجنة (متاح لموظفي ومنتسبي شعبة اللوجستية والمخولين) */}
-                              {canDeleteTemporaryCommittee && c.id && (
+                              {canDeleteTemporaryCommittee && (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -5820,38 +6217,11 @@ export default function CommitteesTab({
                                     globalShowConfirm(
                                       `هل أنت متأكد من حذف اللجنة "${cTitle}" نهائياً من النظام؟\n\n📌 التفاصيل: رقم الأمر (${cOrder}) - جهة العمل (${c.workplace || '-'})\n⚠️ سيتم حذف اللجنة وكافة بياناتها نهائياً وتوثيق الإجراء في سجل العمليات.`,
                                       async () => {
-                                        try {
-                                          const docId = c.id!;
-                                          // 1. حذف فوري ولحظي من الواجهة والكاش دون أي تأخير
-                                          setFirestoreCommittees((prev) => {
-                                            const next = prev.filter((p) => p.id !== docId && p.seq !== c.seq);
-                                            try {
-                                              localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(next));
-                                            } catch {}
-                                            return next;
-                                          });
-
-                                          showToast('تم حذف اللجنة بنجاح', 'success');
-
-                                          // 2. الحذف المزدوج من Firestore والخادم وسجل العمليات
-                                          await Promise.allSettled([
-                                            deleteDoc(doc(db, 'committees', docId)),
-                                            fetch('/api/committees/save', {
-                                              method: 'POST',
-                                              headers: { 'Content-Type': 'application/json' },
-                                              body: JSON.stringify({ action: 'delete_item', docId }),
-                                            }),
-                                            logActivity(
-                                              dbUser || user,
-                                              'حذف لجنة مؤقتة',
-                                              `تم حذف اللجنة المؤقتة (${cTitle}) برقم أمر (${cOrder}) لجهة (${c.workplace || '-'}) من قبل موظف شعبة اللوجستية`,
-                                              { committeeId: docId, workplace: c.workplace, category: 'لجان وأوامر' }
-                                            ),
-                                          ]);
-                                        } catch (delErr) {
-                                          console.error('Delete committee error:', delErr);
-                                          globalShowAlert('حدث خطأ أثناء حذف اللجنة', 'error');
-                                        }
+                                        await executeDeleteCommitteeItem(c, {
+                                          toastText: 'تم حذف اللجنة بنجاح',
+                                          activityType: 'حذف لجنة مؤقتة',
+                                          activityDesc: `تم حذف اللجنة المؤقتة (${cTitle}) برقم أمر (${cOrder}) لجهة (${c.workplace || '-'}) من قبل موظف شعبة اللوجستية`,
+                                        });
                                       }
                                     );
                                   }}
@@ -7323,6 +7693,8 @@ export default function CommitteesTab({
                     name: form.name.value,
                     orderNumber: orderNum,
                     orderDate: orderDt,
+                    adminOrderNumber: orderNum,
+                    adminOrderDate: orderDt,
                     orderYear: formYear,
                     orderMonth: formMonth,
                     monthSection: formMonthSection,
@@ -7335,13 +7707,17 @@ export default function CommitteesTab({
                     division: getDivisionKeyFromWorkplace(formWorkplace),
                     divisionName: DIVISION_BRANCH_MAP[getDivisionKeyFromWorkplace(formWorkplace)]?.divisionName || '',
                     status: form.status.value,
+                    statusRaw: form.status.value,
+                    _statusManuallyEdited: true,
                     legalRecommendations: form.legalRecommendations.value,
                     dgApproval: form.dgApproval.value,
                     orderIssued: form.orderIssued?.value || '',
                     completionReportDate: form.completionReportDate?.value || '',
                     delayReasons: form.delayReasons?.value || '',
                     followupInquiries: form.followupInquiries.value,
+                    ourActions: form.followupInquiries.value,
                     headResponse: form.headResponse.value,
+                    responses: form.headResponse.value,
                     notes: form.notes?.value || '',
                     subCases: editingItem?.subCases || [],
                     dataEntryName: formEntrant,
@@ -7375,10 +7751,18 @@ export default function CommitteesTab({
 
                   try {
                     const docId = editingItem?.id || doc(collection(db, 'committees')).id;
+                    const oldFirestoreDocId = String((editingItem as any)?.firestoreDocId || '').trim();
+                    const seedId = String((editingItem as any)?.seedId || editingItem?.id || docId).trim();
+                    const mergedGroupIds: string[] = Array.isArray((editingItem as any)?._mergedGroupIds)
+                      ? (editingItem as any)._mergedGroupIds
+                      : [];
+
                     const fullItem: CommitteeItem = {
                       ...(editingItem || {}),
                       ...payload,
                       id: docId,
+                      seedId,
+                      firestoreDocId: docId,
                     };
 
                     // 1. التحديث اللحظي الفوري للواجهة ومحرك الحالة (Optimistic UI) قبل أي طلب شبكة
@@ -7387,6 +7771,7 @@ export default function CommitteesTab({
                       const idx = next.findIndex(
                         (p) => (p.id && docId && p.id === docId) ||
                                (editingItem?.id && p.id === editingItem.id) ||
+                               (oldFirestoreDocId && ((p as any).firestoreDocId === oldFirestoreDocId || p.id === oldFirestoreDocId)) ||
                                (p.permanentKey && fullItem.permanentKey && p.permanentKey === fullItem.permanentKey && (p.seq === fullItem.seq || p.name === editingItem?.name || p.subject === editingItem?.subject)) ||
                                (p.seq !== undefined && fullItem.seq !== undefined && p.seq === fullItem.seq && p.sheetName === fullItem.sheetName)
                       );
@@ -7395,10 +7780,23 @@ export default function CommitteesTab({
                       } else {
                         next.unshift(fullItem);
                       }
+                      // إزالة أي نسخ مكررة قديمة بنفس المجموعة المدمجة
+                      const filtered = next.filter((p, i) => {
+                        if (i === (idx !== -1 ? idx : 0)) return true;
+                        const pId = String(p.id || '').trim();
+                        const pFsId = String((p as any).firestoreDocId || '').trim();
+                        if (oldFirestoreDocId && oldFirestoreDocId !== docId && (pId === oldFirestoreDocId || pFsId === oldFirestoreDocId)) {
+                          return false;
+                        }
+                        if (mergedGroupIds.length > 0 && pId !== docId && (mergedGroupIds.includes(pId) || (pFsId && mergedGroupIds.includes(pFsId)))) {
+                          return false;
+                        }
+                        return true;
+                      });
                       try {
-                        localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(next));
+                        localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(filtered));
                       } catch {}
-                      return next;
+                      return filtered;
                     });
 
                     setTrainCommittee((prev) => (prev && (prev.id === docId || prev.seq === fullItem.seq) ? { ...prev, ...fullItem } : prev));
@@ -7417,7 +7815,7 @@ export default function CommitteesTab({
                     });
 
                     // 2. المزامنة بالخلفية دون أي تعطيل للواجهة
-                    Promise.allSettled([
+                    const bgOps: Promise<any>[] = [
                       setDoc(doc(db, 'committees', docId), {
                         ...fullItem,
                         createdAt: editingItem?.createdAt || serverTimestamp(),
@@ -7426,15 +7824,27 @@ export default function CommitteesTab({
                       fetch('/api/committees/save', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ action: 'save_item', item: fullItem, docId }),
+                        body: JSON.stringify({
+                          action: 'save_item',
+                          item: fullItem,
+                          docId,
+                          firestoreDocId: oldFirestoreDocId || docId,
+                          seedId,
+                        }),
                       }),
                       logActivity(
                         dbUser || user,
                         editingItem ? 'تعديل لجنة' : 'إضافة لجنة',
                         `تم ${editingItem ? 'تعديل بيانات' : 'إضافة'} اللجنة: ${payload.name || payload.subject} (رقم الأمر: ${payload.orderNumber || '-'})`,
                         { committeeId: docId, workplace: formWorkplace }
-                      )
-                    ]).catch((bgErr) => console.warn('Background save committee warning:', bgErr));
+                      ),
+                    ];
+
+                    if (oldFirestoreDocId && oldFirestoreDocId !== docId) {
+                      bgOps.push(deleteDoc(doc(db, 'committees', oldFirestoreDocId)).catch(() => {}));
+                    }
+
+                    Promise.allSettled(bgOps).catch((bgErr) => console.warn('Background save committee warning:', bgErr));
                   } catch (err) {
                     console.error('Error saving committee, saving locally:', err);
                     const docId = editingItem?.id || `comm_local_${Date.now()}`;
@@ -7689,7 +8099,7 @@ export default function CommitteesTab({
                     <textarea
                       name="followupInquiries"
                       rows={2}
-                      defaultValue={editingItem?.followupInquiries || ''}
+                      defaultValue={editingItem?.followupInquiries || (editingItem as any)?.ourActions || ''}
                       placeholder="كتب المتابعة، الاستفسارات، الإجراءات..."
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                     />
@@ -7700,7 +8110,7 @@ export default function CommitteesTab({
                     <textarea
                       name="headResponse"
                       rows={2}
-                      defaultValue={editingItem?.headResponse || ''}
+                      defaultValue={editingItem?.headResponse || (editingItem as any)?.responses || ''}
                       placeholder="إجابة رئيس اللجنة، مواقف الإنجاز..."
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
                     />
@@ -7776,51 +8186,18 @@ export default function CommitteesTab({
                     <button
                       type="button"
                       onClick={() => {
-                        const title = editingItem.subject || editingItem.name || 'هذه القضية / اللجنة';
+                        const itemToDelete = editingItem;
+                        const title = itemToDelete.subject || itemToDelete.name || 'هذه القضية / اللجنة';
                         globalShowConfirm(
                           `هل أنت متأكد من حذف ${isPermItem ? 'هذه القضية' : 'هذه اللجنة'} نهائياً؟\n\n📌 التفاصيل: ${title}\n\n⚠️ سيتم الحذف نهائياً وتوثيق الحركة في سجل العمليات.`,
                           async () => {
-                            try {
-                              const docId = editingItem.id;
-
-                              // 1. حذف فوري ولحظي من الواجهة والكاش دون أي تأخير
-                              setFirestoreCommittees((prev) => {
-                                const next = prev.filter(
-                                  (p) =>
-                                    !(p.id && docId && p.id === docId) &&
-                                    !(p.seq !== undefined && editingItem.seq !== undefined && p.seq === editingItem.seq && p.subject === editingItem.subject)
-                                );
-                                try {
-                                  localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(next));
-                                } catch {}
-                                return next;
-                              });
-
-                              setShowCommitteeForm(false);
-                              setEditingItem(null);
-                              showToast('تم حذف السجل فوراً من النظام وتوثيقه بسجل العمليات', 'success');
-
-                              // 2. الحذف بالخلفية
-                              if (docId) {
-                                Promise.allSettled([
-                                  fetch('/api/committees/save', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ action: 'delete_item', docId }),
-                                  }),
-                                  deleteDoc(doc(db, 'committees', docId)),
-                                  logActivity(
-                                    dbUser || user,
-                                    'حذف قضية / لجنة',
-                                    `تم حذف ${isPermItem ? 'قضية دائمية' : 'لجنة تحقيقية'}: (${title}) من قبل موظف المتابعة اللوجستية`,
-                                    { committeeId: docId, workplace: editingItem.workplace }
-                                  )
-                                ]).catch((bgErr) => console.warn('Delete committee background note:', bgErr));
-                              }
-                            } catch (delErr) {
-                              console.error(delErr);
-                              globalShowAlert('حدث خطأ أثناء الحذف', 'error');
-                            }
+                            setShowCommitteeForm(false);
+                            setEditingItem(null);
+                            await executeDeleteCommitteeItem(itemToDelete, {
+                              toastText: 'تم حذف السجل فوراً من النظام وتوثيقه بسجل العمليات',
+                              activityType: 'حذف قضية / لجنة',
+                              activityDesc: `تم حذف ${isPermItem ? 'قضية دائمية' : 'لجنة تحقيقية'}: (${title}) من قبل موظف المتابعة اللوجستية`,
+                            });
                           }
                         );
                       }}

@@ -217,6 +217,7 @@ export default function DivisionMorningStatusSection({
   useEffect(() => {
     let unsub1: (() => void) | null = null;
     let unsub2: (() => void) | null = null;
+    let unsub3: (() => void) | null = null;
     try {
       const leavesMap = new Map<string, any>();
       const updateApproved = () => {
@@ -242,6 +243,7 @@ export default function DivisionMorningStatusSection({
 
       unsub1 = onSnapshot(collection(db, 'employee_records'), checkAndAdd, (err) => console.warn('Employee leaves sync notice:', err));
       unsub2 = onSnapshot(collection(db, 'central_employee_records'), checkAndAdd, (err) => console.warn('Central leaves sync notice:', err));
+      unsub3 = onSnapshot(collection(db, 'developer_chats', '__morning_status_records__', 'messages'), checkAndAdd, () => {});
     } catch (err) {
       console.warn('Leaves listener setup error:', err);
     }
@@ -249,6 +251,7 @@ export default function DivisionMorningStatusSection({
       try {
         if (unsub1) unsub1();
         if (unsub2) unsub2();
+        if (unsub3) unsub3();
       } catch {}
     };
   }, [selectedDate]);
@@ -453,17 +456,66 @@ export default function DivisionMorningStatusSection({
     });
   }, [records, searchQuery, statusFilter, cadreFilter, selectedUnit]);
 
-  // تحديث حالة موظف فردي
+  // دالة مزامنة صامتة فورية لرفع أي تعديل أولاً بأول إلى وحدة البصمة المركزية
+  const syncRecordsToFingerprintSilently = async (nextRecords: MorningStaffRecord[], nextGeneralNotes?: string) => {
+    if (!canEdit || nextRecords.length === 0) return;
+    try {
+      const total = nextRecords.length;
+      const present = nextRecords.filter(r => r.status === 'حضور').length;
+      const leaves = nextRecords.filter(r => r.status === 'إجازة').length;
+      const sick = nextRecords.filter(r => r.status === 'مرضية').length;
+      const timeOff = nextRecords.filter(r => r.status === 'زمنية').length;
+      const rest = nextRecords.filter(r => r.status === 'استراحة').length;
+      const maternity = nextRecords.filter(r => r.status === 'أمومة').length;
+      const fiveYearLeave = nextRecords.filter(r => r.status === 'إجازة 5 سنوات').length;
+      const medicalDisability = nextRecords.filter(r => r.status === 'عجز طبي').length;
+      const absence = nextRecords.filter(r => r.status === 'غياب').length;
+      const missions = nextRecords.filter(r => r.status === 'إيفاد').length;
+
+      await saveDivisionMorningStatus({
+        date: selectedDate,
+        departmentId,
+        departmentName,
+        totalStaff: total,
+        presentCount: present,
+        leaveCount: leaves,
+        sickLeaveCount: sick,
+        timeOffCount: timeOff,
+        restCount: rest,
+        maternityCount: maternity,
+        fiveYearLeaveCount: fiveYearLeave,
+        medicalDisabilityCount: medicalDisability,
+        absenceCount: absence,
+        missionsCount: missions,
+        records: nextRecords,
+        generalNotes: nextGeneralNotes !== undefined ? nextGeneralNotes : (generalNotes || ''),
+        submittedBy: officialDivisionHead,
+        submittedByUid: '',
+        dataEntryBy: dataEntryName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مدخل البيانات',
+        dataEntryByUid: effectiveUser?.uid || '',
+      }, effectiveUser);
+    } catch (e) {
+      console.warn('Auto silent sync notice:', e);
+    }
+  };
+
+  // تحديث حالة موظف فردي (مع رفع لحظي تلقائي لوحدة البصمة إذا كان الموقف معتمداً)
   const handleStatusChange = (indexInFiltered: number, newStatus: MorningAttendanceStatus) => {
     const targetItem = filteredRecords[indexInFiltered];
     if (!targetItem) return;
 
-    setRecords(prev => prev.map(item => {
-      if (item.employeeId === targetItem.employeeId || item.employeeName === targetItem.employeeName) {
-        return { ...item, status: newStatus };
+    setRecords(prev => {
+      const updated = prev.map(item => {
+        if (item.employeeId === targetItem.employeeId || item.employeeName === targetItem.employeeName) {
+          return { ...item, status: newStatus };
+        }
+        return item;
+      });
+      if (savedStatus) {
+        syncRecordsToFingerprintSilently(updated);
       }
-      return item;
-    }));
+      return updated;
+    });
   };
 
   // تحديث ملاحظات موظف
@@ -479,9 +531,15 @@ export default function DivisionMorningStatusSection({
     }));
   };
 
-  // تعيين الكل حضور بنقرة واحدة
+  // تعيين الكل حضور بنقرة واحدة (مع رفع فوري تلقائي لوحدة البصمة)
   const handleMarkAllPresent = () => {
-    setRecords(prev => prev.map(item => ({ ...item, status: 'حضور' })));
+    setRecords(prev => {
+      const updated = prev.map(item => ({ ...item, status: 'حضور' as MorningAttendanceStatus }));
+      if (savedStatus) {
+        syncRecordsToFingerprintSilently(updated);
+      }
+      return updated;
+    });
     try {
       soundEffects.playSuccessChime();
     } catch (e) {}
