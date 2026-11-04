@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -2159,6 +2160,18 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
 }
 
 function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, []);
+
+  const formId = `admin-modal-form-${String(title || 'default').replace(/\s+/g, '-')}`;
+
   const getBtnBg = () => {
     switch (btnColor) {
       case 'teal': return 'bg-teal-600 hover:bg-teal-500 shadow-teal-500/30';
@@ -2171,32 +2184,75 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
     }
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-5 overflow-hidden overscroll-contain animate-in fade-in zoom-in-95"
-      style={{
-        paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
-        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
-      }}
+      className="fixed inset-0 z-[9999999] flex flex-col justify-end sm:justify-center items-center bg-black/80 backdrop-blur-md p-0 sm:p-4 overflow-hidden overscroll-contain animate-in fade-in duration-200"
       dir="rtl"
     >
-      <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-[2rem] shadow-[0_20px_60px_rgba(0,0,0,0.8)] w-full max-w-md max-h-[82vh] max-h-[82dvh] sm:max-h-[88dvh] flex flex-col overflow-hidden border-2 border-indigo-500/40 dark:border-slate-700 my-auto">
-        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 dark:border-slate-700/70 flex justify-between items-center bg-slate-50 dark:bg-[#0a0f1c] shrink-0">
-          <h3 className="text-base sm:text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3>
-          <button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all"><X className="w-5 h-5" /></button>
+      <div 
+        className="absolute inset-0 z-0 bg-transparent" 
+        onClick={onClose} 
+        aria-hidden="true" 
+      />
+
+      <div className="relative z-10 bg-white dark:bg-[#0c1322] rounded-t-[2rem] sm:rounded-[2rem] shadow-[0_20px_60px_rgba(0,0,0,0.95)] w-full max-w-lg h-[92dvh] sm:h-auto sm:max-h-[88dvh] flex flex-col overflow-hidden border-t-2 sm:border-2 border-indigo-500/50 dark:border-slate-700 ring-1 sm:ring-2 ring-white/10">
+        <div className="px-4 py-3 sm:px-6 sm:py-3.5 border-b-2 border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-100 dark:bg-[#080d19] shrink-0 gap-2">
+          <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-white flex items-center gap-2 truncate">
+            {icon} <span>{title}</span>
+          </h3>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="submit"
+              form={formId}
+              className={`px-3 py-1.5 sm:px-4 sm:py-1.5 ${getBtnBg()} text-white font-black rounded-xl shadow-md transition-all text-xs flex items-center gap-1.5 cursor-pointer active:scale-95`}
+            >
+              <span>حفظ</span>
+            </button>
+            <button 
+              type="button" 
+              onClick={onClose} 
+              className="text-slate-400 hover:text-rose-500 p-1.5 sm:p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
-        <form onSubmit={onSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain custom-scrollbar flex-1 min-h-0">
-            {children}
-          </div>
-          <div className="flex items-center justify-between sm:justify-end gap-3 px-4 py-3 sm:px-6 sm:py-4 border-t-2 border-slate-200 dark:border-slate-700/70 bg-slate-100/95 dark:bg-[#0a0f1c] shrink-0 z-20">
-            <button type="submit" className={`flex-1 sm:flex-initial justify-center px-6 py-2.5 ${getBtnBg()} text-white font-black rounded-xl shadow-lg transition-all text-xs sm:text-sm cursor-pointer`}>حفظ البيانات</button>
-            <button type="button" onClick={onClose} className="px-5 py-2.5 text-slate-700 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition-all text-xs sm:text-sm cursor-pointer">إلغاء</button>
-          </div>
+
+        <form 
+          id={formId} 
+          onSubmit={onSubmit} 
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-4 sm:p-6 space-y-3 pb-8"
+        >
+          {children}
         </form>
+
+        <div 
+          className="px-4 py-3 sm:px-6 sm:py-3.5 border-t-2 border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-[#080d19]/95 backdrop-blur-md shrink-0 flex items-center justify-between gap-3 shadow-[0_-10px_25px_rgba(0,0,0,0.25)]"
+          style={{
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
+          }}
+        >
+          <button 
+            type="submit" 
+            form={formId} 
+            className={`flex-1 justify-center h-11 px-5 ${getBtnBg()} text-white font-black rounded-xl shadow-lg transition-all text-xs sm:text-sm cursor-pointer active:scale-95`}
+          >
+            حفظ البيانات
+          </button>
+          <button 
+            type="button" 
+            onClick={onClose} 
+            className="h-11 px-5 text-slate-700 dark:text-slate-300 font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all text-xs sm:text-sm cursor-pointer active:scale-95"
+          >
+            إلغاء
+          </button>
+        </div>
       </div>
     </div>
   );
+
+  if (!mounted || typeof document === 'undefined') return null;
+  return createPortal(modalContent, document.body);
 }
 
 function HomeCard(props: any) {
