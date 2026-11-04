@@ -21,6 +21,7 @@ import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab'
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { isSupervisoryRole, isSameDepartment, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory } from '@/lib/departments';
+import { listenUnifiedActivityLogs } from '@/lib/activityLog';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
@@ -184,9 +185,10 @@ function LogisticsContent() {
     }, () => {});
 
     // 9. سجل حركات موظفي الشعبة
-    const unsubActivity = onSnapshot(collection(db, 'activity_logs'), (s) => {
-      setCounts(prev => ({ ...prev, staffActivity: s.size }));
-    }, () => {});
+    const unsubActivity = listenUnifiedActivityLogs((allLogs) => {
+      const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'الشعبة اللوجستية')).length;
+      setCounts(prev => ({ ...prev, staffActivity: cnt }));
+    });
 
     // 10. اقتراحات موظفي الشعبة
     const unsubSuggestions = onSnapshot(collection(db, 'central_employee_records'), (s) => {

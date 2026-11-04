@@ -23,14 +23,15 @@ import DepartmentStaffCommitteesTab from '@/components/DepartmentStaffCommittees
 import { STAFF_DATA } from '@/lib/staffData';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
-import { logActivity } from '@/lib/activityLog';
+import { logActivity, listenUnifiedActivityLogs } from '@/lib/activityLog';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 import { 
   isSupervisoryRole, 
   isProgrammerRole,
   isExternalEntityUser,
   isCoordinationDepartment,
-  isCoordinationStaff
+  isCoordinationStaff,
+  isSameDepartment
 } from '@/lib/departments';
 import { isNameMatch, normalizeArabic, cleanPersonName } from '@/lib/syncEngine';
 
@@ -224,9 +225,10 @@ function PerformanceContent() {
     }, () => {});
 
     // 8. سجل الحركات
-    const uActivity = onSnapshot(collection(db, 'activity_logs'), (s) => {
-      setCounts(prev => ({ ...prev, staffActivity: s.size }));
-    }, () => {});
+    const uActivity = listenUnifiedActivityLogs((allLogs) => {
+      const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'وحدة الجودة وتقييم الأداء')).length;
+      setCounts(prev => ({ ...prev, staffActivity: cnt }));
+    });
 
     // 9. الاحتياجات
     const uStationery = onSnapshot(collection(db, 'admin_broadcasts'), (s) => {

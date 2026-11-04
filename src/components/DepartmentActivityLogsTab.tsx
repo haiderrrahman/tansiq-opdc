@@ -16,7 +16,8 @@ import {
   EXTERNAL_HEADQUARTERS_COMMISSIONS, getEntityNoun
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
-import { readStaffCache, buildQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
+import { readStaffCache, buildQualityStaffRoster, isStaffActive, listenQualityStaffRoster } from '@/lib/qualityRoster';
+import { listenUnifiedActivityLogs } from '@/lib/activityLog';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { AnimatePresence } from 'motion/react';
@@ -76,8 +77,8 @@ export default function DepartmentActivityLogsTab({
   const isCentralDirector = isDirectorView || departmentName === 'مكتب مدير القسم';
   const entityNoun = getEntityNoun(departmentName);
 
-  // Canonical staff roster from unified cache (fallback to STAFF_DATA)
-  const canonicalStaffList = useMemo(() => {
+  // Canonical staff roster from unified Quality Unit roster (live + cache)
+  const [liveQualityRoster, setLiveQualityRoster] = useState<any[]>(() => {
     const cached = readStaffCache();
     if (cached && cached.length > 0) {
       const canonical = buildQualityStaffRoster(cached);
@@ -85,7 +86,17 @@ export default function DepartmentActivityLogsTab({
       if (filtered.length > 0) return filtered;
     }
     return STAFF_DATA;
+  });
+
+  useEffect(() => {
+    const unsub = listenQualityStaffRoster((roster) => {
+      const active = roster.filter(s => isStaffActive(s) && s.employmentStatus === 'مستمر');
+      if (active.length > 0) setLiveQualityRoster(active);
+    });
+    return () => unsub();
   }, []);
+
+  const canonicalStaffList = liveQualityRoster;
 
   // 1. Fetch Realtime Users to verify internal vs external account types
   useEffect(() => {
@@ -175,48 +186,38 @@ export default function DepartmentActivityLogsTab({
     return false;
   };
 
-  // 2. Fetch Realtime Activity Logs
+  // 2. Fetch Realtime Unified Activity Logs (merges activity_logs, __activity_logs_hub__, Cloud Storage archive, and operational records)
   useEffect(() => {
     setLoading(true);
-    // Fetch up to 2000 logs for high responsiveness and comprehensive historical visibility
-    const q = query(
-      collection(db, 'activity_logs'),
-      orderBy('timestamp', 'desc'),
-      limit(2000)
-    );
-
-    const unsub = onSnapshot(q, (snapshot) => {
-      const items: ActivityLogItem[] = snapshot.docs.map(doc => {
-        const data = doc.data();
+    const unsub = listenUnifiedActivityLogs((unifiedLogs) => {
+      const items: ActivityLogItem[] = unifiedLogs.map((data: any) => {
         let itemDept = data.department || '';
         let itemRole = data.role || '';
         let itemJobTitle = data.jobTitle || '';
         const userName = data.userName || data.name || data.username || '';
 
-        // If department is missing, resolve it from canonical staff roster
-        if (!itemDept || itemDept === 'عام') {
-          const match = canonicalStaffList.find(s => s.name === userName || s.id === (data.uid || data.userId));
+        if (!itemDept || itemDept === 'عام' || itemDept === 'قسم التنسيق والمتابعة المركزي') {
+          const match = canonicalStaffList.find(
+            s => s.name === userName || s.id === (data.uid || data.userId || data.actorId)
+          );
           if (match) {
-            itemDept = match.department;
+            itemDept = match.department || itemDept;
             itemRole = itemRole || match.role;
             itemJobTitle = itemJobTitle || match.jobTitle;
           }
         }
 
         return {
-          id: doc.id,
           ...data,
-          department: itemDept || 'عام',
+          id: data.id,
+          department: itemDept || 'قسم التنسيق والمتابعة المركزي',
           role: itemRole || 'موظف',
           jobTitle: itemJobTitle || '',
-          userName: userName || 'مستخدم النظام'
+          userName: userName || 'مستخدم النظام',
         };
       });
 
       setLogs(items);
-      setLoading(false);
-    }, (error) => {
-      console.error("Error fetching activity logs:", error);
       setLoading(false);
     });
 
@@ -241,7 +242,15 @@ export default function DepartmentActivityLogsTab({
       });
       return list;
     }
-    return getStaffForDepartment(departmentName);
+    const baseStaff = getStaffForDepartment(departmentName);
+    const fromRoster = canonicalStaffList.filter(s => isSameDepartment(s.department || '', departmentName));
+    const merged = [...baseStaff];
+    fromRoster.forEach(s => {
+      if (!merged.some(m => m.id === s.id || m.name === s.name)) {
+        merged.push(s);
+      }
+    });
+    return merged;
   }, [isCentralDirector, departmentName, systemUsers, canonicalStaffList]);
 
   // 3. Filtered Logs Computation

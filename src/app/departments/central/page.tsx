@@ -35,7 +35,8 @@ import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMa
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import CommitteesTab from '../logistics/components/CommitteesTab';
-import { isSupervisoryRole, isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, isCommitteeInDivision } from '@/lib/departments';
+import { isSupervisoryRole, isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, isCommitteeInDivision, isSameDepartment } from '@/lib/departments';
+import { listenUnifiedActivityLogs } from '@/lib/activityLog';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { db } from '@/lib/firebase';
@@ -79,13 +80,10 @@ function CentralContent() {
       setCounts((prev) => ({ ...prev, staffEvaluations: snap.size }));
     }, (err) => console.log('Central staffEval listener error:', err));
 
-    const qActivity = query(
-      collection(db, 'activity_logs'),
-      where('department', 'in', ['المتابعة المركزية', 'شعبة المتابعة المركزية', 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد'])
-    );
-    const unsubActivity = onSnapshot(qActivity, (snap) => {
-      setCounts((prev) => ({ ...prev, staffActivity: snap.size }));
-    }, (err) => console.log('Central activity listener error:', err));
+    const unsubActivity = listenUnifiedActivityLogs((allLogs) => {
+      const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'شعبة المتابعة المركزية')).length;
+      setCounts((prev) => ({ ...prev, staffActivity: cnt }));
+    });
 
     const qArchive = collection(db, 'central_incoming_mail');
     const unsubArchive = onSnapshot(qArchive, (snap) => {

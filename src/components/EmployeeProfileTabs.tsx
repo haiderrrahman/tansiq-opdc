@@ -14,7 +14,7 @@ import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
 import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression';
 import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { openSystemHelp } from '@/lib/systemGuides';
-import { logActivity } from '@/lib/activityLog';
+import { logActivity, listenUnifiedActivityLogs } from '@/lib/activityLog';
 import { readStaffCache, buildQualityStaffRoster } from '@/lib/qualityRoster';
 import { STAFF_DATA } from '@/lib/staffData';
 import { printOfficialLeaveForm, getArabicDayName, formatLeaveDateArabic } from '@/lib/officialDocumentTemplates';
@@ -384,14 +384,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     }, [employeeLogs, logCategoryFilter]);
 
     useEffect(() => {
-        if (activeTab !== 'activity_log' && activeTab !== 'activity_logs') return;
         setLogsLoading(true);
-        const q = query(
-            collection(db, 'activity_logs'),
-            orderBy('timestamp', 'desc'),
-            limit(2000)
-        );
-        const unsub = onSnapshot(q, (snap) => {
+        const unsub = listenUnifiedActivityLogs((unifiedLogs) => {
             const rawEmpName = (profile?.name || user?.displayName || user?.name || employeeUserData?.name || '').trim();
             const rawEmpEmail = (user?.email || employeeUserData?.email || '').trim().toLowerCase();
             const rawEmpId = employeeId || user?.uid || profile?.id || '';
@@ -401,45 +395,41 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             const cEmpName = clean(rawEmpName);
             const firstTwoWords = rawEmpName.split(/\s+/).slice(0, 2).join(' ');
 
-            const all = snap.docs.map(d => ({ id: d.id, ...d.data() as any }))
-                .filter(l => {
-                    const logUsername = String(l.username || l.userId || '').trim().toLowerCase();
+            const all = unifiedLogs.filter((l: any) => {
+                const logUsername = String(l.username || l.userId || l.actorId || '').trim().toLowerCase();
 
-                    // 1. Direct Actor match
-                    if (rawEmpId && (l.uid === rawEmpId || l.userId === rawEmpId)) return true;
-                    if (rawEmpUsername && logUsername && (rawEmpUsername === logUsername || rawEmpUsername.replace(/\./g, '_') === logUsername.replace(/\./g, '_'))) return true;
-                    if (rawEmpUsername && (l.uid === rawEmpUsername || l.userId === rawEmpUsername)) return true;
-                    if (rawEmpId && (logUsername === rawEmpId.toLowerCase() || l.uid === rawEmpId || l.userId === rawEmpId)) return true;
-                    if (rawEmpEmail && l.email && String(l.email).trim().toLowerCase() === rawEmpEmail) return true;
-                    if (rawEmpName && (l.userName === rawEmpName || l.name === rawEmpName)) return true;
-                    if (cEmpName && (clean(l.userName) === cEmpName || clean(l.name) === cEmpName)) return true;
+                // 1. Direct Actor match
+                if (rawEmpId && (l.uid === rawEmpId || l.userId === rawEmpId || l.actorId === rawEmpId)) return true;
+                if (rawEmpUsername && logUsername && (rawEmpUsername === logUsername || rawEmpUsername.replace(/\./g, '_') === logUsername.replace(/\./g, '_'))) return true;
+                if (rawEmpUsername && (l.uid === rawEmpUsername || l.userId === rawEmpUsername || l.actorId === rawEmpUsername)) return true;
+                if (rawEmpId && (logUsername === rawEmpId.toLowerCase() || l.uid === rawEmpId || l.userId === rawEmpId)) return true;
+                if (rawEmpEmail && l.email && String(l.email).trim().toLowerCase() === rawEmpEmail) return true;
+                if (rawEmpName && (l.userName === rawEmpName || l.name === rawEmpName)) return true;
+                if (cEmpName && (clean(l.userName) === cEmpName || clean(l.name) === cEmpName)) return true;
 
-                    // 2. Direct Target / Subject Employee match
-                    if (rawEmpId && (l.employeeId === rawEmpId || l.targetEmployeeId === rawEmpId || l.targetUserId === rawEmpId)) return true;
-                    if (rawEmpUsername && (l.targetUsername === rawEmpUsername || l.targetUserId === rawEmpUsername)) return true;
-                    if (rawEmpName && (l.employeeName === rawEmpName || l.targetEmployeeName === rawEmpName || l.targetUserName === rawEmpName)) return true;
-                    if (cEmpName && (clean(l.employeeName) === cEmpName || clean(l.targetEmployeeName) === cEmpName || clean(l.targetUserName) === cEmpName)) return true;
+                // 2. Direct Target / Subject Employee match
+                if (rawEmpId && (l.employeeId === rawEmpId || l.targetEmployeeId === rawEmpId || l.targetUserId === rawEmpId)) return true;
+                if (rawEmpUsername && (l.targetUsername === rawEmpUsername || l.targetUserId === rawEmpUsername)) return true;
+                if (rawEmpName && (l.employeeName === rawEmpName || l.targetEmployeeName === rawEmpName || l.targetUserName === rawEmpName)) return true;
+                if (cEmpName && (clean(l.employeeName) === cEmpName || clean(l.targetEmployeeName) === cEmpName || clean(l.targetUserName) === cEmpName)) return true;
 
-                    // 3. Array target matches (e.g. targetEmployees, targetEmployeeNames, employeeNames)
-                    if (Array.isArray(l.targetEmployees) && (l.targetEmployees.includes(rawEmpId) || l.targetEmployees.includes(rawEmpName) || l.targetEmployees.includes(rawEmpUsername))) return true;
-                    if (Array.isArray(l.targetEmployeeNames) && l.targetEmployeeNames.some((n: any) => clean(n) === cEmpName || (n && firstTwoWords && n.includes(firstTwoWords)))) return true;
-                    if (Array.isArray(l.employeeNames) && l.employeeNames.some((n: any) => clean(n) === cEmpName || (n && firstTwoWords && n.includes(firstTwoWords)))) return true;
+                // 3. Array target matches (e.g. targetEmployees, targetEmployeeNames, employeeNames)
+                if (Array.isArray(l.targetEmployees) && (l.targetEmployees.includes(rawEmpId) || l.targetEmployees.includes(rawEmpName) || l.targetEmployees.includes(rawEmpUsername))) return true;
+                if (Array.isArray(l.targetEmployeeNames) && l.targetEmployeeNames.some((n: any) => clean(n) === cEmpName || (n && firstTwoWords && n.includes(firstTwoWords)))) return true;
+                if (Array.isArray(l.employeeNames) && l.employeeNames.some((n: any) => clean(n) === cEmpName || (n && firstTwoWords && n.includes(firstTwoWords)))) return true;
 
-                    // 4. Details / Note / Action text mentioning employee name
-                    const detailsText = `${l.details || ''} ${l.action || ''} ${l.note || ''} ${l.description || ''}`;
-                    if (rawEmpName && detailsText.includes(rawEmpName)) return true;
-                    if (firstTwoWords && firstTwoWords.length >= 4 && detailsText.includes(firstTwoWords)) return true;
+                // 4. Details / Note / Action text mentioning employee name
+                const detailsText = `${l.details || ''} ${l.action || ''} ${l.note || ''} ${l.description || ''}`;
+                if (rawEmpName && detailsText.includes(rawEmpName)) return true;
+                if (firstTwoWords && firstTwoWords.length >= 4 && detailsText.includes(firstTwoWords)) return true;
 
-                    return false;
-                });
+                return false;
+            });
             setEmployeeLogs(all);
-            setLogsLoading(false);
-        }, (err) => {
-            console.error('Error fetching employee activity logs:', err);
             setLogsLoading(false);
         });
         return () => unsub();
-    }, [activeTab, employeeId, profile, user, employeeUserData]);
+    }, [employeeId, profile, user, employeeUserData]);
 
     useEffect(() => {
         if (urlTab) {

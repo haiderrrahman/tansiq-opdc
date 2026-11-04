@@ -21,8 +21,8 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
-import { isSupervisoryRole } from '@/lib/departments';
-import { logActivity } from '@/lib/activityLog';
+import { isSupervisoryRole, isSameDepartment } from '@/lib/departments';
+import { logActivity, listenUnifiedActivityLogs } from '@/lib/activityLog';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 
 const fmt = (d: any) => { if (!d) return '-'; const x = d.toDate ? d.toDate() : new Date(d); return isNaN(x.getTime()) ? '-' : x.toLocaleDateString('ar-IQ'); };
@@ -431,13 +431,10 @@ function PrivateTransportContent() {
       setCounts((prev) => ({ ...prev, staffEvaluations: snap.size }));
     }, (err) => console.log('PT staffEval listener error:', err));
 
-    const qActivity = query(
-      collection(db, 'activity_logs'),
-      where('department', 'in', ['شعبة متابعة النقل الأهلي', 'النقل الأهلي'])
-    );
-    const unsubActivity = onSnapshot(qActivity, (snap) => {
-      setCounts((prev) => ({ ...prev, staffActivity: snap.size }));
-    }, (err) => console.log('PT activity listener error:', err));
+    const unsubActivity = listenUnifiedActivityLogs((allLogs) => {
+      const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'شعبة النقل الأهلي')).length;
+      setCounts((prev) => ({ ...prev, staffActivity: cnt }));
+    });
 
     const qArchive = collection(db, 'private_transport_incoming_mail');
     const unsubArchive = onSnapshot(qArchive, (snap) => {

@@ -26,7 +26,8 @@ import { globalShowAlert } from '@/components/UIProvider';
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import { isSupervisoryRole } from '@/lib/departments';
+import { isSupervisoryRole, isSameDepartment } from '@/lib/departments';
+import { listenUnifiedActivityLogs } from '@/lib/activityLog';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import RegionalTankersWorkspace, { SectorKey, matchesSector } from './components/RegionalTankersWorkspace';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
@@ -170,9 +171,10 @@ function TankersContent() {
     }, () => {});
 
     // 7. سجل حركات موظفي الشعبة
-    const unsubActivity = onSnapshot(collection(db, 'activity_logs'), (snapshot) => {
-      setCounts(prev => ({ ...prev, staffActivity: snapshot.size }));
-    }, () => {});
+    const unsubActivity = listenUnifiedActivityLogs((allLogs) => {
+      const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'شعبة الحوضيات')).length;
+      setCounts(prev => ({ ...prev, staffActivity: cnt }));
+    });
 
     // 8. اقتراحات موظفي الشعبة
     const unsubSug = onSnapshot(collection(db, 'central_employee_records'), (snapshot) => {

@@ -40,7 +40,8 @@ import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 import { useOrgChartLive, getLiveDivisionTitle, getLiveUnitTitle, getLiveUnitDesc } from '@/lib/orgChartUnits';
-import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, isCommitteeInDivision } from '@/lib/departments';
+import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, isCommitteeInDivision, isSameDepartment } from '@/lib/departments';
+import { listenUnifiedActivityLogs } from '@/lib/activityLog';
 
 function MiddleEuphratesContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -77,13 +78,10 @@ function MiddleEuphratesContent() {
       setCounts((prev) => ({ ...prev, staffEvaluations: snap.size }));
     }, (err) => console.log('Middle Euphrates staffEval listener error:', err));
 
-    const qActivity = query(
-      collection(db, 'activity_logs'),
-      where('department', 'in', ['شعبة متابعة الفرات الاوسط', 'شعبة متابعة فروع الفرات الأوسط', 'الفرات الأوسط'])
-    );
-    const unsubActivity = onSnapshot(qActivity, (snap) => {
-      setCounts((prev) => ({ ...prev, staffActivity: snap.size }));
-    }, (err) => console.log('Middle Euphrates activity listener error:', err));
+    const unsubActivity = listenUnifiedActivityLogs((allLogs) => {
+      const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'شعبة الفرات الأوسط')).length;
+      setCounts((prev) => ({ ...prev, staffActivity: cnt }));
+    });
 
     const qArchive = collection(db, 'middle_euphrates_incoming_mail');
     const unsubArchive = onSnapshot(qArchive, (snap) => {

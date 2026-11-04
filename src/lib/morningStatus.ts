@@ -7,6 +7,7 @@ import { ref as storageRef, uploadString, getDownloadURL } from 'firebase/storag
 import { OFFICIAL_DEPARTMENTS, normalizeDepartmentName, getOfficialDivisionHead } from './departments';
 import { STAFF_DATA, StaffMember } from './staffData';
 import { cleanPersonName, normalizeArabic, isNameMatch } from '@/lib/syncEngine';
+import { logActivity } from '@/lib/activityLog';
 import { 
   buildQualityStaffRoster, 
   getActiveStaffByDivisionMap, 
@@ -882,21 +883,11 @@ export async function saveDivisionMorningStatus(
       ? `تم اعتماد وإرسال الموقف الصباحي لشعبة (${deptName}) لتاريخ (${statusData.date}). مدخل البيانات: (${actorName})، مسؤول الشعبة المعتمد: (${cleanPayload.submittedBy}) - ${statsSummary}${notesSummary}`
       : `تم حفظ وتعديل الموقف الصباحي لشعبة (${deptName}) لتاريخ (${statusData.date}) [تعديل رقم ${modCount}]. المعدل: (${actorName})، مسؤول الشعبة المعتمد: (${cleanPayload.submittedBy}) - ${statsSummary}${notesSummary}`;
 
-    await addDoc(collection(db, 'activity_logs'), {
-      uid: actorUid,
-      userId: actorUid,
+    await logActivity(userProfile, actionTitle, detailsText, {
       userName: actorName,
       name: actorName,
-      username: userProfile?.username || '',
-      email: userProfile?.email || auth.currentUser?.email || '',
-      role: userProfile?.role || 'employee',
       department: deptName,
-      jobTitle: userProfile?.jobTitle || '',
-      accountType: 'internal',
-      action: actionTitle,
-      activity: actionTitle,
-      details: detailsText,
-      category: 'مواقف صباحية',
+      category: 'موقف صباحي ودوام',
       type: 'morning_status',
       morningStatusDate: statusData.date,
       departmentId: statusData.departmentId,
@@ -916,8 +907,6 @@ export async function saveDivisionMorningStatus(
       generalNotes: String(statusData.generalNotes || '').trim(),
       isModified: !isNew,
       modificationCount: isNew ? 0 : modCount,
-      timestamp: serverTimestamp(),
-      createdAt: new Date().toISOString()
     }).catch(() => null);
   } catch (logErr) {
     console.warn('Logging morning status fallback failed:', logErr);

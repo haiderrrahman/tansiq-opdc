@@ -41,7 +41,8 @@ import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 import { useOrgChartLive, getLiveDivisionTitle, getLiveUnitTitle, getLiveUnitDesc } from '@/lib/orgChartUnits';
-import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, isCommitteeInDivision } from '@/lib/departments';
+import { isSupervisoryRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, isCommitteeInDivision, isSameDepartment } from '@/lib/departments';
+import { listenUnifiedActivityLogs } from '@/lib/activityLog';
 
 function WesternContent() {
   const { user, profile, loading } = useAuth() as any;
@@ -78,13 +79,10 @@ function WesternContent() {
       setCounts((prev) => ({ ...prev, staffEvaluations: snap.size }));
     }, (err) => console.log('Western staffEval listener error:', err));
 
-    const qActivity = query(
-      collection(db, 'activity_logs'),
-      where('department', 'in', ['متابعة الغربية وكركوك', 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', 'المنطقة الغربية'])
-    );
-    const unsubActivity = onSnapshot(qActivity, (snap) => {
-      setCounts((prev) => ({ ...prev, staffActivity: snap.size }));
-    }, (err) => console.log('Western activity listener error:', err));
+    const unsubActivity = listenUnifiedActivityLogs((allLogs) => {
+      const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'شعبة المنطقة الغربية')).length;
+      setCounts((prev) => ({ ...prev, staffActivity: cnt }));
+    });
 
     const qArchive = collection(db, 'western_incoming_mail');
     const unsubArchive = onSnapshot(qArchive, (snap) => {

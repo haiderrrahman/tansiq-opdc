@@ -29,7 +29,7 @@ import {
   getExactCoordinationDivision, isProgrammerRole
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
-import { logActivity } from '@/lib/activityLog';
+import { logActivity, listenUnifiedActivityLogs } from '@/lib/activityLog';
 import {
   syncStaffMemberChange,
   runFullSystemSync,
@@ -1418,19 +1418,11 @@ function UsersContent() {
     return 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25';
   };
 
-  // Realtime subscription to recent activity logs (up to 2000) for all users
+  // Realtime subscription to unified activity logs (up to 2500) for all users
   useEffect(() => {
     if (!user) return;
-    const q = query(
-      collection(db, 'activity_logs'),
-      orderBy('timestamp', 'desc'),
-      limit(2000)
-    );
-    const unsub = onSnapshot(q, (snap) => {
-      const logs = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
-      setAllRecentLogs(logs);
-    }, (err) => {
-      console.warn("Error fetching recent activity logs:", err);
+    const unsub = listenUnifiedActivityLogs((unifiedLogs) => {
+      setAllRecentLogs(unifiedLogs);
     });
     return () => unsub();
   }, [user]);
