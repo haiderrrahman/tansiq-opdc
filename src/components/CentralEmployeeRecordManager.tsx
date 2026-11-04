@@ -250,8 +250,13 @@ export default function CentralEmployeeRecordManager({
             setEmployees(activeRoster);
         });
 
-        const isEmployeeSubmittableTab = ['suggestions', 'leaves', 'work_duties', 'sick_leaves'].includes(activeTab);
-        if (isEmployeeSubmittableTab) {
+        // جلب السجلات المرتبطة بالتبويب من المجموعتين المركزية وسجلات الموظفين
+        const isDualCollectionTab = [
+            'suggestions', 'leaves', 'work_duties', 'sick_leaves',
+            'attendance', 'missions', 'time_offs', 'absences', 'overtime'
+        ].includes(activeTab);
+
+        if (isDualCollectionTab) {
             const qCentral = query(
                 collection(db, 'central_employee_records'),
                 where('type', '==', activeTab)
@@ -268,22 +273,34 @@ export default function CentralEmployeeRecordManager({
                 centralDocs.forEach(d => map.set(d.id, d));
                 empDocs.forEach(d => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
                 const combined = Array.from(map.values());
-                combined.sort((a, b) => {
-                    const timeA = a.timestamp?.seconds || (a.date ? new Date(a.date).getTime() / 1000 : 0) || 0;
-                    const timeB = b.timestamp?.seconds || (b.date ? new Date(b.date).getTime() / 1000 : 0) || 0;
-                    return timeB - timeA;
-                });
+                const getTime = (r: any) => {
+                    if (r.timestamp?.seconds) return r.timestamp.seconds;
+                    if (r.updatedAt) {
+                        const t = new Date(r.updatedAt).getTime();
+                        if (!isNaN(t)) return t / 1000;
+                    }
+                    if (r.date) {
+                        const t = new Date(r.date).getTime();
+                        if (!isNaN(t)) return t / 1000;
+                    }
+                    return 0;
+                };
+                combined.sort((a, b) => getTime(b) - getTime(a));
                 setRecords(combined);
             };
 
             const unsubCentral = onSnapshot(qCentral, (snap) => {
                 centralDocs = snap.docs.map(d => ({ id: d.id, ...d.data(), isCentral: true }));
                 updateCombined();
+            }, (err) => {
+                console.warn('CentralEmployeeRecordManager central snapshot notice:', err?.message);
             });
 
             const unsubEmp = onSnapshot(qEmp, (snap) => {
                 empDocs = snap.docs.map(d => ({ id: d.id, ...d.data(), isEmployeeSubmission: true }));
                 updateCombined();
+            }, (err) => {
+                console.warn('CentralEmployeeRecordManager employee snapshot notice:', err?.message);
             });
 
             return () => { 
@@ -293,14 +310,29 @@ export default function CentralEmployeeRecordManager({
                 unsubEmp(); 
             };
         } else {
-            // Fetch Central Records for this tab
+            // Fetch Central Records for other tabs (without strict orderBy to prevent dropping docs missing timestamp)
             const q = query(
                 collection(db, 'central_employee_records'),
-                where('type', '==', activeTab),
-                orderBy('timestamp', 'desc')
+                where('type', '==', activeTab)
             );
             const unsub = onSnapshot(q, (snap) => {
-                setRecords(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+                const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                const getTime = (r: any) => {
+                    if (r.timestamp?.seconds) return r.timestamp.seconds;
+                    if (r.updatedAt) {
+                        const t = new Date(r.updatedAt).getTime();
+                        if (!isNaN(t)) return t / 1000;
+                    }
+                    if (r.date) {
+                        const t = new Date(r.date).getTime();
+                        if (!isNaN(t)) return t / 1000;
+                    }
+                    return 0;
+                };
+                list.sort((a, b) => getTime(b) - getTime(a));
+                setRecords(list);
+            }, (err) => {
+                console.warn('CentralEmployeeRecordManager single snapshot notice:', err?.message);
             });
 
             return () => { 

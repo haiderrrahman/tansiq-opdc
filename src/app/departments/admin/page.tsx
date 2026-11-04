@@ -130,7 +130,7 @@ function AdminContent() {
   const [viewMailModal, setViewMailModal] = useState<any>(null);
   const [showScannerModal, setShowScannerModal] = useState(false);
   const [morningViewMode, setMorningViewMode] = useState<'division' | 'central'>(() => {
-    return searchParams.get('mode') === 'central' ? 'central' : 'division';
+    return searchParams.get('mode') === 'division' ? 'division' : 'central';
   });
   const [attendanceViewMode, setAttendanceViewMode] = useState<'morning_status' | 'records'>('morning_status');
   const [cachedStaff, setCachedStaff] = useState<any[]>(() => readStaffCache());

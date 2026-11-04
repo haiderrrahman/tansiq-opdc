@@ -276,6 +276,7 @@ export async function POST(req: NextRequest) {
             isCentral: true,
             targetEmployees,
             updatedAt: new Date().toISOString(),
+            timestamp: adminDb ? FieldValue.serverTimestamp() : new Date().toISOString(),
             branchHeadNotes: 'معتمدة ومحالة ضمن الموقف الصباحي للشعبة إلى الإدارة ووحدة البصمة ومدير القسم للموافقة',
             ...(isAlreadyDecided ? {
               stage: existingLeave.stage || 'completed',
@@ -354,7 +355,8 @@ export async function POST(req: NextRequest) {
               visibleToAdmin: true,
               targetEmployees,
               status: 'approved',
-              updatedAt: new Date().toISOString()
+              updatedAt: new Date().toISOString(),
+              timestamp: adminDb ? FieldValue.serverTimestamp() : new Date().toISOString()
             };
 
             if (adminDb) {

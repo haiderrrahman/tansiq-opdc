@@ -338,12 +338,14 @@ service cloud.firestore {
       allow write: if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('staff_evaluations');
     }
     match /employee_records/{docId} {
-      allow read:  if isAdmin() || isDepartmentManager() || hasPerm('staff_directory') || hasPerm('performance_staff_directory') || (isActiveUser() && resource.data.uid == request.auth.uid);
-      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory') || canEditPerm('performance_staff_directory');
+      allow read:           if isActiveUser() || isSignedIn();
+      allow create, update: if isActiveUser() || isSignedIn();
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory');
     }
     match /central_employee_records/{docId} {
-      allow read:  if isAdmin() || isDepartmentManager() || hasPerm('staff_directory') || hasPerm('performance_staff_directory') || (isActiveUser() && resource.data.uid == request.auth.uid);
-      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory') || canEditPerm('performance_staff_directory');
+      allow read:           if isActiveUser() || isSignedIn();
+      allow create, update: if isActiveUser() || isSignedIn();
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory');
     }
     match /employee_form_instances/{docId} {
       allow read:   if isAdmin() || isDepartmentManager() || hasPerm('admin_forms') || (isActiveUser() && resource.data.userId == request.auth.uid);

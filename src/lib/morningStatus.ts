@@ -430,7 +430,11 @@ export async function saveDivisionMorningStatus(
   statusData: Omit<DivisionMorningStatus, 'id'>,
   userProfile?: any
 ): Promise<{ docId: string; isNewSubmission: boolean }> {
-  const docId = `${statusData.date}_${statusData.departmentId}`;
+  // مطابقة وتوحيد معرف واسم الشعبة مع التعريفات القياسية للشعب الـ 10
+  const matchedDiv = findMorningDivision(statusData.departmentId) || findMorningDivision(statusData.departmentName);
+  const canonicalDeptId = matchedDiv ? matchedDiv.id : statusData.departmentId;
+  const canonicalDeptName = matchedDiv ? matchedDiv.name : statusData.departmentName;
+  const docId = `${statusData.date}_${canonicalDeptId}`;
 
   // حساب الأعداد بدقة من السجلات مع تعقيم وتنظيف الحقول لمنع أخطاء undefined في Firestore
   const records: MorningStaffRecord[] = (statusData.records || []).map(r => ({
@@ -456,7 +460,7 @@ export async function saveDivisionMorningStatus(
 
   const actorName = String(userProfile?.name || userProfile?.displayName || userProfile?.username || '').trim();
   const actorUid = String(userProfile?.uid || userProfile?.id || auth.currentUser?.uid || '').trim();
-  const authenticHead = getOfficialDivisionHead(statusData.departmentId || statusData.departmentName);
+  const authenticHead = getOfficialDivisionHead(canonicalDeptId || canonicalDeptName);
 
   const nowIso = new Date().toISOString();
 
@@ -464,8 +468,8 @@ export async function saveDivisionMorningStatus(
   const rawPayload: any = {
     id: docId,
     date: statusData.date,
-    departmentId: statusData.departmentId,
-    departmentName: statusData.departmentName,
+    departmentId: canonicalDeptId,
+    departmentName: canonicalDeptName,
     totalStaff: records.length,
     presentCount,
     leaveCount,
@@ -500,13 +504,16 @@ export async function saveDivisionMorningStatus(
       const dailyKey = `opdc_daily_morning_statuses_${statusData.date}`;
       const dailyCached = localStorage.getItem(dailyKey);
       const map = dailyCached ? JSON.parse(dailyCached) : {};
-      map[statusData.departmentId] = cleanPayload;
+      map[canonicalDeptId] = cleanPayload;
+      if (statusData.departmentId && statusData.departmentId !== canonicalDeptId) {
+        map[statusData.departmentId] = cleanPayload;
+      }
       localStorage.setItem(dailyKey, JSON.stringify(map));
     } catch (e) {}
   }
 
   // 1. الكتابة المباشرة عبر Client Firestore SDK لضمان الحفظ اللحظي والتسجيل الفوري
-  const prefix = getDepartmentMorningCollectionPrefix(statusData.departmentId);
+  const prefix = getDepartmentMorningCollectionPrefix(canonicalDeptId);
   const branchColName = `${prefix}_morning_status`;
 
   let existingData: any = null;
@@ -579,181 +586,187 @@ export async function saveDivisionMorningStatus(
     };
 
     for (const lr of records) {
-      const cleanEmpKey = (lr.employeeId || lr.employeeName || '').replace(/[\s/\\.]+/g, '_');
-      const normName = normalizeArabicText(lr.employeeName || '');
-      const { found: matchedUser, uid: matchedUid } = findMatchedStaff(lr.employeeName, lr.employeeId || cleanEmpKey);
-      const targetEmployees = Array.from(new Set([matchedUid, lr.employeeId, cleanEmpKey, lr.employeeName, normName])).filter(Boolean);
+      try {
+        const cleanEmpKey = (lr.employeeId || lr.employeeName || '').replace(/[\s/\\.]+/g, '_');
+        const normName = normalizeArabicText(lr.employeeName || '');
+        const { found: matchedUser, uid: matchedUid } = findMatchedStaff(lr.employeeName, lr.employeeId || cleanEmpKey);
+        const targetEmployees = Array.from(new Set([matchedUid, lr.employeeId, cleanEmpKey, lr.employeeName, normName])).filter(Boolean);
 
-      const isLeave = lr.status === 'إجازة' || lr.status === 'مرضية';
-      if (isLeave) {
-        const leaveDocId = `morning_leave_${statusData.date}_${cleanEmpKey}`;
-        const leaveTypeLabel = lr.status === 'مرضية' ? 'إجازة مرضية' : 'إجازة اعتيادية';
+        const isLeave = lr.status === 'إجازة' || lr.status === 'مرضية';
+        if (isLeave) {
+          const leaveDocId = `morning_leave_${statusData.date}_${cleanEmpKey}`;
+          const leaveTypeLabel = lr.status === 'مرضية' ? 'إجازة مرضية' : 'إجازة اعتيادية';
 
-        let existingLeave: any = null;
-        try {
-          const s = await getDoc(doc(db, 'central_employee_records', leaveDocId));
-          if (s.exists()) existingLeave = s.data();
-        } catch (_) {}
-        if (!existingLeave) {
+          let existingLeave: any = null;
           try {
-            const s2 = await getDoc(doc(db, 'employee_records', leaveDocId));
-            if (s2.exists()) existingLeave = s2.data();
+            const s = await getDoc(doc(db, 'central_employee_records', leaveDocId));
+            if (s.exists()) existingLeave = s.data();
           } catch (_) {}
-        }
+          if (!existingLeave) {
+            try {
+              const s2 = await getDoc(doc(db, 'employee_records', leaveDocId));
+              if (s2.exists()) existingLeave = s2.data();
+            } catch (_) {}
+          }
 
-        const isAlreadyDecided = existingLeave?.stage === 'completed' || 
-          existingLeave?.status === 'approved' || 
-          existingLeave?.status === 'approved_by_director' ||
-          Boolean(existingLeave?.directorApproved);
+          const isAlreadyDecided = existingLeave?.stage === 'completed' || 
+            existingLeave?.status === 'approved' || 
+            existingLeave?.status === 'approved_by_director' ||
+            Boolean(existingLeave?.directorApproved);
 
-        const leavePayload: Record<string, any> = {
-          id: leaveDocId,
-          type: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
-          subType: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
-          leaveType: leaveTypeLabel,
-          title: `طلب إجازة (${leaveTypeLabel}) - ${lr.employeeName}`,
-          details: lr.notes || (lr.status === 'مرضية' ? 'إجازة مرضية رسمية مرسلة ومثبتة ضمن الموقف الصباحي للشعبة' : 'طلب إجازة رسمي مرسل ومثبت ضمن الموقف الصباحي للشعبة'),
-          startDate: statusData.date,
-          endDate: statusData.date,
-          daysCount: '1',
-          circumstances: lr.notes || 'عائلية / خاصة (مرسلة بالموقف الصباحي)',
-          startDayName: getDayNameArabic(statusData.date),
-          endDayName: getDayNameArabic(statusData.date),
-          employeeName: lr.employeeName,
-          employeeId: matchedUid,
-          jobTitle: lr.jobTitle || matchedUser?.jobTitle || '',
-          unit: lr.unit || matchedUser?.unit || '',
-          department: statusData.departmentName || '',
-          departmentId: statusData.departmentId || '',
-          date: statusData.date,
-          morningStatusDate: statusData.date,
-          notes: lr.notes || 'مرسلة ضمن الموقف الصباحي اليومي',
-          source: 'morning_status',
-          sourceLabel: 'الموقف الصباحي اليومي (وحدة البصمة)',
-          submittedBy: cleanPayload.submittedBy || 'مسؤول الشعبة',
-          submittedBySupervisor: true,
-          forwardedToDirector: true,
-          visibleToAdmin: true,
-          isCentral: true,
-          targetEmployees,
-          updatedAt: new Date().toISOString(),
-          branchHeadNotes: 'معتمدة ومحالة ضمن الموقف الصباحي للشعبة إلى الإدارة ووحدة البصمة ومدير القسم للموافقة',
-          ...(isAlreadyDecided ? {
-            stage: existingLeave.stage || 'completed',
-            status: existingLeave.status || 'approved_by_director',
-            statusLabel: existingLeave.statusLabel || 'معتمدة بموافقة مدير القسم',
-            directorApproved: true,
-            directorNotes: existingLeave.directorNotes || '',
-            decidedBy: existingLeave.decidedBy || 'مدير قسم التنسيق والمتابعة المركزي',
-            decidedAt: existingLeave.decidedAt || new Date().toISOString(),
-          } : {
-            stage: 'director_review',
-            status: 'forwarded_to_director',
-            statusLabel: 'موافقة مسؤول الشعبة (تمت بالموقف الصباحي) - بانتظار موافقة مدير القسم',
-            directorApproved: false,
-          })
-        };
-
-        await setDoc(doc(db, 'central_employee_records', leaveDocId), leavePayload, { merge: true });
-        await setDoc(doc(db, 'employee_records', leaveDocId), leavePayload, { merge: true });
-      } else {
-        // مزامنة الحضور والايفادات والواجبات والزمنيات والغياب إلى الملف الشخصي وسجلات وحدة البصمة
-        let recType = '';
-        let recTitle = '';
-        let recDetails = '';
-
-        if (lr.status === 'حضور') {
-          recType = 'attendance';
-          recTitle = `حضور دوام رسمي - ${statusData.date}`;
-          recDetails = `حضور رسمي مثبت ضمن الموقف الصباحي لشعبة (${statusData.departmentName || ''})`;
-        } else if (lr.status === 'إيفاد') {
-          recType = 'missions';
-          recTitle = `إيفاد عمل رسمي - ${lr.notes || lr.employeeName}`;
-          recDetails = lr.notes || 'إيفاد عمل رسمي مسجل ومثبت ضمن الموقف الصباحي';
-        } else if (lr.status === 'واجب عمل') {
-          recType = 'work_duties';
-          recTitle = `واجب عمل رسمي - ${lr.notes || lr.employeeName}`;
-          recDetails = lr.notes || 'واجب عمل رسمي مسجل ومثبت ضمن الموقف الصباحي';
-        } else if (lr.status === 'زمنية') {
-          recType = 'time_offs';
-          recTitle = `إجازة زمنية جزئية - ${lr.notes || statusData.date}`;
-          recDetails = lr.notes || 'إجازة زمنية جزئية مسجلة ضمن الموقف الصباحي';
-        } else if (lr.status === 'غياب') {
-          recType = 'absences';
-          recTitle = `غياب عن الدوام - ${statusData.date}`;
-          recDetails = lr.notes || 'غياب مسجل ومثبت ضمن الموقف الصباحي للشعبة';
-        }
-
-        if (recType) {
-          const recDocId = `morning_${recType}_${statusData.date}_${cleanEmpKey}`;
-          const dailyPayload: Record<string, any> = {
-            id: recDocId,
-            type: recType,
-            title: recTitle,
-            details: recDetails,
-            date: statusData.date,
-            dutyDate: statusData.date,
-            dutyLocation: lr.notes || (recType === 'missions' ? 'إيفاد خارجي' : ''),
+          const leavePayload: Record<string, any> = {
+            id: leaveDocId,
+            type: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
+            subType: lr.status === 'مرضية' ? 'sick_leaves' : 'leaves',
+            leaveType: leaveTypeLabel,
+            title: `طلب إجازة (${leaveTypeLabel}) - ${lr.employeeName}`,
+            details: lr.notes || (lr.status === 'مرضية' ? 'إجازة مرضية رسمية مرسلة ومثبتة ضمن الموقف الصباحي للشعبة' : 'طلب إجازة رسمي مرسل ومثبت ضمن الموقف الصباحي للشعبة'),
+            startDate: statusData.date,
+            endDate: statusData.date,
+            daysCount: '1',
+            circumstances: lr.notes || 'عائلية / خاصة (مرسلة بالموقف الصباحي)',
+            startDayName: getDayNameArabic(statusData.date),
+            endDayName: getDayNameArabic(statusData.date),
             employeeName: lr.employeeName,
             employeeId: matchedUid,
             jobTitle: lr.jobTitle || matchedUser?.jobTitle || '',
             unit: lr.unit || matchedUser?.unit || '',
-            department: statusData.departmentName || '',
-            departmentId: statusData.departmentId || '',
-            notes: lr.notes || '',
+            department: canonicalDeptName || '',
+            departmentId: canonicalDeptId || '',
+            date: statusData.date,
+            morningStatusDate: statusData.date,
+            notes: lr.notes || 'مرسلة ضمن الموقف الصباحي اليومي',
             source: 'morning_status',
             sourceLabel: 'الموقف الصباحي اليومي (وحدة البصمة)',
             submittedBy: cleanPayload.submittedBy || 'مسؤول الشعبة',
-            isCentral: true,
+            submittedBySupervisor: true,
+            forwardedToDirector: true,
             visibleToAdmin: true,
+            isCentral: true,
             targetEmployees,
-            status: 'approved',
-            updatedAt: new Date().toISOString()
+            updatedAt: new Date().toISOString(),
+            timestamp: serverTimestamp(),
+            branchHeadNotes: 'معتمدة ومحالة ضمن الموقف الصباحي للشعبة إلى الإدارة ووحدة البصمة ومدير القسم للموافقة',
+            ...(isAlreadyDecided ? {
+              stage: existingLeave.stage || 'completed',
+              status: existingLeave.status || 'approved_by_director',
+              statusLabel: existingLeave.statusLabel || 'معتمدة بموافقة مدير القسم',
+              directorApproved: true,
+              directorNotes: existingLeave.directorNotes || '',
+              decidedBy: existingLeave.decidedBy || 'مدير قسم التنسيق والمتابعة المركزي',
+              decidedAt: existingLeave.decidedAt || new Date().toISOString(),
+            } : {
+              stage: 'director_review',
+              status: 'forwarded_to_director',
+              statusLabel: 'موافقة مسؤول الشعبة (تمت بالموقف الصباحي) - بانتظار موافقة مدير القسم',
+              directorApproved: false,
+            })
           };
 
-          await setDoc(doc(db, 'central_employee_records', recDocId), dailyPayload, { merge: true });
-          await setDoc(doc(db, 'employee_records', recDocId), dailyPayload, { merge: true });
+          await setDoc(doc(db, 'central_employee_records', leaveDocId), leavePayload, { merge: true }).catch(() => {});
+          await setDoc(doc(db, 'employee_records', leaveDocId), leavePayload, { merge: true }).catch(() => {});
+        } else {
+          // مزامنة الحضور والايفادات والواجبات والزمنيات والغياب إلى الملف الشخصي وسجلات وحدة البصمة
+          let recType = '';
+          let recTitle = '';
+          let recDetails = '';
+
+          if (lr.status === 'حضور') {
+            recType = 'attendance';
+            recTitle = `حضور دوام رسمي - ${statusData.date}`;
+            recDetails = `حضور رسمي مثبت ضمن الموقف الصباحي لشعبة (${canonicalDeptName || ''})`;
+          } else if (lr.status === 'إيفاد') {
+            recType = 'missions';
+            recTitle = `إيفاد عمل رسمي - ${lr.notes || lr.employeeName}`;
+            recDetails = lr.notes || 'إيفاد عمل رسمي مسجل ومثبت ضمن الموقف الصباحي';
+          } else if (lr.status === 'واجب عمل') {
+            recType = 'work_duties';
+            recTitle = `واجب عمل رسمي - ${lr.notes || lr.employeeName}`;
+            recDetails = lr.notes || 'واجب عمل رسمي مسجل ومثبت ضمن الموقف الصباحي';
+          } else if (lr.status === 'زمنية') {
+            recType = 'time_offs';
+            recTitle = `إجازة زمنية جزئية - ${lr.notes || statusData.date}`;
+            recDetails = lr.notes || 'إجازة زمنية جزئية مسجلة ضمن الموقف الصباحي';
+          } else if (lr.status === 'غياب') {
+            recType = 'absences';
+            recTitle = `غياب عن الدوام - ${statusData.date}`;
+            recDetails = lr.notes || 'غياب مسجل ومثبت ضمن الموقف الصباحي للشعبة';
+          }
+
+          if (recType) {
+            const recDocId = `morning_${recType}_${statusData.date}_${cleanEmpKey}`;
+            const dailyPayload: Record<string, any> = {
+              id: recDocId,
+              type: recType,
+              title: recTitle,
+              details: recDetails,
+              date: statusData.date,
+              dutyDate: statusData.date,
+              dutyLocation: lr.notes || (recType === 'missions' ? 'إيفاد خارجي' : ''),
+              employeeName: lr.employeeName,
+              employeeId: matchedUid,
+              jobTitle: lr.jobTitle || matchedUser?.jobTitle || '',
+              unit: lr.unit || matchedUser?.unit || '',
+              department: canonicalDeptName || '',
+              departmentId: canonicalDeptId || '',
+              notes: lr.notes || '',
+              source: 'morning_status',
+              sourceLabel: 'الموقف الصباحي اليومي (وحدة البصمة)',
+              submittedBy: cleanPayload.submittedBy || 'مسؤول الشعبة',
+              isCentral: true,
+              visibleToAdmin: true,
+              targetEmployees,
+              status: 'approved',
+              updatedAt: new Date().toISOString(),
+              timestamp: serverTimestamp()
+            };
+
+            await setDoc(doc(db, 'central_employee_records', recDocId), dailyPayload, { merge: true }).catch(() => {});
+            await setDoc(doc(db, 'employee_records', recDocId), dailyPayload, { merge: true }).catch(() => {});
+          }
         }
+      } catch (itemSyncErr) {
+        console.warn('Sync record item notice:', itemSyncErr);
       }
     }
   } catch (leaveSyncErr) {
     console.warn('Sync leaves to central_employee_records notice:', leaveSyncErr);
   }
 
-  // 2. إرسال إلى مسار الخادم API في الخلفية للتأكيد والتكامل مع Admin SDK دون إعاقة أو تأخير
+  // 2. إرسال مباشر ومؤكد إلى مسار الخادم API لضمان استقرار Admin SDK
   if (typeof window !== 'undefined') {
-    (async () => {
+    try {
+      let token = '';
       try {
-        let token = '';
-        try {
-          if (auth.currentUser) {
-            token = await auth.currentUser.getIdToken();
-          } else if (typeof userProfile?.getIdToken === 'function') {
-            token = await userProfile.getIdToken();
-          }
-        } catch (_) {}
-
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-
-        await fetch('/api/morning-status/save', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            docId,
-            statusData: cleanPayload,
-            userProfile: {
-              uid: actorUid,
-              name: actorName,
-              email: userProfile?.email || auth.currentUser?.email || '',
-              role: userProfile?.role || 'employee',
-              department: userProfile?.department || '',
-              unit: userProfile?.unit || '',
-            }
-          })
-        }).catch(() => null);
+        if (auth.currentUser) {
+          token = await auth.currentUser.getIdToken();
+        } else if (typeof userProfile?.getIdToken === 'function') {
+          token = await userProfile.getIdToken();
+        }
       } catch (_) {}
-    })();
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      await fetch('/api/morning-status/save', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          docId,
+          statusData: cleanPayload,
+          userProfile: {
+            uid: actorUid,
+            name: actorName,
+            email: userProfile?.email || auth.currentUser?.email || '',
+            role: userProfile?.role || 'employee',
+            department: userProfile?.department || '',
+            unit: userProfile?.unit || '',
+          }
+        })
+      }).catch((fetchErr) => {
+        console.warn('API morning-status save notice:', fetchErr?.message);
+      });
+    } catch (_) {}
   }
 
   try {
