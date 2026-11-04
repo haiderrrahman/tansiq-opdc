@@ -35,7 +35,7 @@ import { logActivity } from '@/lib/activityLog';
 import { compressDocumentScan, compressAvatarFile } from '@/lib/imageCompression';
 import { isSupervisoryRole, isProgrammerRole, isDivisionSupervisory, isTopDepartmentLeadership } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
-import { getUnitManagerFromRoster, readStaffCache } from '@/lib/qualityRoster';
+import { getUnitManagerFromRoster, readStaffCache, buildQualityStaffRoster, listenQualityStaffRoster, isStaffContract, isStaffDeputedOutside, isStaffLongLeave } from '@/lib/qualityRoster';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -133,12 +133,18 @@ function AdminContent() {
     return searchParams.get('mode') === 'division' ? 'division' : 'central';
   });
   const [attendanceViewMode, setAttendanceViewMode] = useState<'morning_status' | 'records'>('morning_status');
-  const [cachedStaff, setCachedStaff] = useState<any[]>(() => readStaffCache());
+  const [cachedStaff, setCachedStaff] = useState<any[]>(() => buildQualityStaffRoster(readStaffCache()));
+  const [showFullQualityCadreInFp, setShowFullQualityCadreInFp] = useState(false);
+  const [fpCadreSearch, setFpCadreSearch] = useState('');
+  const [fpCadreDeptFilter, setFpCadreDeptFilter] = useState('all');
 
   useEffect(() => {
-    const handleStaffUpdate = () => setCachedStaff(readStaffCache());
-    window.addEventListener('opdc_staff_cache_updated', handleStaffUpdate);
-    return () => window.removeEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+    const unsub = listenQualityStaffRoster((canonicalRoster) => {
+      if (canonicalRoster && canonicalRoster.length > 0) {
+        setCachedStaff(canonicalRoster);
+      }
+    });
+    return () => unsub();
   }, []);
 
   const fingerprintUnitHead = React.useMemo(() => {
@@ -153,6 +159,38 @@ function AdminContent() {
       return active && (unitMatch || deptMatch);
     });
   }, [cachedStaff]);
+
+  const fpCadreStats = React.useMemo(() => {
+    const total = cachedStaff.length;
+    const contracts = cachedStaff.filter(s => isStaffContract(s)).length;
+    const permanent = total - contracts;
+    const deputed = cachedStaff.filter(s => isStaffDeputedOutside(s)).length;
+    const onLeave = cachedStaff.filter(s => isStaffLongLeave(s)).length;
+    return { total, permanent, contracts, deputed, onLeave };
+  }, [cachedStaff]);
+
+  const fpCadreDepartments = React.useMemo(() => {
+    return Array.from(new Set(cachedStaff.map(s => s.department).filter(Boolean)));
+  }, [cachedStaff]);
+
+  const filteredFpCadre = React.useMemo(() => {
+    return cachedStaff.filter(s => {
+      if (fpCadreDeptFilter !== 'all' && s.department !== fpCadreDeptFilter) return false;
+      if (fpCadreSearch.trim()) {
+        const q = fpCadreSearch.trim().toLowerCase();
+        const match =
+          (s.name || '').toLowerCase().includes(q) ||
+          (s.jobTitle || '').toLowerCase().includes(q) ||
+          (s.position || '').toLowerCase().includes(q) ||
+          (s.education || '').toLowerCase().includes(q) ||
+          (s.department || '').toLowerCase().includes(q) ||
+          (s.unit || '').toLowerCase().includes(q) ||
+          String(s.fingerprintNumber || '').toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [cachedStaff, fpCadreDeptFilter, fpCadreSearch]);
 
   useEffect(() => {
     const mode = searchParams.get('mode');
@@ -699,7 +737,7 @@ function AdminContent() {
                         📋 بيانات البصمة تُدخل مركزياً من جهاز البصمة وتتوزع تلقائياً على ملف كل موظف في الشعبة
                     </p>
 
-                    {/* كادر وملاك وحدة البصمة - تحديث حي ومباشر من جدول الملاك في وحدة الجودة */}
+                    {/* كادر وملاك وحدة البصمة والكادر العام للقسم - مترابط لحظياً 100% مع جدول الملاك في وحدة الجودة */}
                     <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-violet-500/30 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
                             <div className="flex items-center gap-3">
@@ -707,14 +745,17 @@ function AdminContent() {
                                     <Users className="w-6 h-6" />
                                 </div>
                                 <div>
-                                    <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-                                        <span>كادر وحدة البصمة</span>
+                                    <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
+                                        <span>كادر وحدة البصمة وملاك القسم المعتمد</span>
                                         <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
-                                            {fingerprintStaff.length} موظف
+                                            وحدة البصمة: {fingerprintStaff.length} موظف
+                                        </span>
+                                        <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                                            إجمالي ملاك القسم (الجودة): {fpCadreStats.total} منتسب
                                         </span>
                                     </h3>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
-                                        الملاك المعتمد والمحدث تلقائياً ومباشرة من جدول الملاك في وحدة الجودة وتقييم الأداء
+                                        يعتمد الكادر وتفاصيله (العنوان الوظيفي، المنصب، التحصيل الدراسي، الشعبة، الوحدة، الصفة، ورقم البصمة) مباشرة ولحظياً على جدول الملاك في وحدة الجودة
                                     </p>
                                 </div>
                             </div>
@@ -723,12 +764,48 @@ function AdminContent() {
                                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
                                     <span>مربوط لحظياً مع جدول الملاك (وحدة الجودة)</span>
                                 </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowFullQualityCadreInFp(prev => !prev)}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all border flex items-center gap-1.5 cursor-pointer ${
+                                        showFullQualityCadreInFp
+                                            ? 'bg-violet-600 text-white border-violet-500 shadow-md shadow-violet-500/20'
+                                            : 'bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 border-violet-500/30'
+                                    }`}
+                                >
+                                    <Table2 className="w-3.5 h-3.5" />
+                                    <span>{showFullQualityCadreInFp ? 'إخفاء جدول كادر القسم الكامل' : `استعراض كادر القسم من جدول الملاك (${fpCadreStats.total})`}</span>
+                                </button>
                                 <Link 
                                     href="/departments/performance?tab=staff"
                                     className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-violet-50 dark:hover:bg-violet-950/40 text-slate-700 dark:text-slate-300 hover:text-violet-600 text-xs font-black transition-all border border-slate-200 dark:border-slate-700 flex items-center gap-1"
                                 >
                                     <span>جدول الملاك بالجودة</span>
                                 </Link>
+                            </div>
+                        </div>
+
+                        {/* شريط إحصائيات ملاك القسم المستمد من وحدة الجودة */}
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                            <div className="p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-center">
+                                <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">الكادر الكلي (ملاك الجودة)</div>
+                                <div className="text-base font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{fpCadreStats.total}</div>
+                            </div>
+                            <div className="p-2.5 rounded-2xl bg-teal-500/10 border border-teal-500/25 text-center">
+                                <div className="text-[11px] font-bold text-teal-700 dark:text-teal-300">الملاك الدائم</div>
+                                <div className="text-base font-black text-teal-600 dark:text-teal-400 mt-0.5">{fpCadreStats.permanent}</div>
+                            </div>
+                            <div className="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-center">
+                                <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">العقود الوزارية</div>
+                                <div className="text-base font-black text-amber-600 dark:text-amber-400 mt-0.5">{fpCadreStats.contracts}</div>
+                            </div>
+                            <div className="p-2.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 text-center">
+                                <div className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">المنسبون</div>
+                                <div className="text-base font-black text-cyan-600 dark:text-cyan-400 mt-0.5">{fpCadreStats.deputed}</div>
+                            </div>
+                            <div className="p-2.5 rounded-2xl bg-violet-500/10 border border-violet-500/25 text-center col-span-2 sm:col-span-1">
+                                <div className="text-[11px] font-bold text-violet-700 dark:text-violet-300">المجازون</div>
+                                <div className="text-base font-black text-violet-600 dark:text-violet-400 mt-0.5">{fpCadreStats.onLeave}</div>
                             </div>
                         </div>
 
@@ -741,31 +818,127 @@ function AdminContent() {
                                 {fingerprintStaff.map((staff: any) => (
                                     <div 
                                         key={staff.id || staff.name}
-                                        className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 flex items-center justify-between gap-3 hover:border-violet-500/50 transition-all group shadow-sm"
+                                        className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 flex flex-col justify-between gap-2.5 hover:border-violet-500/50 transition-all group shadow-sm"
                                     >
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <div className="w-10 h-10 rounded-xl bg-violet-500/10 dark:bg-violet-500/20 border border-violet-500/20 dark:border-violet-500/30 text-violet-700 dark:text-violet-300 flex items-center justify-center font-black text-sm shrink-0">
-                                                {(staff.name || 'م').charAt(0)}
-                                            </div>
-                                            <div className="min-w-0">
-                                                <div className="font-black text-sm text-slate-900 dark:text-white truncate group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
-                                                    {staff.name}
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div className="w-10 h-10 rounded-xl bg-violet-500/10 dark:bg-violet-500/20 border border-violet-500/20 dark:border-violet-500/30 text-violet-700 dark:text-violet-300 flex items-center justify-center font-black text-sm shrink-0">
+                                                    {(staff.name || 'م').charAt(0)}
                                                 </div>
-                                                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-bold truncate">
-                                                    {staff.jobTitle || 'موظف'} {staff.position ? `• ${staff.position}` : ''}
-                                                </div>
-                                                {(staff.phone || staff.phoneNumber) && (
-                                                    <div className="text-[10px] text-amber-600 dark:text-amber-400 font-mono mt-0.5">
-                                                        {staff.phone || staff.phoneNumber}
+                                                <div className="min-w-0">
+                                                    <div className="font-black text-sm text-slate-900 dark:text-white truncate group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
+                                                        {staff.name}
                                                     </div>
-                                                )}
+                                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-bold truncate">
+                                                        {staff.jobTitle || 'موظف'} {staff.position ? `• ${staff.position}` : ''}
+                                                    </div>
+                                                </div>
                                             </div>
+                                            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 border ${isStaffContract(staff) ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'}`}>
+                                                {isStaffContract(staff) ? 'عقد وزاري' : 'ملاك دائم'}
+                                            </span>
                                         </div>
-                                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 border ${staff.employmentType === 'عقد' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'}`}>
-                                            {staff.employmentType === 'عقد' ? 'عقد' : 'ملاك'}
-                                        </span>
+                                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[10px] font-bold">
+                                            {staff.education && (
+                                                <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700">
+                                                    🎓 {staff.education}
+                                                </span>
+                                            )}
+                                            {staff.unit && (
+                                                <span className="px-2 py-0.5 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
+                                                    {staff.unit}
+                                                </span>
+                                            )}
+                                            {staff.fingerprintNumber && (
+                                                <span className="px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 font-mono">
+                                                    بصمة: #{staff.fingerprintNumber}
+                                                </span>
+                                            )}
+                                            {(staff.phone || staff.phoneNumber) && (
+                                                <span className="px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 font-mono" dir="ltr">
+                                                    {staff.phone || staff.phoneNumber}
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
                                 ))}
+                            </div>
+                        )}
+
+                        {/* جدول استعراض الكادر الكامل للقسم المرتبط بجدول الملاك في وحدة الجودة */}
+                        {showFullQualityCadreInFp && (
+                            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3 animate-in fade-in duration-200">
+                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                                    <div className="relative flex-1">
+                                        <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                                        <input
+                                            type="text"
+                                            value={fpCadreSearch}
+                                            onChange={(e) => setFpCadreSearch(e.target.value)}
+                                            placeholder="ابحث في جدول ملاك وحدة الجودة (الاسم، العنوان الوظيفي، المنصب، الشعبة، التحصيل الدراسي، رقم البصمة)..."
+                                            className="w-full h-10 pr-10 pl-4 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-violet-500"
+                                        />
+                                    </div>
+                                    <select
+                                        value={fpCadreDeptFilter}
+                                        onChange={(e) => setFpCadreDeptFilter(e.target.value)}
+                                        className="h-10 px-3 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-violet-500"
+                                    >
+                                        <option value="all">جميع شعب وتشكيلات القسم ({fpCadreStats.total})</option>
+                                        {fpCadreDepartments.map((d: string) => (
+                                            <option key={d} value={d}>{d}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="overflow-x-auto max-h-[420px] custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-800">
+                                    <table className="w-full text-right text-xs">
+                                        <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-black">
+                                            <tr>
+                                                <th className="p-3 w-10 text-center">ت</th>
+                                                <th className="p-3 min-w-[170px]">اسم الموظف</th>
+                                                <th className="p-3 min-w-[130px]">العنوان الوظيفي</th>
+                                                <th className="p-3 min-w-[150px]">المنصب / الملاحظات الرسمية</th>
+                                                <th className="p-3 min-w-[110px]">التحصيل الدراسي</th>
+                                                <th className="p-3 min-w-[160px]">الشعبة / الوحدة</th>
+                                                <th className="p-3 text-center min-w-[85px]">الصفة والحالة</th>
+                                                <th className="p-3 text-center min-w-[80px]">رقم البصمة</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900/60">
+                                            {filteredFpCadre.map((emp: any, i: number) => {
+                                                const contract = isStaffContract(emp);
+                                                return (
+                                                    <tr key={emp.id || emp.name || i} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
+                                                        <td className="p-2.5 text-center font-mono text-slate-400">{i + 1}</td>
+                                                        <td className="p-2.5 font-black text-slate-900 dark:text-white">{emp.name}</td>
+                                                        <td className="p-2.5 text-slate-700 dark:text-slate-200">{emp.jobTitle || '—'}</td>
+                                                        <td className="p-2.5">
+                                                            {emp.position ? (
+                                                                <span className="px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 text-[11px]">
+                                                                    {emp.position}
+                                                                </span>
+                                                            ) : '—'}
+                                                        </td>
+                                                        <td className="p-2.5 text-slate-600 dark:text-slate-400">{emp.education || '—'}</td>
+                                                        <td className="p-2.5">
+                                                            <div className="text-slate-800 dark:text-slate-200">{emp.department || '—'}</div>
+                                                            {emp.unit && <div className="text-[10px] text-violet-600 dark:text-violet-400">{emp.unit}</div>}
+                                                        </td>
+                                                        <td className="p-2.5 text-center">
+                                                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-black border ${contract ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'}`}>
+                                                                {contract ? 'عقد وزاري' : 'ملاك دائم'}
+                                                            </span>
+                                                        </td>
+                                                        <td className="p-2.5 text-center font-mono text-indigo-600 dark:text-indigo-400">
+                                                            {emp.fingerprintNumber ? `#${emp.fingerprintNumber}` : '—'}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         )}
                     </div>

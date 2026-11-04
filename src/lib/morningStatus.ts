@@ -30,8 +30,20 @@ export interface MorningStaffRecord {
   employeeId: string;
   employeeName: string;
   jobTitle?: string;
+  position?: string;
+  education?: string;
   unit?: string;
   employmentType?: string;
+  employmentStatus?: string;
+  fingerprintNumber?: string;
+  grade?: string;
+  stage?: string;
+  overtimeHours?: string;
+  vacationDays?: string;
+  absenceDays?: string;
+  statusOrderNumber?: string;
+  statusDate?: string;
+  statusNotes?: string;
   status: MorningAttendanceStatus;
   notes?: string;
 }
@@ -377,8 +389,20 @@ export function getDefaultStaffForDepartment(
       employeeId: s.employeeId || s.id || s.firestoreDocId || s.uid || rawName,
       employeeName: rawName,
       jobTitle: s.jobTitle || s.position || '',
+      position: s.position || '',
+      education: s.education || '',
       unit: s.unit || (divDef ? divDef.shortName : ''),
       employmentType: empType,
+      employmentStatus: s.employmentStatus || 'مستمر',
+      fingerprintNumber: s.fingerprintNumber ? String(s.fingerprintNumber) : '',
+      grade: s.grade || '',
+      stage: s.stage || '',
+      overtimeHours: s.overtimeHours ? String(s.overtimeHours) : '',
+      vacationDays: s.vacationDays ? String(s.vacationDays) : '',
+      absenceDays: s.absenceDays ? String(s.absenceDays) : '',
+      statusOrderNumber: s.statusOrderNumber ? String(s.statusOrderNumber) : '',
+      statusDate: s.statusDate ? String(s.statusDate) : '',
+      statusNotes: s.statusNotes ? String(s.statusNotes) : '',
       status: inferred.status,
       notes: inferred.notes
     });
@@ -404,8 +428,14 @@ export function getDefaultStaffForDepartment(
         employeeId: s.id || rawName,
         employeeName: rawName,
         jobTitle: s.jobTitle || s.position || '',
+        position: s.position || '',
+        education: s.education || '',
         unit: s.unit || (divDef ? divDef.shortName : ''),
         employmentType: empType,
+        employmentStatus: s.employmentStatus || 'مستمر',
+        fingerprintNumber: '',
+        grade: s.grade || '',
+        stage: s.stage || '',
         status: inferred.status,
         notes: inferred.notes
       });

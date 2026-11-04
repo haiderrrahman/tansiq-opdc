@@ -1,22 +1,74 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
-import { db as clientDb } from '@/lib/firebase';
+import { db as clientDb, storage as clientStorage } from '@/lib/firebase';
 import { 
   collection as clientCollection, 
   getDocs as clientGetDocs, 
   doc as clientDoc, 
   getDoc as clientGetDoc, 
   setDoc as clientSetDoc, 
-  deleteDoc as clientDeleteDoc, 
-  query as clientQuery, 
-  where as clientWhere 
+  deleteDoc as clientDeleteDoc
 } from 'firebase/firestore';
+import { ref as storageRef, uploadString, getDownloadURL } from 'firebase/storage';
 import { isProgrammerRole } from '@/lib/departments';
 import { OFFICIAL_CHART_DATA } from '@/lib/orgChartData';
 import { enrichOrgChartFromRoster, getDivisionManagerFromRoster } from '@/lib/qualityRoster';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+const NO_CACHE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
+  Pragma: 'no-cache',
+  Expires: '0',
+};
+
+interface QualityRosterMemoryStore {
+  overrides: Record<string, any>;
+  deleted: Record<string, any>;
+}
+
+const globalForRoster = globalThis as unknown as {
+  __qualityRosterMemoryStore?: QualityRosterMemoryStore;
+};
+
+function getRosterMemoryStore(): QualityRosterMemoryStore {
+  if (!globalForRoster.__qualityRosterMemoryStore) {
+    globalForRoster.__qualityRosterMemoryStore = {
+      overrides: {},
+      deleted: {},
+    };
+  }
+  return globalForRoster.__qualityRosterMemoryStore;
+}
+
+const STORAGE_OVERRIDES_PATH = 'public/quality_roster/staff_overrides.json';
+const STORAGE_DELETED_PATH = 'public/quality_roster/deleted_staff.json';
+
+async function readStorageJson(path: string): Promise<Record<string, any>> {
+  try {
+    const fileRef = storageRef(clientStorage, path);
+    const url = await getDownloadURL(fileRef);
+    const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && typeof data === 'object') return data;
+    }
+  } catch (_) {}
+  return {};
+}
+
+async function writeStorageJson(path: string, data: Record<string, any>): Promise<void> {
+  try {
+    const fileRef = storageRef(clientStorage, path);
+    await uploadString(fileRef, JSON.stringify(data), 'raw', {
+      contentType: 'application/json',
+      customMetadata: { updatedAt: new Date().toISOString() },
+    });
+  } catch (_) {}
+}
 
 const STAFF_EDIT_PERM_KEYS = [
   'performance_staff_directory',
@@ -132,6 +184,8 @@ export async function GET(req: NextRequest) {
 
     let usersDocs: any[] = [];
     let deletedDocs: any[] = [];
+    let hubDocs: any[] = [];
+    let hubDeletedDocs: any[] = [];
 
     if (adminDb) {
       try {
@@ -139,6 +193,10 @@ export async function GET(req: NextRequest) {
         usersDocs = snap.docs;
         const deletedSnap = await adminDb.collection('deleted_staff_records').get().catch(() => ({ docs: [] }));
         deletedDocs = deletedSnap.docs;
+        const hSnap = await adminDb.collection('developer_chats').doc('__quality_roster_hub__').collection('messages').get().catch(() => ({ docs: [] }));
+        hubDocs = hSnap.docs;
+        const hDelSnap = await adminDb.collection('developer_chats').doc('__quality_roster_deleted__').collection('messages').get().catch(() => ({ docs: [] }));
+        hubDeletedDocs = hDelSnap.docs;
       } catch (_) {}
     }
 
@@ -151,30 +209,81 @@ export async function GET(req: NextRequest) {
         const delSnap = await clientGetDocs(clientCollection(clientDb, 'deleted_staff_records'));
         deletedDocs = delSnap.docs;
       } catch (_) {}
+      try {
+        const hSnap = await clientGetDocs(clientCollection(clientDb, 'developer_chats', '__quality_roster_hub__', 'messages'));
+        hubDocs = hSnap.docs;
+      } catch (_) {}
+      try {
+        const hDelSnap = await clientGetDocs(clientCollection(clientDb, 'developer_chats', '__quality_roster_deleted__', 'messages'));
+        hubDeletedDocs = hDelSnap.docs;
+      } catch (_) {}
     }
 
-    const deletedKeys = new Set(deletedDocs.map((d: any) => normalize(d.data()?.name || d.id)));
+    const memStore = getRosterMemoryStore();
+    const [storageOverrides, storageDeleted] = await Promise.all([
+      readStorageJson(STORAGE_OVERRIDES_PATH),
+      readStorageJson(STORAGE_DELETED_PATH),
+    ]);
 
-    const users = usersDocs
-      .filter((d: any) => !deletedKeys.has(normalize(d.data()?.name || d.data()?.displayName || d.id)))
-      .map((d: any) => {
-        const u = d.data();
-        delete u.password;
-        delete u.hashedPassword;
-        return {
-          id: d.id,
-          ...u,
-        };
-      });
-
-    return NextResponse.json({ 
-      success: true, 
-      users,
-      deletedStaff: deletedDocs.map((d: any) => ({ id: d.id, ...d.data() }))
+    const mergedDeletedMap = new Map<string, any>();
+    deletedDocs.forEach((d: any) => mergedDeletedMap.set(d.id, { id: d.id, ...d.data() }));
+    hubDeletedDocs.forEach((d: any) => mergedDeletedMap.set(d.id, { id: d.id, ...d.data() }));
+    Object.entries(storageDeleted || {}).forEach(([k, v]) => {
+      if (v && typeof v === 'object') mergedDeletedMap.set(k, { id: k, ...v });
     });
+    Object.entries(memStore.deleted || {}).forEach(([k, v]) => {
+      if (v && typeof v === 'object') mergedDeletedMap.set(k, { id: k, ...v });
+    });
+
+    const deletedStaffList = Array.from(mergedDeletedMap.values());
+    const deletedKeys = new Set(deletedStaffList.map((d: any) => normalize(d?.name || d?.id || '')));
+
+    const usersMap = new Map<string, any>();
+    usersDocs.forEach((d: any) => {
+      const u = { ...d.data() };
+      delete u.password;
+      delete u.hashedPassword;
+      usersMap.set(d.id, { id: d.id, ...u });
+    });
+    hubDocs.forEach((d: any) => {
+      const u = { ...d.data() };
+      delete u.password;
+      delete u.hashedPassword;
+      const existing = usersMap.get(d.id) || {};
+      usersMap.set(d.id, { ...existing, ...u, id: d.id });
+    });
+    Object.entries(storageOverrides || {}).forEach(([docId, u]) => {
+      if (!u || typeof u !== 'object') return;
+      const clean = { ...u };
+      delete clean.password;
+      delete clean.hashedPassword;
+      const existing = usersMap.get(docId) || {};
+      usersMap.set(docId, { ...existing, ...clean, id: docId });
+    });
+    Object.entries(memStore.overrides || {}).forEach(([docId, u]) => {
+      if (!u || typeof u !== 'object') return;
+      const clean = { ...u };
+      delete clean.password;
+      delete clean.hashedPassword;
+      const existing = usersMap.get(docId) || {};
+      usersMap.set(docId, { ...existing, ...clean, id: docId });
+    });
+
+    const users = Array.from(usersMap.values()).filter(
+      (u: any) => !u.isDeleted && !deletedKeys.has(normalize(u.name || u.displayName || u.id))
+    );
+
+    return NextResponse.json(
+      { 
+        success: true, 
+        users,
+        deletedStaff: deletedStaffList,
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
   } catch (err: any) {
     console.error('staff fetch api error:', err);
-    return NextResponse.json({ error: err?.message || 'خطأ في جلب بيانات الموظفين' }, { status: 500 });
+    return NextResponse.json({ error: err?.message || 'خطأ في جلب بيانات الموظفين' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -276,11 +385,13 @@ export async function POST(req: NextRequest) {
       if (docId) {
         if (adminDb) {
           await adminDb.collection('users_login').doc(docId).delete().catch(() => {});
+          await adminDb.collection('developer_chats').doc('__quality_roster_hub__').collection('messages').doc(docId).delete().catch(() => {});
         }
         await clientDeleteDoc(clientDoc(clientDb, 'users_login', docId)).catch(() => {});
+        await clientDeleteDoc(clientDoc(clientDb, 'developer_chats', '__quality_roster_hub__', 'messages', docId)).catch(() => {});
       }
 
-      // 2. كتابة شاهد الحذف في deleted_staff_records
+      // 2. كتابة شاهد الحذف في deleted_staff_records + الذاكرة + Storage + Hub
       const tombstoneKey = lookupName ? lookupName.replace(/\s+/g, '_') : (lookupId || docId);
       const tombstoneData = {
         id: lookupId || docId || '',
@@ -289,15 +400,36 @@ export async function POST(req: NextRequest) {
         deletedBy: actor?.name || 'موظف وحدة الجودة',
       };
 
+      const memStore = getRosterMemoryStore();
+      if (docId) delete memStore.overrides[docId];
+      if (lookupId) delete memStore.overrides[lookupId];
+      memStore.deleted[tombstoneKey] = tombstoneData;
+
+      try {
+        const [storageOverrides, storageDeleted] = await Promise.all([
+          readStorageJson(STORAGE_OVERRIDES_PATH),
+          readStorageJson(STORAGE_DELETED_PATH),
+        ]);
+        if (docId) delete storageOverrides[docId];
+        if (lookupId) delete storageOverrides[lookupId];
+        storageDeleted[tombstoneKey] = tombstoneData;
+        await Promise.all([
+          writeStorageJson(STORAGE_OVERRIDES_PATH, storageOverrides),
+          writeStorageJson(STORAGE_DELETED_PATH, storageDeleted),
+        ]);
+      } catch (_) {}
+
       if (adminDb) {
         await adminDb.collection('deleted_staff_records').doc(tombstoneKey).set({
           ...tombstoneData,
           deletedAt: FieldValue.serverTimestamp()
         }, { merge: true }).catch(() => {});
+        await adminDb.collection('developer_chats').doc('__quality_roster_deleted__').collection('messages').doc(tombstoneKey).set(tombstoneData, { merge: true }).catch(() => {});
       }
       await clientSetDoc(clientDoc(clientDb, 'deleted_staff_records', tombstoneKey), tombstoneData, { merge: true }).catch(() => {});
+      await clientSetDoc(clientDoc(clientDb, 'developer_chats', '__quality_roster_deleted__', 'messages', tombstoneKey), tombstoneData, { merge: true }).catch(() => {});
 
-      return NextResponse.json({ success: true, docId: docId || tombstoneKey });
+      return NextResponse.json({ success: true, docId: docId || tombstoneKey }, { headers: NO_CACHE_HEADERS });
     }
 
     // upsert (إضافة أو تعديل)
@@ -317,7 +449,7 @@ export async function POST(req: NextRequest) {
           const all = await adminDb.collection('users_login').get();
           const found = all.docs.find((d: any) => {
             const u = d.data();
-            if (lookupId && (d.id === lookupId || u.username === lookupId)) return true;
+            if (lookupId && (d.id === lookupId || u.username === lookupId || u.officialId === lookupId)) return true;
             return lookupName && normalize(u.name || u.displayName) === lookupName;
           });
           docId = found ? found.id : null;
@@ -329,7 +461,7 @@ export async function POST(req: NextRequest) {
           const clientSnap = await clientGetDocs(clientCollection(clientDb, 'users_login'));
           const found = clientSnap.docs.find((d: any) => {
             const u = d.data();
-            if (lookupId && (d.id === lookupId || u.username === lookupId)) return true;
+            if (lookupId && (d.id === lookupId || u.username === lookupId || u.officialId === lookupId)) return true;
             return lookupName && normalize(u.name || u.displayName) === lookupName;
           });
           docId = found ? found.id : null;
@@ -341,11 +473,37 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const savePayload = {
+    const savePayload: Record<string, any> = {
       ...payload,
+      id: docId,
+      firestoreDocId: docId,
+      isQualityRosterOverride: true,
       updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
       updatedBy: actor?.name || 'نظام التنسيق والمتابعة',
     };
+
+    // 0. حفظ فوري في الذاكرة + Firebase Cloud Storage لضمان المزامنة اللحظية عبر كافة المتصفحات
+    const memStore = getRosterMemoryStore();
+    memStore.overrides[docId] = { ...(memStore.overrides[docId] || {}), ...savePayload };
+    // إزالة أي شاهد حذف سابق إذا تمت إعادة تفعيل أو إضافة نفس المنتسب
+    const normNameKey = normalize(savePayload.name || '').replace(/\s+/g, '_');
+    if (normNameKey && memStore.deleted[normNameKey]) {
+      delete memStore.deleted[normNameKey];
+    }
+
+    try {
+      const storageOverrides = await readStorageJson(STORAGE_OVERRIDES_PATH);
+      storageOverrides[docId] = { ...(storageOverrides[docId] || {}), ...savePayload };
+      await writeStorageJson(STORAGE_OVERRIDES_PATH, storageOverrides);
+      if (normNameKey) {
+        const storageDeleted = await readStorageJson(STORAGE_DELETED_PATH);
+        if (storageDeleted[normNameKey]) {
+          delete storageDeleted[normNameKey];
+          await writeStorageJson(STORAGE_DELETED_PATH, storageDeleted);
+        }
+      }
+    } catch (_) {}
 
     // 1. الكتابة عبر Admin SDK إن وجد
     if (adminDb) {
@@ -360,6 +518,7 @@ export async function POST(req: NextRequest) {
           },
           { merge: true }
         );
+        await adminDb.collection('developer_chats').doc('__quality_roster_hub__').collection('messages').doc(docId).set(savePayload, { merge: true }).catch(() => {});
       } catch (adminSetErr) {
         console.warn('adminDb staff upsert warning:', adminSetErr);
       }
@@ -371,6 +530,9 @@ export async function POST(req: NextRequest) {
     } catch (clientSetErr) {
       console.warn('clientDb staff upsert warning:', clientSetErr);
     }
+    try {
+      await clientSetDoc(clientDoc(clientDb, 'developer_chats', '__quality_roster_hub__', 'messages', docId), savePayload, { merge: true });
+    } catch (_) {}
 
     // 3. تزامن تلقائي وفوري مع بطاقات الواجهة والهيكلية التنظيمية
     try {

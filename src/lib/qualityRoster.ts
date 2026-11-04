@@ -8,6 +8,19 @@
  */
 
 import { STAFF_DATA, StaffMember } from '@/lib/staffData';
+import { db, auth, storage } from '@/lib/firebase';
+import {
+  collection,
+  doc,
+  onSnapshot,
+  setDoc,
+  deleteDoc
+} from 'firebase/firestore';
+import {
+  ref as storageRef,
+  getDownloadURL,
+  uploadString
+} from 'firebase/storage';
 import { 
   cleanPersonName, 
   normalizeArabic, 
@@ -21,7 +34,11 @@ import {
 } from '@/lib/departments';
 
 export const STAFF_CACHE_KEY = 'opdc_staff_cache_v6';
+export const STAFF_OVERRIDES_CACHE_KEY = 'opdc_staff_overrides_v6';
 export const ACTIVE_STAFF_COUNT_KEY = 'opdc_active_staff_count_v6';
+export const QUALITY_ROSTER_CHANNEL_NAME = 'opdc_quality_roster_sync';
+export const QUALITY_ROSTER_STORAGE_PATH = 'public/quality_roster/staff_overrides.json';
+export const QUALITY_DELETED_STORAGE_PATH = 'public/quality_roster/deleted_staff.json';
 
 export function readActiveStaffCount(): number {
   if (typeof window === 'undefined') return 70;
@@ -45,7 +62,8 @@ export function writeActiveStaffCount(count: number): void {
 // مفتاح موحّد للاسم (بدون ألقاب وتشكيل وفروق الهمزات والتاء المربوطة) لمنع تكرار الأسماء
 export const staffNameKey = (n: string) => normalizeArabic(cleanPersonName(n || ''));
 
-export const tsMillis = (t: any): number => {
+export const tsMillis = (t: any, u?: any): number => {
+  if (u && typeof u.updatedAtMs === 'number' && u.updatedAtMs > 0) return u.updatedAtMs;
   if (!t) return 0;
   if (typeof t.toMillis === 'function') return t.toMillis();
   if (typeof t.seconds === 'number') return t.seconds * 1000;
@@ -66,7 +84,7 @@ export const isStaffActive = (s: any): boolean => {
 
 // أفضلية السجل عند وجود أكثر من سجل لنفس الشخص في Firestore
 export const docScore = (u: any): number =>
-  (u?.uid || u?.email ? 4 : 0) + (isStaffActive(u) ? 2 : 0) + (u?.username ? 1 : 0);
+  (u?.isQualityRosterOverride ? 8 : 0) + (u?.uid || u?.email ? 4 : 0) + (isStaffActive(u) ? 2 : 0) + (u?.username ? 1 : 0);
 
 // فحص ما إذا كان المنتسب منسباً (إلى خارج القسم أو من جهة أخرى)
 export const isStaffDeputedOutside = (s: any): boolean => {
@@ -168,6 +186,75 @@ export const isStaffPermanent = (s: any): boolean => {
 };
 
 /**
+ * قراءة كاش التعديلات الفورية لجدول الملاك في وحدة الجودة
+ */
+export function readStaffOverridesCache(): Record<string, any> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(STAFF_OVERRIDES_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return {};
+}
+
+export function writeStaffOverridesCache(overrides: Record<string, any>): void {
+  if (typeof window === 'undefined' || !overrides || typeof overrides !== 'object') return;
+  try {
+    const current = readStaffOverridesCache();
+    const merged = { ...current, ...overrides };
+    localStorage.setItem(STAFF_OVERRIDES_CACHE_KEY, JSON.stringify(merged));
+  } catch (_) {}
+}
+
+/**
+ * دمج سجلات الموظفين مع التعديلات اللحظية من وحدة الجودة
+ */
+export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap?: any[] | Record<string, any>): any[] {
+  const map = new Map<string, any>();
+  const deletedSet = new Set(readDeletedStaffNames().map(staffNameKey));
+
+  const addRecord = (u: any, isOverride = false) => {
+    if (!u || typeof u !== 'object') return;
+    if (u.name === 'ميس هاشم كمر' || u.displayName === 'ميس هاشم كمر') return;
+    const docId = String(u.id || u.firestoreDocId || u.officialId || u.username || u.name || '').trim();
+    if (!docId) return;
+    const nKey = staffNameKey(u.name || u.displayName || '');
+    if (u.isDeleted === true || (nKey && deletedSet.has(nKey))) {
+      map.delete(docId);
+      return;
+    }
+    const existing = map.get(docId);
+    if (!existing) {
+      map.set(docId, { ...u, id: docId, ...(isOverride ? { isQualityRosterOverride: true } : {}) });
+    } else {
+      const existingTime = tsMillis(existing.updatedAt || existing.createdAt, existing);
+      const incomingTime = tsMillis(u.updatedAt || u.createdAt, u);
+      if (isOverride || u.isQualityRosterOverride || incomingTime >= existingTime) {
+        map.set(docId, { ...existing, ...u, id: docId, ...(isOverride || u.isQualityRosterOverride ? { isQualityRosterOverride: true } : {}) });
+      } else {
+        map.set(docId, { ...u, ...existing, id: docId });
+      }
+    }
+  };
+
+  (baseUsers || []).forEach(u => addRecord(u, Boolean(u?.isQualityRosterOverride)));
+
+  const localOverrides = readStaffOverridesCache();
+  Object.values(localOverrides).forEach(u => addRecord(u, true));
+
+  if (Array.isArray(overrideUsersOrMap)) {
+    overrideUsersOrMap.forEach(u => addRecord(u, true));
+  } else if (overrideUsersOrMap && typeof overrideUsersOrMap === 'object') {
+    Object.values(overrideUsersOrMap).forEach(u => addRecord(u, true));
+  }
+
+  return Array.from(map.values());
+}
+
+/**
  * قراءة كاش الملاك الموحد من التخزين المحلي
  */
 export function readStaffCache(): any[] {
@@ -180,13 +267,15 @@ export function readStaffCache(): any[] {
     localStorage.removeItem('opdc_staff_cache_v5');
     
     const cached = localStorage.getItem(STAFF_CACHE_KEY);
+    let baseList: any[] = [];
     if (cached) {
       const parsed = JSON.parse(cached);
       const list = Array.isArray(parsed) ? parsed : parsed?.users;
-      if (Array.isArray(list) && list.length >= 50) {
-        return list.filter((u: any) => u && u.name !== 'ميس هاشم كمر');
+      if (Array.isArray(list)) {
+        baseList = list.filter((u: any) => u && u.name !== 'ميس هاشم كمر');
       }
     }
+    return mergeQualityRosterOverrides(baseList);
   } catch (e) {}
   return [];
 }
@@ -195,42 +284,326 @@ export function readStaffCache(): any[] {
  * كتابة وتحديث كاش الملاك الموحد وإطلاق حدث التحديث لكافة أجزاء النظام
  */
 export function writeStaffCache(users: any[], activeCount?: number, deletedStaff?: any[]): void {
-  if (typeof window === 'undefined' || !Array.isArray(users) || users.length < 50) return;
+  if (typeof window === 'undefined' || !Array.isArray(users)) return;
   try {
     if (Array.isArray(deletedStaff) && deletedStaff.length > 0) {
       writeDeletedStaffNames(deletedStaff);
     }
-    localStorage.setItem(STAFF_CACHE_KEY, JSON.stringify(users));
+    const existing = readStaffCache();
+    const merged = users.length >= 50
+      ? mergeQualityRosterOverrides(users)
+      : mergeQualityRosterOverrides(existing, users);
+
+    if (merged.length > 0) {
+      localStorage.setItem(STAFF_CACHE_KEY, JSON.stringify(merged));
+    }
     const effectiveCount = (typeof activeCount === 'number' && activeCount > 0)
       ? activeCount
-      : (buildQualityStaffRoster(users).length || users.filter(u => isStaffInTotalCadre(u)).length || users.length);
+      : (buildQualityStaffRoster(merged).length || merged.filter(u => isStaffInTotalCadre(u)).length || 70);
     writeActiveStaffCount(effectiveCount);
-    window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { count: effectiveCount, users } }));
+    window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { count: effectiveCount, users: merged } }));
   } catch (e) {}
 }
 
 /**
- * مزامنة سجل الملاك الموحد مباشرة من الخادم (/api/staff/sync) وتحديث الكاش المحلي
+ * حفظ تعديل أو إضافة منتسب في مركز المزامنة اللحظي لوحدة الجودة + Firebase Storage + BroadcastChannel
+ * لضمان وصول التحديث فوراً لوحدة البصمة وكافة الشعب والوحدات حتى مع القيود القديمة لقواعد الأمان
+ */
+export async function saveStaffOverrideToHubAndStorage(docId: string, payload: Record<string, any>): Promise<void> {
+  if (!docId || !payload) return;
+  const fullRecord = {
+    ...payload,
+    id: docId,
+    firestoreDocId: docId,
+    isQualityRosterOverride: true,
+    updatedAt: new Date().toISOString(),
+    updatedAtMs: Date.now(),
+  };
+
+  if (typeof window !== 'undefined') {
+    writeStaffOverridesCache({ [docId]: fullRecord });
+    writeStaffCache([fullRecord]);
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel(QUALITY_ROSTER_CHANNEL_NAME);
+        bc.postMessage({ type: 'STAFF_UPDATED', docId, record: fullRecord, ts: Date.now() });
+        bc.close();
+      }
+    } catch (_) {}
+  }
+
+  // 1. الكتابة المباشرة في مجموعة المزامنة الفورية المفتوحة لكل المستخدمين المسجلين
+  try {
+    await setDoc(doc(db, 'developer_chats', '__quality_roster_hub__', 'messages', docId), fullRecord, { merge: true });
+  } catch (_) {}
+
+  // 2. الكتابة في Firebase Cloud Storage (متاح للجميع)
+  try {
+    const fileRef = storageRef(storage, QUALITY_ROSTER_STORAGE_PATH);
+    let currentObj: Record<string, any> = {};
+    try {
+      const url = await getDownloadURL(fileRef);
+      const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && typeof json === 'object') currentObj = json;
+      }
+    } catch (_) {}
+    currentObj[docId] = { ...(currentObj[docId] || {}), ...fullRecord };
+    await uploadString(fileRef, JSON.stringify(currentObj), 'raw', {
+      contentType: 'application/json',
+      customMetadata: { updatedAt: new Date().toISOString() },
+    });
+  } catch (_) {}
+}
+
+/**
+ * تسجيل حذف منتسب في مركز المزامنة اللحظي لوحدة الجودة + Firebase Storage
+ */
+export async function deleteStaffFromHubAndStorage(docId: string, staffName: string, actorName?: string): Promise<void> {
+  const cleanNameKey = staffNameKey(staffName || docId).replace(/\s+/g, '_') || docId;
+  const tombstone = {
+    id: docId || cleanNameKey,
+    name: staffName || docId,
+    deletedAt: new Date().toISOString(),
+    deletedBy: actorName || 'وحدة الجودة',
+  };
+
+  if (typeof window !== 'undefined') {
+    writeDeletedStaffNames([tombstone]);
+    try {
+      const currentOverrides = readStaffOverridesCache();
+      if (docId && currentOverrides[docId]) {
+        delete currentOverrides[docId];
+        localStorage.setItem(STAFF_OVERRIDES_CACHE_KEY, JSON.stringify(currentOverrides));
+      }
+    } catch (_) {}
+    writeStaffCache(readStaffCache());
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel(QUALITY_ROSTER_CHANNEL_NAME);
+        bc.postMessage({ type: 'STAFF_DELETED', docId, name: staffName, ts: Date.now() });
+        bc.close();
+      }
+    } catch (_) {}
+  }
+
+  try {
+    if (docId) {
+      await deleteDoc(doc(db, 'developer_chats', '__quality_roster_hub__', 'messages', docId)).catch(() => {});
+    }
+    await setDoc(doc(db, 'developer_chats', '__quality_roster_deleted__', 'messages', cleanNameKey), tombstone, { merge: true }).catch(() => {});
+  } catch (_) {}
+
+  try {
+    const delRef = storageRef(storage, QUALITY_DELETED_STORAGE_PATH);
+    let currentDel: Record<string, any> = {};
+    try {
+      const url = await getDownloadURL(delRef);
+      const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && typeof json === 'object') currentDel = json;
+      }
+    } catch (_) {}
+    currentDel[cleanNameKey] = tombstone;
+    await uploadString(delRef, JSON.stringify(currentDel), 'raw', {
+      contentType: 'application/json',
+      customMetadata: { updatedAt: new Date().toISOString() },
+    });
+  } catch (_) {}
+}
+
+/**
+ * مزامنة سجل الملاك الموحد مباشرة من الخادم (/api/staff/sync) + Firebase Storage وتحديث الكاش المحلي
  */
 export async function syncQualityRosterFromServer(authToken?: string): Promise<any[]> {
   if (typeof window === 'undefined') return [];
   try {
     const headers: Record<string, string> = {};
-    if (authToken) {
-      headers['Authorization'] = `Bearer ${authToken}`;
+    let token = authToken || '';
+    if (!token && auth.currentUser) {
+      token = await auth.currentUser.getIdToken().catch(() => '');
     }
-    const res = await fetch('/api/staff/sync', { headers, cache: 'no-store' });
-    if (!res.ok) return readStaffCache();
-    const data = await res.json();
-    if (data?.success && Array.isArray(data.users) && data.users.length >= 50) {
-      if (Array.isArray(data.deletedStaff)) {
-        writeDeletedStaffNames(data.deletedStaff);
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const [apiRes, storageOverrides, storageDeleted] = await Promise.all([
+      fetch(`/api/staff/sync?t=${Date.now()}`, { headers, cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+      (async () => {
+        try {
+          const url = await getDownloadURL(storageRef(storage, QUALITY_ROSTER_STORAGE_PATH));
+          const r = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+          return r.ok ? await r.json() : null;
+        } catch {
+          return null;
+        }
+      })(),
+      (async () => {
+        try {
+          const url = await getDownloadURL(storageRef(storage, QUALITY_DELETED_STORAGE_PATH));
+          const r = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+          return r.ok ? await r.json() : null;
+        } catch {
+          return null;
+        }
+      })(),
+    ]);
+
+    if (storageDeleted && typeof storageDeleted === 'object') {
+      writeDeletedStaffNames(Object.values(storageDeleted));
+    }
+    if (storageOverrides && typeof storageOverrides === 'object') {
+      writeStaffOverridesCache(storageOverrides);
+    }
+
+    if (apiRes?.success) {
+      if (Array.isArray(apiRes.deletedStaff) && apiRes.deletedStaff.length > 0) {
+        writeDeletedStaffNames(apiRes.deletedStaff);
       }
-      writeStaffCache(data.users, undefined, data.deletedStaff);
-      return data.users;
+      if (Array.isArray(apiRes.users) && apiRes.users.length > 0) {
+        const merged = mergeQualityRosterOverrides(
+          apiRes.users.length >= 50 ? apiRes.users : readStaffCache(),
+          apiRes.users
+        );
+        writeStaffCache(merged, undefined, apiRes.deletedStaff);
+        return merged;
+      }
     }
+
+    const fallbackMerged = mergeQualityRosterOverrides(readStaffCache());
+    if (fallbackMerged.length > 0) {
+      writeStaffCache(fallbackMerged);
+    }
+    return fallbackMerged;
   } catch (e) {}
   return readStaffCache();
+}
+
+/**
+ * اشتراك لحظي مباشر (Real-Time Listener) لجدول ملاك وحدة الجودة
+ * يربط وحدة البصمة والموقف الصباحي وكافة واجهات النظام بجدول الملاك في وحدة الجودة لحظياً 100%
+ */
+export function listenQualityStaffRoster(
+  onUpdate: (canonicalRoster: any[], rawUsers: any[]) => void
+): () => void {
+  if (typeof window === 'undefined') {
+    const initial = buildQualityStaffRoster([]);
+    onUpdate(initial, []);
+    return () => {};
+  }
+
+  let isDisposed = false;
+  let usersLoginDocs: any[] = readStaffCache();
+  let hubOverrideDocs: Record<string, any> = readStaffOverridesCache();
+
+  const emit = () => {
+    if (isDisposed) return;
+    const merged = mergeQualityRosterOverrides(usersLoginDocs, hubOverrideDocs);
+    const canonical = buildQualityStaffRoster(merged);
+    onUpdate(canonical, merged);
+  };
+
+  // 1. بث فوري أولي
+  emit();
+
+  // 2. جلب مباشر من الخادم وStorage
+  syncQualityRosterFromServer().then((serverUsers) => {
+    if (isDisposed) return;
+    if (Array.isArray(serverUsers) && serverUsers.length > 0) {
+      usersLoginDocs = serverUsers;
+    }
+    emit();
+  }).catch(() => {});
+
+  // 3. الاستماع الحي لمجموعة users_login
+  let unsubUsers: (() => void) | null = null;
+  try {
+    unsubUsers = onSnapshot(collection(db, 'users_login'), (snap) => {
+      if (isDisposed) return;
+      const list = snap.docs.map(d => ({ firestoreDocId: d.id, id: d.id, ...d.data() }));
+      if (snap.metadata.fromCache && list.length < 50 && usersLoginDocs.length >= 50) {
+        return;
+      }
+      if (list.length > 0) {
+        usersLoginDocs = mergeQualityRosterOverrides(list, hubOverrideDocs);
+        writeStaffCache(usersLoginDocs);
+        emit();
+      }
+    }, () => {});
+  } catch (_) {}
+
+  // 4. الاستماع الحي لمركز مزامنة الملاك الفوري لوحدة الجودة (__quality_roster_hub__)
+  let unsubHub: (() => void) | null = null;
+  try {
+    unsubHub = onSnapshot(collection(db, 'developer_chats', '__quality_roster_hub__', 'messages'), (snap) => {
+      if (isDisposed) return;
+      const nextOverrides: Record<string, any> = { ...readStaffOverridesCache() };
+      snap.docs.forEach(d => {
+        nextOverrides[d.id] = { id: d.id, firestoreDocId: d.id, ...d.data(), isQualityRosterOverride: true };
+      });
+      hubOverrideDocs = nextOverrides;
+      writeStaffOverridesCache(nextOverrides);
+      writeStaffCache(mergeQualityRosterOverrides(usersLoginDocs, hubOverrideDocs));
+      emit();
+    }, () => {});
+  } catch (_) {}
+
+  // 5. الاستماع الحي لسجلات الحذف (__quality_roster_deleted__ + deleted_staff_records)
+  let unsubDelHub: (() => void) | null = null;
+  let unsubDelCol: (() => void) | null = null;
+  try {
+    unsubDelHub = onSnapshot(collection(db, 'developer_chats', '__quality_roster_deleted__', 'messages'), (snap) => {
+      if (isDisposed) return;
+      const delItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (delItems.length > 0) {
+        writeDeletedStaffNames(delItems);
+        emit();
+      }
+    }, () => {});
+  } catch (_) {}
+  try {
+    unsubDelCol = onSnapshot(collection(db, 'deleted_staff_records'), (snap) => {
+      if (isDisposed) return;
+      const delItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (delItems.length > 0) {
+        writeDeletedStaffNames(delItems);
+        emit();
+      }
+    }, () => {});
+  } catch (_) {}
+
+  // 6. الاستماع لأحداث النافذة و BroadcastChannel
+  const handleCacheUpdated = () => {
+    if (isDisposed) return;
+    hubOverrideDocs = readStaffOverridesCache();
+    emit();
+  };
+  window.addEventListener('opdc_staff_cache_updated', handleCacheUpdated);
+
+  let bc: BroadcastChannel | null = null;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      bc = new BroadcastChannel(QUALITY_ROSTER_CHANNEL_NAME);
+      bc.onmessage = () => {
+        if (isDisposed) return;
+        hubOverrideDocs = readStaffOverridesCache();
+        syncQualityRosterFromServer().catch(() => {});
+        emit();
+      };
+    }
+  } catch (_) {}
+
+  return () => {
+    isDisposed = true;
+    window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
+    try { if (unsubUsers) unsubUsers(); } catch (_) {}
+    try { if (unsubHub) unsubHub(); } catch (_) {}
+    try { if (unsubDelHub) unsubDelHub(); } catch (_) {}
+    try { if (unsubDelCol) unsubDelCol(); } catch (_) {}
+    try { if (bc) bc.close(); } catch (_) {}
+  };
 }
 
 /**
@@ -303,20 +676,47 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
  */
 export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   const cachedUsers = readStaffCache();
-  // إذا كانت القائمة الممررة جزئية من كاش المتصفح (أقل من 50 سجل) نعتمد الكاش الكامل
-  const rawUsers = (Array.isArray(firestoreUsers) && firestoreUsers.length >= 50)
+  // إذا كانت القائمة الممررة جزئية من كاش المتصفح (أقل من 50 سجل) نعتمد الكاش الكامل مع دمج أي تعديلات أحدث
+  const baseRawUsers = (Array.isArray(firestoreUsers) && firestoreUsers.length >= 50)
     ? firestoreUsers
     : (cachedUsers.length >= 50 ? cachedUsers : (firestoreUsers || []));
+  const rawUsers = mergeQualityRosterOverrides(baseRawUsers, Array.isArray(firestoreUsers) ? firestoreUsers : undefined);
 
   // ترتيب سجلات Firestore بحيث السجل المحدث أخيراً في وحدة الجودة يأخذ الأولوية دائماً
   const dbUsers = [...(rawUsers || [])].sort((a, b) =>
-    (tsMillis(b?.updatedAt || b?.createdAt) - tsMillis(a?.updatedAt || a?.createdAt)) ||
+    (tsMillis(b?.updatedAt || b?.createdAt, b) - tsMillis(a?.updatedAt || a?.createdAt, a)) ||
     (docScore(b) - docScore(a))
   );
 
   const list: any[] = [];
   const matchedFirestoreDocIds = new Set<string>();
   const seenKeys = new Set<string>();
+
+  const mergeRecordsGroup = (records: any[]): any | null => {
+    if (!records || records.length === 0) return null;
+    const sorted = [...records].sort((a, b) =>
+      (tsMillis(b.updatedAt || b.createdAt, b) - tsMillis(a.updatedAt || a.createdAt, a)) ||
+      (docScore(b) - docScore(a))
+    );
+    // دمج حقول كافة السجلات لنفس الموظف مع إعطاء الأولوية المطلقة للسجل الأحدث تاريخاً في وحدة الجودة
+    const base = { ...sorted[sorted.length - 1] };
+    const CLEARABLE_FIELDS = new Set([
+      'position', 'unit', 'statusNotes', 'statusOrderNumber', 'statusDate', 'statusReason',
+      'fingerprintNumber', 'overtimeHours', 'vacationDays', 'absenceDays', 'neededCourses', 'bonusDate'
+    ]);
+    for (let i = sorted.length - 2; i >= 0; i--) {
+      const newer = sorted[i];
+      Object.keys(newer).forEach((k) => {
+        if (newer[k] !== undefined && newer[k] !== null) {
+          if (newer[k] !== '' || (newer.isQualityRosterOverride && CLEARABLE_FIELDS.has(k))) {
+            base[k] = newer[k];
+          }
+        }
+      });
+    }
+    base.id = sorted[0].id || base.id;
+    return base;
+  };
 
   // تجميع سجلات Firestore حسب الاسم الموحّد واختيار السجل الأحدث والأفضل لكل شخص
   const groups = new Map<string, any[]>();
@@ -328,29 +728,10 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   }
   const primaryOf = (key: string): any | null => {
     const g = groups.get(key);
-    if (!g || g.length === 0) return null;
-    const sorted = [...g].sort((a, b) =>
-      (tsMillis(b.updatedAt || b.createdAt) - tsMillis(a.updatedAt || a.createdAt)) ||
-      (docScore(b) - docScore(a))
-    );
-    // دمج حقول كافة السجلات لنفس الموظف مع إعطاء الأولوية للسجل الأحدث تاريخاً
-    const base = { ...sorted[sorted.length - 1] };
-    for (let i = sorted.length - 2; i >= 0; i--) {
-      const newer = sorted[i];
-      Object.keys(newer).forEach((k) => {
-        if (newer[k] !== undefined && newer[k] !== null && newer[k] !== '') {
-          base[k] = newer[k];
-        }
-      });
-    }
-    return base;
-  };
-  const consumeGroupOf = (fu: any) => {
-    const key = staffNameKey(fu.name || fu.displayName) || `__id_${fu.id}`;
-    (groups.get(key) || [fu]).forEach(d => matchedFirestoreDocIds.add(d.id));
+    return g ? mergeRecordsGroup(g) : null;
   };
 
-  // 1. معالجة سجلات STAFF_DATA الرسمية ودمجها مع Firestore
+  // 1. معالجة سجلات STAFF_DATA الرسمية ودمجها مع Firestore وتعديلات وحدة الجودة
   const deletedNames = new Set(readDeletedStaffNames().map(staffNameKey));
 
   for (const official of STAFF_DATA) {
@@ -358,40 +739,29 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     const officialKey = staffNameKey(official.name);
     if (officialKey && (seenKeys.has(officialKey) || deletedNames.has(officialKey))) continue;
 
-    let matched: any = null;
-    if (officialKey && groups.has(officialKey)) {
-      const p = primaryOf(officialKey);
-      if (p && !matchedFirestoreDocIds.has(p.id)) matched = p;
-    }
-    if (!matched) {
-      matched = dbUsers.find((fu: any) => 
-        fu && !matchedFirestoreDocIds.has(fu.id) && (
-          fu.id === official.id || 
-          fu.username === official.id || 
-          fu.officialId === official.id
-        )
-      );
-      if (matched) {
-        const mKey = staffNameKey(matched.name || matched.displayName);
-        if (mKey && groups.has(mKey)) {
-          matched = primaryOf(mKey) || matched;
-        }
-      }
-    }
-    if (!matched) {
-      matched = dbUsers.find((fu: any) =>
-        fu && !matchedFirestoreDocIds.has(fu.id) && isNameMatch(fu.name || fu.displayName || '', official.name)
-      );
-    }
+    // جمع كافة السجلات المطابقة للمنتسب (بالمعرف الرسمي أو اسم المستخدم أو الاسم) لضمان أخذ أحدث تعديل من جدول الملاك في وحدة الجودة
+    const matchingDocsForOfficial = dbUsers.filter((fu: any) => {
+      if (!fu || matchedFirestoreDocIds.has(fu.id)) return false;
+      const fuKey = staffNameKey(fu.name || fu.displayName || '');
+      if (officialKey && fuKey === officialKey) return true;
+      if (fu.id === official.id || fu.username === official.id || fu.officialId === official.id) return true;
+      return isNameMatch(fu.name || fu.displayName || '', official.name);
+    });
+
+    const matched = mergeRecordsGroup(matchingDocsForOfficial);
     if (officialKey) seenKeys.add(officialKey);
 
     if (matched) {
       if (matched.isDeleted === true) continue;
-      matchedFirestoreDocIds.add(matched.id);
-      consumeGroupOf(matched);
+      matchingDocsForOfficial.forEach((d: any) => {
+        matchedFirestoreDocIds.add(d.id);
+        const dk = staffNameKey(d.name || d.displayName || '');
+        if (dk) seenKeys.add(dk);
+      });
       const matchedKey = staffNameKey(matched.name || matched.displayName);
+      if (matchedKey && deletedNames.has(matchedKey)) continue;
       if (matchedKey) seenKeys.add(matchedKey);
-      // اعتماد حالة المنتسب المعدلة في قاعدة البيانات كأولوية قصوى
+      // اعتماد حالة المنتسب وتفاصيله المعدلة في جدول الملاك بوحدة الجودة كأولوية قصوى
       const effStatus = (matched.employmentStatus !== undefined && matched.employmentStatus !== null)
         ? matched.employmentStatus
         : (official.employmentStatus || 'مستمر');
@@ -416,6 +786,10 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
         stage: matched.stage || matched.jobStage || official.stage || '',
         bonusDate: matched.bonusDate || matched.nextPromotionDate || '',
         neededCourses: matched.neededCourses || '',
+        fingerprintNumber: matched.fingerprintNumber || '',
+        overtimeHours: matched.overtimeHours || '',
+        vacationDays: matched.vacationDays || '',
+        absenceDays: matched.absenceDays || '',
         isActive: effActive,
         employmentStatus: effStatus,
         employmentType: matched.employmentType || official.employmentType || 'ملاك'

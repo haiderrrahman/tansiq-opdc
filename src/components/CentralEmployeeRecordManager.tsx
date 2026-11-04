@@ -16,7 +16,7 @@ import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
-import { buildQualityStaffRoster, isStaffActive, readStaffCache } from '@/lib/qualityRoster';
+import { buildQualityStaffRoster, isStaffActive, readStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
 import { syncStaffMemberChange } from '@/lib/syncEngine';
 import { printOfficialLeaveForm, getArabicDayName } from '@/lib/officialDocumentTemplates';
 
@@ -224,15 +224,13 @@ export default function CentralEmployeeRecordManager({
     const isAdminBranchUser = userDept.includes('الإدارة') || isLeadership;
 
     useEffect(() => {
-        // Initial instant load from staff cache if available
+        // Initial instant load from staff cache if available (100% linked to Quality Unit's جدول الملاك)
         const loadFromCache = () => {
             const cached = readStaffCache();
-            if (cached && cached.length > 0) {
-                const canonicalCached = buildQualityStaffRoster(cached);
-                const activeCached = canonicalCached.filter(emp => isStaffActive(emp) && emp.employmentStatus === 'مستمر');
-                activeCached.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
-                setEmployees(activeCached);
-            }
+            const canonicalCached = buildQualityStaffRoster(cached || []);
+            const activeCached = canonicalCached.filter(emp => isStaffActive(emp));
+            activeCached.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
+            setEmployees(activeCached);
         };
         loadFromCache();
 
@@ -241,11 +239,9 @@ export default function CentralEmployeeRecordManager({
         };
         window.addEventListener('opdc_staff_cache_updated', handleCacheUpdated);
 
-        // Live subscribe to users_login and maintain 100% synchronization with official StaffTable roster
-        const unsubEmps = onSnapshot(query(collection(db, 'users_login')), (snap) => {
-            const dbUsers: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            const canonicalRoster = buildQualityStaffRoster(dbUsers);
-            const activeRoster = canonicalRoster.filter(emp => isStaffActive(emp) && emp.employmentStatus === 'مستمر');
+        // Live subscribe to Quality Unit's StaffTable roster across all sync layers
+        const unsubEmps = listenQualityStaffRoster((canonicalRoster) => {
+            const activeRoster = canonicalRoster.filter(emp => isStaffActive(emp));
             activeRoster.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
             setEmployees(activeRoster);
         });
@@ -1886,7 +1882,10 @@ export default function CentralEmployeeRecordManager({
                                     const q = employeeFilterText.trim().toLowerCase();
                                     return (emp.name || '').toLowerCase().includes(q) ||
                                            (emp.department || '').toLowerCase().includes(q) ||
-                                           (emp.jobTitle || '').toLowerCase().includes(q);
+                                           (emp.unit || '').toLowerCase().includes(q) ||
+                                           (emp.jobTitle || '').toLowerCase().includes(q) ||
+                                           (emp.position || '').toLowerCase().includes(q) ||
+                                           (emp.fingerprintNumber || '').toLowerCase().includes(q);
                                 })
                                 .map(emp => (
                                 <label key={emp.id} className="flex items-center gap-2 cursor-pointer p-2 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-lg border border-slate-200/50 dark:border-slate-700/50">
@@ -1900,10 +1899,17 @@ export default function CentralEmployeeRecordManager({
                                         }}
                                     />
                                     <div className="min-w-0 flex-1">
-                                        <div className="text-xs font-bold truncate text-slate-800 dark:text-slate-200">{emp.name || emp.email}</div>
-                                        <div className="text-[10px] text-slate-500 truncate flex items-center gap-1">
+                                        <div className="flex items-center justify-between gap-1">
+                                            <span className="text-xs font-bold truncate text-slate-800 dark:text-slate-200">{emp.name || emp.email}</span>
+                                            {emp.fingerprintNumber && (
+                                                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold shrink-0">#{emp.fingerprintNumber}</span>
+                                            )}
+                                        </div>
+                                        <div className="text-[10px] text-slate-500 truncate flex items-center gap-1 flex-wrap">
                                             {emp.department && <span className="text-indigo-600 dark:text-indigo-400 font-semibold">{emp.department}</span>}
+                                            {emp.unit && emp.unit !== emp.department && <span>• {emp.unit}</span>}
                                             {emp.jobTitle && <span>• {emp.jobTitle}</span>}
+                                            {emp.employmentType && <span className="text-emerald-600 dark:text-emerald-400 font-bold">({emp.employmentType})</span>}
                                         </div>
                                     </div>
                                 </label>

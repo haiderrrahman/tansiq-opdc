@@ -19,7 +19,7 @@ import {
   canUserManageMorningStatus,
   readStaffCache
 } from '@/lib/morningStatus';
-import { syncQualityRosterFromServer, writeStaffCache } from '@/lib/qualityRoster';
+import { syncQualityRosterFromServer, writeStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
 import { isNameMatch } from '@/lib/syncEngine';
 import { getOfficialDivisionHead, resolveDynamicDivisionHead, getDivisionHeadTitle } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
@@ -153,7 +153,7 @@ export default function DivisionMorningStatusSection({
     // 1. مزامنة فورية مع حدث تحديث كاش جدول الملاك في وحدة الجودة
     const handleCacheUpdated = () => {
       const cached = readStaffCache();
-      if (isMounted && cached && cached.length >= 50) {
+      if (isMounted && cached && cached.length > 0) {
         setFirestoreUsers(cached);
       }
     };
@@ -167,26 +167,18 @@ export default function DivisionMorningStatusSection({
           token = await auth.currentUser.getIdToken().catch(() => '');
         }
         const serverUsers = await syncQualityRosterFromServer(token);
-        if (isMounted && serverUsers && serverUsers.length >= 50) {
+        if (isMounted && serverUsers && serverUsers.length > 0) {
           setFirestoreUsers(serverUsers);
         }
       } catch {}
     };
     loadFromServer();
 
-    // 3. الاستماع الحي لمجموعة users_login مع تجاهل الكاش الجزئي غير المكتمل
-    const unsub = onSnapshot(collection(db, 'users_login'), (snap) => {
-      const list = snap.docs.map(d => ({ firestoreDocId: d.id, id: d.id, ...d.data() }));
-      if (snap.metadata.fromCache && list.length < 50) {
-        return;
+    // 3. الاستماع الحي لجدول الملاك الموحد في وحدة الجودة عبر كافة القنوات
+    const unsub = listenQualityStaffRoster((canonicalRoster, mergedUsers) => {
+      if (isMounted && (canonicalRoster.length > 0 || mergedUsers.length > 0)) {
+        setFirestoreUsers(canonicalRoster.length > 0 ? canonicalRoster : mergedUsers);
       }
-      if (isMounted && list && list.length >= 50) {
-        writeStaffCache(list);
-        setFirestoreUsers(list);
-      }
-    }, (err) => {
-      console.warn('Error loading users_login, using server roster sync:', err);
-      loadFromServer();
     });
 
     return () => {

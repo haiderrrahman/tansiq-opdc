@@ -23,7 +23,7 @@ import {
   readStaffCache,
   canUserManageMorningStatus
 } from '@/lib/morningStatus';
-import { getActiveQualityStaffList, syncQualityRosterFromServer, writeStaffCache } from '@/lib/qualityRoster';
+import { getActiveQualityStaffList, syncQualityRosterFromServer, writeStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
 // MorningStatusModal removed: CentralMorningStatusDashboard is strictly view-only for Fingerprint Unit monitoring
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
@@ -62,6 +62,18 @@ export interface UnifiedMorningCadreItem {
   departmentShortName: string;
   unit: string;
   jobTitle: string;
+  position?: string;
+  education?: string;
+  fingerprintNumber?: string;
+  employmentStatus?: string;
+  grade?: string;
+  stage?: string;
+  overtimeHours?: string;
+  vacationDays?: string;
+  absenceDays?: string;
+  statusOrderNumber?: string;
+  statusDate?: string;
+  statusNotes?: string;
   employmentType: 'ملاك' | 'عقد' | string;
   status: MorningAttendanceStatus | 'بانتظار الإرسال';
   notes: string;
@@ -178,59 +190,17 @@ export default function CentralMorningStatusDashboard({
     }
   };
 
-  // 1. الاستماع المباشر لمستخدمي النظام والملاك لضمان التطابق 100% مع جدول الملاك في وحدة الجودة
+  // 1. الاستماع المباشر لمستخدمي النظام وجدول الملاك في وحدة الجودة لحظياً 100%
   useEffect(() => {
     let isMounted = true;
-    let unsub: (() => void) | null = null;
-
-    const handleCacheUpdated = () => {
-      const cached = readStaffCache();
-      if (isMounted && cached && cached.length >= 50) {
-        setFirestoreUsers(cached);
+    const unsub = listenQualityStaffRoster((_canonical, mergedRawUsers) => {
+      if (isMounted && mergedRawUsers && mergedRawUsers.length > 0) {
+        setFirestoreUsers(mergedRawUsers);
       }
-    };
-    window.addEventListener('opdc_staff_cache_updated', handleCacheUpdated);
-
-    const loadFromServer = async () => {
-      try {
-        let token = '';
-        if (auth.currentUser) {
-          token = await auth.currentUser.getIdToken().catch(() => '');
-        }
-        const serverUsers = await syncQualityRosterFromServer(token);
-        if (isMounted && serverUsers && serverUsers.length >= 50) {
-          setFirestoreUsers(serverUsers);
-        }
-      } catch {}
-    };
-    loadFromServer();
-
-    try {
-      unsub = onSnapshot(collection(db, 'users_login'), (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => {
-          list.push({ ...d.data(), id: d.id, firestoreDocId: d.id });
-        });
-        if (snapshot.metadata.fromCache && list.length < 50) {
-          return;
-        }
-        if (isMounted && list.length >= 50) {
-          writeStaffCache(list);
-          setFirestoreUsers(list);
-        }
-      }, (err) => {
-        console.warn('CentralMorningStatusDashboard users_login notice:', err?.message);
-        loadFromServer();
-      });
-    } catch (err) {
-      console.warn('CentralMorningStatusDashboard users_login setup error:', err);
-    }
+    });
     return () => {
       isMounted = false;
-      window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
-      try {
-        if (unsub) unsub();
-      } catch {}
+      unsub();
     };
   }, []);
 
@@ -274,19 +244,31 @@ export default function CentralMorningStatusDashboard({
     });
   }, [statusesMap]);
 
-  // 3. بناء قائمة الكادر الشاملة لكافة تشكيلات القسم مع حالة دوام اليوم لكل موظف (مطابقة 100% لجدول الملاك في وحدة الجودة)
+  // 3. بناء قائمة الكادر الشاملة لكافة تشكيلات القسم مع حالة دوام اليوم لكل موظف (معتمدة 100% على جدول الملاك في وحدة الجودة وتأخذ كافة تفاصيلها منه)
   const unifiedCadre = useMemo<UnifiedMorningCadreItem[]>(() => {
     const list: UnifiedMorningCadreItem[] = [];
 
+    // خارطة شاملة لكافة سجلات الحضور المرسلة اليوم من كافة الشعب (لمطابقة المنتسب حتى لو تم نقله بين شعبتين في جدول الملاك بوحدة الجودة)
+    const globalRecordById = new Map<string, MorningStaffRecord>();
+    const globalRecordByName = new Map<string, MorningStaffRecord>();
+    Object.values(statusesMap).forEach((s) => {
+      if (s && Array.isArray(s.records)) {
+        s.records.forEach((r) => {
+          if (r.employeeId) globalRecordById.set(r.employeeId, r);
+          const n = normalizeArabicText(r.employeeName || '');
+          if (n) globalRecordByName.set(n, r);
+        });
+      }
+    });
+
     for (const div of MORNING_STATUS_DIVISIONS) {
       const st = getDivisionStatus(div);
+      // المصدر الوحيد والحصري للكادر وتفاصيله هو جدول الملاك في وحدة الجودة
       const defaultStaff = getDefaultStaffForDepartment(div.id, firestoreUsers);
 
       if (st && Array.isArray(st.records) && st.records.length > 0) {
-        // الشعبة أرسلت الموقف: نقوم بربط سجلات الموقف مع كادر الشعبة المعتمد في جدول الملاك بوحدة الجودة
         const recordMap = new Map<string, MorningStaffRecord>();
         const recordNameMap = new Map<string, MorningStaffRecord>();
-        const matchedKeys = new Set<string>();
 
         st.records.forEach((r) => {
           if (r.employeeId) recordMap.set(r.employeeId, r);
@@ -296,11 +278,12 @@ export default function CentralMorningStatusDashboard({
 
         defaultStaff.forEach((def) => {
           const norm = normalizeArabicText(def.employeeName);
-          const rec = (def.employeeId && recordMap.get(def.employeeId)) || recordNameMap.get(norm);
-          if (rec) {
-            if (rec.employeeId) matchedKeys.add(rec.employeeId);
-            if (norm) matchedKeys.add(norm);
-          }
+          const rec =
+            (def.employeeId && recordMap.get(def.employeeId)) ||
+            recordNameMap.get(norm) ||
+            (def.employeeId && globalRecordById.get(def.employeeId)) ||
+            globalRecordByName.get(norm);
+
           // إذا كان السجل المحفوظ "حضور" بينما جدول الملاك في وحدة الجودة يشير إلى أمومة/إجازة 5 سنوات/عجز طبي نعتمد حالة جدول الملاك ما لم يكتب ملاحظة مخصصة
           const effectiveStatus = (rec?.status && (rec.status !== 'حضور' || def.status === 'حضور'))
             ? rec.status
@@ -312,9 +295,21 @@ export default function CentralMorningStatusDashboard({
             departmentId: div.id,
             departmentName: div.name,
             departmentShortName: div.shortName,
-            unit: def.unit || rec?.unit || div.shortName,
-            jobTitle: def.jobTitle || rec?.jobTitle || '',
-            employmentType: def.employmentType || rec?.employmentType || 'ملاك',
+            unit: def.unit || div.shortName,
+            jobTitle: def.jobTitle || '',
+            position: def.position || '',
+            education: def.education || '',
+            fingerprintNumber: def.fingerprintNumber || '',
+            employmentStatus: def.employmentStatus || 'مستمر',
+            grade: def.grade || '',
+            stage: def.stage || '',
+            overtimeHours: def.overtimeHours || '',
+            vacationDays: def.vacationDays || '',
+            absenceDays: def.absenceDays || '',
+            statusOrderNumber: def.statusOrderNumber || '',
+            statusDate: def.statusDate || '',
+            statusNotes: def.statusNotes || '',
+            employmentType: def.employmentType || 'ملاك',
             status: effectiveStatus,
             notes: (rec?.notes && rec.notes.trim()) ? rec.notes : (def.notes || ''),
             isDivisionSubmitted: true,
@@ -323,32 +318,8 @@ export default function CentralMorningStatusDashboard({
             submittedAt: st.submittedAt
           });
         });
-
-        // إضافة أي موظف تم إرساله بالموقف ولم يكن ضمن defaultStaff لضمان شمول 100% من الكادر المرسل
-        st.records.forEach((r) => {
-          const norm = normalizeArabicText(r.employeeName || '');
-          if ((r.employeeId && matchedKeys.has(r.employeeId)) || (norm && matchedKeys.has(norm))) {
-            return;
-          }
-          list.push({
-            employeeId: r.employeeId || r.employeeName,
-            employeeName: r.employeeName,
-            departmentId: div.id,
-            departmentName: div.name,
-            departmentShortName: div.shortName,
-            unit: r.unit || div.shortName,
-            jobTitle: r.jobTitle || '',
-            employmentType: r.employmentType || 'ملاك',
-            status: r.status || 'حضور',
-            notes: r.notes || '',
-            isDivisionSubmitted: true,
-            submittedBy: st.submittedBy || '',
-            dataEntryBy: st.dataEntryBy || st.submittedBy || '',
-            submittedAt: st.submittedAt
-          });
-        });
       } else {
-        // الشعبة لم ترسل الموقف بعد: ندرج كادرها المسجل بحالة "بانتظار الإرسال" (أو إجازة طويلة مسجلة في جدول الملاك: أمومة / 5 سنوات / عجز طبي)
+        // الشعبة لم ترسل الموقف بعد: ندرج كادرها المعتمد من جدول الملاك في وحدة الجودة بكامل تفاصيله
         defaultStaff.forEach((def) => {
           const hasFixedRosterLeave = def.status === 'أمومة' || def.status === 'إجازة 5 سنوات' || def.status === 'عجز طبي';
           list.push({
@@ -359,6 +330,18 @@ export default function CentralMorningStatusDashboard({
             departmentShortName: div.shortName,
             unit: def.unit || div.shortName,
             jobTitle: def.jobTitle || '',
+            position: def.position || '',
+            education: def.education || '',
+            fingerprintNumber: def.fingerprintNumber || '',
+            employmentStatus: def.employmentStatus || 'مستمر',
+            grade: def.grade || '',
+            stage: def.stage || '',
+            overtimeHours: def.overtimeHours || '',
+            vacationDays: def.vacationDays || '',
+            absenceDays: def.absenceDays || '',
+            statusOrderNumber: def.statusOrderNumber || '',
+            statusDate: def.statusDate || '',
+            statusNotes: def.statusNotes || '',
             employmentType: def.employmentType || 'ملاك',
             status: hasFixedRosterLeave ? def.status : 'بانتظار الإرسال',
             notes: hasFixedRosterLeave ? (def.notes || def.status) : 'بانتظار إرسال الموقف من قبل الشعبة',
@@ -381,7 +364,7 @@ export default function CentralMorningStatusDashboard({
       if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
       return a.employeeName.localeCompare(b.employeeName, 'ar');
     });
-  }, [statusesMap, firestoreUsers]);
+  }, [statusesMap, firestoreUsers, getDivisionStatus]);
 
   // 4. حساب الإحصائيات الإجمالية المحدثة للقسم
   const totalStats = useMemo(() => {
@@ -478,10 +461,13 @@ export default function CentralMorningStatusDashboard({
         const q = normalizeArabicText(searchQuery);
         const nameMatch = normalizeArabicText(item.employeeName).includes(q);
         const titleMatch = normalizeArabicText(item.jobTitle).includes(q);
+        const posMatch = normalizeArabicText(item.position || '').includes(q);
+        const eduMatch = normalizeArabicText(item.education || '').includes(q);
+        const fpMatch = (item.fingerprintNumber || '').toLowerCase().includes(searchQuery.trim().toLowerCase());
         const unitMatch = normalizeArabicText(item.unit).includes(q);
         const deptMatch = normalizeArabicText(item.departmentName).includes(q);
         const notesMatch = normalizeArabicText(item.notes).includes(q);
-        if (!nameMatch && !titleMatch && !unitMatch && !deptMatch && !notesMatch) {
+        if (!nameMatch && !titleMatch && !posMatch && !eduMatch && !fpMatch && !unitMatch && !deptMatch && !notesMatch) {
           return false;
         }
       }
@@ -490,15 +476,14 @@ export default function CentralMorningStatusDashboard({
     });
   }, [unifiedCadre, divisionFilter, statusFilter, searchQuery]);
 
-  // 6. بيانات الشعبة المعروضة في نافذة التبويب الجانبية بصف المكان
+  // 6. بيانات الشعبة المعروضة في نافذة التبويب الجانبية بصف المكان (مرتبطة 100% بجدول الملاك في وحدة الجودة)
   const currentSideDept = useMemo(() => {
     if (!activeSidePanelDept) return null;
     const div = MORNING_STATUS_DIVISIONS.find(d => d.id === activeSidePanelDept.id);
     const st = getDivisionStatus(activeSidePanelDept);
     const defaultStaff = getDefaultStaffForDepartment(activeSidePanelDept.id, firestoreUsers);
-    const matchedKeys = new Set<string>();
 
-    // ربط سجلات الموقف الصباحي حصراً بكادر الشعبة الفعلي المستمر من جدول الملاك
+    // ربط سجلات الموقف الصباحي حصراً بكادر الشعبة الفعلي من جدول الملاك في وحدة الجودة
     const staffRecords: MorningStaffRecord[] = defaultStaff.map(def => {
       const norm = normalizeArabicText(def.employeeName);
       const rec = (st && Array.isArray(st.records))
@@ -507,10 +492,6 @@ export default function CentralMorningStatusDashboard({
             return (rNorm && rNorm === norm) || (r.employeeId && r.employeeId === def.employeeId);
           })
         : null;
-      if (rec) {
-        if (rec.employeeId) matchedKeys.add(rec.employeeId);
-        if (norm) matchedKeys.add(norm);
-      }
       const effectiveStatus = (rec?.status && (rec.status !== 'حضور' || def.status === 'حضور'))
         ? rec.status
         : (def.status || 'حضور');
@@ -520,23 +501,6 @@ export default function CentralMorningStatusDashboard({
         notes: (rec?.notes && rec.notes.trim()) ? rec.notes : (def.notes || '')
       };
     });
-
-    // إضافة أي كادر أرسل في الموقف ولم يكن ضمن defaultStaff
-    if (st && Array.isArray(st.records)) {
-      st.records.forEach(r => {
-        const norm = normalizeArabicText(r.employeeName || '');
-        if ((r.employeeId && matchedKeys.has(r.employeeId)) || (norm && matchedKeys.has(norm))) return;
-        staffRecords.push({
-          employeeId: r.employeeId || r.employeeName,
-          employeeName: r.employeeName,
-          jobTitle: r.jobTitle || '',
-          unit: r.unit || (div ? div.shortName : ''),
-          employmentType: r.employmentType || 'ملاك',
-          status: r.status || 'حضور',
-          notes: r.notes || ''
-        });
-      });
-    }
 
     const activePresent = staffRecords.filter(r => r.status === 'حضور').length;
 
@@ -1454,7 +1418,15 @@ export default function CentralMorningStatusDashboard({
                             {item.unit || '—'}
                           </td>
                           <td className="p-3 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                            {item.jobTitle || '—'}
+                            <div className="flex flex-col gap-0.5">
+                              <span>{item.jobTitle || '—'}</span>
+                              {item.position && item.position !== 'موظف' && item.position !== item.jobTitle && (
+                                <span className="text-[9px] text-amber-600 dark:text-amber-400 font-bold">{item.position}</span>
+                              )}
+                              {item.fingerprintNumber && (
+                                <span className="text-[9px] font-mono text-indigo-600 dark:text-indigo-400">بصمة: #{item.fingerprintNumber}</span>
+                              )}
+                            </div>
                           </td>
                           <td className="p-3 text-center">
                             <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
@@ -1617,9 +1589,27 @@ export default function CentralMorningStatusDashboard({
                                           </span>
                                         )}
                                       </div>
-                                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
+                                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
                                         <span>العنوان الوظيفي:</span>
                                         <span className="font-bold text-slate-700 dark:text-slate-200">{item.jobTitle || 'موظف'}</span>
+                                        {item.position && (
+                                          <>
+                                            <span className="text-slate-300 dark:text-slate-600">•</span>
+                                            <span>المنصب: <strong className="text-slate-700 dark:text-slate-200">{item.position}</strong></span>
+                                          </>
+                                        )}
+                                        {item.education && (
+                                          <>
+                                            <span className="text-slate-300 dark:text-slate-600">•</span>
+                                            <span>التحصيل: <strong className="text-slate-700 dark:text-slate-200">{item.education}</strong></span>
+                                          </>
+                                        )}
+                                        {item.fingerprintNumber && (
+                                          <>
+                                            <span className="text-slate-300 dark:text-slate-600">•</span>
+                                            <span className="font-mono text-indigo-600 dark:text-indigo-400 font-bold">رقم البصمة: #{item.fingerprintNumber}</span>
+                                          </>
+                                        )}
                                       </div>
                                     </div>
                                   </div>

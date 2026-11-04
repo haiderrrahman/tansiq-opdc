@@ -58,7 +58,10 @@ import {
   readDeletedStaffNames,
   staffNameKey,
   tsMillis,
-  docScore
+  docScore,
+  listenQualityStaffRoster,
+  deleteStaffFromHubAndStorage,
+  mergeQualityRosterOverrides
 } from '@/lib/qualityRoster';
 
 
@@ -344,46 +347,58 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     }
   }, [user]);
 
-  // Listen to Firestore users_login collection live + Fallback to Server API
+  // Listen to Firestore users_login + Quality Roster Hub + Server API live
   useEffect(() => {
     let isMounted = true;
 
     // استدعاء فوري للخادم لضمان تحميل كامل الموظفين وتفادي قيود Firestore Rules على المتصفح
     fetchStaffFromServer();
 
-    // مهلة أمان (6 ثوانٍ) لإلغاء شاشة التحميل في حال انقطاع الشبكة كلياً
+    // مهلة أمان (4 ثوانٍ) لإلغاء شاشة التحميل في حال انقطاع الشبكة كلياً
     const safetyTimer = setTimeout(() => {
       if (isMounted) {
         setTimedOutFallback(true);
         setLoading(false);
       }
-    }, 6000);
+    }, 4000);
+
+    const unsubRoster = listenQualityStaffRoster((_canonical, mergedRawUsers) => {
+      if (!isMounted) return;
+      if (mergedRawUsers && mergedRawUsers.length > 0) {
+        setFirestoreUsers(mergedRawUsers);
+        setDeletedStaffNames(readDeletedStaffNames());
+        if (mergedRawUsers.length >= 70) {
+          clearTimeout(safetyTimer);
+          setLoading(false);
+        }
+      }
+    });
 
     const q = query(collection(db, 'users_login'));
     const unsub = onSnapshot(q, (snap) => {
       const data: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      // إذا كان رد فيربيس من كاش المتصفح الداخلي IndexedDB ناقصاً (أقل من 74)، نتجاهله بانتظار رد الخادم المكتمل
       if (snap.metadata.fromCache && data.length < 74) {
         return;
       }
       clearTimeout(safetyTimer);
-      data.sort((a, b) => tsMillis(b.createdAt || b.updatedAt) - tsMillis(a.createdAt || a.updatedAt));
+      data.sort((a, b) => tsMillis(b.createdAt || b.updatedAt, b) - tsMillis(a.createdAt || a.updatedAt, a));
       if (isMounted && data.length > 0) {
-        writeStaffCache(data);
-        setFirestoreUsers(data);
-        if (data.length >= 74) {
+        const merged = mergeQualityRosterOverrides(data);
+        writeStaffCache(merged);
+        setFirestoreUsers(merged);
+        if (merged.length >= 70) {
           setLoading(false);
         }
       }
     }, (err) => {
       console.warn("Firestore users_login client read blocked, loading via server API:", err);
-      // لا نلغي التحميل هنا قبل انتهاء الجلب عبر الخادم لضمان عدم ظهور الرقم 73 المؤقت
       fetchStaffFromServer();
     });
 
     return () => {
       isMounted = false;
       clearTimeout(safetyTimer);
+      unsubRoster();
       unsub();
     };
   }, [fetchStaffFromServer]);
@@ -748,15 +763,21 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
             return updated;
           });
 
-          // 2. الحذف من فايربيس وقاعدة البيانات
+          // 2. الحذف الفوري من مركز ملاك وحدة الجودة + Storage + فايربيس
+          await deleteStaffFromHubAndStorage(
+            docId || member.id || cleanKey,
+            memberName,
+            profile?.name || user?.displayName || 'وحدة الجودة'
+          ).catch(() => {});
+
           if (member.firestoreDocId) {
             try {
               await deleteDoc(doc(db, 'users_login', member.firestoreDocId));
             } catch (delErr) {
-              await saveStaffViaServer({ action: 'delete', docId: member.firestoreDocId, lookupId: member.id, lookupName: memberName, actor: profile || user }, profile || user);
+              await saveStaffViaServer({ action: 'delete', docId: member.firestoreDocId, lookupId: member.id, lookupName: memberName, actor: profile || user }, profile || user).catch(() => {});
             }
           } else {
-            await saveStaffViaServer({ action: 'delete', lookupId: member.id, lookupName: memberName, actor: profile || user }, profile || user);
+            await saveStaffViaServer({ action: 'delete', lookupId: member.id, lookupName: memberName, actor: profile || user }, profile || user).catch(() => {});
           }
 
           // 3. كتابة شاهد الحذف في Firestore لضمان عدم عودته نهائياً

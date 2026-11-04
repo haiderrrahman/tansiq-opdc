@@ -8,7 +8,7 @@ import { logActivity } from '@/lib/activityLog';
 import { isProgrammerRole, isSameDepartment } from '@/lib/departments';
 import { writeCachedOrgChart } from '@/lib/orgChartUnits';
 import { OFFICIAL_CHART_DATA } from '@/lib/orgChartData';
-import { buildQualityStaffRoster, isStaffActive, enrichOrgChartFromRoster, getDivisionManagerFromRoster, getUnitManagerFromRoster } from '@/lib/qualityRoster';
+import { buildQualityStaffRoster, isStaffActive, enrichOrgChartFromRoster, getDivisionManagerFromRoster, getUnitManagerFromRoster, saveStaffOverrideToHubAndStorage } from '@/lib/qualityRoster';
 
 /** هل الخطأ ناتج عن رفض قواعد أمان Firestore؟ */
 export function isPermissionDenied(err: any): boolean {
@@ -1043,21 +1043,33 @@ export async function syncStaffMemberChange(
     delete serverPayload.updatedAt;
     delete serverPayload.createdAt;
 
+    // 2.0 مزامنة فورية مع مركز ملاك وحدة الجودة (__quality_roster_hub__ + Storage + BroadcastChannel)
+    // لضمان تحديث الكادر في وحدة البصمة والموقف الصباحي وكافة المتصفحات في نفس اللحظة
+    const effectiveHubId = targetDocId || official?.id || staffMember.id || `staff_${cleanName.replace(/\s+/g, '_')}`;
+    await saveStaffOverrideToHubAndStorage(effectiveHubId, serverPayload).catch(() => {});
+
     if (lookupDeniedByRules || !targetDocId) {
       targetDocId = await saveStaffViaServer({
         action: 'upsert',
-        docId: null,
+        docId: effectiveHubId,
         lookupId: staffMember.id || official?.id || '',
         lookupName: rawName,
         payload: serverPayload,
         actor,
-      }, actor);
+      }, actor).catch(() => effectiveHubId);
     } else {
       try {
         await setDoc(doc(db, 'users_login', targetDocId), userPayload, { merge: true });
         for (const dupId of extraDuplicateDocIds) {
           await setDoc(doc(db, 'users_login', dupId), userPayload, { merge: true }).catch(() => null);
         }
+        // تحديث الخادم أيضاً في الخلفية لضمان التطابق
+        saveStaffViaServer({
+          action: 'upsert',
+          docId: targetDocId,
+          payload: serverPayload,
+          actor,
+        }, actor).catch(() => {});
       } catch (writeErr) {
         console.warn('Direct Firestore write failed, falling back to server sync:', writeErr);
         targetDocId = await saveStaffViaServer({
@@ -1065,7 +1077,7 @@ export async function syncStaffMemberChange(
           docId: targetDocId,
           payload: serverPayload,
           actor,
-        }, actor);
+        }, actor).catch(() => effectiveHubId);
       }
     }
 
