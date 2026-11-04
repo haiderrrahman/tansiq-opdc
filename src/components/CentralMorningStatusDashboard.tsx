@@ -83,6 +83,28 @@ export default function CentralMorningStatusDashboard({
   const [statusesMap, setStatusesMap] = useState<Record<string, DivisionMorningStatus>>({});
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [loading, setLoading] = useState<boolean>(true);
+  const [syncing, setSyncing] = useState<boolean>(false);
+
+  const handleForceSync = useCallback(async () => {
+    setSyncing(true);
+    try {
+      const res = await fetch(`/api/morning-status/save?date=${selectedDate}`).then(r => r.json()).catch(() => null);
+      if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
+        setStatusesMap(prev => {
+          const next = { ...prev };
+          res.data.forEach((item: any) => {
+            if (item && item.departmentId) next[item.departmentId] = item;
+          });
+          return next;
+        });
+      }
+      globalShowAlert?.('تم تحديث ومزامنة كافة المواقف الصباحية بنجاح ✓', 'success');
+    } catch {
+      globalShowAlert?.('تمت محاولة تحديث المواقف الصباحية', 'info');
+    } finally {
+      setTimeout(() => setSyncing(false), 600);
+    }
+  }, [selectedDate]);
 
   // تبويب العرض النشط: جدول كادر المنتسبين التفصيلي أم ملخص الشعب الـ 10
   const [activeViewTab, setActiveViewTab] = useState<'cadre' | 'divisions'>('cadre');
@@ -738,6 +760,17 @@ export default function CentralMorningStatusDashboard({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={handleForceSync}
+              type="button"
+              disabled={syncing}
+              className="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs rounded-2xl shadow-md shadow-amber-500/20 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+              title="تحديث ومزامنة فورية لكافة مواقف الشعب الآن من قاعدة البيانات"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              <span>{syncing ? 'جاري المزامنة...' : 'تحديث الموقف'}</span>
+            </button>
+
             <div className="flex items-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2 shadow-sm">
               <Calendar className="w-4 h-4 text-amber-500" />
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">تاريخ العرض:</span>

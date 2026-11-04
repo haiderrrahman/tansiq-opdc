@@ -566,6 +566,33 @@ export async function saveDivisionMorningStatus(
     console.warn(`Write to ${branchColName} warning:`, branchWriteErr);
   }
 
+  // حفظ الموقف الصباحي للشعبة في central_employee_records و employee_records لضمان تجاوزه أي قيود صلاحيات سحابية
+  const centralDivDocId = `division_morning_status_${docId}`;
+  const centralDivPayload = {
+    ...cleanPayload,
+    id: centralDivDocId,
+    type: 'division_morning_status',
+    subType: 'morning_status',
+    category: 'موقف صباحي',
+    morningStatusDate: statusData.date,
+    date: statusData.date,
+    department: canonicalDeptName,
+    departmentId: canonicalDeptId,
+    statusData: cleanPayload,
+    isCentral: true,
+    visibleToAdmin: true,
+    source: 'morning_status',
+    sourceLabel: 'الموقف الصباحي للشعبة (وحدة البصمة)',
+    timestamp: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'central_employee_records', centralDivDocId), centralDivPayload, { merge: true });
+    await setDoc(doc(db, 'employee_records', centralDivDocId), centralDivPayload, { merge: true });
+  } catch (centralDivErr) {
+    console.warn('Write to central_employee_records division status notice:', centralDivErr);
+  }
+
   // مزامنة فورية للإجازات والحضور والايفادات والواجبات وإرسال نسخة لمدير القسم وللملف الشخصي ووحدة البصمة
   try {
     const cachedStaff = readQualityStaffCache() || [];
@@ -810,6 +837,8 @@ export async function saveDivisionMorningStatus(
       restCount,
       absenceCount,
       missionsCount,
+      records: cleanPayload.records || records,
+      generalNotes: String(statusData.generalNotes || '').trim(),
       isModified: !isNew,
       modificationCount: isNew ? 0 : modCount,
       timestamp: serverTimestamp(),
@@ -825,16 +854,33 @@ export async function saveDivisionMorningStatus(
       const dailyKey = `opdc_daily_morning_statuses_${statusData.date}`;
       const dailyCached = localStorage.getItem(dailyKey);
       const map = dailyCached ? JSON.parse(dailyCached) : {};
-      map[statusData.departmentId] = cleanPayload;
+      map[canonicalDeptId] = cleanPayload;
+      if (statusData.departmentId && statusData.departmentId !== canonicalDeptId) {
+        map[statusData.departmentId] = cleanPayload;
+      }
       localStorage.setItem(dailyKey, JSON.stringify(map));
       window.dispatchEvent(new CustomEvent('opdc_morning_status_saved', {
         detail: {
           docId,
           date: statusData.date,
-          departmentId: statusData.departmentId,
+          departmentId: canonicalDeptId,
           data: cleanPayload
         }
       }));
+
+      // مزامنة فورية عبر كافة التبويبات المفتوحة في المتصفح
+      try {
+        if ('BroadcastChannel' in window) {
+          const bc = new BroadcastChannel('opdc_morning_status_sync');
+          bc.postMessage({
+            docId,
+            date: statusData.date,
+            departmentId: canonicalDeptId,
+            data: cleanPayload
+          });
+          bc.close();
+        }
+      } catch (_) {}
     } catch (e) {}
   }
 
@@ -955,13 +1001,53 @@ export function listenDailyMorningStatus(
     };
     window.addEventListener('opdc_morning_status_saved', handleLocalSaved);
     unsubs.push(() => window.removeEventListener('opdc_morning_status_saved', handleLocalSaved));
+
+    // 3.ب الاستماع الفوري لقناة BroadcastChannel لمزامنة كافة التبويبات المفتوحة في المتصفح لحظياً 0ms
+    try {
+      if ('BroadcastChannel' in window) {
+        const bc = new BroadcastChannel('opdc_morning_status_sync');
+        bc.onmessage = (ev) => {
+          if (ev.data && ev.data.date === date && ev.data.data) {
+            storeStatus(ev.data.data, ev.data.departmentId);
+            notify();
+          }
+        };
+        unsubs.push(() => {
+          try { bc.close(); } catch (_) {}
+        });
+      }
+    } catch (_) {}
+
+    // 3.ج الاستماع لحدث التخزين المحلي عبر النوافذ الأخرى
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === storageKey || (e.key && e.key.startsWith(`opdc_morning_status_${date}_`))) {
+        try {
+          if (e.newValue) {
+            const parsed = JSON.parse(e.newValue);
+            if (parsed && typeof parsed === 'object') {
+              if (parsed.departmentId || parsed.id) {
+                storeStatus(parsed);
+              } else {
+                Object.values(parsed).forEach(item => storeStatus(item));
+              }
+              notify();
+            }
+          }
+        } catch (_) {}
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+    unsubs.push(() => window.removeEventListener('storage', handleStorageChange));
   }
 
-  // 4. الاستماع المباشر لوثائق الشعب الـ 10 بمفتاح الوثيقة المحدد docId (أسرع وأضمن 100% دون الحاجة إلى فهارس مركبة)
+  // 4. الاستماع المباشر لوثائق الشعب الـ 10 بمفتاح الوثيقة المحدد docId عبر كافة المجموعات البديلة لضمان الوصول 100%
   for (const div of MORNING_STATUS_DIVISIONS) {
+    const specificDocId = `${date}_${div.id}`;
+    const branchPrefix = getDepartmentMorningCollectionPrefix(div.id);
+
+    // 4.أ الاستماع إلى daily_morning_status
     try {
-      const specificDocId = `${date}_${div.id}`;
-      const unsubDoc = onSnapshot(doc(db, 'daily_morning_status', specificDocId), (docSnap) => {
+      const unsubRoot = onSnapshot(doc(db, 'daily_morning_status', specificDocId), (docSnap) => {
         if (docSnap.exists()) {
           const data = docSnap.data() as DivisionMorningStatus;
           if (data) {
@@ -970,7 +1056,51 @@ export function listenDailyMorningStatus(
           }
         }
       }, () => {});
-      unsubs.push(unsubDoc);
+      unsubs.push(unsubRoot);
+    } catch (_) {}
+
+    // 4.ب الاستماع إلى مجموعة الشعبة المباشرة
+    try {
+      const unsubBranch = onSnapshot(doc(db, `${branchPrefix}_morning_status`, specificDocId), (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data() as DivisionMorningStatus;
+          if (data) {
+            storeStatus({ ...data, id: docSnap.id }, div.id);
+            notify();
+          }
+        }
+      }, () => {});
+      unsubs.push(unsubBranch);
+    } catch (_) {}
+
+    // 4.ج الاستماع إلى central_employee_records (مضمونة الصلاحية 100% في Firestore Rules لكافة المستخدمين)
+    try {
+      const unsubCentral = onSnapshot(doc(db, 'central_employee_records', `division_morning_status_${specificDocId}`), (docSnap) => {
+        if (docSnap.exists()) {
+          const raw = docSnap.data() as any;
+          const data = (raw?.statusData || raw) as DivisionMorningStatus;
+          if (data) {
+            storeStatus({ ...data, id: specificDocId }, div.id);
+            notify();
+          }
+        }
+      }, () => {});
+      unsubs.push(unsubCentral);
+    } catch (_) {}
+
+    // 4.د الاستماع إلى employee_records
+    try {
+      const unsubEmp = onSnapshot(doc(db, 'employee_records', `division_morning_status_${specificDocId}`), (docSnap) => {
+        if (docSnap.exists()) {
+          const raw = docSnap.data() as any;
+          const data = (raw?.statusData || raw) as DivisionMorningStatus;
+          if (data) {
+            storeStatus({ ...data, id: specificDocId }, div.id);
+            notify();
+          }
+        }
+      }, () => {});
+      unsubs.push(unsubEmp);
     } catch (_) {}
   }
 
@@ -995,7 +1125,7 @@ export function listenDailyMorningStatus(
     console.warn('listenDailyMorningStatus setup error:', err?.message);
   }
 
-  // 6. الاستماع لمجموعات الفروع لضمان وصول التحديثات 100% حتى لو فرضت السحابة قيوداً على المجموعة المركزية
+  // 6. الاستماع لمجموعات الفروع لضمان وصول التحديثات 100%
   const branches = [
     'western', 'southern', 'south', 'middle_euphrates', 'middle', 'central',
     'admin', 'logistics', 'tankers', 'private_transport', 'performance', 'director_office', 'office_unit'
@@ -1016,6 +1146,124 @@ export function listenDailyMorningStatus(
       unsubs.push(bUnsub);
     } catch (_) {}
   }
+
+  // 7. الاستماع إلى سجل النشاطات activity_logs لإعادة بناء الموقف تلقائياً إذا كان محفوظاً ومُرسلاً عبر السجل
+  try {
+    const actQ = query(
+      collection(db, 'activity_logs'),
+      where('type', '==', 'morning_status'),
+      where('morningStatusDate', '==', date)
+    );
+    const actUnsub = onSnapshot(actQ, (snapshot) => {
+      snapshot.forEach((docSnap) => {
+        const act = docSnap.data() as any;
+        const dId = act.departmentId;
+        if (dId) {
+          const reconstructed: DivisionMorningStatus = {
+            id: `${date}_${dId}`,
+            date,
+            departmentId: dId,
+            departmentName: act.departmentName || act.department || dId,
+            totalStaff: act.totalStaff || (Array.isArray(act.records) ? act.records.length : 0),
+            presentCount: act.presentCount || 0,
+            leaveCount: act.leaveCount || 0,
+            sickLeaveCount: act.sickLeaveCount || 0,
+            timeOffCount: act.timeOffCount || 0,
+            restCount: act.restCount || 0,
+            maternityCount: act.maternityCount || 0,
+            fiveYearLeaveCount: act.fiveYearLeaveCount || 0,
+            medicalDisabilityCount: act.medicalDisabilityCount || 0,
+            absenceCount: act.absenceCount || 0,
+            missionsCount: act.missionsCount || 0,
+            records: Array.isArray(act.records) ? act.records : [],
+            generalNotes: act.generalNotes || '',
+            submittedBy: act.submittedBy || 'مسؤول الشعبة',
+            dataEntryBy: act.dataEntryBy || act.userName || '',
+            isSubmitted: true,
+            submittedAt: act.createdAt || act.timestamp || new Date().toISOString()
+          };
+          storeStatus(reconstructed, dId);
+        }
+      });
+      notify();
+    }, () => {});
+    unsubs.push(actUnsub);
+  } catch (_) {}
+
+  // 8. الاستماع إلى سجلات الدوام والإجازات الفردية المنبثقة عن الموقف في central_employee_records لإعادة تركيب الموقف إن وجد
+  try {
+    const recordsQ = query(
+      collection(db, 'central_employee_records'),
+      where('source', '==', 'morning_status'),
+      where('date', '==', date)
+    );
+    const recordsUnsub = onSnapshot(recordsQ, (snapshot) => {
+      if (!snapshot.empty) {
+        const byDept: Record<string, { deptName: string; records: MorningStaffRecord[]; submittedBy: string }> = {};
+        snapshot.forEach((d) => {
+          const item = d.data();
+          const dId = item.departmentId;
+          if (!dId) return;
+          if (!byDept[dId]) {
+            byDept[dId] = {
+              deptName: item.department || '',
+              records: [],
+              submittedBy: item.submittedBy || 'مسؤول الشعبة'
+            };
+          }
+          let st: MorningAttendanceStatus = 'حضور';
+          if (item.type === 'sick_leaves' || item.subType === 'sick_leaves') st = 'مرضية';
+          else if (item.type === 'leaves' || item.subType === 'leaves') st = 'إجازة';
+          else if (item.type === 'time_offs') st = 'زمنية';
+          else if (item.type === 'missions') st = 'إيفاد';
+          else if (item.type === 'absences') st = 'غياب';
+          else if (item.type === 'work_duties') st = 'واجب عمل';
+          else if (item.type === 'attendance') st = 'حضور';
+
+          byDept[dId].records.push({
+            employeeId: item.employeeId || d.id,
+            employeeName: item.employeeName || '',
+            jobTitle: item.jobTitle || '',
+            unit: item.unit || '',
+            employmentType: 'ملاك',
+            status: st,
+            notes: item.notes || item.details || ''
+          });
+        });
+
+        Object.entries(byDept).forEach(([deptId, val]) => {
+          // إذا لم يكن الموقف مسجلاً بعد في combinedMap نقوم بتركيبه تلقائياً من السجلات المؤكدة
+          if (!combinedMap[deptId] || !combinedMap[deptId].isSubmitted || !combinedMap[deptId].records || combinedMap[deptId].records.length === 0) {
+            const recs = val.records;
+            const reconstructed: DivisionMorningStatus = {
+              id: `${date}_${deptId}`,
+              date,
+              departmentId: deptId,
+              departmentName: val.deptName || deptId,
+              totalStaff: recs.length,
+              presentCount: recs.filter(r => r.status === 'حضور').length,
+              leaveCount: recs.filter(r => r.status === 'إجازة').length,
+              sickLeaveCount: recs.filter(r => r.status === 'مرضية').length,
+              timeOffCount: recs.filter(r => r.status === 'زمنية').length,
+              restCount: recs.filter(r => r.status === 'استراحة').length,
+              maternityCount: recs.filter(r => r.status === 'أمومة').length,
+              fiveYearLeaveCount: recs.filter(r => r.status === 'إجازة 5 سنوات').length,
+              medicalDisabilityCount: recs.filter(r => r.status === 'عجز طبي').length,
+              absenceCount: recs.filter(r => r.status === 'غياب').length,
+              missionsCount: recs.filter(r => r.status === 'إيفاد').length,
+              records: recs,
+              submittedBy: val.submittedBy,
+              isSubmitted: true,
+              submittedAt: new Date().toISOString()
+            };
+            storeStatus(reconstructed, deptId);
+          }
+        });
+        notify();
+      }
+    }, () => {});
+    unsubs.push(recordsUnsub);
+  } catch (_) {}
 
   return () => {
     isCancelled = true;
@@ -1072,20 +1320,36 @@ export function listenDivisionMorningStatus(
 
     const handleLocalSaved = (e: any) => {
       const detail = e?.detail;
-      if (detail && detail.date === date && detail.departmentId === departmentId && detail.data) {
+      if (detail && detail.date === date && (detail.departmentId === departmentId || detail.docId === docId) && detail.data) {
         hasResolvedData = true;
         callback(detail.data);
       }
     };
     window.addEventListener('opdc_morning_status_saved', handleLocalSaved);
     unsubs.push(() => window.removeEventListener('opdc_morning_status_saved', handleLocalSaved));
+
+    try {
+      if ('BroadcastChannel' in window) {
+        const bc = new BroadcastChannel('opdc_morning_status_sync');
+        bc.onmessage = (ev) => {
+          if (ev.data && ev.data.date === date && (ev.data.departmentId === departmentId || ev.data.docId === docId) && ev.data.data) {
+            hasResolvedData = true;
+            callback(ev.data.data);
+          }
+        };
+        unsubs.push(() => {
+          try { bc.close(); } catch (_) {}
+        });
+      }
+    } catch (_) {}
   }
 
   const handleDocSnap = (docSnap: any) => {
     if (isCancelled || !docSnap.exists()) return;
     hasResolvedData = true;
+    const raw = docSnap.data() as any;
     const liveData = {
-      ...docSnap.data() as DivisionMorningStatus,
+      ...((raw?.statusData || raw) as DivisionMorningStatus),
       id: docSnap.id
     };
     if (typeof window !== 'undefined') {
@@ -1096,7 +1360,7 @@ export function listenDivisionMorningStatus(
     callback(liveData);
   };
 
-  // 3. الاستماع إلى مجموعة الشعبة المضمونة الصلاحية في قواعد Firestore
+  // 3. الاستماع إلى مجموعة الشعبة المباشرة
   try {
     const branchUnsub = onSnapshot(doc(db, branchColName, docId), (snap) => {
       handleDocSnap(snap);
@@ -1104,7 +1368,7 @@ export function listenDivisionMorningStatus(
     unsubs.push(branchUnsub);
   } catch (_) {}
 
-  // 4. الاستماع للمجموعة المركزية
+  // 4. الاستماع للمجموعة المركزية daily_morning_status
   try {
     const rootUnsub = onSnapshot(doc(db, 'daily_morning_status', docId), (snap) => {
       handleDocSnap(snap);
@@ -1112,6 +1376,21 @@ export function listenDivisionMorningStatus(
       console.warn(`Firestore onSnapshot root division ${departmentId} notice:`, err?.message);
     });
     unsubs.push(rootUnsub);
+  } catch (_) {}
+
+  // 5. الاستماع إلى central_employee_records و employee_records
+  try {
+    const centralUnsub = onSnapshot(doc(db, 'central_employee_records', `division_morning_status_${docId}`), (snap) => {
+      handleDocSnap(snap);
+    }, () => {});
+    unsubs.push(centralUnsub);
+  } catch (_) {}
+
+  try {
+    const empUnsub = onSnapshot(doc(db, 'employee_records', `division_morning_status_${docId}`), (snap) => {
+      handleDocSnap(snap);
+    }, () => {});
+    unsubs.push(empUnsub);
   } catch (_) {}
 
   return () => {

@@ -353,11 +353,17 @@ service cloud.firestore {
       allow update: if isAdmin() || isDepartmentManager() || (isActiveUser() && resource.data.userId == request.auth.uid);
       allow delete: if isAdmin();
     }
+    match /daily_morning_status/{docId} {
+      allow read, write: if true;
+    }
     match /daily_morning_status/{docId=**} {
       allow read, write: if true;
     }
+    match /{branchCol}/{docId} {
+      allow read, write: if branchCol.matches('.*_morning_status') || branchCol.matches('.*_daily_morning_status');
+    }
     match /{branchCol}/{docId=**} {
-      allow read, write: if branchCol.matches('.*_morning_status');
+      allow read, write: if branchCol.matches('.*_morning_status') || branchCol.matches('.*_daily_morning_status');
     }
     match /admin_broadcast_responses/{docId} {
       allow read, create, update: if isSignedIn();
@@ -403,7 +409,7 @@ service cloud.firestore {
     // ─── مجموعات الفروع (branch collections by prefix) ───────────────────────
     match /{colId}/{docId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && (isAdmin() || isDepartmentManager() || isBranchManager() || isManager() || colId.matches('^(central|south|southern|middle|middle_euphrates|western)_.*'));
+      allow write: if isSignedIn() && (isAdmin() || isDepartmentManager() || isBranchManager() || isManager() || colId.matches('^(central|south|southern|middle|middle_euphrates|western|admin|logistics|tankers|private_transport|performance|director_office|office_unit)_.*') || colId.matches('.*_morning_status'));
     }
 
   }

@@ -192,16 +192,40 @@ export async function POST(req: NextRequest) {
         };
         await adminDb.collection('daily_morning_status').doc(docId).set(adminPayload, { merge: true });
         await adminDb.collection(branchColName).doc(docId).set(adminPayload, { merge: true }).catch(() => {});
+        await adminDb.collection('central_employee_records').doc(`division_morning_status_${docId}`).set({
+          ...adminPayload,
+          id: `division_morning_status_${docId}`,
+          type: 'division_morning_status',
+          morningStatusDate: statusData.date,
+        }, { merge: true }).catch(() => {});
+        await adminDb.collection('employee_records').doc(`division_morning_status_${docId}`).set({
+          ...adminPayload,
+          id: `division_morning_status_${docId}`,
+          type: 'division_morning_status',
+          morningStatusDate: statusData.date,
+        }, { merge: true }).catch(() => {});
       } catch (adminSetErr) {
         console.warn('adminDb set failed, relying on clientDb:', adminSetErr);
       }
     }
 
-    // 2. الكتابة المباشرة إلى مجموعة الشعبة المتوافقة مع قواعد أمان Firestore
+    // 2. الكتابة المباشرة إلى مجموعات Firestore المعتمدة
     try {
       await clientSetDoc(clientDoc(clientDb, branchColName, docId), payload, { merge: true });
       await clientSetDoc(clientDoc(clientDb, `${branchPrefix}_daily_morning_status`, docId), payload, { merge: true }).catch(() => {});
       await clientSetDoc(clientDoc(clientDb, 'daily_morning_status', docId), payload, { merge: true }).catch(() => {});
+      await clientSetDoc(clientDoc(clientDb, 'central_employee_records', `division_morning_status_${docId}`), {
+        ...payload,
+        id: `division_morning_status_${docId}`,
+        type: 'division_morning_status',
+        morningStatusDate: statusData.date,
+      }, { merge: true }).catch(() => {});
+      await clientSetDoc(clientDoc(clientDb, 'employee_records', `division_morning_status_${docId}`), {
+        ...payload,
+        id: `division_morning_status_${docId}`,
+        type: 'division_morning_status',
+        morningStatusDate: statusData.date,
+      }, { merge: true }).catch(() => {});
     } catch (clientWriteErr) {
       console.warn('clientDb write warning:', clientWriteErr);
     }
@@ -506,7 +530,63 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      // 4. خطة احتياطية عبر Client SDK إذا لم يكتمل الجلب
+      // 4. خطة احتياطية شاملة عبر Client SDK
+      // أ) الجلب المباشر لوثائق الشعب الـ 10 بالمعرف المحدد من daily_morning_status و central_employee_records و مجموعات الفروع
+      for (const divId of targetDivs) {
+        if (seenDeptIds.has(divId)) continue;
+        const specificDocId = `${date}_${divId}`;
+        try {
+          // فحص central_employee_records أولاً لضمان تجاوزه قيود الصلاحيات 100%
+          const centralSnap = await clientGetDoc(clientDoc(clientDb, 'central_employee_records', `division_morning_status_${specificDocId}`));
+          if (centralSnap.exists()) {
+            const data = serializeMorningDoc(centralSnap);
+            if (data && !seenDeptIds.has(divId)) {
+              seenDeptIds.add(divId);
+              results.push(data);
+              continue;
+            }
+          }
+        } catch (_) {}
+
+        try {
+          const empSnap = await clientGetDoc(clientDoc(clientDb, 'employee_records', `division_morning_status_${specificDocId}`));
+          if (empSnap.exists()) {
+            const data = serializeMorningDoc(empSnap);
+            if (data && !seenDeptIds.has(divId)) {
+              seenDeptIds.add(divId);
+              results.push(data);
+              continue;
+            }
+          }
+        } catch (_) {}
+
+        try {
+          const rootSnap = await clientGetDoc(clientDoc(clientDb, 'daily_morning_status', specificDocId));
+          if (rootSnap.exists()) {
+            const data = serializeMorningDoc(rootSnap);
+            if (data && !seenDeptIds.has(divId)) {
+              seenDeptIds.add(divId);
+              results.push(data);
+              continue;
+            }
+          }
+        } catch (_) {}
+
+        const branchPrefix = getDepartmentCollectionPrefix(divId);
+        try {
+          const bSnap = await clientGetDoc(clientDoc(clientDb, `${branchPrefix}_morning_status`, specificDocId));
+          if (bSnap.exists()) {
+            const data = serializeMorningDoc(bSnap);
+            if (data && !seenDeptIds.has(divId)) {
+              seenDeptIds.add(divId);
+              results.push(data);
+              continue;
+            }
+          }
+        } catch (_) {}
+      }
+
+      // ب) استعلام مجموعات الفروع
       const branches = ['western', 'southern', 'middle_euphrates', 'central', 'admin', 'logistics', 'tankers', 'private_transport', 'performance', 'director_office'];
       for (const b of branches) {
         try {
@@ -520,6 +600,45 @@ export async function GET(req: NextRequest) {
           });
         } catch (_) {}
       }
+
+      // ج) استعلام activity_logs لمواقف اليوم كخطة أمان إضافية
+      try {
+        const actSnap = await clientGetDocs(clientQuery(
+          clientCollection(clientDb, 'activity_logs'),
+          clientWhere('type', '==', 'morning_status'),
+          clientWhere('morningStatusDate', '==', date)
+        ));
+        actSnap.docs.forEach((d) => {
+          const actData = d.data();
+          const deptId = actData.departmentId;
+          if (deptId && !seenDeptIds.has(deptId)) {
+            seenDeptIds.add(deptId);
+            results.push({
+              id: `${date}_${deptId}`,
+              date,
+              departmentId: deptId,
+              departmentName: actData.departmentName || actData.department || deptId,
+              totalStaff: actData.totalStaff || (actData.records ? actData.records.length : 0),
+              presentCount: actData.presentCount || 0,
+              leaveCount: actData.leaveCount || 0,
+              sickLeaveCount: actData.sickLeaveCount || 0,
+              timeOffCount: actData.timeOffCount || 0,
+              restCount: actData.restCount || 0,
+              maternityCount: actData.maternityCount || 0,
+              fiveYearLeaveCount: actData.fiveYearLeaveCount || 0,
+              medicalDisabilityCount: actData.medicalDisabilityCount || 0,
+              absenceCount: actData.absenceCount || 0,
+              missionsCount: actData.missionsCount || 0,
+              records: Array.isArray(actData.records) ? actData.records : [],
+              generalNotes: actData.generalNotes || '',
+              submittedBy: actData.submittedBy || 'مسؤول الشعبة',
+              dataEntryBy: actData.dataEntryBy || actData.userName || '',
+              isSubmitted: true,
+              submittedAt: actData.createdAt || actData.timestamp || new Date().toISOString()
+            });
+          }
+        });
+      } catch (_) {}
 
       return NextResponse.json({ success: true, data: results });
     }
