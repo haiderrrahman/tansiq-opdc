@@ -4,14 +4,15 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   FileText, Calendar, ChevronRight, ChevronLeft, Search, 
   CheckCircle2, Clock, Sparkles, Filter, BarChart3, 
-  Layers, ArrowRight, RefreshCcw, Check, AlertCircle
+  Layers, ArrowRight, RefreshCcw, Check, AlertCircle, ClipboardList
 } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
 import SharedReportViewer from './SharedReportViewer';
+import CommitteesTab from '../../logistics/components/CommitteesTab';
 import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, extractRowMonth, extractRowWeek, getCandidateCollectionNames, type BranchReportConfig } from '@/lib/branchReports';
 import { getBaselineDocsForReport, getPermanentStoredDocs, syncBaselineToFirestoreBackground, isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
-import { isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isSupervisoryRole } from '@/lib/departments';
+import { isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isSupervisoryRole, isCommitteeInDivision } from '@/lib/departments';
 
 // دالة مساعدة لحساب الشهر الافتراضي (إذا كنا قبل اليوم 7، يعود للشهر السابق)
 const todayMonth = () => {
@@ -150,6 +151,22 @@ export default function BranchCategoryReportsDirectory({
   const hasUserSelectedMonthRef = useRef(false);
 
   const normalizedPrefix = collectionPrefix === 'southern' ? 'south' : collectionPrefix === 'middle_euphrates' ? 'middle' : collectionPrefix;
+  const divisionScope: 'central' | 'south' | 'middle' | 'western' =
+    normalizedPrefix === 'central'
+      ? 'central'
+      : normalizedPrefix === 'middle'
+        ? 'middle'
+        : normalizedPrefix === 'western'
+          ? 'western'
+          : 'south';
+  const divisionNameLabel =
+    divisionScope === 'central'
+      ? 'شعبة المتابعة المركزية'
+      : divisionScope === 'middle'
+        ? 'شعبة متابعة فروع الفرات الأوسط'
+        : divisionScope === 'western'
+          ? 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى'
+          : 'شعبة متابعة المنطقة الجنوبية وفرع واسط';
 
   // فحص حصر الفرع للمستخدم المقيد
   const userAssignedBranch = dbUser?.assignedBranch || (
@@ -225,6 +242,66 @@ export default function BranchCategoryReportsDirectory({
     const unsubs: (() => void)[] = [];
 
     REPORTS.forEach((report) => {
+      if (report.key === 'committees_monthly') {
+        const commDocsMap = new Map<string, any>();
+        const updateCommitteesCount = () => {
+          const validList = Array.from(commDocsMap.values()).filter(
+            (d) => d && d.isDeleted !== true && isCommitteeInDivision(d, divisionScope)
+          );
+          const count = validList.length;
+          setCategoryDocsMap((prev) => ({
+            ...prev,
+            committees_monthly: validList,
+          }));
+          setReportCounts((prev) => ({
+            ...prev,
+            committees_monthly: count,
+          }));
+          setAllMonthsReportCounts((prev) => ({
+            ...prev,
+            committees_monthly: count,
+          }));
+          setReportCompletionPcts((prev) => ({
+            ...prev,
+            committees_monthly: count > 0 ? 100 : 0,
+          }));
+        };
+
+        try {
+          const unsubMain = onSnapshot(collection(db, 'committees'), (snap) => {
+            snap.docs.forEach((d) => {
+              const data = d.data() || {};
+              if (data.isDeleted === true) {
+                commDocsMap.delete(String(data.id || d.id));
+              } else {
+                commDocsMap.set(String(data.id || d.id), { id: d.id, ...data });
+              }
+            });
+            updateCommitteesCount();
+          });
+          unsubs.push(unsubMain);
+        } catch {}
+
+        try {
+          const unsubHub = onSnapshot(collection(db, 'developer_chats', '__committees_hub__', 'messages'), (snap) => {
+            snap.docs.forEach((d) => {
+              if (!d.id.startsWith('comm_')) return;
+              const data = d.data() || {};
+              const cid = String(data.id || d.id.replace(/^comm_/, ''));
+              if (data.isDeleted === true) {
+                commDocsMap.delete(cid);
+              } else if (!commDocsMap.has(cid)) {
+                commDocsMap.set(cid, { id: cid, ...data });
+              }
+            });
+            updateCommitteesCount();
+          });
+          unsubs.push(unsubHub);
+        } catch {}
+
+        return;
+      }
+
       const candidateNames = getCandidateCollectionNames(normalizedPrefix, report);
       const colDocsMap = new Map<string, any[]>();
 
@@ -510,8 +587,45 @@ export default function BranchCategoryReportsDirectory({
     }
   }, [accentColor]);
 
-  // إذا تم اختيار تقرير معين، عرض شاشة التقرير التفصيلية
+  // إذا تم اختيار تقرير معين، عرض شاشة التقرير التفصيلية أو موقف اللجان التحقيقية والدائمية
   if (activeReport) {
+    if (activeReport.key === 'committees_monthly') {
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between p-4 rounded-2xl bg-white/80 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 shadow-md">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30">
+                <ClipboardList className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-base sm:text-lg font-black text-slate-800 dark:text-white">
+                  موقف اللجان التحقيقية والدائمية
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">
+                  {divisionNameLabel} • ضمن مواقف الإدارة والأمن
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveReport(null)}
+              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black flex items-center gap-2 transition-colors border border-slate-200 dark:border-slate-700 cursor-pointer"
+            >
+              <ArrowRight className="w-4 h-4" />
+              <span>العودة إلى المواقف</span>
+            </button>
+          </div>
+          <CommitteesTab
+            user={dbUser}
+            dbUser={dbUser}
+            DEPARTMENTS={DEPARTMENTS}
+            divisionScope={divisionScope}
+            divisionName={divisionNameLabel}
+          />
+        </div>
+      );
+    }
+
     return (
       <SharedReportViewer 
         config={activeReport} 
@@ -874,21 +988,25 @@ export default function BranchCategoryReportsDirectory({
                 {/* الجزء العلوي: أيقونة الموقف ونوعه */}
                 <div className="w-full flex items-center justify-between">
                   <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
-                    report.period === 'daily'
-                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                      : report.period === 'weekly' 
-                        ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20' 
-                        : (report.period === 'bimonthly' || report.key === 'stopped_quantities_monthly')
-                          ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30'
-                          : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                    report.key === 'committees_monthly'
+                      ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30'
+                      : report.period === 'daily'
+                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                        : report.period === 'weekly' 
+                          ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20' 
+                          : (report.period === 'bimonthly' || report.key === 'stopped_quantities_monthly')
+                            ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30'
+                            : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
                   }`}>
-                    {report.period === 'daily' 
-                      ? 'يومي' 
-                      : report.period === 'weekly' 
-                        ? 'أسبوعي' 
-                        : (report.period === 'bimonthly' || report.key === 'stopped_quantities_monthly')
-                          ? 'كل شهرين'
-                          : 'شهري'}
+                    {report.key === 'committees_monthly'
+                      ? 'وحدة اللجان التحقيقية'
+                      : report.period === 'daily' 
+                        ? 'يومي' 
+                        : report.period === 'weekly' 
+                          ? 'أسبوعي' 
+                          : (report.period === 'bimonthly' || report.key === 'stopped_quantities_monthly')
+                            ? 'كل شهرين'
+                            : 'شهري'}
                   </span>
 
                   {/* شارة حالة الموقف الصغيرة مع النسبة */}
@@ -911,7 +1029,7 @@ export default function BranchCategoryReportsDirectory({
                     ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' 
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
                 }`}>
-                  <FileText className="w-6 h-6" />
+                  {report.key === 'committees_monthly' ? <ClipboardList className="w-6 h-6" /> : <FileText className="w-6 h-6" />}
                 </div>
 
                 {/* عنوان الموقف */}
@@ -934,7 +1052,9 @@ export default function BranchCategoryReportsDirectory({
                         <div className="flex items-center gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                           <span className="text-xs font-black font-mono">
-                            {count} {count === 1 ? 'موقف مسجل' : count === 2 ? 'موقفان مسجلان' : count <= 10 ? 'مواقف مسجلة' : 'موقف مسجل'}
+                            {report.key === 'committees_monthly'
+                              ? `${count} أمر إداري ولجنة`
+                              : `${count} ${count === 1 ? 'موقف مسجل' : count === 2 ? 'موقفان مسجلان' : count <= 10 ? 'مواقف مسجلة' : 'موقف مسجل'}`}
                           </span>
                         </div>
                         <span className="text-xs font-black font-mono text-emerald-600 dark:text-emerald-400">

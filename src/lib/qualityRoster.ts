@@ -1037,10 +1037,10 @@ export const CANONICAL_DIVISION_DEFAULTS: Record<string, { head: string; title: 
   'branch-middle-euph': { head: 'محمد محسن هاشم', title: 'مسؤول الشعبة' },
   southern: { head: 'محمد رضى فاضل', title: 'مسؤول الشعبة' },
   'branch-southern': { head: 'محمد رضى فاضل', title: 'مسؤول الشعبة' },
-  performance: { head: 'مصطفى عماد كاظم', title: 'مسؤول الوحدة' },
-  'indep-quality': { head: 'مصطفى عماد كاظم', title: 'مسؤول الوحدة' },
-  indep_quality: { head: 'مصطفى عماد كاظم', title: 'مسؤول الوحدة' },
-  quality: { head: 'مصطفى عماد كاظم', title: 'مسؤول الوحدة' },
+  performance: { head: 'بدون مسؤول', title: 'مسؤول الوحدة' },
+  'indep-quality': { head: 'بدون مسؤول', title: 'مسؤول الوحدة' },
+  indep_quality: { head: 'بدون مسؤول', title: 'مسؤول الوحدة' },
+  quality: { head: 'بدون مسؤول', title: 'مسؤول الوحدة' },
   'office-unit': { head: 'محمود تركي دباش', title: 'مسؤول الوحدة' },
   'indep-office': { head: 'محمود تركي دباش', title: 'مسؤول الوحدة' },
   indep_office: { head: 'محمود تركي دباش', title: 'مسؤول الوحدة' },
@@ -1178,15 +1178,16 @@ export function getDivisionManagerFromRoster(
       )
     );
 
-    // البحث عن المسؤول الصريح لوحدة الجودة في جدول الملاك
+    // البحث عن المسؤول الصريح لوحدة الجودة في جدول الملاك حصراً
     const qHead = qualityStaff.find(s => {
       const role = String(s.role || '').toLowerCase();
       const pos = String(s.position || '');
+      if (pos.includes('سابق') || pos.includes('منقول')) return false;
       return role === 'unit_manager' || role === 'branch_manager' || pos.includes('مسؤول وحدة') || pos.includes('مسؤول الوحدة') || pos.includes('مسؤول');
-    }) || qualityStaff.find(s => isNameMatch(s.name, 'مصطفى عماد كاظم')) || qualityStaff.find(s => isNameMatch(s.name, 'بشرى طاهر عبدالله')) || qualityStaff[0];
+    });
 
     const rawName = qHead?.name || CANONICAL_DIVISION_DEFAULTS.performance.head;
-    const polite = formatPolitePersonName(rawName) || `السيد ${rawName}`;
+    const polite = rawName === 'بدون مسؤول' ? 'بدون مسؤول' : (formatPolitePersonName(rawName) || `السيد ${rawName}`);
     return {
       name: rawName,
       politeName: polite,

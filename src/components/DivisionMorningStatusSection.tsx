@@ -908,7 +908,7 @@ export default function DivisionMorningStatusSection({
                 <div className="px-4 py-2.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 text-xs font-black flex items-center gap-2 shadow-sm">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
                   <span>
-                    معتمد ومُرسل (المعتمد: {savedStatus.submittedBy}
+                    معتمد ومُرسل ({officialDivisionHeadTitle}: {officialDivisionHead}
                     {savedStatus.lastModifiedBy ? ` • آخر تعديل: ${savedStatus.lastModifiedBy}` : (savedStatus.dataEntryBy ? ` | إدخال: ${savedStatus.dataEntryBy}` : '')})
                   </span>
                 </div>
@@ -1150,7 +1150,7 @@ export default function DivisionMorningStatusSection({
                   }
                 </span>
                 <span className="text-[11px] opacity-80 mt-1 block">
-                  {savedStatus.submittedBy ? `${officialDivisionHeadTitle}: ${savedStatus.submittedBy}` : ''}
+                  {`${officialDivisionHeadTitle}: ${officialDivisionHead}`}
                   {savedStatus.dataEntryBy ? ` | مدخل البيانات: ${savedStatus.dataEntryBy}` : ''}
                   {savedStatus.lastModifiedBy ? ` • آخر تعديل بواسطة: ${savedStatus.lastModifiedBy}` : ''}
                 </span>

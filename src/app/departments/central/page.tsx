@@ -367,16 +367,6 @@ function CentralContent() {
                       <HomeCard href="/departments/central?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
-                  <HomeCard 
-                    href="/departments/central?tab=committees" 
-                    theme={theme} 
-                    badge="وحدة اللجان التحقيقية" 
-                    count={counts.committees} 
-                    countLabel="أمر إداري ولجنة" 
-                    title="موقف اللجان التحقيقية والدائمية" 
-                    desc="متابعة وإدخال لجان هيأة توزيع بغداد ومقر الشركة وسحب التقارير" 
-                    icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} 
-                  />
                   {(canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories')) && (
                       <HomeCard href="/departments/central?tab=positions" theme={theme} badge="21 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={21} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل والدوائر" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}

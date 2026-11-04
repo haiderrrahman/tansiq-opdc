@@ -274,16 +274,6 @@ function MiddleEuphratesContent() {
                       <HomeCard href="/departments/middle-euphrates?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
-                  <HomeCard 
-                    href="/departments/middle-euphrates?tab=committees" 
-                    theme={theme} 
-                    badge="وحدة اللجان التحقيقية" 
-                    count={counts.committees} 
-                    countLabel="أمر إداري ولجنة" 
-                    title="موقف اللجان التحقيقية والدائمية" 
-                    desc="متابعة وإدخال لجان فروع الديوانية، المثنى، كربلاء، النجف، وبابل وسحب التقارير" 
-                    icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} 
-                  />
                   {(canViewTab('middle_euphrates_admin') || canViewTab('middle_euphrates_products') || canViewTab('middle_euphrates_factories') || canViewTab('middle_euphrates_stations')) && (
                       <HomeCard href="/departments/middle-euphrates?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={24} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}

@@ -24,6 +24,7 @@ import {
   canUserManageMorningStatus
 } from '@/lib/morningStatus';
 import { getActiveQualityStaffList, syncQualityRosterFromServer, writeStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
+import { getOfficialDivisionHead } from '@/lib/departments';
 // MorningStatusModal removed: CentralMorningStatusDashboard is strictly view-only for Fingerprint Unit monitoring
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
@@ -263,8 +264,9 @@ export default function CentralMorningStatusDashboard({
 
     for (const div of MORNING_STATUS_DIVISIONS) {
       const st = getDivisionStatus(div);
-      // المصدر الوحيد والحصري للكادر وتفاصيله هو جدول الملاك في وحدة الجودة
+      // المصدر الوحيد والحصري للكادر وتفاصيله ومسؤول الشعبة/الوحدة هو جدول الملاك في وحدة الجودة
       const defaultStaff = getDefaultStaffForDepartment(div.id, firestoreUsers);
+      const rosterHead = getOfficialDivisionHead(div.id, firestoreUsers);
 
       if (st && Array.isArray(st.records) && st.records.length > 0) {
         const recordMap = new Map<string, MorningStaffRecord>();
@@ -313,7 +315,7 @@ export default function CentralMorningStatusDashboard({
             status: effectiveStatus,
             notes: (rec?.notes && rec.notes.trim()) ? rec.notes : (def.notes || ''),
             isDivisionSubmitted: true,
-            submittedBy: st.submittedBy || '',
+            submittedBy: rosterHead || st.submittedBy || '',
             dataEntryBy: st.dataEntryBy || st.submittedBy || '',
             submittedAt: st.submittedAt
           });
@@ -520,7 +522,7 @@ export default function CentralMorningStatusDashboard({
       medicalDisabilityCount: staffRecords.filter(r => r.status === 'عجز طبي').length,
       absenceCount: staffRecords.filter(r => r.status === 'غياب').length,
       missionsCount: staffRecords.filter(r => r.status === 'إيفاد').length,
-      submittedBy: st?.submittedBy,
+      submittedBy: getOfficialDivisionHead(div?.id || activeSidePanelDept.id, firestoreUsers) || st?.submittedBy,
       dataEntryBy: st?.dataEntryBy,
       submittedAt: st?.submittedAt,
       generalNotes: st?.generalNotes
@@ -970,6 +972,7 @@ export default function CentralMorningStatusDashboard({
           {MORNING_STATUS_DIVISIONS.map((div) => {
             const st = getDivisionStatus(div);
             const isSubmitted = !!st;
+            const liveDivisionHead = getOfficialDivisionHead(div.id, firestoreUsers);
             const divItems = unifiedCadre.filter(c => c.departmentId === div.id);
             const staffCount = divItems.length;
             const divPresent = divItems.filter(c => c.status === 'حضور').length;
@@ -1045,8 +1048,8 @@ export default function CentralMorningStatusDashboard({
                     <div className="space-y-0.5 text-[10px] bg-slate-50/70 dark:bg-slate-900/60 p-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
                       <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                         <span className="font-semibold text-slate-400">المسؤول:</span>
-                        <span className="font-black text-slate-700 dark:text-slate-200 truncate max-w-[110px]" title={st?.submittedBy}>
-                          {st?.submittedBy || 'مسؤول الشعبة'}
+                        <span className="font-black text-slate-700 dark:text-slate-200 truncate max-w-[110px]" title={liveDivisionHead || st?.submittedBy}>
+                          {liveDivisionHead || st?.submittedBy || 'مسؤول الشعبة'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
@@ -1992,10 +1995,10 @@ export default function CentralMorningStatusDashboard({
                             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-black">
                               معتمد ✓
                             </span>
-                            <span className="text-[9px] font-bold text-slate-700 dark:text-slate-200 truncate max-w-[110px]" title={st.submittedBy}>
-                              المسؤول: {st.submittedBy || 'مسؤول الشعبة'}
+                            <span className="text-[9px] font-bold text-slate-700 dark:text-slate-200 truncate max-w-[110px]" title={getOfficialDivisionHead(div.id, firestoreUsers) || st.submittedBy}>
+                              المسؤول: {getOfficialDivisionHead(div.id, firestoreUsers) || st.submittedBy || 'مسؤول الشعبة'}
                             </span>
-                            {st.dataEntryBy && st.dataEntryBy !== st.submittedBy && (
+                            {st.dataEntryBy && st.dataEntryBy !== (getOfficialDivisionHead(div.id, firestoreUsers) || st.submittedBy) && (
                               <span className="text-[8px] text-slate-400 truncate max-w-[100px]" title={st.dataEntryBy}>
                                 إرسال: {st.dataEntryBy}
                               </span>

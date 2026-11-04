@@ -224,7 +224,7 @@ export const DIVISION_HEADS: DivisionHeadInfo[] = [
     {
         id: 'performance',
         department: 'وحدة الجودة وتقييم الأداء المؤسسي',
-        head: 'بشرى طاهر عبدالله',
+        head: 'بدون مسؤول',
         deputy: 'وكيل مسؤول الوحدة',
         headTitle: 'مسؤول وحدة الجودة وتقييم الأداء المؤسسي'
     },
@@ -300,15 +300,35 @@ export function resolveDynamicDivisionHead(
     const normTarget = normalizeDepartmentName(departmentIdOrName);
     const targetDeptId = getDepartmentId(departmentIdOrName);
 
-    // 1. إذا توفرت قائمة الموظفين (من users_login أو جدول الملاك)
-    if (staffList && Array.isArray(staffList) && staffList.length > 0) {
+    // إذا لم تُمرر قائمة الموظفين، نحاول قراءتها من كاش ملاك وحدة الجودة المحدث أو STAFF_DATA
+    let effectiveStaffList = staffList;
+    if ((!effectiveStaffList || !Array.isArray(effectiveStaffList) || effectiveStaffList.length === 0) && typeof window !== 'undefined') {
+        try {
+            const cached = localStorage.getItem('opdc_staff_cache_v6') || localStorage.getItem('opdc_quality_roster_cache');
+            if (cached) {
+                const parsed = JSON.parse(cached);
+                const list = Array.isArray(parsed) ? parsed : parsed?.users;
+                if (Array.isArray(list) && list.length > 0) {
+                    effectiveStaffList = list;
+                }
+            }
+        } catch (_) {}
+    }
+    if (!effectiveStaffList || !Array.isArray(effectiveStaffList) || effectiveStaffList.length === 0) {
+        effectiveStaffList = STAFF_DATA;
+    }
+
+    // 1. إذا توفرت قائمة الموظفين (من جدول ملاك وحدة الجودة أو users_login)
+    if (effectiveStaffList && Array.isArray(effectiveStaffList) && effectiveStaffList.length > 0) {
         // فلترة أعضاء هذا التشكيل الحصريين المستمرين فقط دون مطابقة السلاسل الفارغة
-        const activeMembers = staffList.filter((s: any) => {
+        const activeMembers = effectiveStaffList.filter((s: any) => {
             if (!s) return false;
             // استبعاد الموظفين المنقولين أو المتوفين أو المتقاعدين
-            if (s.isTransferred === true || s.status === 'transferred' || s.status === 'inactive' || s.status === 'retired') return false;
+            if (s.isTransferred === true || s.isActive === false || s.status === 'transferred' || s.status === 'inactive' || s.status === 'retired') return false;
+            const empSt = String(s.employmentStatus || '').trim();
+            if (empSt === 'منقول' || empSt === 'متقاعد' || empSt === 'منفصل' || empSt === 'مستقيل') return false;
             const note = String(s.notes || s.transferNote || s.jobStatus || s.position || '').toLowerCase();
-            if (note.includes('منقول') || note.includes('نقل خارج') || note.includes('انفكاك')) return false;
+            if (note.includes('منقول') || note.includes('نقل خارج') || note.includes('انفكاك') || note.includes('سابق')) return false;
 
             const sDept = String(s.department || s.division || s.workplace || '').trim();
             const sUnit = String(s.unit || '').trim();
@@ -326,30 +346,30 @@ export function resolveDynamicDivisionHead(
         });
 
         if (activeMembers.length > 0) {
-            // البحث عن موظف يحمل مسمى صريح لمسؤول الشعبة أو مسؤول الوحدة في هذا التشكيل
+            // البحث عن موظف يحمل مسمى صريح لمسؤول الشعبة أو مسؤول الوحدة في جدول الملاك
             const explicitLeader = activeMembers.find((s: any) => {
                 const pos = String(s.position || '').trim();
                 const title = String(s.jobTitle || '').trim();
                 const role = String(s.role || '').toLowerCase().trim();
 
                 if (headTitle === 'مسؤول الوحدة' || targetDeptId === 'performance') {
-                    // لمسؤول الوحدة: يجب أن يكون المسمى صريحاً كمسؤول وحدة أو مدير وحدة الجودة
+                    // لمسؤول الوحدة: يجب أن يكون المسمى صريحاً كمسؤول وحدة في جدول الملاك (وليس مجرد عنوان وظيفي مدير)
                     return (
                         role === 'unit_manager' ||
+                        role === 'branch_manager' ||
                         pos.includes('مسؤول وحدة') ||
                         pos.includes('مسؤول الوحدة') ||
                         title.includes('مسؤول وحدة') ||
-                        title.includes('مسؤول الوحدة') ||
-                        (targetDeptId === 'performance' && (String(s.name || '').includes('بشرى') || pos.includes('مدير') || role === 'branch_manager'))
+                        title.includes('مسؤول الوحدة')
                     );
                 }
 
-                // لمسؤول الشعبة: استبعاد الوكلاء والمعاونين ومسؤولي الوحدات صراحة لمنع أخذ الوكيل بدلاً من مسؤول الشعبة
-                if (role === 'deputy_branch_manager' || role === 'deputy_unit_manager' || pos.includes('وكيل') || pos.includes('معاون')) {
+                // لمسؤول الشعبة: استبعاد وكيل مسؤول الشعبة والمعاونين ومسؤولي الوحدات الفرعية
+                if (role === 'deputy_branch_manager' || role === 'deputy_unit_manager' || pos.includes('وكيل مسؤول') || pos.includes('معاون')) {
                     return false;
                 }
 
-                // لمسؤول الشعبة: مسؤول شعبة معتمد
+                // لمسؤول الشعبة: مسؤول شعبة معتمد في جدول الملاك
                 return (
                     role === 'branch_manager' ||
                     role === 'division_head' ||
@@ -366,11 +386,9 @@ export function resolveDynamicDivisionHead(
                 }
             }
 
-            // إذا كان التشكيل وحدة الجودة وتقييم الأداء
+            // إذا كان التشكيل وحدة الجودة وتقييم الأداء ولا يوجد موظف بصفة مسؤول وحدة في جدول الملاك
             if (targetDeptId === 'performance' || normTarget.includes('تقييم الأداء') || normTarget.includes('الجودة')) {
-                const bHead = activeMembers.find((s: any) => String(s.name || '').includes('بشرى'));
-                if (bHead) return { headName: bHead.name, headTitle };
-                return { headName: 'بشرى طاهر عبدالله', headTitle };
+                return { headName: 'بدون مسؤول', headTitle };
             }
 
             // فحص ما إذا كان الاسم الافتراضي المعتمد للشعبة ما زال ضمن الكادر الفعلي المستمر

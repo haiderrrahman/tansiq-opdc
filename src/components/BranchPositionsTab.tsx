@@ -13,6 +13,7 @@ import {
   isMatchingBranch, type BranchReportConfig 
 } from '@/lib/branchReports';
 import { isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
+import { isCommitteeInDivision } from '@/lib/departments';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 
@@ -145,6 +146,24 @@ export default function BranchPositionsTab({
     const initialMap: Record<string, any[]> = {};
 
     applicableReports.forEach((report) => {
+      if (report.key === 'committees_monthly') {
+        const divScope = normalizedPrefix === 'central' ? 'central' : normalizedPrefix === 'middle' ? 'middle' : normalizedPrefix === 'western' ? 'western' : 'south';
+        try {
+          const unsubComm = onSnapshot(collection(db, 'committees'), (snap) => {
+            const docs = snap.docs
+              .map(d => ({ id: d.id, ...d.data() } as any))
+              .filter(d => d && d.isDeleted !== true && isCommitteeInDivision(d, divScope));
+            setRecordsMap(prev => ({
+              ...prev,
+              [`${normalizedPrefix}_rep_committees_monthly`]: docs
+            }));
+            setIsLoadingRecords(false);
+          });
+          unsubs.push(unsubComm);
+        } catch {}
+        return;
+      }
+
       const candidates = getCandidateCollectionNames(normalizedPrefix, report);
       candidates.forEach((colName) => {
         // قراءة فورية من التخزين المحلي
@@ -292,7 +311,9 @@ export default function BranchPositionsTab({
 
       // التحقق من اكتمال الإدخال
       let isComplete = false;
-      if (isRestricted && cleanUserBranch) {
+      if (report.key === 'committees_monthly') {
+        isComplete = rows.length > 0;
+      } else if (isRestricted && cleanUserBranch) {
         isComplete = periodRows.some(r => isMatchingBranch(r.branch, cleanUserBranch));
       } else if (provinces.length <= 1) {
         isComplete = periodRows.length > 0;

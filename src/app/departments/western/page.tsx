@@ -277,16 +277,6 @@ function WesternContent() {
                       <HomeCard href="/departments/western?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
-                  <HomeCard 
-                    href="/departments/western?tab=committees" 
-                    theme={theme} 
-                    badge="وحدة اللجان التحقيقية" 
-                    count={counts.committees} 
-                    countLabel="أمر إداري ولجنة" 
-                    title="موقف اللجان التحقيقية والدائمية" 
-                    desc="متابعة وإدخال لجان فروع ديالى، كركوك، الأنبار، صلاح الدين، والموصل وسحب التقارير" 
-                    icon={<ClipboardList className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} 
-                  />
                   {(canViewTab('western_admin') || canViewTab('western_products') || canViewTab('western_factories') || canViewTab('western_stations') || canViewTab('western_hse')) && (
                       <HomeCard href="/departments/western?tab=positions" theme={theme} badge="34 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={34} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات، والسلامة والبيئة HSE" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}

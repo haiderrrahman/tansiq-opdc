@@ -1,5 +1,5 @@
-const CACHE_NAME = 'opdc-pwa-cache-v24';
-const DYNAMIC_CACHE = 'opdc-dynamic-v24';
+const CACHE_NAME = 'opdc-pwa-cache-v25';
+const DYNAMIC_CACHE = 'opdc-dynamic-v25';
 
 const ASSETS = [
   '/',

@@ -85,7 +85,8 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
     key: 'committees_monthly',
     category: 'admin',
     period: 'monthly',
-    title: 'الموقف الشهري للجان',
+    title: 'موقف اللجان التحقيقية والدائمية',
+    subtitle: 'متابعة وإدخال اللجان التحقيقية والدائمية وسحب التقارير',
     dbCollection: 'rep_committees_monthly',
     fields: [
       branchField,

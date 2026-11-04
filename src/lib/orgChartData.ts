@@ -210,7 +210,7 @@ export const getVerticalUnits = (data?: Partial<OrgChartData> | null): VerticalU
   if (data?.verticalUnits && Array.isArray(data.verticalUnits) && data.verticalUnits.length > 0) {
     return data.verticalUnits.map(v => {
       const isQuality = v.id === 'indep_quality' || v.name.includes('الجودة');
-      const defaultHead = isQuality ? 'السيد مصطفى عماد كاظم' : 'السيد محمود تركي دباش';
+      const defaultHead = isQuality ? 'بدون مسؤول' : 'السيد محمود تركي دباش';
       const defaultDesc = isQuality
         ? 'متابعة وتطبيق معايير الجودة الشاملة وتقييم الأداء المؤسسي وإعداد التقارير الإحصائية والتحليلية ومؤشرات كفاءة العمل لكافة تشكيلات القسم وتحديث ومتابعة كادر وجدول الملاك الرسمي.'
         : 'تنظيم وإدارة أعمال مكتب مدير القسم، استقبال ومتابعة البريد السري والمذكرات الرسمية، وتنظيم المواعيد والاجتماعات والتنسيق المباشر مع الشعب والجهات العليا.';
@@ -229,7 +229,7 @@ export const getVerticalUnits = (data?: Partial<OrgChartData> | null): VerticalU
         id: data.verticalUnit.id || (isQuality ? 'indep_quality' : 'indep_office'),
         name: data.verticalUnit.name,
         type: data.verticalUnit.type || 'وحدة رأسية مرتبطة بالقسم مباشرة',
-        head: data.verticalUnit.head || (isQuality ? 'السيد مصطفى عماد كاظم' : 'السيد محمود تركي دباش'),
+        head: data.verticalUnit.head || (isQuality ? 'بدون مسؤول' : 'السيد محمود تركي دباش'),
         description: data.verticalUnit.description || (isQuality
           ? 'متابعة وتطبيق معايير الجودة الشاملة وتقييم الأداء المؤسسي وإعداد التقارير الإحصائية والتحليلية ومؤشرات كفاءة العمل لكافة تشكيلات القسم وتحديث ومتابعة كادر وجدول الملاك الرسمي.'
           : 'تنظيم وإدارة أعمال مكتب مدير القسم، استقبال ومتابعة البريد السري والمذكرات الرسمية، وتنظيم المواعيد والاجتماعات والتنسيق المباشر مع الشعب والجهات العليا.')
@@ -242,7 +242,7 @@ export const getVerticalUnits = (data?: Partial<OrgChartData> | null): VerticalU
       id: "indep_quality",
       name: "وحدة الجودة وتقييم الأداء المؤسسي",
       type: "وحدة رأسية مرتبطة بالقسم مباشرة",
-      head: "السيد مصطفى عماد كاظم",
+      head: "بدون مسؤول",
       description: "متابعة وتطبيق معايير الجودة الشاملة وتقييم الأداء المؤسسي وإعداد التقارير الإحصائية والتحليلية ومؤشرات كفاءة العمل لكافة تشكيلات القسم وتحديث ومتابعة كادر وجدول الملاك الرسمي."
     },
     {
