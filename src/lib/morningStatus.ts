@@ -855,6 +855,7 @@ export function getDepartmentMorningCollectionPrefix(departmentId: string): stri
   if (clean === 'tankers' || clean.includes('tankers') || clean.includes('حوضيات')) return 'tankers';
   if (clean === 'private_transport' || clean.includes('private') || clean.includes('أهلي')) return 'private_transport';
   if (clean === 'performance' || clean.includes('performance') || clean.includes('أداء') || clean.includes('جودة')) return 'performance';
+  if (clean === 'director_office' || clean === 'office_unit' || clean.includes('office') || clean.includes('مكتب')) return 'director_office';
   return clean || 'branch';
 }
 
@@ -870,6 +871,36 @@ export function listenDailyMorningStatus(
   let hasResolvedData = false;
   let isCancelled = false;
   const combinedMap: Record<string, DivisionMorningStatus> = {};
+
+  const storeStatus = (item: any, fallbackDivId?: string) => {
+    if (!item || typeof item !== 'object') return;
+    const rawDeptId = item.departmentId || fallbackDivId || '';
+    const rawDeptName = item.departmentName || '';
+    const divDef = findMorningDivision(rawDeptId) || findMorningDivision(rawDeptName);
+    const canonicalId = divDef ? divDef.id : (rawDeptId || fallbackDivId);
+    if (!canonicalId) return;
+
+    const normalized: DivisionMorningStatus = {
+      ...item,
+      id: item.id || `${date}_${canonicalId}`,
+      date: item.date || date,
+      departmentId: canonicalId,
+      departmentName: item.departmentName || (divDef ? divDef.name : canonicalId)
+    };
+
+    // تسجيل الكائن تحت المعرف القياسي وكافة المفاتيح البديلة
+    combinedMap[canonicalId] = normalized;
+    if (fallbackDivId) combinedMap[fallbackDivId] = normalized;
+    if (rawDeptId) combinedMap[rawDeptId] = normalized;
+    if (rawDeptName) combinedMap[rawDeptName] = normalized;
+    if (divDef) {
+      if (divDef.name) combinedMap[divDef.name] = normalized;
+      if (divDef.shortName) combinedMap[divDef.shortName] = normalized;
+      if (Array.isArray(divDef.aliases)) {
+        divDef.aliases.forEach(a => { combinedMap[a] = normalized; });
+      }
+    }
+  };
 
   const notify = () => {
     if (isCancelled) return;
@@ -894,7 +925,7 @@ export function listenDailyMorningStatus(
         const parsed = JSON.parse(cached);
         if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
           hasResolvedData = true;
-          Object.assign(combinedMap, parsed);
+          Object.values(parsed).forEach(item => storeStatus(item));
           callback({ ...combinedMap });
         }
       }
@@ -907,9 +938,7 @@ export function listenDailyMorningStatus(
         if (isCancelled) return;
         if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
           res.data.forEach((item: any) => {
-            if (item.departmentId) {
-              combinedMap[item.departmentId] = item;
-            }
+            storeStatus(item);
           });
           notify();
         }
@@ -919,8 +948,8 @@ export function listenDailyMorningStatus(
     // 3. الاستماع اللحظي للحدث الداخلي لحفظ الموقف الصباحي
     const handleLocalSaved = (e: any) => {
       const detail = e?.detail;
-      if (detail && detail.date === date && detail.departmentId && detail.data) {
-        combinedMap[detail.departmentId] = detail.data;
+      if (detail && detail.date === date && detail.data) {
+        storeStatus(detail.data, detail.departmentId);
         notify();
       }
     };
@@ -935,12 +964,8 @@ export function listenDailyMorningStatus(
       const unsubDoc = onSnapshot(doc(db, 'daily_morning_status', specificDocId), (docSnap) => {
         if (docSnap.exists()) {
           const data = docSnap.data() as DivisionMorningStatus;
-          if (data && (data.departmentId || div.id)) {
-            combinedMap[data.departmentId || div.id] = {
-              ...data,
-              id: docSnap.id,
-              departmentId: data.departmentId || div.id
-            };
+          if (data) {
+            storeStatus({ ...data, id: docSnap.id }, div.id);
             notify();
           }
         }
@@ -957,11 +982,8 @@ export function listenDailyMorningStatus(
     const unsub = onSnapshot(q, (snapshot) => {
       snapshot.forEach((docSnap) => {
         const data = docSnap.data() as DivisionMorningStatus;
-        if (data.departmentId) {
-          combinedMap[data.departmentId] = {
-            ...data,
-            id: docSnap.id
-          };
+        if (data) {
+          storeStatus({ ...data, id: docSnap.id });
         }
       });
       notify();
@@ -974,7 +996,10 @@ export function listenDailyMorningStatus(
   }
 
   // 6. الاستماع لمجموعات الفروع لضمان وصول التحديثات 100% حتى لو فرضت السحابة قيوداً على المجموعة المركزية
-  const branches = ['western', 'southern', 'south', 'middle_euphrates', 'middle', 'central', 'admin', 'logistics', 'tankers', 'private_transport', 'performance'];
+  const branches = [
+    'western', 'southern', 'south', 'middle_euphrates', 'middle', 'central',
+    'admin', 'logistics', 'tankers', 'private_transport', 'performance', 'director_office', 'office_unit'
+  ];
   for (const b of branches) {
     try {
       const bColRef = collection(db, `${b}_morning_status`);
@@ -982,11 +1007,8 @@ export function listenDailyMorningStatus(
       const bUnsub = onSnapshot(bQ, (snapshot) => {
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as DivisionMorningStatus;
-          if (data.departmentId) {
-            combinedMap[data.departmentId] = {
-              ...data,
-              id: docSnap.id
-            };
+          if (data) {
+            storeStatus({ ...data, id: docSnap.id }, b);
           }
         });
         notify();

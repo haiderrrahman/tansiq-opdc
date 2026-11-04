@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Sun, Calendar, CheckCircle2, Clock, Users, UserCheck, 
   Plane, AlertTriangle, Printer, Download, Eye, Edit3, 
@@ -12,6 +12,7 @@ import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, query, where, updateDoc, doc, setDoc } from 'firebase/firestore';
 import { 
   MORNING_STATUS_DIVISIONS, 
+  MorningDivisionDef,
   DivisionMorningStatus, 
   MorningStaffRecord,
   MorningAttendanceStatus,
@@ -240,18 +241,48 @@ export default function CentralMorningStatusDashboard({
     return () => unsubscribe();
   }, [selectedDate]);
 
+  // دالة ذكية ومرنة 100% لمطابقة موقف الشعبة بغض النظر عن اختلاف المعرف أو الاسم
+  const getDivisionStatus = useCallback((div: MorningDivisionDef | { id: string; name?: string; shortName?: string }): DivisionMorningStatus | undefined => {
+    if (!div) return undefined;
+    if (statusesMap[div.id]) return statusesMap[div.id];
+    if (div.name && statusesMap[div.name]) return statusesMap[div.name];
+    if (div.shortName && statusesMap[div.shortName]) return statusesMap[div.shortName];
+    const fullDef = MORNING_STATUS_DIVISIONS.find(d => d.id === div.id) || div;
+    if ('aliases' in fullDef && Array.isArray((fullDef as any).aliases)) {
+      for (const alias of (fullDef as any).aliases) {
+        if (statusesMap[alias]) return statusesMap[alias];
+      }
+    }
+    const all = Object.values(statusesMap);
+    const divIdLower = (div.id || '').toLowerCase().trim();
+    const divNameNorm = normalizeArabicText(div.name || '');
+    const divShortNorm = normalizeArabicText(div.shortName || '');
+    return all.find(s => {
+      if (!s) return false;
+      const sId = (s.departmentId || '').toLowerCase().trim();
+      if (sId === divIdLower) return true;
+      const sNorm = normalizeArabicText(s.departmentName || '');
+      if (sNorm && (sNorm === divNameNorm || sNorm === divShortNorm)) return true;
+      if ('aliases' in fullDef && Array.isArray((fullDef as any).aliases)) {
+        if ((fullDef as any).aliases.some((a: string) => sId === a.toLowerCase() || normalizeArabicText(a) === sNorm)) return true;
+      }
+      return false;
+    });
+  }, [statusesMap]);
+
   // 3. بناء قائمة الكادر الشاملة لكافة تشكيلات القسم مع حالة دوام اليوم لكل موظف (مطابقة 100% لجدول الملاك في وحدة الجودة)
   const unifiedCadre = useMemo<UnifiedMorningCadreItem[]>(() => {
     const list: UnifiedMorningCadreItem[] = [];
 
     for (const div of MORNING_STATUS_DIVISIONS) {
-      const st = statusesMap[div.id];
+      const st = getDivisionStatus(div);
       const defaultStaff = getDefaultStaffForDepartment(div.id, firestoreUsers);
 
       if (st && Array.isArray(st.records) && st.records.length > 0) {
         // الشعبة أرسلت الموقف: نقوم بربط سجلات الموقف مع كادر الشعبة المعتمد في جدول الملاك بوحدة الجودة
         const recordMap = new Map<string, MorningStaffRecord>();
         const recordNameMap = new Map<string, MorningStaffRecord>();
+        const matchedKeys = new Set<string>();
 
         st.records.forEach((r) => {
           if (r.employeeId) recordMap.set(r.employeeId, r);
@@ -262,6 +293,10 @@ export default function CentralMorningStatusDashboard({
         defaultStaff.forEach((def) => {
           const norm = normalizeArabicText(def.employeeName);
           const rec = (def.employeeId && recordMap.get(def.employeeId)) || recordNameMap.get(norm);
+          if (rec) {
+            if (rec.employeeId) matchedKeys.add(rec.employeeId);
+            if (norm) matchedKeys.add(norm);
+          }
           // إذا كان السجل المحفوظ "حضور" بينما جدول الملاك في وحدة الجودة يشير إلى أمومة/إجازة 5 سنوات/عجز طبي نعتمد حالة جدول الملاك ما لم يكتب ملاحظة مخصصة
           const effectiveStatus = (rec?.status && (rec.status !== 'حضور' || def.status === 'حضور'))
             ? rec.status
@@ -278,6 +313,30 @@ export default function CentralMorningStatusDashboard({
             employmentType: def.employmentType || rec?.employmentType || 'ملاك',
             status: effectiveStatus,
             notes: (rec?.notes && rec.notes.trim()) ? rec.notes : (def.notes || ''),
+            isDivisionSubmitted: true,
+            submittedBy: st.submittedBy || '',
+            dataEntryBy: st.dataEntryBy || st.submittedBy || '',
+            submittedAt: st.submittedAt
+          });
+        });
+
+        // إضافة أي موظف تم إرساله بالموقف ولم يكن ضمن defaultStaff لضمان شمول 100% من الكادر المرسل
+        st.records.forEach((r) => {
+          const norm = normalizeArabicText(r.employeeName || '');
+          if ((r.employeeId && matchedKeys.has(r.employeeId)) || (norm && matchedKeys.has(norm))) {
+            return;
+          }
+          list.push({
+            employeeId: r.employeeId || r.employeeName,
+            employeeName: r.employeeName,
+            departmentId: div.id,
+            departmentName: div.name,
+            departmentShortName: div.shortName,
+            unit: r.unit || div.shortName,
+            jobTitle: r.jobTitle || '',
+            employmentType: r.employmentType || 'ملاك',
+            status: r.status || 'حضور',
+            notes: r.notes || '',
             isDivisionSubmitted: true,
             submittedBy: st.submittedBy || '',
             dataEntryBy: st.dataEntryBy || st.submittedBy || '',
@@ -374,7 +433,7 @@ export default function CentralMorningStatusDashboard({
       }
     });
 
-    const submittedCount = MORNING_STATUS_DIVISIONS.filter(div => !!statusesMap[div.id]).length;
+    const submittedCount = MORNING_STATUS_DIVISIONS.filter(div => !!getDivisionStatus(div)).length;
 
     return { 
       totalStaff, 
@@ -391,7 +450,7 @@ export default function CentralMorningStatusDashboard({
       pending,
       submittedCount 
     };
-  }, [unifiedCadre, statusesMap]);
+  }, [unifiedCadre, statusesMap, getDivisionStatus]);
 
   // 5. تصفية جدول الكادر بحسب خيارات البحث والشعبة والحالة
   const filteredCadre = useMemo(() => {
@@ -431,14 +490,23 @@ export default function CentralMorningStatusDashboard({
   const currentSideDept = useMemo(() => {
     if (!activeSidePanelDept) return null;
     const div = MORNING_STATUS_DIVISIONS.find(d => d.id === activeSidePanelDept.id);
-    const st = statusesMap[activeSidePanelDept.id];
+    const st = getDivisionStatus(activeSidePanelDept);
     const defaultStaff = getDefaultStaffForDepartment(activeSidePanelDept.id, firestoreUsers);
+    const matchedKeys = new Set<string>();
+
     // ربط سجلات الموقف الصباحي حصراً بكادر الشعبة الفعلي المستمر من جدول الملاك
     const staffRecords: MorningStaffRecord[] = defaultStaff.map(def => {
       const norm = normalizeArabicText(def.employeeName);
       const rec = (st && Array.isArray(st.records))
-        ? st.records.find(r => normalizeArabicText(r.employeeName) === norm || r.employeeId === def.employeeId)
+        ? st.records.find(r => {
+            const rNorm = normalizeArabicText(r.employeeName);
+            return (rNorm && rNorm === norm) || (r.employeeId && r.employeeId === def.employeeId);
+          })
         : null;
+      if (rec) {
+        if (rec.employeeId) matchedKeys.add(rec.employeeId);
+        if (norm) matchedKeys.add(norm);
+      }
       const effectiveStatus = (rec?.status && (rec.status !== 'حضور' || def.status === 'حضور'))
         ? rec.status
         : (def.status || 'حضور');
@@ -449,6 +517,23 @@ export default function CentralMorningStatusDashboard({
       };
     });
 
+    // إضافة أي كادر أرسل في الموقف ولم يكن ضمن defaultStaff
+    if (st && Array.isArray(st.records)) {
+      st.records.forEach(r => {
+        const norm = normalizeArabicText(r.employeeName || '');
+        if ((r.employeeId && matchedKeys.has(r.employeeId)) || (norm && matchedKeys.has(norm))) return;
+        staffRecords.push({
+          employeeId: r.employeeId || r.employeeName,
+          employeeName: r.employeeName,
+          jobTitle: r.jobTitle || '',
+          unit: r.unit || (div ? div.shortName : ''),
+          employmentType: r.employmentType || 'ملاك',
+          status: r.status || 'حضور',
+          notes: r.notes || ''
+        });
+      });
+    }
+
     const activePresent = staffRecords.filter(r => r.status === 'حضور').length;
 
     return {
@@ -456,7 +541,7 @@ export default function CentralMorningStatusDashboard({
       status: st,
       isSubmitted: !!st,
       staffRecords,
-      totalStaff: defaultStaff.length,
+      totalStaff: staffRecords.length,
       presentCount: activePresent,
       leaveCount: staffRecords.filter(r => r.status === 'إجازة').length,
       sickLeaveCount: staffRecords.filter(r => r.status === 'مرضية').length,
@@ -472,7 +557,7 @@ export default function CentralMorningStatusDashboard({
       submittedAt: st?.submittedAt,
       generalNotes: st?.generalNotes
     };
-  }, [activeSidePanelDept, statusesMap, firestoreUsers]);
+  }, [activeSidePanelDept, statusesMap, firestoreUsers, getDivisionStatus]);
 
   const filteredSideStaff = useMemo(() => {
     if (!currentSideDept) return [];
@@ -537,7 +622,7 @@ export default function CentralMorningStatusDashboard({
       } else {
         // تصدير ملخص مواقف الشعب (متزامن 100% مع جدول الملاك في وحدة الجودة)
         const rows = MORNING_STATUS_DIVISIONS.map((div, idx) => {
-          const st = statusesMap[div.id];
+          const st = getDivisionStatus(div);
           const divItems = unifiedCadre.filter(c => c.departmentId === div.id);
           const absentNames = divItems
             .filter(r => r.status === 'غياب')
@@ -904,7 +989,7 @@ export default function CentralMorningStatusDashboard({
         
         <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 landscape:grid-cols-3 lg:landscape:grid-cols-5 gap-2.5 sm:gap-3">
           {MORNING_STATUS_DIVISIONS.map((div) => {
-            const st = statusesMap[div.id];
+            const st = getDivisionStatus(div);
             const isSubmitted = !!st;
             const divItems = unifiedCadre.filter(c => c.departmentId === div.id);
             const staffCount = divItems.length;
@@ -1611,7 +1696,8 @@ export default function CentralMorningStatusDashboard({
                                       </span>
                                     </div>
                                     {(() => {
-                                      const divStatus = statusesMap[item.departmentId];
+                                      const divDef = MORNING_STATUS_DIVISIONS.find(d => d.id === item.departmentId);
+                                      const divStatus = divDef ? getDivisionStatus(divDef) : (statusesMap[item.departmentId] || getDivisionStatus({ id: item.departmentId }));
                                       const defaultStaff = getDefaultStaffForDepartment(item.departmentId, firestoreUsers);
                                       const total = divStatus?.totalStaff || defaultStaff.length;
                                       const present = divStatus?.presentCount || 0;
@@ -1804,9 +1890,11 @@ export default function CentralMorningStatusDashboard({
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-700 font-bold text-slate-700 dark:text-slate-300">
                 {MORNING_STATUS_DIVISIONS.map((div, idx) => {
-                  const st = statusesMap[div.id];
+                  const st = getDivisionStatus(div);
                   const divDefaultStaff = getDefaultStaffForDepartment(div.id, firestoreUsers);
-                  const divStaffCount = divDefaultStaff.length;
+                  const divStaffCount = st?.records && st.records.length > 0 
+                    ? Math.max(divDefaultStaff.length, st.records.length) 
+                    : divDefaultStaff.length;
                   const notPresent = (st?.records || []).filter(r => r.status !== 'حضور');
                   const isSelectedRow = activeSidePanelDept?.id === div.id;
 

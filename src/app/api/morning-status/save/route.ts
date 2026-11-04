@@ -457,7 +457,13 @@ export async function GET(req: NextRequest) {
       const results: any[] = [];
       const seenDeptIds = new Set<string>();
 
+      const targetDivs = [
+        'admin', 'logistics', 'tankers', 'private_transport', 'central',
+        'southern', 'middle_euphrates', 'western', 'performance', 'director_office', 'office_unit'
+      ];
+
       if (adminDb) {
+        // 1. استعلام المجموعة المركزية
         try {
           const snap = await adminDb.collection('daily_morning_status').where('date', '==', date).get();
           snap.docs.forEach((d) => {
@@ -468,10 +474,40 @@ export async function GET(req: NextRequest) {
             }
           });
         } catch (_) {}
+
+        // 2. جلب مباشر بالمعرف المحدد docId لضمان الوصول 100% حتى دون وجود فهارس
+        try {
+          const directSnaps = await Promise.all(
+            targetDivs.map(divId => adminDb!.collection('daily_morning_status').doc(`${date}_${divId}`).get().catch(() => null))
+          );
+          for (const d of directSnaps) {
+            if (d && d.exists) {
+              const serialized = serializeMorningDoc(d);
+              if (serialized && serialized.departmentId && !seenDeptIds.has(serialized.departmentId)) {
+                seenDeptIds.add(serialized.departmentId);
+                results.push(serialized);
+              }
+            }
+          }
+        } catch (_) {}
+
+        // 3. البحث في مجموعات الفروع عبر Admin SDK
+        for (const b of targetDivs) {
+          try {
+            const bDoc = await adminDb.collection(`${b}_morning_status`).doc(`${date}_${b}`).get().catch(() => null);
+            if (bDoc && bDoc.exists) {
+              const serialized = serializeMorningDoc(bDoc);
+              if (serialized && serialized.departmentId && !seenDeptIds.has(serialized.departmentId)) {
+                seenDeptIds.add(serialized.departmentId);
+                results.push(serialized);
+              }
+            }
+          } catch (_) {}
+        }
       }
 
-      // البحث في مجموعات الفروع المعتمدة
-      const branches = ['western', 'southern', 'middle_euphrates', 'central', 'admin', 'logistics', 'tankers', 'private_transport', 'performance'];
+      // 4. خطة احتياطية عبر Client SDK إذا لم يكتمل الجلب
+      const branches = ['western', 'southern', 'middle_euphrates', 'central', 'admin', 'logistics', 'tankers', 'private_transport', 'performance', 'director_office'];
       for (const b of branches) {
         try {
           const bSnap = await clientGetDocs(clientQuery(clientCollection(clientDb, `${b}_morning_status`), clientWhere('date', '==', date)));
