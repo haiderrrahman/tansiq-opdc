@@ -1180,15 +1180,22 @@ export default function CommitteesTab({
     rawCommitteesPerm !== undefined && rawCommitteesPerm !== null && rawCommitteesPerm !== '' && rawCommitteesPerm !== 'none';
   const isDisabledOrViewerRole = currentRoleNorm === 'disabled' || currentRoleNorm === 'viewer';
 
+  // ─── 1. صلاحية الإشعار والتنبيه المسرحي الدوري (committees_alert) ───
+  const rawAlertPerm = effectivePerms.committees_alert;
+  const canNotifyComms = Boolean(
+    isSystemSuperUser ||
+    (rawAlertPerm !== undefined && rawAlertPerm !== null && rawAlertPerm !== "none" && rawAlertPerm !== false && rawAlertPerm !== "" &&
+     ["notify", "alert", "view", "edit", "add", "manager", "full", "write", true].includes(rawAlertPerm))
+  );
+
+  // ─── 2. صلاحية الإضافة والتعديل الصارمة (عرض فقط = منع الإضافة والتعديل قطعياً) ───
+  const isExplicitViewOnly = rawCommitteesPerm === "view" || (isExternalEntity && dbUser?.reportAccessLevel === "view");
   const canEditComms = Boolean(
     isSystemSuperUser ||
-    (!isDisabledOrViewerRole && (
+    (!isDisabledOrViewerRole && !isExplicitViewOnly && (
       hasExplicitCommitteesPerm
-        ? hasEditOrAddPerm(rawCommitteesPerm) &&
-          // حسابات الجهات الخارجية: احترام مستوى الوصول للتقرير المسند أيضاً
-          !(isExternalEntity && dbUser?.reportAccessLevel === 'view')
-        : // لا توجد صلاحية صريحة للصفحة: يُسمح فقط للأدوار الإدارية المسؤولة عن الشعبة
-          (isDivisionHead || ['branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(currentRoleNorm))
+        ? hasEditOrAddPerm(rawCommitteesPerm)
+        : false // حظر التجاوز: بدون إذن صريح يمنع التعديل قطعياً
     ))
   );
 
@@ -4833,6 +4840,7 @@ export default function CommitteesTab({
               <span>{smartCategory === 'uncompleted' ? 'عرض الكل' : `تصفية اللجان غير المكتملة (${stats.uncompleted})`}</span>
             </button>
 
+            {canNotifyComms && (
             <button
               onClick={() => {
                 window.dispatchEvent(new CustomEvent('openTheatricalCommitteesAlert'));
@@ -4842,6 +4850,7 @@ export default function CommitteesTab({
               <Sparkles className="w-4 h-4" />
               <span>الإشعار المسرحي 🎭</span>
             </button>
+          )}
           </div>
         </div>
 
