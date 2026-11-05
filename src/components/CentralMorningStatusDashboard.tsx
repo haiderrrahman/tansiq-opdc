@@ -1135,7 +1135,7 @@ export default function CentralMorningStatusDashboard({
                     </span>
                     {isSubmitted ? (
                       <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1 shrink-0">
-                        <CheckCircle2 className="w-3 h-3" /> تم
+                        <CheckCircle2 className="w-3 h-3" /> وارد للبصمة
                       </span>
                     ) : (
                       <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-700 flex items-center gap-1 shrink-0">
@@ -1194,8 +1194,8 @@ export default function CentralMorningStatusDashboard({
                   )}
 
                   <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                    <span className="text-[10px] text-slate-400">
-                      {isSubmitted ? `كادر: ${staffCount}` : 'غير معتمد'}
+                    <span className="text-[10px] text-slate-400 font-bold">
+                      {isSubmitted ? `كادر: ${staffCount} (معتمد للبصمة ✓)` : 'غير معتمد'}
                     </span>
                     <div className="flex items-center gap-1">
                       <button

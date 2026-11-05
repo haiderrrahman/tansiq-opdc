@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
-import { getAdminAuth, getAdminDb, getAdminStorage } from '@/lib/firebaseAdmin';
+import { getAdminAuth, getAdminDb, getAdminStorage, hasAdminCredentials } from '@/lib/firebaseAdmin';
 import { db as clientDb } from '@/lib/firebase';
 import {
   doc as clientDoc,
@@ -115,6 +115,7 @@ function pickNewerStatus(existing: any, incoming: any): any {
 }
 
 async function persistStatusToStorage(date: string, canonicalDeptId: string, payload: any) {
+  if (!hasAdminCredentials()) return;
   try {
     const storage = getAdminStorage();
     const bucket = storage.bucket();
@@ -166,6 +167,7 @@ async function persistStatusToStorage(date: string, canonicalDeptId: string, pay
 }
 
 async function loadDivisionStatusFromStorage(date: string, canonicalDeptId: string): Promise<any | null> {
+  if (!hasAdminCredentials()) return null;
   try {
     const storage = getAdminStorage();
     const bucket = storage.bucket();
@@ -181,6 +183,7 @@ async function loadDivisionStatusFromStorage(date: string, canonicalDeptId: stri
 
 async function loadAllStatusesFromStorage(date: string): Promise<Record<string, any>> {
   const map: Record<string, any> = {};
+  if (!hasAdminCredentials()) return map;
   try {
     const storage = getAdminStorage();
     const bucket = storage.bucket();
@@ -239,10 +242,12 @@ export async function POST(req: NextRequest) {
 
     let adminAuth: ReturnType<typeof getAdminAuth> | null = null;
     let adminDb: ReturnType<typeof getAdminDb> | null = null;
-    try {
-      adminAuth = getAdminAuth();
-      adminDb = getAdminDb();
-    } catch (_) {}
+    if (hasAdminCredentials()) {
+      try {
+        adminAuth = getAdminAuth();
+        adminDb = getAdminDb();
+      } catch (_) {}
+    }
 
     if (token && adminAuth) {
       try {
@@ -787,9 +792,11 @@ export async function GET(req: NextRequest) {
 
     const memStore = getMemoryStore();
     let adminDb: ReturnType<typeof getAdminDb> | null = null;
-    try {
-      adminDb = getAdminDb();
-    } catch (_) {}
+    if (hasAdminCredentials()) {
+      try {
+        adminDb = getAdminDb();
+      } catch (_) {}
+    }
 
     if (departmentId) {
       const { id: canonicalDeptId } = resolveCanonicalDept(departmentId);

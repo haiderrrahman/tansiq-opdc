@@ -329,10 +329,11 @@ export default function CentralEmployeeRecordManager({
                 updateCombined();
             }, () => {});
 
-            // إذا كان التبويب هو الإجازات، نقوم بالاستماع الحي لمواقف الشعب الصباحية لاستخراج أي إجازات محالة لمدير القسم فوراً
+            // الاستماع الحي والمباشر لكافة مواقف الشعب الصباحية لاستخراج حركات الدوام والإجازات والغيابات والإيفادات فوراً لوحدة البصمة
             let unsubMorningDaily: (() => void) | null = null;
             let unsubMorningHub: (() => void) | null = null;
-            if (isLeavesTab) {
+            const isMorningStatusApplicable = ['leaves', 'sick_leaves', 'absences', 'missions', 'time_offs', 'work_duties', 'attendance'].includes(activeTab);
+            if (isMorningStatusApplicable) {
                 const processMorningDocs = (snapDocs: any[]) => {
                     const list: any[] = [];
                     snapDocs.forEach(d => {
@@ -344,45 +345,80 @@ export default function CentralEmployeeRecordManager({
 
                         docData.records.forEach((r: any) => {
                             const st = String(r.status || '');
-                            const isLeave = st === 'إجازة' || st === 'مرضية' || st === 'إجازة 5 سنوات' || st === 'أمومة' || st.includes('إجازة') || st.includes('مرضية');
-                            if (!isLeave) return;
+                            let matchesThisTab = false;
+                            let itemType = activeTab;
+                            let itemTitle = '';
+                            let itemDetails = r.notes || '';
+                            const isSick = st === 'مرضية' || st.includes('مرضية');
+                            const isLeave = st === 'إجازة' || st === 'مرضية' || st === 'إجازة 5 سنوات' || st === 'أمومة' || st === 'عجز طبي' || st.includes('إجازة') || st.includes('مرضية');
+
+                            if (activeTab === 'leaves') {
+                                matchesThisTab = isLeave;
+                                itemType = isSick ? 'sick_leaves' : 'leaves';
+                                const leaveTypeLabel = isSick ? 'إجازة مرضية' : (st === 'أمومة' ? 'إجازة أمومة' : (st === 'إجازة 5 سنوات' ? 'إجازة 5 سنوات' : 'إجازة اعتيادية'));
+                                itemTitle = `طلب إجازة (${leaveTypeLabel}) - ${r.employeeName}`;
+                            } else if (activeTab === 'sick_leaves') {
+                                matchesThisTab = isSick;
+                                itemType = 'sick_leaves';
+                                itemTitle = `إجازة مرضية - ${r.employeeName}`;
+                            } else if (activeTab === 'absences') {
+                                matchesThisTab = st === 'غياب';
+                                itemType = 'absences';
+                                itemTitle = `غياب عن الدوام - ${r.employeeName}`;
+                            } else if (activeTab === 'missions') {
+                                matchesThisTab = st === 'إيفاد';
+                                itemType = 'missions';
+                                itemTitle = `إيفاد رسمي - ${r.employeeName}`;
+                            } else if (activeTab === 'time_offs') {
+                                matchesThisTab = st === 'زمنية';
+                                itemType = 'time_offs';
+                                itemTitle = `إجازة زمنية جزئية - ${r.employeeName}`;
+                            } else if (activeTab === 'work_duties') {
+                                matchesThisTab = st === 'واجب عمل';
+                                itemType = 'work_duties';
+                                itemTitle = `واجب عمل رسمي - ${r.employeeName}`;
+                            } else if (activeTab === 'attendance') {
+                                matchesThisTab = st === 'حضور';
+                                itemType = 'attendance';
+                                itemTitle = `حضور فعلي - ${r.employeeName}`;
+                            }
+
+                            if (!matchesThisTab) return;
 
                             const cleanEmpKey = (r.employeeId || r.employeeName || '').trim().replace(/[\s/\\.]+/g, '_');
-                            const leaveDocId = `morning_leave_${date}_${cleanEmpKey}`;
-                            const isSick = st === 'مرضية' || st.includes('مرضية');
-                            const leaveTypeLabel = isSick ? 'إجازة مرضية' : (st === 'أمومة' ? 'إجازة أمومة' : (st === 'إجازة 5 سنوات' ? 'إجازة 5 سنوات' : 'إجازة اعتيادية'));
+                            const recDocId = isLeave ? `morning_leave_${date}_${cleanEmpKey}` : `morning_${itemType}_${date}_${cleanEmpKey}`;
                             const isApproved = Boolean(r.directorApproved || r.status === 'approved_by_director' || r.status === 'approved');
 
                             const itemPayload = {
-                                id: leaveDocId,
-                                type: isSick ? 'sick_leaves' : 'leaves',
-                                subType: 'leaves',
-                                leaveType: leaveTypeLabel,
-                                title: `طلب إجازة (${leaveTypeLabel}) - ${r.employeeName}`,
-                                details: r.notes || (isSick ? 'إجازة مرضية رسمية مرسلة ومثبتة ضمن الموقف الصباحي للشعبة' : 'طلب إجازة رسمي مرسل ومثبت ضمن الموقف الصباحي للشعبة'),
+                                id: recDocId,
+                                type: itemType,
+                                subType: itemType,
+                                title: itemTitle,
+                                details: itemDetails || `حركة مسجلة ومثبتة ضمن الموقف الصباحي اليومي لشعبة (${deptName})`,
                                 startDate: date,
                                 endDate: date,
+                                date: date,
+                                dutyDate: date,
                                 daysCount: '1',
-                                circumstances: r.notes || 'عائلية / خاصة (مرسلة بالموقف الصباحي)',
+                                circumstances: r.notes || 'مسجلة بالموقف الصباحي',
                                 employeeName: r.employeeName,
                                 employeeId: r.employeeId || '',
                                 jobTitle: r.jobTitle || '',
                                 unit: r.unit || deptName,
                                 department: deptName,
                                 departmentId: deptId,
-                                date: date,
                                 morningStatusDate: date,
                                 notes: r.notes || 'مرسلة ضمن الموقف الصباحي اليومي',
                                 source: 'morning_status',
-                                sourceLabel: 'الموقف الصباحي اليومي (وحدة البصمة)',
+                                sourceLabel: 'الموقف الصباحي اليومي (وارد لوحدة البصمة)',
                                 submittedBy: docData.submittedBy || 'مسؤول الشعبة',
                                 submittedBySupervisor: true,
-                                forwardedToDirector: true,
+                                forwardedToDirector: isLeave,
                                 visibleToAdmin: true,
                                 isCentral: true,
-                                stage: isApproved ? 'completed' : 'director_review',
-                                status: isApproved ? 'approved_by_director' : 'forwarded_to_director',
-                                statusLabel: isApproved ? 'معتمدة بموافقة مدير القسم' : 'موافقة مسؤول الشعبة (تمت بالموقف الصباحي) - بانتظار موافقة مدير القسم',
+                                stage: isApproved ? 'completed' : (isLeave ? 'director_review' : 'completed'),
+                                status: isApproved ? 'approved_by_director' : (isLeave ? 'forwarded_to_director' : 'approved'),
+                                statusLabel: isApproved ? 'معتمدة بموافقة مدير القسم' : (isLeave ? 'موافقة مسؤول الشعبة بالموقف الصباحي - بانتظار موافقة مدير القسم' : 'معتمد بالموقف الصباحي'),
                                 directorApproved: isApproved,
                                 directorNotes: r.directorNotes || '',
                                 updatedAt: docData.updatedAt || date,
@@ -390,7 +426,7 @@ export default function CentralEmployeeRecordManager({
                             list.push(itemPayload);
 
                             // حفظ صامت في central_employee_records لضمان بقائه في قواعد البيانات
-                            setDoc(doc(db, 'central_employee_records', leaveDocId), itemPayload, { merge: true }).catch(() => {});
+                            setDoc(doc(db, 'central_employee_records', recDocId), itemPayload, { merge: true }).catch(() => {});
                         });
                     });
                     morningStatusDocs = list;

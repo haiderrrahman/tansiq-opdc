@@ -32,6 +32,12 @@ function resolveLocalAdcFile(): string | undefined {
   return undefined;
 }
 
+export function hasAdminCredentials(): boolean {
+  if (process.env.FIREBASE_ADMIN_CLIENT_EMAIL && getPrivateKey()) return true;
+  if (process.env.GOOGLE_APPLICATION_CREDENTIALS && fs.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) return true;
+  return false;
+}
+
 export function getAdminApp() {
   if (!getApps().length) {
     const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'logsty';
@@ -50,12 +56,20 @@ export function getAdminApp() {
         storageBucket,
       });
     } else {
-      resolveLocalAdcFile();
-      initializeApp({
-        credential: applicationDefault(),
-        projectId,
-        storageBucket,
-      });
+      const adc = resolveLocalAdcFile();
+      if (adc) {
+        initializeApp({
+          credential: applicationDefault(),
+          projectId,
+          storageBucket,
+        });
+      } else {
+        // لا توجد شهادات Admin — نهيئ التطبيق بدون أوراق اعتماد افتراضية لتفادي تعليق metadata server
+        initializeApp({
+          projectId,
+          storageBucket,
+        });
+      }
     }
   }
   return getApps()[0];

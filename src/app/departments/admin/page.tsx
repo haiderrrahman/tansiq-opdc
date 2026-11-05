@@ -138,6 +138,7 @@ function AdminContent() {
   const [showFullQualityCadreInFp, setShowFullQualityCadreInFp] = useState(false);
   const [fpCadreSearch, setFpCadreSearch] = useState('');
   const [fpCadreDeptFilter, setFpCadreDeptFilter] = useState('all');
+  const [fingerprintSubView, setFingerprintSubView] = useState<'morning_status' | 'cadre_and_records'>('morning_status');
 
   useEffect(() => {
     const unsub = listenQualityStaffRoster((canonicalRoster) => {
@@ -734,10 +735,48 @@ function AdminContent() {
                             <span>مسؤول الوحدة (الملاك): {fingerprintUnitHead?.politeName || 'السيد مصطفى علاء عبد الكريم'}</span>
                         </div>
                     </div>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-6 bg-violet-500/10 border border-violet-500/20 rounded-xl px-4 py-3">
-                        📋 بيانات البصمة تُدخل مركزياً من جهاز البصمة وتتوزع تلقائياً على ملف كل موظف في الشعبة
+                    <p className="text-sm text-slate-500 dark:text-slate-400 font-bold -mt-4 mb-4 bg-violet-500/10 border border-violet-500/20 rounded-xl px-4 py-3">
+                        📋 بيانات البصمة تُدخل مركزياً وتستقبل المواقف الصباحية اللحظية لكافة شعب وتشكيلات القسم وتتوزع تلقائياً على السجلات وملف كل موظف
                     </p>
 
+                    {/* محول العرض بين الموقف الصباحي الوارد لوحدة البصمة وكادر وسجلات المنظومة */}
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 bg-slate-900/80 border border-violet-500/30 p-2 sm:p-2.5 rounded-2xl backdrop-blur-md">
+                        <div className="flex items-center gap-2">
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                            <span className="text-xs font-black text-slate-200">منظومة وحدة البصمة المركزية:</span>
+                        </div>
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                            <button
+                                type="button"
+                                onClick={() => setFingerprintSubView('morning_status')}
+                                className={`flex-1 sm:flex-initial justify-center px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                                    fingerprintSubView === 'morning_status'
+                                        ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black shadow-lg shadow-amber-500/25 ring-2 ring-amber-400/50'
+                                        : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                                }`}
+                            >
+                                <Sun className="w-4 h-4 text-amber-300 animate-pulse" />
+                                <span>الموقف الصباحي لكافة الشعب (الوارد لوحدة البصمة)</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setFingerprintSubView('cadre_and_records')}
+                                className={`flex-1 sm:flex-initial justify-center px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                                    fingerprintSubView === 'cadre_and_records'
+                                        ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-black shadow-lg shadow-violet-500/25 ring-2 ring-violet-400/50'
+                                        : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                                }`}
+                            >
+                                <Fingerprint className="w-4 h-4 text-violet-300" />
+                                <span>كادر ومنظومة وحدة البصمة وسجلات الدوام</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {fingerprintSubView === 'morning_status' ? (
+                        <CentralMorningStatusDashboard onBack={() => router.push('/departments/admin')} />
+                    ) : (
+                        <>
                     {/* كادر وملاك وحدة البصمة والكادر العام للقسم - مترابط لحظياً 100% مع جدول الملاك في وحدة الجودة */}
                     <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-violet-500/30 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
@@ -955,6 +994,8 @@ function AdminContent() {
                         {(isDeptManager || canView('fp_sick_leaves')) && <HomeCard id="sick_leaves" title="المرضيات" icon={<Plus className="w-10 h-10 sm:w-12 sm:h-12 text-pink-400"/>} bg="bg-pink-500/20" borderC="border-pink-500/50" />}
                         {(isDeptManager || canView('fp_staff_table')) && <HomeCard id="staff_table" title="ملاك ومنتسبي القسم" icon={<Table2 className="w-10 h-10 sm:w-12 sm:h-12 text-indigo-400"/>} bg="bg-indigo-500/20" borderC="border-indigo-500/50" />}
                     </div>
+                    </>
+                    )}
                 </div>
             )}
 
