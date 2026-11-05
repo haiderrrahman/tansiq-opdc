@@ -29,6 +29,7 @@ import { getOfficialDivisionHead } from '@/lib/departments';
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { soundEffects } from '@/lib/soundEffects';
 
 function formatTimestampTime(ts: any): string {
   if (!ts) return '';
@@ -98,6 +99,21 @@ export default function CentralMorningStatusDashboard({
   const effectiveUser = useMemo(() => profile || user || {}, [profile, user]);
 
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
+  const [refreshKey, setRefreshKey] = useState<number>(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleManualRefresh = useCallback(async () => {
+    setIsRefreshing(true);
+    setRefreshKey(k => k + 1);
+    try {
+      soundEffects.playBlipSound();
+    } catch (_) {}
+    setTimeout(() => {
+      setIsRefreshing(false);
+      globalShowAlert('تم تحديث ومزامنة المواقف الصباحية لوحدة البصمة بنجاح', 'success');
+    }, 800);
+  }, []);
+
   const [statusesMap, setStatusesMap] = useState<Record<string, DivisionMorningStatus>>({});
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [loading, setLoading] = useState<boolean>(true);
@@ -330,7 +346,7 @@ export default function CentralMorningStatusDashboard({
     });
 
     return () => unsubscribe();
-  }, [selectedDate]);
+  }, [selectedDate, refreshKey]);
 
   // دالة ذكية ومرنة 100% لمطابقة موقف الشعبة بغض النظر عن اختلاف المعرف أو الاسم
   const getDivisionStatus = useCallback((div: MorningDivisionDef | { id: string; name?: string; shortName?: string }): DivisionMorningStatus | undefined => {
@@ -1079,11 +1095,23 @@ export default function CentralMorningStatusDashboard({
 
       {/* شريط بطاقات متابعة إرسال الشعب الـ 10 */}
       <div className="no-print">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h3 className="text-sm font-black text-slate-700 dark:text-slate-300 flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-amber-500" />
-            <span>حالة إرسال الموقف الصباحي لتشكيلات وشعب القسم (اليوم):</span>
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2.5">
+            <h3 className="text-sm font-black text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-amber-500" />
+              <span>حالة إرسال الموقف الصباحي لتشكيلات وشعب القسم (اليوم):</span>
+            </h3>
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={isRefreshing}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-all cursor-pointer shadow-sm active:scale-95"
+              title="تحديث فوري لبيانات الموقف الواردة لوحدة البصمة"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-amber-500' : ''}`} />
+              <span>{isRefreshing ? 'جاري المزامنة...' : 'تحديث لحظي'}</span>
+            </button>
+          </div>
           <span className="text-xs font-semibold text-slate-400">
             انقر على زر «تعديل / إدخال» لتحديث موقف أي شعبة
           </span>

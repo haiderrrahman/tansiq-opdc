@@ -125,7 +125,7 @@ export const MORNING_STATUS_DIVISIONS: MorningDivisionDef[] = [
     name: 'شعبة متابعة النقل الأهلي', 
     shortName: 'النقل الأهلي', 
     path: '/departments/private-transport',
-    aliases: ['شعبة متابعة النقل الأهلي', 'شعبة النقل الأهلي', 'النقل الأهلي', 'private-transport', 'private_transport'],
+    aliases: ['شعبة متابعة النقل الأهلي', 'شعبة النقل الأهلي', 'النقل الأهلي', 'نقل اهلي', 'private-transport', 'private_transport', 'private-trans', 'private_trans'],
     subUnits: ['وحدة متابعة مواقع التحميل والتفريغ', 'وحدة المنع ورفع المنع', 'وحدة الادارة', 'وحدة الاحصائية', 'وحدة الاعتمادية']
   },
   { 
@@ -133,7 +133,7 @@ export const MORNING_STATUS_DIVISIONS: MorningDivisionDef[] = [
     name: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد', 
     shortName: 'المتابعة المركزية', 
     path: '/departments/central',
-    aliases: ['المتابعة المركزية', 'أقسام المتابعة (المركزية)', 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد', 'شعبة المتابعة المركزية', 'central'],
+    aliases: ['المتابعة المركزية', 'أقسام المتابعة (المركزية)', 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد', 'شعبة المتابعة المركزية', 'المتابعة المركزية لمقر الشركة', 'central'],
     subUnits: ['وحدة المتابعة الفنية في مقر الشركة', 'وحدة المتابعة الفنية لهيأة توزيع بغداد', 'وحدة متابعة نشاط النقل الثقيل', 'وحدة متابعة المستودعات', 'وحدة المتابعة العامة المركزية']
   },
   { 
@@ -141,7 +141,7 @@ export const MORNING_STATUS_DIVISIONS: MorningDivisionDef[] = [
     name: 'شعبة متابعة المنطقة الجنوبية وفرع واسط', 
     shortName: 'المنطقة الجنوبية', 
     path: '/departments/southern',
-    aliases: ['شعبة متابعة الجنوبية وواسط', 'أقسام المتابعة (الجنوبية وواسط)', 'شعبة متابعة المنطقة الجنوبية وفرع واسط', 'شعبة متابعة الجنوبية', 'المنطقة الجنوبية', 'southern'],
+    aliases: ['شعبة متابعة الجنوبية وواسط', 'أقسام المتابعة (الجنوبية وواسط)', 'شعبة متابعة المنطقة الجنوبية وفرع واسط', 'شعبة متابعة الجنوبية', 'المنطقة الجنوبية', 'الجنوبية', 'southern', 'south'],
     subUnits: ['وحدة متابعة المستودعات', 'وحدة المتابعة الفنية']
   },
   { 
@@ -149,7 +149,7 @@ export const MORNING_STATUS_DIVISIONS: MorningDivisionDef[] = [
     name: 'شعبة متابعة فروع الفرات الأوسط', 
     shortName: 'الفرات الأوسط', 
     path: '/departments/middle-euphrates',
-    aliases: ['شعبة متابعة الفرات الاوسط', 'أقسام المتابعة (الفرات الأوسط)', 'شعبة متابعة فروع الفرات الأوسط', 'شعبة الفرات الأوسط', 'الفرات الأوسط', 'middle-euphrates', 'middle_euphrates'],
+    aliases: ['شعبة متابعة الفرات الاوسط', 'أقسام المتابعة (الفرات الأوسط)', 'شعبة متابعة فروع الفرات الأوسط', 'شعبة الفرات الأوسط', 'الفرات الأوسط', 'middle-euphrates', 'middle_euphrates', 'middle-euph', 'middle_euph'],
     subUnits: ['وحدة متابعة المستودعات', 'وحدة المتابعة الفنية']
   },
   { 
@@ -157,7 +157,7 @@ export const MORNING_STATUS_DIVISIONS: MorningDivisionDef[] = [
     name: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', 
     shortName: 'المنطقة الغربية', 
     path: '/departments/western',
-    aliases: ['متابعة الغربية وكركوك', 'أقسام المتابعة (الغربية)', 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', 'شعبة متابعة المنطقة الغربية', 'المنطقة الغربية', 'western'],
+    aliases: ['متابعة الغربية وكركوك', 'أقسام المتابعة (الغربية)', 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', 'شعبة متابعة المنطقة الغربية', 'المنطقة الغربية', 'الغربية', 'western'],
     subUnits: ['وحدة المستردات', 'وحدة متابعة المستودعات', 'وحدة المتابعة الفنية']
   },
   { 
@@ -165,7 +165,7 @@ export const MORNING_STATUS_DIVISIONS: MorningDivisionDef[] = [
     name: 'وحدة الجودة وتقييم الأداء المؤسسي', 
     shortName: 'الجودة وتقييم الأداء', 
     path: '/departments/performance',
-    aliases: ['وحدة تقييم الأداء', 'وحدة الجودة وتقييم الأداء المؤسسي', 'الجودة وتقييم الأداء', 'تقييم الأداء', 'performance'],
+    aliases: ['وحدة تقييم الأداء', 'وحدة الجودة وتقييم الأداء المؤسسي', 'الجودة وتقييم الأداء', 'تقييم الأداء', 'الجودة', 'وحدة الجودة', 'performance', 'quality', 'indep-quality', 'indep_quality'],
     subUnits: ['تقييم الأداء المؤسسي', 'الجودة والمتابعة', 'إدارة الملاك']
   },
   { 
@@ -173,7 +173,7 @@ export const MORNING_STATUS_DIVISIONS: MorningDivisionDef[] = [
     name: 'وحدة المكتب', 
     shortName: 'وحدة المكتب', 
     path: '/departments/office-unit',
-    aliases: ['مكتب مدير القسم', 'مكتب المدير', 'وحدة المكتب', 'director_office', 'office_unit', 'office-unit'],
+    aliases: ['مكتب مدير القسم', 'مكتب المدير', 'وحدة المكتب', 'director_office', 'office_unit', 'office-unit', 'director-office', 'indep-office', 'indep_office'],
     subUnits: ['إدارة أعمال ومتابعات المكتب', 'السكرتارية والبريد']
   },
 ];
@@ -382,6 +382,13 @@ export function getDefaultStaffForDepartment(
   const seen = new Set<string>();
 
   for (const s of divisionStaff) {
+    if (!s) continue;
+    if (s.isDeleted === true || s.isActive === false || s.isTransferred === true) continue;
+    const st = String(s.employmentStatus || '');
+    if (st === 'منقول' || st === 'متقاعد' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') continue;
+    const notesStr = String(s.statusNotes || '') + ' ' + String(s.notes || '') + ' ' + String(s.position || '');
+    if (notesStr.includes('منقول') || notesStr.includes('نقل خارج') || notesStr.includes('انفكاك') || notesStr.includes('سابق')) continue;
+
     const rawName = (s.name || s.fullName || '').trim();
     if (!rawName) continue;
     const norm = normalizeArabicText(rawName);
@@ -622,14 +629,70 @@ export async function saveDivisionMorningStatus(
   };
 
   // أ) الكتابة المتوازية الفورية السريعة لكافة مسارات Firestore الأساسية لضمان الاستجابة خلال أجزاء من الثانية (<200ms)
-  const primaryWrites = [
+  const aliasDocIds = [docId];
+  if (canonicalDeptId === 'performance') {
+    aliasDocIds.push(`${statusData.date}_quality`, `${statusData.date}_indep-quality`);
+  } else if (canonicalDeptId === 'director_office') {
+    aliasDocIds.push(`${statusData.date}_office_unit`, `${statusData.date}_office-unit`);
+  } else if (canonicalDeptId === 'private_transport') {
+    aliasDocIds.push(`${statusData.date}_private-transport`);
+  } else if (canonicalDeptId === 'middle_euphrates') {
+    aliasDocIds.push(`${statusData.date}_middle-euphrates`);
+  }
+
+  // إرسال مباشر وسريع لمسار الخادم API بالتوازي لضمان التغذية المركزية الفورية وتحديث الذاكرة
+  const serverPostPromise = (async () => {
+    try {
+      let token = '';
+      if (auth.currentUser) {
+        token = await auth.currentUser.getIdToken().catch(() => '');
+      } else if (typeof userProfile?.getIdToken === 'function') {
+        token = await userProfile.getIdToken().catch(() => '');
+      }
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      await Promise.race([
+        fetch('/api/morning-status/save', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            docId,
+            statusData: cleanPayload,
+            userProfile: {
+              uid: actorUid,
+              name: actorName,
+              email: userProfile?.email || auth.currentUser?.email || '',
+              role: userProfile?.role || 'employee',
+              department: userProfile?.department || '',
+              unit: userProfile?.unit || '',
+            }
+          })
+        }),
+        new Promise<null>((r) => setTimeout(() => r(null), 1800))
+      ]);
+    } catch (_) {}
+  })();
+
+  const primaryWrites: Promise<any>[] = [
+    serverPostPromise,
     setDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId), firestorePayload, { merge: true }),
     setDoc(doc(db, 'daily_morning_status', docId), firestorePayload, { merge: true }),
     setDoc(doc(db, branchColName, docId), firestorePayload, { merge: true }),
     setDoc(doc(db, `${prefix}_daily_morning_status`, docId), firestorePayload, { merge: true }).catch(() => {}),
-    setDoc(doc(db, 'central_employee_records', centralDivDocId), centralDivPayload, { merge: true }),
-    setDoc(doc(db, 'employee_records', centralDivDocId), centralDivPayload, { merge: true }),
+    setDoc(doc(db, 'central_employee_records', centralDivDocId), centralDivPayload, { merge: true }).catch(() => {}),
+    setDoc(doc(db, 'employee_records', centralDivDocId), centralDivPayload, { merge: true }).catch(() => {}),
   ];
+
+  // حفظ الوثيقة تحت المعرفات البديلة للشعبة لضمان التقاطها فورياً أياً كان المعرف المستخدم
+  for (const aId of aliasDocIds) {
+    if (aId !== docId) {
+      primaryWrites.push(
+        setDoc(doc(db, 'daily_morning_status', aId), firestorePayload, { merge: true }).catch(() => {}),
+        setDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', aId), firestorePayload, { merge: true }).catch(() => {})
+      );
+    }
+  }
 
   await Promise.allSettled(primaryWrites);
 
@@ -644,6 +707,10 @@ export async function saveDivisionMorningStatus(
       if (statusData.departmentId && statusData.departmentId !== canonicalDeptId) {
         map[statusData.departmentId] = cleanPayload;
       }
+      aliasDocIds.forEach(aid => {
+        const pureDeptId = aid.replace(`${statusData.date}_`, '');
+        map[pureDeptId] = cleanPayload;
+      });
       localStorage.setItem(dailyKey, JSON.stringify(map));
       window.dispatchEvent(new CustomEvent('opdc_morning_status_saved', {
         detail: {
@@ -662,7 +729,9 @@ export async function saveDivisionMorningStatus(
           departmentId: canonicalDeptId,
           data: cleanPayload
         });
-        bc.close();
+        setTimeout(() => {
+          try { bc.close(); } catch (_) {}
+        }, 1500);
       }
     } catch (_) {}
   }
@@ -1121,6 +1190,53 @@ export function listenDailyMorningStatus(
           });
         }
       } catch {}
+
+      // ج) فحص مباشر عبر Firestore client getDoc للوثائق الفردية للشعب الـ 10
+      try {
+        await Promise.all(
+          MORNING_STATUS_DIVISIONS.map(async (div) => {
+            const specificDocId = `${date}_${div.id}`;
+            const branchPrefix = getDepartmentMorningCollectionPrefix(div.id);
+            const tryKeys = [specificDocId];
+            if (div.id === 'performance') tryKeys.push(`${date}_quality`, `${date}_indep-quality`);
+            if (div.id === 'director_office') tryKeys.push(`${date}_office_unit`, `${date}_office-unit`);
+            if (div.id === 'private_transport') tryKeys.push(`${date}_private-transport`);
+            if (div.id === 'middle_euphrates') tryKeys.push(`${date}_middle-euphrates`);
+
+            for (const tk of tryKeys) {
+              try {
+                const rootSnap = await getDoc(doc(db, 'daily_morning_status', tk));
+                if (rootSnap.exists()) {
+                  if (storeStatus(rootSnap.data(), div.id)) anyUpdated = true;
+                  break;
+                }
+              } catch (_) {}
+              try {
+                const hubSnap = await getDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', tk));
+                if (hubSnap.exists()) {
+                  if (storeStatus(hubSnap.data(), div.id)) anyUpdated = true;
+                  break;
+                }
+              } catch (_) {}
+              try {
+                const branchSnap = await getDoc(doc(db, `${branchPrefix}_morning_status`, tk));
+                if (branchSnap.exists()) {
+                  if (storeStatus(branchSnap.data(), div.id)) anyUpdated = true;
+                  break;
+                }
+              } catch (_) {}
+              try {
+                const centralSnap = await getDoc(doc(db, 'central_employee_records', `division_morning_status_${tk}`));
+                if (centralSnap.exists()) {
+                  const raw = centralSnap.data() as any;
+                  if (storeStatus(raw?.statusData || raw, div.id)) anyUpdated = true;
+                  break;
+                }
+              } catch (_) {}
+            }
+          })
+        );
+      } catch (_) {}
 
       if (anyUpdated && !isCancelled) {
         notify();

@@ -934,15 +934,30 @@ export async function GET(req: NextRequest) {
       // 3. من قناة المزامنة المفتوحة developer_chats/__morning_status_hub__/messages عبر Client SDK
       await Promise.all(
         targetDivs.map(async (divId) => {
-          const specificDocId = `${date}_${divId}`;
-          try {
-            const hubSnap = await clientGetDoc(
-              clientDoc(clientDb, 'developer_chats', '__morning_status_hub__', 'messages', specificDocId)
-            );
-            if (hubSnap.exists()) {
-              addCandidate(hubSnap);
-            }
-          } catch (_) {}
+          const tryDocIds = [`${date}_${divId}`];
+          if (divId === 'performance') tryDocIds.push(`${date}_quality`, `${date}_indep-quality`);
+          if (divId === 'director_office') tryDocIds.push(`${date}_office_unit`, `${date}_office-unit`);
+          if (divId === 'private_transport') tryDocIds.push(`${date}_private-transport`);
+          if (divId === 'middle_euphrates') tryDocIds.push(`${date}_middle-euphrates`);
+
+          for (const specificDocId of tryDocIds) {
+            try {
+              const hubSnap = await clientGetDoc(
+                clientDoc(clientDb, 'developer_chats', '__morning_status_hub__', 'messages', specificDocId)
+              );
+              if (hubSnap.exists()) {
+                addCandidate(hubSnap);
+                break;
+              }
+            } catch (_) {}
+            try {
+              const rootSnap = await clientGetDoc(clientDoc(clientDb, 'daily_morning_status', specificDocId));
+              if (rootSnap.exists()) {
+                addCandidate(rootSnap);
+                break;
+              }
+            } catch (_) {}
+          }
         })
       );
 

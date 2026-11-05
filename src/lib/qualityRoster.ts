@@ -928,7 +928,18 @@ export function getActiveStaffByDivisionMap(
   totalActive: number;
   activeList: any[];
 } {
-  const activeList = getActiveQualityStaffList(firestoreUsers);
+  const rawActiveList = getActiveQualityStaffList(firestoreUsers);
+  // استبعاد قطعي لأي موظف منقول خارج القسم أو محال للتقاعد أو منفصل أو معطل الحساب
+  const activeList = rawActiveList.filter(s => {
+    if (!s) return false;
+    if (s.isDeleted === true || s.isActive === false || s.isTransferred === true) return false;
+    const st = String(s.employmentStatus || '');
+    if (st === 'منقول' || st === 'متقاعد' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') return false;
+    const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '') + ' ' + String(s.position || '');
+    if (notes.includes('منقول') || notes.includes('نقل خارج') || notes.includes('انفكاك') || notes.includes('سابق')) return false;
+    return true;
+  });
+
   const byDivision: Record<string, any[]> = {};
 
   for (const div of divisions) {
@@ -938,18 +949,21 @@ export function getActiveStaffByDivisionMap(
   for (const s of activeList) {
     let assignedDivId: string | null = null;
 
-    // 1. فحص الشعبة أولاً لمنع الخلط إذا كانت الوحدة تحمل اسم "وحدة الإدارة" في شعبة أخرى
-    for (const div of divisions) {
-      if (isStaffInDivision(s.department || s.workplace || '', div.id)) {
-        assignedDivId = div.id;
-        break;
+    // 1. إذا كانت الوحدة محددة وتتبع شعبة معينة بوضوح (مثل الأرشفة، الوارد، الصادر، البصمة تتبع الإدارة والحاسبة)
+    const unitText = (s.unit || '').trim();
+    if (unitText) {
+      for (const div of divisions) {
+        if (isStaffInDivision(unitText, div.id)) {
+          assignedDivId = div.id;
+          break;
+        }
       }
     }
 
-    // 2. إذا لم تتطابق الشعبة، فحص الوحدة التابعة
+    // 2. فحص الشعبة إذا لم تُحدد الوحدة أو لم تطابق شعبة خاصة
     if (!assignedDivId) {
       for (const div of divisions) {
-        if (isStaffInDivision(s.unit || '', div.id)) {
+        if (isStaffInDivision(s.department || s.workplace || '', div.id)) {
           assignedDivId = div.id;
           break;
         }
@@ -960,15 +974,17 @@ export function getActiveStaffByDivisionMap(
     if (!assignedDivId) {
       const orig = STAFF_DATA.find(o => isNameMatch(o.name, s.name) || o.id === s.id);
       if (orig) {
-        for (const div of divisions) {
-          if (isStaffInDivision(orig.department || '', div.id)) {
-            assignedDivId = div.id;
-            break;
+        if (orig.unit) {
+          for (const div of divisions) {
+            if (isStaffInDivision(orig.unit, div.id)) {
+              assignedDivId = div.id;
+              break;
+            }
           }
         }
         if (!assignedDivId) {
           for (const div of divisions) {
-            if (isStaffInDivision(orig.unit || '', div.id)) {
+            if (isStaffInDivision(orig.department || '', div.id)) {
               assignedDivId = div.id;
               break;
             }
