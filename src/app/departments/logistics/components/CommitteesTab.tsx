@@ -938,6 +938,10 @@ export default function CommitteesTab({
   // حفظ وتحديث مرحلة من مراحل قطار الإجراءات مباشرة في Firestore مع توثيق الحدث في actions وسجل العمليات
   const handleSaveTrainStage = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!canEditComms) {
+      globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط). يرجى مراجعة مسؤول النظام لمنحك صلاحية الإضافة والتعديل.', 'error');
+      return;
+    }
     if (!trainStageEditModal) return;
     const { committee, stageId, stageTitle } = trainStageEditModal;
     const form = e.currentTarget;
@@ -1124,7 +1128,7 @@ export default function CommitteesTab({
     isProgrammerRole(user) ||
     ['admin', 'branch_manager', 'department_manager', 'director', 'مدير قسم', 'مدير القسم', 'مسؤول شعبة'].includes((dbUser?.role || '').toLowerCase().trim()) ||
     (dbUser?.position && (dbUser.position.includes('مسؤول شعبة') || dbUser.position.includes('مسؤول الشعبة'))) ||
-    (dbUser?.name && (dbUser.name.includes('حيدر رحمن') || dbUser.name.includes('حيدر')));
+    (dbUser?.name && dbUser.name.includes('حيدر رحمن'));
 
   const isProgrammer = isProgrammerRole(dbUser) || isProgrammerRole(user);
 
@@ -1164,26 +1168,29 @@ export default function CommitteesTab({
     user?.unit?.includes('اللجان')
   );
 
-  const canEditComms =
-    isDivisionHead ||
-    isProgrammer ||
-    ['admin', 'branch_manager', 'deputy_branch_manager', 'department_manager', 'director', 'unit_manager', 'central_coordinator'].includes((dbUser?.role || user?.role || '').toLowerCase().trim()) ||
-    hasEditOrAddPerm(effectivePerms.committees) ||
-    hasEditOrAddPerm(effectivePerms.u_investigative_committees) ||
-    hasEditOrAddPerm(effectivePerms.logistics_follow_up) ||
-    hasEditOrAddPerm(effectivePerms.logistics) ||
-    (isCommitteesUnitOrLogisticsMember &&
-      effectivePerms.committees !== 'view' &&
-      effectivePerms.committees !== false &&
-      effectivePerms.u_investigative_committees !== 'view' &&
-      effectivePerms.u_investigative_committees !== false &&
-      dbUser?.role !== 'disabled' &&
-      dbUser?.role !== 'viewer') ||
-    (isExternalEntity && (
-      dbUser?.assignedReportKey === 'committees' ||
-      hasEditOrAddPerm(effectivePerms.committees) ||
-      (!effectivePerms.committees || effectivePerms.committees !== 'view')
-    ));
+  // ─── الصلاحيات تُحسم حصراً من مفتاح الصفحة (committees) المحدد في إدارة المستخدمين ───
+  // 'view' = عرض فقط (لا إضافة/تعديل/حذف) — 'edit' = عرض وإضافة وتعديل — غير محدد = حسب الدور الإداري فقط
+  const currentRoleNorm = String(dbUser?.role || user?.role || '').toLowerCase().trim();
+  const isSystemSuperUser = isProgrammer || ['admin', 'department_manager', 'director'].includes(currentRoleNorm);
+  const rawCommitteesPerm =
+    effectivePerms.committees !== undefined && effectivePerms.committees !== null && effectivePerms.committees !== ''
+      ? effectivePerms.committees
+      : effectivePerms.u_investigative_committees;
+  const hasExplicitCommitteesPerm =
+    rawCommitteesPerm !== undefined && rawCommitteesPerm !== null && rawCommitteesPerm !== '' && rawCommitteesPerm !== 'none';
+  const isDisabledOrViewerRole = currentRoleNorm === 'disabled' || currentRoleNorm === 'viewer';
+
+  const canEditComms = Boolean(
+    isSystemSuperUser ||
+    (!isDisabledOrViewerRole && (
+      hasExplicitCommitteesPerm
+        ? hasEditOrAddPerm(rawCommitteesPerm) &&
+          // حسابات الجهات الخارجية: احترام مستوى الوصول للتقرير المسند أيضاً
+          !(isExternalEntity && dbUser?.reportAccessLevel === 'view')
+        : // لا توجد صلاحية صريحة للصفحة: يُسمح فقط للأدوار الإدارية المسؤولة عن الشعبة
+          (isDivisionHead || ['branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(currentRoleNorm))
+    ))
+  );
 
   // فحص انتماء الموظف لشعبة اللوجستية أو وحدة اللجان (سواء من جهة العمل، القسم، الوحدة، أو الصلاحيات)
   const isLogisticsStaff = Boolean(
@@ -1198,12 +1205,8 @@ export default function CommitteesTab({
   );
 
   // صلاحية حذف اللجان المؤقتة والدائمية: متاحة لموظفي شعبة اللوجستية ووحدة اللجان والمخولين بالإضافة والتعديل
-  const canDeleteTemporaryCommittee = Boolean(
-    isProgrammer ||
-    isDivisionHead ||
-    canEditComms ||
-    (isLogisticsStaff && dbUser?.role !== 'disabled' && dbUser?.role !== 'viewer')
-  );
+  // الحذف يتبع صلاحية التعديل حصراً (عرض فقط = لا حذف)
+  const canDeleteTemporaryCommittee = canEditComms;
 
   // اسم مدخل البيانات في النظام
   const currentDataEntrantName = useMemo(() => {
@@ -2578,6 +2581,10 @@ export default function CommitteesTab({
   // حفظ أو تعديل قضية مشتقة تابعة للجنة
   const handleSaveSubCase = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!canEditComms) {
+      globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط). يرجى مراجعة مسؤول النظام لمنحك صلاحية الإضافة والتعديل.', 'error');
+      return;
+    }
     if (!subCaseModalCommittee) return;
     const form = e.currentTarget;
     const caseSubject = (form.elements.namedItem('caseSubject') as HTMLInputElement)?.value?.trim();
@@ -2702,6 +2709,10 @@ export default function CommitteesTab({
 
   // حذف قضية مشتقة من اللجنة
   const handleDeleteSubCase = async (committee: CommitteeItem, subCaseId: string) => {
+    if (!canEditComms) {
+      globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط). يرجى مراجعة مسؤول النظام لمنحك صلاحية الإضافة والتعديل.', 'error');
+      return;
+    }
     globalShowConfirm('هل أنت متأكد من حذف هذه القضية المشتقة من ملف اللجنة؟', async () => {
       try {
         const currentSubCases = Array.isArray(committee.subCases) ? [...committee.subCases] : [];
@@ -2773,6 +2784,10 @@ export default function CommitteesTab({
       permanentKey?: string;
     }
   ) => {
+    if (!canEditComms) {
+      globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط). يرجى مراجعة مسؤول النظام لمنحك صلاحية الإضافة والتعديل.', 'error');
+      return;
+    }
     const docId = String(targetItem.id || '').trim();
     const firestoreDocId = String((targetItem as any).firestoreDocId || '').trim();
     const seedId = String((targetItem as any).seedId || targetItem.id || '').trim();
@@ -2909,6 +2924,10 @@ export default function CommitteesTab({
 
   // إضافة إجراء ومتابعة سريعة للجنة
   const handleAddNewAction = async (committeeId: string, actionText: string, actionType: 'followup' | 'response', newStatus?: string) => {
+    if (!canEditComms) {
+      globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط). يرجى مراجعة مسؤول النظام لمنحك صلاحية الإضافة والتعديل.', 'error');
+      return;
+    }
     if (!actionText.trim()) {
       return globalShowAlert('يرجى كتابة نص الإجراء أو رقم وتاريخ المتابعة أولاً', 'error');
     }
@@ -3940,6 +3959,10 @@ export default function CommitteesTab({
   // إنشاء وتشكيل لجنة تحقيقية دائمية جديدة وتخصيص تبويب لها
   const handleSaveNewPermanentCommittee = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!canEditComms) {
+      globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط). يرجى مراجعة مسؤول النظام لمنحك صلاحية الإضافة والتعديل.', 'error');
+      return;
+    }
     const form = e.currentTarget;
     const title = (form.elements.namedItem('permTitle') as HTMLInputElement)?.value?.trim() || '';
     const orderNo = (form.elements.namedItem('permOrderNo') as HTMLInputElement)?.value?.trim() || '';
@@ -4069,6 +4092,10 @@ export default function CommitteesTab({
   // إضافة قضية جديدة تابعة للجنة دائمية
   const handleSaveCaseToPermCommittee = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!canEditComms) {
+      globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط). يرجى مراجعة مسؤول النظام لمنحك صلاحية الإضافة والتعديل.', 'error');
+      return;
+    }
     const form = e.currentTarget;
     const permKey = (form.elements.namedItem('targetPermKey') as HTMLSelectElement)?.value || targetPermKeyForCase;
     const targetPerm = permanentCommitteesList.find((p) => p.key === permKey);
@@ -4178,6 +4205,10 @@ export default function CommitteesTab({
   // حفظ وتحديث بيانات ورئيس اللجنة التحقيقية الدائمية وتعميم التعديل
   const handleSavePermanentCommittee = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!canEditComms) {
+      globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط). يرجى مراجعة مسؤول النظام لمنحك صلاحية الإضافة والتعديل.', 'error');
+      return;
+    }
     if (!editingPermanentGroup) return;
 
     const form = e.currentTarget;
@@ -6538,6 +6569,7 @@ export default function CommitteesTab({
                               </button>
 
                               {/* 5. إضافة قضية مشتقة */}
+                              {canEditComms && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -6552,6 +6584,7 @@ export default function CommitteesTab({
                                 <PlusCircle className="w-3.5 h-3.5" />
                                 {(!canDeleteTemporaryCommittee || !c.id) && <span className="text-[10px] font-black">قضية</span>}
                               </button>
+                              )}
 
                               {/* 6. حذف اللجنة (متاح لموظفي ومنتسبي شعبة اللوجستية والمخولين) */}
                               {canDeleteTemporaryCommittee && (
@@ -6606,7 +6639,7 @@ export default function CommitteesTab({
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center gap-2">
+                                  {canEditComms && (<div className="flex items-center gap-2">
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -6626,7 +6659,7 @@ export default function CommitteesTab({
                                       <BookmarkCheck className="w-4 h-4" />
                                       <span>إضافة إجراء متابعة</span>
                                     </button>
-                                  </div>
+                                  </div>)}
                                 </div>
 
                                 {/* قائمة القضايا المشتقة والمرتبطة بالأمر بتفاصيل كاملة مثل اللجنة */}
@@ -6634,7 +6667,7 @@ export default function CommitteesTab({
                                   <div className="p-8 text-center bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 text-slate-400">
                                     <FolderPlus className="w-8 h-8 mx-auto mb-2 opacity-50 text-cyan-500" />
                                     <p className="text-xs font-bold">لا توجد قضايا مشتقة مسجلة لهذه اللجنة حالياً.</p>
-                                    <button
+                                    {canEditComms && (<button
                                       type="button"
                                       onClick={() => {
                                         setSubCaseModalCommittee(c);
@@ -6644,7 +6677,7 @@ export default function CommitteesTab({
                                     >
                                       <Plus className="w-3.5 h-3.5" />
                                       إدراج أول قضية خاصة بهذه اللجنة الآن
-                                    </button>
+                                    </button>)}
                                   </div>
                                 ) : (
                                   <div className="space-y-4">
@@ -7418,7 +7451,7 @@ export default function CommitteesTab({
       {/* نافذة إضافة / تعديل قضية مشتقة تابعة للجنة (SubCase Modal) */}
       {/* ========================================================================= */}
       <AnimatePresence>
-        {subCaseModalCommittee && (
+        {canEditComms && subCaseModalCommittee && (
           <div className="fixed inset-0 z-[270] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in print:hidden">
             <div className="bg-white dark:bg-slate-900 rounded-[2.5rem] shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
               <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950/60">
@@ -8055,6 +8088,10 @@ export default function CommitteesTab({
               <form
                 onSubmit={async (e: any) => {
                   e.preventDefault();
+                  if (!canEditComms) {
+                    globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط).', 'error');
+                    return;
+                  }
                   const form = e.target;
                   const formWorkplace = form.workplace?.value || (isUserRestrictedToEntity ? userExternalEntity : '');
                   const orderNum = form.orderNumber?.value?.trim() || '';
@@ -8775,6 +8812,7 @@ export default function CommitteesTab({
                           <FolderPlus className="w-4 h-4 text-cyan-500" />
                           <span>القضايا واللجان الضمنية التابعة للأمر ({totalCount})</span>
                         </h4>
+                        {canEditComms && (
                         <button
                           type="button"
                           onClick={() => {
@@ -8786,6 +8824,7 @@ export default function CommitteesTab({
                           <Plus className="w-3.5 h-3.5" />
                           إضافة قضية مشتقة
                         </button>
+                        )}
                       </div>
 
                       {totalCount === 0 ? (
@@ -9575,7 +9614,7 @@ export default function CommitteesTab({
           </div>
         )}
 
-        {trainStageEditModal && (() => {
+        {canEditComms && trainStageEditModal && (() => {
           const c = trainStageEditModal.committee;
           const sid = trainStageEditModal.stageId;
           const inputCls = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white';

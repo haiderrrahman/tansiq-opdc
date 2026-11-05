@@ -422,6 +422,10 @@ export async function POST(req: NextRequest) {
     const branchPrefix = getDepartmentCollectionPrefix(canonicalDeptId);
     const branchColName = `${branchPrefix}_morning_status`;
 
+    // تتبع نجاح الكتابة الفعلية في المسار الموحد الدائم (مصدر الحقيقة)
+    let primaryWritten = false;
+    let primaryWriteError = '';
+
     // 1. الكتابة عبر Admin SDK إن وجد (بما فيها قناة المزامنة المفتوحة __morning_status_hub__)
     if (adminDb) {
       try {
@@ -446,7 +450,12 @@ export async function POST(req: NextRequest) {
           .collection('departments')
           .doc(canonicalDeptId)
           .set(adminPayload, { merge: true })
-          .catch(() => {});
+          .then(() => {
+            primaryWritten = true;
+          })
+          .catch((e: any) => {
+            primaryWriteError = e?.message || String(e);
+          });
         // 3. وثيقة التاريخ الأب
         await adminDb
           .collection('daily_morning_status')
@@ -505,11 +514,19 @@ export async function POST(req: NextRequest) {
       await clientSetDoc(clientDoc(clientDb, `${branchPrefix}_daily_morning_status`, docId), payload, { merge: true }).catch(() => {});
       await clientSetDoc(clientDoc(clientDb, 'daily_morning_status', docId), payload, { merge: true }).catch(() => {});
       // المسار الموحد الدائم: daily_morning_status/{date}/departments/{id}
-      await clientSetDoc(
-        clientDoc(clientDb, 'daily_morning_status', statusData.date, 'departments', canonicalDeptId),
-        payload,
-        { merge: true }
-      ).catch(() => {});
+      if (!primaryWritten) {
+        await clientSetDoc(
+          clientDoc(clientDb, 'daily_morning_status', statusData.date, 'departments', canonicalDeptId),
+          payload,
+          { merge: true }
+        )
+          .then(() => {
+            primaryWritten = true;
+          })
+          .catch((e: any) => {
+            primaryWriteError = e?.message || String(e);
+          });
+      }
       // وثيقة التاريخ الأب
       await clientSetDoc(
         clientDoc(clientDb, 'daily_morning_status', statusData.date),
@@ -538,6 +555,18 @@ export async function POST(req: NextRequest) {
       ).catch(() => {});
     } catch (clientWriteErr) {
       console.warn('clientDb write notice:', clientWriteErr);
+    }
+
+    // لا نُعلن النجاح إلا بعد التأكد من كتابة الموقف فعلياً في Firestore
+    if (!primaryWritten) {
+      memStore.byDocId.delete(docId);
+      const reason = adminDb
+        ? primaryWriteError || 'تعذر الكتابة عبر Admin SDK'
+        : `بيانات اعتماد firebase-admin غير مضبوطة على الخادم (FIREBASE_ADMIN_CLIENT_EMAIL / FIREBASE_ADMIN_PRIVATE_KEY)${primaryWriteError ? ' — ' + primaryWriteError : ''}`;
+      return NextResponse.json(
+        { success: false, error: `لم يُحفظ الموقف في قاعدة البيانات: ${reason}` },
+        { status: 503, headers: NO_CACHE_HEADERS }
+      );
     }
 
     // 2.5 توثيق الحدث في سجل النشاطات activity_logs عبر مسار الخادم (Admin SDK و Client SDK)
