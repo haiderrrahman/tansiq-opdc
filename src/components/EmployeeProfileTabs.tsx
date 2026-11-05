@@ -356,10 +356,43 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const [employeeLogs, setEmployeeLogs] = useState<any[]>([]);
     const [logsLoading, setLogsLoading] = useState(false);
     const [logCategoryFilter, setLogCategoryFilter] = useState('all');
+    const [logDateFilter, setLogDateFilter] = useState<'today' | '3days' | '7days' | 'all'>('today');
+
+    const isLogToday = (log: any) => {
+        const d = log?.timestamp?.seconds ? new Date(log.timestamp.seconds * 1000) : (log?.createdAt ? new Date(log.createdAt) : null);
+        if (!d || isNaN(d.getTime())) return false;
+        const now = new Date();
+        return d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    };
+
+    const todayEmployeeLogsCount = useMemo(() => {
+        return employeeLogs.filter(isLogToday).length;
+    }, [employeeLogs]);
 
     const filteredEmployeeLogs = useMemo(() => {
-        if (logCategoryFilter === 'all') return employeeLogs;
-        return employeeLogs.filter(log => {
+        let list = employeeLogs;
+        if (logDateFilter === 'today') {
+            list = list.filter(isLogToday);
+        } else if (logDateFilter === '3days') {
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() - 3);
+            cutoff.setHours(0, 0, 0, 0);
+            list = list.filter(l => {
+                const d = l?.timestamp?.seconds ? new Date(l.timestamp.seconds * 1000) : (l?.createdAt ? new Date(l.createdAt) : null);
+                return d && d >= cutoff;
+            });
+        } else if (logDateFilter === '7days') {
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() - 7);
+            cutoff.setHours(0, 0, 0, 0);
+            list = list.filter(l => {
+                const d = l?.timestamp?.seconds ? new Date(l.timestamp.seconds * 1000) : (l?.createdAt ? new Date(l.createdAt) : null);
+                return d && d >= cutoff;
+            });
+        }
+
+        if (logCategoryFilter === 'all') return list;
+        return list.filter(log => {
             const act = (log.action || log.activity || '').toLowerCase();
             const det = (log.details || '').toLowerCase();
             const combined = `${act} ${det}`;
@@ -1129,13 +1162,61 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         </div>
 
                         <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                            {/* Date Filter Buttons */}
+                            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-black">
+                                <button
+                                    type="button"
+                                    onClick={() => setLogDateFilter('today')}
+                                    className={`px-3 py-1.5 rounded-lg transition-all ${
+                                        logDateFilter === 'today'
+                                            ? 'bg-sky-600 text-white shadow-sm'
+                                            : 'text-slate-600 dark:text-slate-400 hover:text-sky-500'
+                                    }`}
+                                >
+                                    اليوم (الافتراضي) ({todayEmployeeLogsCount})
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setLogDateFilter('3days')}
+                                    className={`px-3 py-1.5 rounded-lg transition-all ${
+                                        logDateFilter === '3days'
+                                            ? 'bg-sky-600 text-white shadow-sm'
+                                            : 'text-slate-600 dark:text-slate-400 hover:text-sky-500'
+                                    }`}
+                                >
+                                    آخر 3 أيام
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setLogDateFilter('7days')}
+                                    className={`px-3 py-1.5 rounded-lg transition-all ${
+                                        logDateFilter === '7days'
+                                            ? 'bg-sky-600 text-white shadow-sm'
+                                            : 'text-slate-600 dark:text-slate-400 hover:text-sky-500'
+                                    }`}
+                                >
+                                    آخر أسبوع
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setLogDateFilter('all')}
+                                    className={`px-3 py-1.5 rounded-lg transition-all ${
+                                        logDateFilter === 'all'
+                                            ? 'bg-sky-600 text-white shadow-sm'
+                                            : 'text-slate-600 dark:text-slate-400 hover:text-sky-500'
+                                    }`}
+                                >
+                                    كافة الفترات ({employeeLogs.length})
+                                </button>
+                            </div>
+
                             <div className="relative">
                                 <select
                                     value={logCategoryFilter}
                                     onChange={e => setLogCategoryFilter(e.target.value)}
                                     className="h-10 px-3 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-black text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer shadow-sm"
                                 >
-                                    <option value="all">كافة العمليات والحركات ({employeeLogs.length})</option>
+                                    <option value="all">كافة الإجراءات والأنواع</option>
                                     <optgroup label="─── تسجيل الدخول والحساب ───">
                                         <option value="login">🟢 تسجيلات الدخول للنظام</option>
                                         <option value="logout">⚪ تسجيلات الخروج من النظام</option>
@@ -1177,13 +1258,22 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         <div className="text-center py-16 text-slate-400">
                             <Activity className="w-12 h-12 mx-auto mb-3 opacity-30 text-sky-400" />
                             <p className="text-base font-bold text-slate-600 dark:text-slate-300">
-                                {employeeLogs.length === 0 ? 'لا توجد حركات مسجلة حتى الآن' : 'لا توجد حركات تطابق هذا الإجراء المختار'}
+                                {employeeLogs.length === 0 ? 'لا توجد حركات مسجلة حتى الآن' : 'لا توجد حركات تطابق هذا الإجراء أو الفترة المختارة'}
                             </p>
                             <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
                                 {employeeLogs.length === 0 
                                     ? 'يتم هنا توثيق عمليات تسجيل الدخول والخروج، قراءة وتوجيه الكتب، إضافة السجلات والمقترحات، وتغيير كلمة المرور' 
-                                    : 'يمكنك اختيار "كافة العمليات والحركات" لعرض كامل النشاطات المسجلة'}
+                                    : 'يمكنك اختيار "كافة الفترات" لعرض كامل النشاطات المسجلة عبر كافة الأيام'}
                             </p>
+                            {logDateFilter === 'today' && employeeLogs.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setLogDateFilter('all')}
+                                    className="mt-4 px-4 py-2 bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-300 border border-sky-500/30 rounded-xl text-xs font-black transition-all"
+                                >
+                                    عرض كافة الحركات السابقة ({employeeLogs.length} حركة)
+                                </button>
+                            )}
                         </div>
                     ) : (
                         <div className="space-y-3">

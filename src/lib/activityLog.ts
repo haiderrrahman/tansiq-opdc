@@ -483,38 +483,42 @@ async function collectOperationalBackfillLogs(): Promise<any[]> {
     );
     if (item) results.push(item);
 
-    // توثيق حركات الإجازات وموافقات الدوام الفردية للموظفين لربطها بملف الموظف وسجل القسم
+    // توثيق حركات الموظفين اليومية (حضور، إجازات، زمنيات، إيفادات، واجبات) لربطها بملف الموظف والمؤشر
     if (Array.isArray(d.records)) {
       d.records.forEach((rec: any, idx: number) => {
-        if (!rec || !rec.name) return;
+        const empName = rec.employeeName || rec.name || rec.userName || '';
+        if (!rec || !empName) return;
         const recStatus = rec.status || 'حضور';
         const isLeaveOrSpecial = recStatus === 'إجازة' || recStatus === 'إجازة مرضية' || recStatus === 'مرضية' || recStatus === 'زمنية' || recStatus === 'إيفاد' || recStatus === 'واجب عمل' || recStatus === 'غياب' || rec.leaveType;
-        if (isLeaveOrSpecial) {
-          const leaveLabel = rec.leaveType ? `${recStatus} (${rec.leaveType})` : recStatus;
-          const isApproved = rec.managerApprovalStatus === 'approved' || rec.approvalStatus === 'approved';
-          const recAction = isApproved ? `مصادقة إجازة: ${leaveLabel}` : `تسجيل ${leaveLabel} بالموقف الصباحي`;
-          const recDetails = `الموظف: ${rec.name} (${deptName}) - الحالة: ${leaveLabel}${rec.note ? ` - ملاحظات: ${rec.note}` : ''}${rec.orderNumber ? ` - الأمر: ${rec.orderNumber}` : ''}${isApproved ? ' [تمت مصادقة مدير القسم]' : ''}`;
-          
-          const empLog = normalizeActivityLogItem(
-            {
-              id: `op_ms_emp_${docId}_${idx}`,
-              userName: rec.name,
-              employeeName: rec.name,
-              targetEmployeeName: rec.name,
-              employeeId: rec.id || rec.officialId || '',
-              department: deptName,
-              action: recAction,
-              details: recDetails,
-              category: 'إجازات وموافقات الدوام',
-              type: 'morning_status_leave',
-              date: dateStr,
-              createdAt,
-              timestamp: d.timestamp || d.updatedAt || d.submittedAt,
-            },
-            `op_ms_emp_${docId}_${idx}`
-          );
-          if (empLog) results.push(empLog);
-        }
+        
+        const leaveLabel = rec.leaveType ? `${recStatus} (${rec.leaveType})` : recStatus;
+        const isApproved = rec.managerApprovalStatus === 'approved' || rec.approvalStatus === 'approved' || rec.directorApproved;
+        
+        const recAction = isLeaveOrSpecial
+          ? (isApproved ? `مصادقة إجازة: ${leaveLabel}` : `تسجيل ${leaveLabel} بالموقف الصباحي`)
+          : `تسجيل حضور بالدوام الرسمي (الموقف الصباحي)`;
+        
+        const recDetails = `الموظف: ${empName} (${deptName}) - الحالة: ${leaveLabel}${rec.notes || rec.note ? ` - ملاحظات: ${rec.notes || rec.note}` : ''}${rec.orderNumber ? ` - الأمر: ${rec.orderNumber}` : ''}${isApproved ? ' [تمت مصادقة مدير القسم]' : ''}`;
+        
+        const empLog = normalizeActivityLogItem(
+          {
+            id: `op_ms_emp_${docId}_${idx}`,
+            userName: empName,
+            employeeName: empName,
+            targetEmployeeName: empName,
+            employeeId: rec.employeeId || rec.id || rec.officialId || '',
+            department: deptName,
+            action: recAction,
+            details: recDetails,
+            category: isLeaveOrSpecial ? 'إجازات وموافقات الدوام' : 'موقف صباحي ودوام',
+            type: isLeaveOrSpecial ? 'morning_status_leave' : 'morning_status_attendance',
+            date: dateStr,
+            createdAt,
+            timestamp: d.timestamp || d.updatedAt || d.submittedAt,
+          },
+          `op_ms_emp_${docId}_${idx}`
+        );
+        if (empLog) results.push(empLog);
       });
     }
   };
@@ -760,6 +764,45 @@ async function collectOperationalBackfillLogs(): Promise<any[]> {
         `op_roster_${docSnap.id}`
       );
       if (item) results.push(item);
+    });
+  } catch (_) {}
+
+  // 8. حسابات المستخدمين والصلاحيات (users) لضمان توثيق حركة تفعيل وتهيئة الحساب لكافة الموظفين
+  try {
+    const usersSnap = await getDocs(query(collection(db, 'users'), limit(300)));
+    usersSnap.forEach((docSnap) => {
+      const u = docSnap.data();
+      if (!u || (!u.name && !u.username)) return;
+      const uName = String(u.name || u.displayName || u.username || '').trim();
+      const dept = resolveDepartmentArabicName(u.department || u.workplace || '');
+      const createdDate = u.createdAt || u.updatedAt || new Date().toISOString();
+      const permsCount = u.permissions ? Object.keys(u.permissions).length : 0;
+      const notifsCount = u.notifications ? Object.values(u.notifications).filter(Boolean).length : 0;
+
+      const userLog = normalizeActivityLogItem(
+        {
+          id: `op_user_${docSnap.id}`,
+          uid: u.uid || docSnap.id,
+          userId: u.uid || docSnap.id,
+          actorId: u.updatedBy || 'المبرمج (مدير النظام)',
+          userName: uName,
+          name: uName,
+          username: u.username || '',
+          email: u.email || '',
+          employeeName: uName,
+          targetEmployeeName: uName,
+          department: dept,
+          role: u.role || 'موظف',
+          action: 'تهيئة وتفعيل حساب المستخدم والصلاحيات',
+          details: `الموظف: ${uName} (${dept}) - الدور: ${u.role || 'موظف'} - الصلاحيات: ${permsCount} صفحة - الإشعارات المفعلة: ${notifsCount}`,
+          category: 'إدارة الحسابات والصلاحيات',
+          createdAt: createdDate,
+          date: String(createdDate).split('T')[0],
+          timestamp: u.updatedAt || u.createdAt,
+        },
+        `op_user_${docSnap.id}`
+      );
+      if (userLog) results.push(userLog);
     });
   } catch (_) {}
 

@@ -4,7 +4,6 @@ import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
-import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs } from 'firebase/firestore';
@@ -836,18 +835,6 @@ function UsersContent() {
   const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
   const searchParams = useSearchParams();
-  const urlTab = searchParams?.get('tab');
-  const [activeMainTab, setActiveMainTab] = useState<'users' | 'operations_log'>(() => {
-    return (urlTab === 'operations_log' || urlTab === 'logs') ? 'operations_log' : 'users';
-  });
-
-  useEffect(() => {
-    if (urlTab === 'operations_log' || urlTab === 'logs') {
-      setActiveMainTab('operations_log');
-    } else if (urlTab === 'users') {
-      setActiveMainTab('users');
-    }
-  }, [urlTab]);
 
   const [users, setUsers] = useState<any[]>(() => buildMergedUsersList([]));
   const [showLogsModal, setShowLogsModal] = useState(false);
@@ -1327,38 +1314,84 @@ function UsersContent() {
   };
 
   // Helper to match a log to a user (both actions performed by the user and operations on/for the user)
+  // دالة تطبيع الحروف العربية لمنع أي تباين في الهمزات والتاء المربوطة والألف
+  const normalizeArabicText = (s: any): string => {
+    return String(s || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/[ىي]/g, 'ي')
+      .replace(/[\u064B-\u065F\u0670]/g, '') // remove tashkeel
+      .replace(/[\s\-_/\\,،.]+/g, '');
+  };
+
+  const normalizeIdText = (s: any): string => {
+    return String(s || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s\-_/\\,،.]+/g, '');
+  };
+
+  // مطابقة شاملة ودقيقة لكل حركات الموظف (الفاعل، المشمول، الحساب، أو المذكور بالتفاصيل)
   const matchLogToUser = (log: any, u: any): boolean => {
     if (!log || !u) return false;
-    const uId = u.id || u.uid;
+
+    const uId = normalizeIdText(u.id || u.uid);
+    const uUsername = normalizeIdText(u.username);
+    const uEmail = String(u.email || '').trim().toLowerCase();
     const uName = (u.name || u.displayName || '').trim();
-    const clean = (s: any) => String(s || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
-    const cuName = clean(uName);
-    const firstTwo = uName.split(/\s+/).slice(0, 2).join(' ');
+    const normUName = normalizeArabicText(uName);
+    const nameParts = uName.split(/\s+/).filter(Boolean);
+    const firstTwoNorm = nameParts.length >= 2 ? normalizeArabicText(nameParts.slice(0, 2).join('')) : '';
 
-    // 1. Direct actor match
-    if (uId && (log.uid === uId || log.userId === uId)) return true;
-    if (u.uid && (log.uid === u.uid || log.userId === u.uid)) return true;
-    if (u.username && (log.uid === u.username || log.userId === u.username)) return true;
-    if (u.username && log.username && String(log.username).trim().toLowerCase() === String(u.username).trim().toLowerCase()) return true;
-    if (u.id && log.username && String(log.username).trim().toLowerCase() === String(u.id).trim().toLowerCase()) return true;
-    if (u.email && log.email && String(log.email).trim().toLowerCase() === String(u.email).trim().toLowerCase()) return true;
-    if (uName && (log.userName === uName || log.name === uName || clean(log.userName) === cuName || clean(log.name) === cuName)) return true;
+    // 1. Direct Actor match by IDs or Username
+    const logUid = normalizeIdText(log.uid);
+    const logUserId = normalizeIdText(log.userId);
+    const logActorId = normalizeIdText(log.actorId);
+    const logUsername = normalizeIdText(log.username);
+    const logEmail = String(log.email || '').trim().toLowerCase();
 
-    // 2. Direct target / subject employee match
-    if (uId && (log.employeeId === uId || log.targetEmployeeId === uId || log.targetUserId === uId)) return true;
-    if (u.uid && (log.targetUserId === u.uid || log.employeeId === u.uid)) return true;
-    if (u.username && (log.targetUsername === u.username || log.targetUserId === u.username)) return true;
-    if (uName && (log.employeeName === uName || log.targetEmployeeName === uName || log.targetUserName === uName || clean(log.employeeName) === cuName || clean(log.targetEmployeeName) === cuName || clean(log.targetUserName) === cuName)) return true;
+    if (uId && (logUid === uId || logUserId === uId || logActorId === uId)) return true;
+    if (uUsername && (logUsername === uUsername || logUserId === uUsername || logUid === uUsername || logActorId === uUsername)) return true;
+    if (uEmail && logEmail && logEmail === uEmail) return true;
 
-    // 3. Array target matches
-    if (Array.isArray(log.targetEmployees) && (log.targetEmployees.includes(uId) || log.targetEmployees.includes(uName))) return true;
-    if (Array.isArray(log.targetEmployeeNames) && log.targetEmployeeNames.some((n: any) => clean(n) === cuName || (n && firstTwo && n.includes(firstTwo)))) return true;
-    if (Array.isArray(log.employeeNames) && log.employeeNames.some((n: any) => clean(n) === cuName || (n && firstTwo && n.includes(firstTwo)))) return true;
+    // 2. Direct Actor match by Name (مع تطبيع الهمزات والأحرف العربية)
+    const logUserNameNorm = normalizeArabicText(log.userName || log.name);
+    if (normUName && logUserNameNorm && (logUserNameNorm === normUName || logUserNameNorm.includes(normUName) || normUName.includes(logUserNameNorm))) return true;
 
-    // 4. Details / Action text mentioning employee name
-    const detailsText = `${log.details || ''} ${log.action || ''} ${log.note || ''} ${log.description || ''}`;
-    if (uName && detailsText.includes(uName)) return true;
-    if (firstTwo && firstTwo.length >= 4 && detailsText.includes(firstTwo)) return true;
+    // 3. Direct Target / Subject Employee match
+    const logEmpId = normalizeIdText(log.employeeId || log.targetEmployeeId || log.targetUserId);
+    if (uId && logEmpId === uId) return true;
+    if (uUsername && logEmpId === uUsername) return true;
+
+    const logEmpNameNorm = normalizeArabicText(log.employeeName || log.targetEmployeeName || log.targetUserName);
+    if (normUName && logEmpNameNorm && (logEmpNameNorm === normUName || logEmpNameNorm.includes(normUName) || normUName.includes(logEmpNameNorm))) return true;
+
+    // 4. Array target matches
+    if (Array.isArray(log.targetEmployees)) {
+      if (uId && log.targetEmployees.some((x: any) => normalizeIdText(x) === uId)) return true;
+      if (uUsername && log.targetEmployees.some((x: any) => normalizeIdText(x) === uUsername)) return true;
+      if (normUName && log.targetEmployees.some((x: any) => normalizeArabicText(x) === normUName)) return true;
+    }
+    if (Array.isArray(log.targetEmployeeNames)) {
+      if (normUName && log.targetEmployeeNames.some((x: any) => {
+        const nx = normalizeArabicText(x);
+        return nx === normUName || nx.includes(normUName) || normUName.includes(nx);
+      })) return true;
+    }
+    if (Array.isArray(log.employeeNames)) {
+      if (normUName && log.employeeNames.some((x: any) => {
+        const nx = normalizeArabicText(x);
+        return nx === normUName || nx.includes(normUName) || normUName.includes(nx);
+      })) return true;
+    }
+
+    // 5. Details / Action text mentioning employee name
+    const detailsNorm = normalizeArabicText(`${log.details || ''} ${log.action || ''} ${log.note || ''} ${log.description || ''}`);
+    if (normUName && normUName.length >= 6 && detailsNorm.includes(normUName)) return true;
+    if (firstTwoNorm && firstTwoNorm.length >= 6 && detailsNorm.includes(firstTwoNorm)) return true;
+    if (uUsername && uUsername.length >= 4 && normalizeIdText(detailsNorm).includes(uUsername)) return true;
 
     return false;
   };
@@ -1451,22 +1484,33 @@ function UsersContent() {
     return () => unsub();
   }, [user]);
 
-  // Precomputed today's count for every user
-  const todayLogsCountByUser = useMemo(() => {
-    const counts: Record<string, number> = {};
-    if (!allRecentLogs.length || !users.length) return counts;
+  // إحصائيات الحركات لكل مستخدم (إجمالي الحركات وحركات اليوم) لتشغيل المؤشر الفوري
+  const userLogsStats = useMemo(() => {
+    const todayCounts: Record<string, number> = {};
+    const totalCounts: Record<string, number> = {};
+    if (!allRecentLogs.length || !users.length) return { todayCounts, totalCounts };
 
     const todayLogs = allRecentLogs.filter(isLogToday);
 
     users.forEach(u => {
-      const uCount = todayLogs.filter(log => matchLogToUser(log, u)).length;
-      counts[u.id || u.uid] = uCount;
+      const uKey = u.id || u.uid || u.username;
+      const matchedAll = allRecentLogs.filter(log => matchLogToUser(log, u));
+      totalCounts[uKey] = matchedAll.length;
+      if (u.id) totalCounts[u.id] = matchedAll.length;
+      if (u.uid) totalCounts[u.uid] = matchedAll.length;
+      if (u.username) totalCounts[u.username] = matchedAll.length;
+
+      const matchedToday = todayLogs.filter(log => matchLogToUser(log, u));
+      todayCounts[uKey] = matchedToday.length;
+      if (u.id) todayCounts[u.id] = matchedToday.length;
+      if (u.uid) todayCounts[u.uid] = matchedToday.length;
+      if (u.username) todayCounts[u.username] = matchedToday.length;
     });
 
-    return counts;
+    return { todayCounts, totalCounts };
   }, [allRecentLogs, users]);
 
-  // When viewingLogsUser changes, populate userLogs and default filter
+  // When viewingLogsUser changes, populate userLogs and default filter to 'today'
   useEffect(() => {
     if (!viewingLogsUser) {
       setUserLogs([]);
@@ -1475,8 +1519,8 @@ function UsersContent() {
     setLogsLoading(true);
     const userMatched = allRecentLogs.filter(l => matchLogToUser(l, viewingLogsUser));
     setUserLogs(userMatched);
-    const todayCount = userMatched.filter(isLogToday).length;
-    setLogsTimeFilter(todayCount > 0 ? 'today' : 'all');
+    // تفعيل اليوم الافتراضي صراحة بكل سجلات العمليات
+    setLogsTimeFilter('today');
     setLogsSearchQuery('');
     setLogsLoading(false);
   }, [viewingLogsUser, allRecentLogs]);
@@ -2423,7 +2467,7 @@ function UsersContent() {
             </div>
           </div>
           
-          {isAdmin && activeMainTab === 'users' && (
+          {isAdmin && (
             <div className="flex items-center gap-2.5 flex-wrap">
               <button 
                 onClick={() => { setEditingUser(null); setShowModal(true); }} 
@@ -2435,51 +2479,6 @@ function UsersContent() {
           )}
         </div>
 
-        {/* التبويبات العلوية الرئيسية: إدارة الصلاحيات | سجل العمليات المركزي */}
-        <div className="flex items-center gap-3 border-b border-slate-200 dark:border-slate-800 pb-3 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveMainTab('users');
-              router.push('/users?tab=users');
-            }}
-            className={`px-5 py-2.5 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all ${
-              activeMainTab === 'users'
-                ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-600/30 ring-2 ring-indigo-400/50'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>إدارة الحسابات والصلاحيات ({users.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveMainTab('operations_log');
-              router.push('/users?tab=operations_log');
-            }}
-            className={`px-5 py-2.5 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all ${
-              activeMainTab === 'operations_log'
-                ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-lg shadow-teal-600/30 ring-2 ring-teal-400/50'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}
-          >
-            <Activity className="w-4 h-4 text-teal-400" />
-            <span>سجل العمليات والحركات المركزي ({allRecentLogs.length})</span>
-            {allRecentLogs.filter(isLogToday).length > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] bg-white/20 text-white font-mono font-bold">
-                {allRecentLogs.filter(isLogToday).length} حركة اليوم
-              </span>
-            )}
-          </button>
-        </div>
-
-        {activeMainTab === 'operations_log' ? (
-          <div className="bg-white/80 dark:bg-slate-800/60 rounded-[2.5rem] p-4 sm:p-8 shadow-xl border border-slate-200 dark:border-slate-700">
-            <DepartmentActivityLogsTab departmentName="مكتب مدير القسم" isDirectorView={true} />
-          </div>
-        ) : (
-          <>
         {/* شريط البحث والفلترة */}
         <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-center">
           <div className="relative flex-1">
@@ -2651,28 +2650,42 @@ function UsersContent() {
                             >
                               <Edit className="w-4 h-4" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setViewingLogsUser(u);
-                                setShowLogsModal(true);
-                              }}
-                              className={`px-2.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 ${
-                                (todayLogsCountByUser[u.id || u.uid] || 0) > 0
-                                  ? 'bg-teal-500/15 dark:bg-teal-500/25 text-teal-700 dark:text-teal-300 border border-teal-500/40 hover:bg-teal-600 hover:text-white'
-                                  : 'bg-slate-100 dark:bg-slate-700/50 hover:bg-teal-600 hover:text-white text-slate-600 dark:text-slate-300'
-                              }`}
-                              title={`سجل العمليات - عمليات اليوم: ${todayLogsCountByUser[u.id || u.uid] || 0}`}
-                            >
-                              <Activity className="w-4 h-4" />
-                              <span className={`text-[11px] font-black px-1.5 py-0.5 rounded-full min-w-[20px] text-center leading-none ${
-                                (todayLogsCountByUser[u.id || u.uid] || 0) > 0
-                                  ? 'bg-teal-600 text-white shadow-sm'
-                                  : 'bg-slate-200 dark:bg-slate-600 text-slate-600 dark:text-slate-300'
-                              }`}>
-                                {todayLogsCountByUser[u.id || u.uid] || 0}
-                              </span>
-                            </button>
+                            {(() => {
+                              const uKey = u.id || u.uid || u.username;
+                              const todayCount = (userLogsStats.todayCounts[uKey] || 0) || (u.id ? userLogsStats.todayCounts[u.id] || 0 : 0) || (u.uid ? userLogsStats.todayCounts[u.uid] || 0 : 0) || (u.username ? userLogsStats.todayCounts[u.username] || 0 : 0);
+                              const totalCount = (userLogsStats.totalCounts[uKey] || 0) || (u.id ? userLogsStats.totalCounts[u.id] || 0 : 0) || (u.uid ? userLogsStats.totalCounts[u.uid] || 0 : 0) || (u.username ? userLogsStats.totalCounts[u.username] || 0 : 0);
+                              const hasToday = todayCount > 0;
+                              const hasTotal = totalCount > 0;
+
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setViewingLogsUser(u);
+                                    setShowLogsModal(true);
+                                  }}
+                                  className={`px-2.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 ${
+                                    hasToday
+                                      ? 'bg-teal-500/15 dark:bg-teal-500/25 text-teal-700 dark:text-teal-300 border border-teal-500/40 hover:bg-teal-600 hover:text-white'
+                                      : hasTotal
+                                      ? 'bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600 hover:text-white'
+                                      : 'bg-slate-100 dark:bg-slate-700/50 hover:bg-teal-600 hover:text-white text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                                  }`}
+                                  title={`سجل العمليات والحركات - نشاط اليوم: ${todayCount} | إجمالي الحركات: ${totalCount}`}
+                                >
+                                  <Activity className={`w-4 h-4 ${hasToday ? 'text-teal-500 animate-pulse' : hasTotal ? 'text-indigo-400' : ''}`} />
+                                  <span className={`text-[11px] font-black px-1.5 py-0.5 rounded-full min-w-[20px] text-center leading-none ${
+                                    hasToday
+                                      ? 'bg-teal-600 text-white shadow-sm'
+                                      : hasTotal
+                                      ? 'bg-indigo-600/30 text-indigo-800 dark:text-indigo-200 border border-indigo-500/30'
+                                      : 'bg-slate-200 dark:bg-slate-600 text-slate-600 dark:text-slate-300'
+                                  }`}>
+                                    {hasToday ? todayCount : totalCount}
+                                  </span>
+                                </button>
+                              );
+                            })()}
                             <button
                               type="button"
                               onClick={() => setConfirmResetUser(u)}
@@ -2690,8 +2703,6 @@ function UsersContent() {
               </table>
             </div>
           </div>
-        )}
-          </>
         )}
 
       </div>
@@ -3791,7 +3802,7 @@ function UsersContent() {
                       : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
                   }`}
                 >
-                  اليوم ({todayUserLogsCount})
+                  اليوم (الافتراضي) ({todayUserLogsCount})
                 </button>
                 <button
                   type="button"
@@ -3824,7 +3835,7 @@ function UsersContent() {
                       : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
                   }`}
                 >
-                  الكل ({userLogs.length})
+                  كافة الفترات ({userLogs.length})
                 </button>
               </div>
             </div>
@@ -3848,6 +3859,16 @@ function UsersContent() {
                         ? 'لم يقم هذا المستخدم بأي عمليات مسجلة اليوم.'
                         : 'لا تتوفر أي سجلات مطابقة للبحث أو التصفية الحالية.'}
                     </p>
+                    {logsTimeFilter === 'today' && userLogs.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setLogsTimeFilter('all')}
+                        className="mt-3.5 px-4 py-2 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-xs font-black transition-all flex items-center gap-2 mx-auto shadow-sm"
+                      >
+                        <Clock className="w-4 h-4" />
+                        <span>عرض كافة الحركات السابقة للموظف ({userLogs.length} حركة)</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (

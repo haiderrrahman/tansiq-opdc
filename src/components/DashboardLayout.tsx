@@ -1836,8 +1836,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {isUsers && (
                  <>
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-indigo-700 border-slate-200 dark:text-indigo-400 dark:border-slate-800`}><ShieldCheck className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">إدارة النظام</h3></div>
-                    <NavItem theme={theme} href="/users?tab=users" icon={<Users className="w-5 h-5"/>} label="المستخدمين والصلاحيات" active={currentTab !== 'operations_log' && currentTab !== 'logs'} />
-                     <NavItem theme={theme} href="/users?tab=operations_log" icon={<Activity className="w-5 h-5 text-teal-400"/>} label="سجل العمليات المركزي" active={currentTab === 'operations_log' || currentTab === 'logs'} />
+                    <NavItem theme={theme} href="/users" icon={<Users className="w-5 h-5"/>} label="المستخدمين والصلاحيات" active={pathname === '/users'} />
                  </>
               )}
 
