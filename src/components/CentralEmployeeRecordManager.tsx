@@ -77,7 +77,9 @@ export default function CentralEmployeeRecordManager({
     const [viewingAttachment, setViewingAttachment] = useState<{ url: string; title: string; name?: string; type?: string } | null>(null);
 
     // Suggestions Filter States
-    const [suggestionStageFilter, setSuggestionStageFilter] = useState<'ALL' | 'branch_review' | 'director_review' | 'completed'>('ALL');
+    const [suggestionStageFilter, setSuggestionStageFilter] = useState<'ALL' | 'branch_review' | 'director_review' | 'completed'>(
+        activeTab === 'leaves' ? 'director_review' : 'ALL'
+    );
     const [suggestionDeptFilter, setSuggestionDeptFilter] = useState<string>('ALL');
     // Form submissions review states
     const [viewingFormRecord, setViewingFormRecord] = useState<any | null>(null);
@@ -222,6 +224,16 @@ export default function CentralEmployeeRecordManager({
     const isBranchSupervisor = ['branch_manager', 'deputy_branch_manager', 'مسؤول شعبة', 'وكيل مسؤول شعبة', 'وكيل شعبة'].includes(currentRole);
     const userDept = normalizeDepartmentName(departmentName || profile?.department || user?.department || '');
     const isAdminBranchUser = userDept.includes('الإدارة') || isLeadership;
+
+    useEffect(() => {
+        if (activeTab === 'leaves') {
+            setSuggestionStageFilter('director_review');
+        } else if (activeTab === 'suggestions') {
+            setSuggestionStageFilter(isLeadership ? 'director_review' : 'ALL');
+        } else {
+            setSuggestionStageFilter('ALL');
+        }
+    }, [activeTab, isLeadership]);
 
     useEffect(() => {
         // Initial instant load from staff cache if available (100% linked to Quality Unit's جدول الملاك)
@@ -446,15 +458,30 @@ export default function CentralEmployeeRecordManager({
         if (activeTab !== 'suggestions' && activeTab !== 'leaves') return records;
 
         return records.filter(record => {
+            const isApproved = Boolean(
+                record.directorApproved || 
+                record.status === 'approved_by_director' || 
+                record.status === 'approved' || 
+                record.stage === 'completed'
+            );
+
             // تصفية المرحلة
             if (suggestionStageFilter !== 'ALL') {
                 const stage = record.stage || 'branch_review';
                 if (suggestionStageFilter === 'branch_review') {
+                    if (isApproved) return false;
                     if (stage !== 'branch_review' && record.status !== 'pending_branch') return false;
                 } else if (suggestionStageFilter === 'director_review') {
-                    if (stage !== 'director_review' && record.status !== 'forwarded_to_director') return false;
+                    // استبعاد أي إجازة أو مقترح تمت مصادقته رسمياً من قيد الموافقة
+                    if (isApproved) return false;
+                    const isPendingDirector = stage === 'director_review' || 
+                        record.status === 'forwarded_to_director' || 
+                        record.status === 'بانتظار موافقة مدير القسم' || 
+                        Boolean(record.forwardedToDirector);
+                    if (!isPendingDirector) return false;
                 } else if (suggestionStageFilter === 'completed') {
-                    if (stage !== 'completed' && record.status !== 'approved' && record.status !== 'approved_by_director') return false;
+                    // خانة الموافقات: تضم حصراً السجلات المصادق عليها رسمياً من المدير
+                    if (!isApproved) return false;
                 }
             }
 
@@ -808,7 +835,20 @@ export default function CentralEmployeeRecordManager({
             }
 
             // تحديث محلي فوري للحالة
-            setRecords(prev => prev.map(r => r.id === directingSuggestion.id ? { ...r, ...approvalPayload } : r));
+            setRecords(prev => prev.map(r => {
+                const isTarget = r.id === directingSuggestion.id || 
+                    (directingSuggestion.employeeName && r.employeeName === directingSuggestion.employeeName && (r.date === directingSuggestion.date || r.morningStatusDate === directingSuggestion.morningStatusDate));
+                if (isTarget) {
+                    return {
+                        ...r,
+                        ...approvalPayload,
+                        directorApproved: true,
+                        stage: 'completed',
+                        status: 'approved_by_director'
+                    };
+                }
+                return r;
+            }));
 
             try {
                 await logActivity(
@@ -921,32 +961,70 @@ export default function CentralEmployeeRecordManager({
                 <div className="bg-slate-50/70 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         {/* أزرار تصفية المراحل */}
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs font-black">
-                            <button
-                                onClick={() => setSuggestionStageFilter('ALL')}
-                                className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'ALL' ? (activeTab === 'leaves' ? 'bg-rose-600' : 'bg-indigo-600') + ' text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                            >
-                                {activeTab === 'leaves' ? `كافة الإجازات (${records.length})` : `كافة المقترحات (${records.length})`}
-                            </button>
-                            <button
-                                onClick={() => setSuggestionStageFilter('branch_review')}
-                                className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'branch_review' ? 'bg-amber-500 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                            >
-                                ⏳ بانتظار مسؤول الشعبة ({pendingBranchCount})
-                            </button>
-                            <button
-                                onClick={() => setSuggestionStageFilter('director_review')}
-                                className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'director_review' ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                            >
-                                🚀 محال لمدير القسم ({pendingDirectorCount})
-                            </button>
-                            <button
-                                onClick={() => setSuggestionStageFilter('completed')}
-                                className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'completed' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                            >
-                                {activeTab === 'leaves' ? `✅ إجازات مصادق عليها (${approvedCount})` : `✅ معتمد وموجه (${approvedCount})`}
-                            </button>
-                        </div>
+                        {activeTab === 'leaves' ? (
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-black">
+                                <button
+                                    onClick={() => setSuggestionStageFilter('director_review')}
+                                    className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'director_review' ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30 ring-2 ring-amber-400' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                >
+                                    <span>⏳ الإجازات قيد الموافقة</span>
+                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${suggestionStageFilter === 'director_review' ? 'bg-amber-900/50 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                                        {pendingDirectorCount}
+                                    </span>
+                                </button>
+                                <button
+                                    onClick={() => setSuggestionStageFilter('completed')}
+                                    className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'completed' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 ring-2 ring-emerald-400' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                >
+                                    <span>✅ خانة الموافقات (المصادق عليها)</span>
+                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${suggestionStageFilter === 'completed' ? 'bg-emerald-900/50 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                                        {approvedCount}
+                                    </span>
+                                </button>
+                                <button
+                                    onClick={() => setSuggestionStageFilter('branch_review')}
+                                    className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'branch_review' ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                >
+                                    <span>📋 بانتظار مسؤول الشعبة</span>
+                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${suggestionStageFilter === 'branch_review' ? 'bg-blue-900/50 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                                        {pendingBranchCount}
+                                    </span>
+                                </button>
+                                <button
+                                    onClick={() => setSuggestionStageFilter('ALL')}
+                                    className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'ALL' ? 'bg-slate-700 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                >
+                                    <span>كافة الإجازات ({records.length})</span>
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs font-black">
+                                <button
+                                    onClick={() => setSuggestionStageFilter('ALL')}
+                                    className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'ALL' ? 'bg-indigo-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                >
+                                    كافة المقترحات ({records.length})
+                                </button>
+                                <button
+                                    onClick={() => setSuggestionStageFilter('branch_review')}
+                                    className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'branch_review' ? 'bg-amber-500 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                >
+                                    ⏳ بانتظار مسؤول الشعبة ({pendingBranchCount})
+                                </button>
+                                <button
+                                    onClick={() => setSuggestionStageFilter('director_review')}
+                                    className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'director_review' ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                >
+                                    🚀 محال لمدير القسم ({pendingDirectorCount})
+                                </button>
+                                <button
+                                    onClick={() => setSuggestionStageFilter('completed')}
+                                    className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'completed' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                >
+                                    ✅ معتمد وموجه ({approvedCount})
+                                </button>
+                            </div>
+                        )}
 
                         {/* تصنيف الشعب لشعبة الإدارة والإدارة العليا */}
                         {(isAdminBranchUser || isLeadership) && (
@@ -986,13 +1064,19 @@ export default function CentralEmployeeRecordManager({
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {displayList.map(record => {
-                        const recStage = (record.directorApproved || record.status === 'approved_by_director' || record.status === 'approved') 
+                        const isApproved = Boolean(
+                            record.directorApproved || 
+                            record.status === 'approved_by_director' || 
+                            record.status === 'approved' || 
+                            record.stage === 'completed'
+                        );
+                        const recStage = isApproved 
                             ? 'completed' 
                             : (record.stage || (record.status === 'forwarded_to_director' ? 'director_review' : 'branch_review'));
                         const recDept = record.department || '';
                         const isMyBranch = !userDept || !recDept || normalizeDepartmentName(userDept) === normalizeDepartmentName(recDept);
-                        const canBranchHeadAct = (isBranchSupervisor || isLeadership) && isMyBranch && recStage === 'branch_review';
-                        const canDirectorAct = isLeadership;
+                        const canBranchHeadAct = (isBranchSupervisor || isLeadership) && isMyBranch && recStage === 'branch_review' && !isApproved;
+                        const canDirectorAct = isLeadership && !isApproved;
 
                         return (
                             <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group flex flex-col justify-between">
@@ -1272,6 +1356,14 @@ export default function CentralEmployeeRecordManager({
                                                     <Award className="w-3.5 h-3.5" />
                                                     <span>{activeTab === 'leaves' ? 'مصادقة واعتماد مدير القسم للإجازة' : 'توجيه وقرار مدير القسم'}</span>
                                                 </button>
+                                            )}
+
+                                            {/* شارة مصادقة الإجازة المكتملة */}
+                                            {activeTab === 'leaves' && isApproved && (
+                                                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-black">
+                                                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                                                    <span>تمت المصادقة والاعتماد من قبل مدير القسم رسمياً ✓</span>
+                                                </div>
                                             )}
                                         </div>
                                     )}

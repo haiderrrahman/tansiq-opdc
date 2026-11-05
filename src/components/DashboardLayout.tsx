@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import React, { useState, Suspense, useRef, useEffect } from 'react';
+import React, { useState, Suspense, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info } from 'lucide-react';
@@ -19,7 +19,7 @@ import TheatricalMorningStatusAlert from '@/components/TheatricalMorningStatusAl
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
-import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard } from '@/lib/departments';
+import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard, getDivisionKeyFromWorkplace } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import dynamic from 'next/dynamic';
 import { isStandaloneMode } from '@/components/PwaInstaller';
@@ -499,11 +499,52 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }
   }, [toastNotif]);
 
-  // ضمان أن أحدث إشعار يكون دائماً في البداية
+  // التحقق الحصري من تفعيل زر الإشعار المستقل (🔔) في الصلاحيات للمستخدم
+  const isNotificationEnabledForKeys = useCallback((keys: string | string[]) => {
+      const userNotifs = effectiveUser?.notifications || dbUserData?.notifications || profile?.notifications || {};
+      const keyList = Array.isArray(keys) ? keys : [keys];
+      return keyList.some(k => Boolean(userNotifs[k] === true || userNotifs[k] === 'true'));
+  }, [effectiveUser, dbUserData, profile]);
+
+  const getDeptMailNotifKeys = useCallback((deptName: string): string[] => {
+      const d = (deptName || '').trim();
+      const keys = ['admin_incoming_mail', 'admin_archive', 'incoming_mail'];
+      if (d.includes('لوجست') || d.includes('لجان')) keys.push('logistics_archive', 'archive', 'logistics_follow_up', 'logistics_incoming_mail');
+      if (d.includes('الإدارة') || d.includes('الحاسبة')) keys.push('admin_archive', 'u_incoming', 'admin_and_it', 'u_archive');
+      if (d.includes('المركزية') || d.includes('بغداد')) keys.push('central_archive', 'central_follow_up', 'central_incoming_mail');
+      if (d.includes('الغربية') || d.includes('كركوك') || d.includes('ديالى')) keys.push('western_archive', 'western_follow_up', 'western_incoming_mail');
+      if (d.includes('الفرات') || d.includes('الأوسط')) keys.push('middle_euphrates_archive', 'middle_euphrates_follow_up', 'middle_euphrates_incoming_mail');
+      if (d.includes('الجنوبية') || d.includes('واسط') || d.includes('البصرة')) keys.push('southern_archive', 'southern_follow_up', 'southern_incoming_mail');
+      if (d.includes('الأهلي') || d.includes('النقل')) keys.push('private_transport_archive', 'private_transport_incoming_mail', 'private_transport');
+      if (d.includes('الحوضيات')) keys.push('tankers_archive', 'tankers_incoming_mail', 'tankers_follow_up');
+      if (d.includes('تقييم') || d.includes('الأداء')) keys.push('performance_archive', 'performance_spss');
+      if (d.includes('مكتب') || d.includes('المدير')) keys.push('director_incoming_mail', 'manager_mail', 'department_followup');
+      return keys;
+  }, []);
+
+  const isNotifAllowed = useCallback((n: any) => {
+      if (!n) return false;
+      if (n.type === 'dept_margin') return isNotificationEnabledForKeys(['manager_mail', 'department_followup', 'director_incoming_mail', 'dept_margin']);
+      if (n.type === 'mail' && n.id?.startsWith('exec_mail_')) return isNotificationEnabledForKeys(['director_incoming_mail', 'manager_mail', 'department_followup']);
+      if (n.type === 'mail') return isNotificationEnabledForKeys(getDeptMailNotifKeys(n.dept || ''));
+      if (n.type === 'emp_assigned') return isNotificationEnabledForKeys(['employee_forwarded_mail', 'staff_mail', 'mail_tracking', 'my_mail', 'admin_archive', 'archive']);
+      if (n.type === 'weekly' || n.type === 'monthly') return isNotificationEnabledForKeys([`${n.dept}`, 'positions']);
+      if (n.broadcastType === 'committee_update' || n.type === 'committee_alert') return isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees']);
+      if (n.type === 'leave_approval_fp') return isNotificationEnabledForKeys(['u_fingerprint', 'fp_leaves', 'fp_morning_status', 'admin_and_it']);
+      if (n.type === 'leave_approval_division') return isNotificationEnabledForKeys(['morning_status', 'fp_leaves', 'leaves', `${getDivisionKeyFromWorkplace(n.dept)}_morning_status`]);
+      if (n.broadcastType === 'stationery') return isNotificationEnabledForKeys(['admin_stationery', 'stationery']);
+      if (n.broadcastType === 'form') return isNotificationEnabledForKeys(['forms', 'admin_forms', 'director_forms']);
+      if (n.broadcastType === 'circular') return isNotificationEnabledForKeys(['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars']);
+      if (n.type === 'inquiry') return isNotificationEnabledForKeys(['inquiries', 'central_inquiries', 'central_follow_up']);
+      if (n.type === 'ban_lift') return isNotificationEnabledForKeys(['private_transport_ban_lift', 'unit_bans', 'private_transport']);
+      return true;
+  }, [isNotificationEnabledForKeys, getDeptMailNotifKeys]);
+
+  // ضمان أن أحدث إشعار يكون دائماً في البداية مع تصفية الإشعارات المفعلة صراحة للمستخدم
   const displayNotifs = React.useMemo(() => {
       const raw = historyNotifs.length > 0 ? historyNotifs : notifications;
-      return [...raw].sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a));
-  }, [historyNotifs, notifications]);
+      return [...raw].filter(n => isNotifAllowed(n)).sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a));
+  }, [historyNotifs, notifications, isNotifAllowed]);
 
   const markAsRead = (id: string) => {
       setReadNotifs(prev => {
@@ -573,33 +614,38 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             const notifs: any[] = [];
             
             if (isExecutiveMargin) {
-                // 1. إشعار تهميش القسم: يظهر لمدير القسم ووكيل مدير القسم حصراً
-                const awaitingMarginMails = allMail.filter((m: any) => 
-                    m.stage === 'awaiting_director_margin' || 
-                    m.status === 'بانتظار تهميش الإدارة العليا' || 
-                    (m.type === 'وارد' && !m.directorMargin && !m.stage)
-                );
+                // 1. إشعار تهميش القسم: يظهر لمدير القسم ووكيل مدير القسم حصراً إذا كان الإشعار مفعلاً
+                if (isNotificationEnabledForKeys(['manager_mail', 'department_followup', 'director_incoming_mail', 'dept_margin'])) {
+                    const awaitingMarginMails = allMail.filter((m: any) => 
+                        m.stage === 'awaiting_director_margin' || 
+                        m.status === 'بانتظار تهميش الإدارة العليا' || 
+                        (m.type === 'وارد' && !m.directorMargin && !m.stage)
+                    );
 
-                awaitingMarginMails.forEach((m: any) => {
-                    notifs.push({
-                        id: `dept_margin_${m.id}`,
-                        type: 'dept_margin',
-                        title: '⚡ كتاب رسمي بانتظار تهميش القسم',
-                        message: `الكتاب رقم (${m.number || 'بلا رقم'}) الوارد من (${m.party || 'جهة خارجية'}) بخصوص "${m.subject || 'بدون موضوع'}" بانتظار تهميشكم ومصادقتكم.`,
-                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+                    awaitingMarginMails.forEach((m: any) => {
+                        notifs.push({
+                            id: `dept_margin_${m.id}`,
+                            type: 'dept_margin',
+                            title: '⚡ كتاب رسمي بانتظار تهميش القسم',
+                            message: `الكتاب رقم (${m.number || 'بلا رقم'}) الوارد من (${m.party || 'جهة خارجية'}) بخصوص "${m.subject || 'بدون موضوع'}" بانتظار تهميشكم ومصادقتكم.`,
+                            timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+                        });
                     });
-                });
+                }
 
                 // 2. بريد محال خصيصاً لمكتب مدير القسم أو موجه للإدارة
-                incomingForMe.forEach((m: any) => {
-                    notifs.push({
-                        id: `exec_mail_${m.id}`,
-                        type: 'mail',
-                        title: '🏛️ بريد موجه لمكتب المدير',
-                        message: `كتاب وارد رقم (${m.number || 'بلا رقم'}) بخصوص "${m.subject || 'بدون عنوان'}" موجه لمكتب الإدارة للمتابعة.`,
-                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+                if (isNotificationEnabledForKeys(['director_incoming_mail', 'manager_mail', 'department_followup'])) {
+                    incomingForMe.forEach((m: any) => {
+                        notifs.push({
+                            id: `exec_mail_${m.id}`,
+                            type: 'mail',
+                            title: '🏛️ بريد موجه لمكتب المدير',
+                            message: `كتاب وارد رقم (${m.number || 'بلا رقم'}) بخصوص "${m.subject || 'بدون عنوان'}" موجه لمكتب الإدارة للمتابعة.`,
+                            timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now(),
+                            dept: 'مكتب مدير القسم'
+                        });
                     });
-                });
+                }
             } else {
                 // إشعار البريد المحول للشعب والوحدات (ذكي بحسب نوع التشكيل: شعبتكم / وحدتكم / مكتبكم)
                 incomingForMe.forEach((m: any) => {
@@ -609,43 +655,48 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         return userDepts.some(d => isSameDepartment(d, dept));
                     });
                     const targetDept = typeof matchedForward === 'string' ? matchedForward : matchedForward?.department || userDept || 'الشعبة';
-                    const noun = getEntityNoun(targetDept);
+                    const targetMailKeys = getDeptMailNotifKeys(targetDept);
+                    if (!isNotificationEnabledForKeys(targetMailKeys)) return;
 
+                    const noun = getEntityNoun(targetDept);
                     notifs.push({
                         id: `mail_${m.id}`,
                         type: 'mail',
                         title: 'بريد محول جديد',
                         message: `تم تحويل كتاب ${noun.toYour} (${m.subject || 'بدون عنوان'}) بانتظار الإجراء.`,
+                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now(),
+                        dept: targetDept
+                    });
+                });
+            }
+
+            // ✅ إشعار خاص بالموظف: كتاب رسمي محال إلى عهدته للمتابعة والإنجاز (حصراً عند تفعيل الإشعار)
+            if (isNotificationEnabledForKeys(['employee_forwarded_mail', 'staff_mail', 'mail_tracking', 'my_mail', 'admin_archive', 'archive'])) {
+                const myAssignedMails = allMail.filter((m: any) => {
+                    const isAwaitingMargin = m.stage === 'awaiting_director_margin' || m.status === 'بانتظار تهميش الإدارة العليا' || (m.type === 'وارد' && !m.directorMargin && !m.stage);
+                    if (isAwaitingMargin) return false;
+
+                    const isTargetDirectly = m.targetEmployeeId === user?.uid || (m.targetEmployeeName && profile?.name && m.targetEmployeeName.trim() === profile.name.trim());
+                    const hasBranchAssignment = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) =>
+                        Array.isArray(f.assignments) && f.assignments.some((a: any) => 
+                            (a.assignedToUid === user?.uid || (a.assignedToName && profile?.name && a.assignedToName.trim() === profile.name.trim())) && a.status !== 'منجز'
+                        )
+                    );
+                    return (isTargetDirectly || hasBranchAssignment) && m.employeeStatus !== 'منجز';
+                });
+
+                myAssignedMails.forEach((m: any) => {
+                    notifs.push({
+                        id: `emp_assigned_${m.id}`,
+                        type: 'emp_assigned',
+                        title: '📬 كتاب رسمي محال إلى عهدتك',
+                        message: `تم تحويل الكتاب رقم (${m.number || 'بلا رقم'}) بخصوص "${m.subject || 'بدون موضوع'}" إلى عهدتك للمتابعة والإنجاز.`,
                         timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
                     });
                 });
             }
 
-            // ✅ إشعار خاص بالموظف: كتاب رسمي محال إلى عهدته للمتابعة والإنجاز
-            const myAssignedMails = allMail.filter((m: any) => {
-                const isAwaitingMargin = m.stage === 'awaiting_director_margin' || m.status === 'بانتظار تهميش الإدارة العليا' || (m.type === 'وارد' && !m.directorMargin && !m.stage);
-                if (isAwaitingMargin) return false;
-
-                const isTargetDirectly = m.targetEmployeeId === user?.uid || (m.targetEmployeeName && profile?.name && m.targetEmployeeName.trim() === profile.name.trim());
-                const hasBranchAssignment = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) =>
-                    Array.isArray(f.assignments) && f.assignments.some((a: any) => 
-                        (a.assignedToUid === user?.uid || (a.assignedToName && profile?.name && a.assignedToName.trim() === profile.name.trim())) && a.status !== 'منجز'
-                    )
-                );
-                return (isTargetDirectly || hasBranchAssignment) && m.employeeStatus !== 'منجز';
-            });
-
-            myAssignedMails.forEach((m: any) => {
-                notifs.push({
-                    id: `emp_assigned_${m.id}`,
-                    type: 'emp_assigned',
-                    title: '📬 كتاب رسمي محال إلى عهدتك',
-                    message: `تم تحويل الكتاب رقم (${m.number || 'بلا رقم'}) بخصوص "${m.subject || 'بدون موضوع'}" إلى عهدتك للمتابعة والإنجاز.`,
-                    timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
-                });
-            });
-
-            // ✅ تذكيرات المواقف الأسبوعية والشهرية: تظهر حصراً لمسؤولي وكوادر تلك الشعبة فقط، ولا تظهر لمدير القسم
+            // ✅ تذكيرات المواقف الأسبوعية والشهرية: تظهر حصراً عند تفعيل إشعار الموقف بالشعبة
             if (!isExecutiveMargin) {
                 const today = new Date();
                 const dayOfMonth = today.getDate();
@@ -671,7 +722,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
                     reportBranchesWithPerms.forEach(({ dept, perm }) => {
                         const isMyBranch = userDepts.some(d => isSameDepartment(d, dept)) || perms[perm];
-                        if (isMyBranch) {
+                        const isWeeklyNotifEnabled = isNotificationEnabledForKeys([perm, `${perm}_alert`, 'positions']);
+                        if (isMyBranch && isWeeklyNotifEnabled) {
                             notifs.push({
                                 id: `weekly_${dept}_${today.getFullYear()}_${today.getMonth() + 1}_day_${targetDay}`,
                                 type: 'weekly',
@@ -695,7 +747,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
                     reportBranchesWithPerms.forEach(({ dept, perm }) => {
                         const isMyBranch = userDepts.some(d => isSameDepartment(d, dept)) || perms[perm];
-                        if (isMyBranch) {
+                        const isMonthlyNotifEnabled = isNotificationEnabledForKeys([perm, `${perm}_alert`, 'positions']);
+                        if (isMyBranch && isMonthlyNotifEnabled) {
                             notifs.push({
                                 id: `monthly_${dept}_${today.getFullYear()}_${today.getMonth() + 1}`,
                                 type: 'monthly',
@@ -720,7 +773,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           try { unsub(); } catch {}
         };
     } catch (e) {}
-  }, [user, dbUserData, profile, currentRole]);
+  }, [user, dbUserData, profile, currentRole, isNotificationEnabledForKeys]);
 
   useEffect(() => {
     if (!user) return;
@@ -768,7 +821,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 if (diff >= 7 * 24 * 60 * 60 * 1000) return; // Older than 7 days
 
                 if (b.type === 'committee_update') {
-                    // إعلام الجهات المسؤولة عن متابعة أعمال اللجان والجهات الخارجية
+                    // إعلام الجهات المسؤولة عن متابعة أعمال اللجان والجهات الخارجية (حصراً إذا كان الإشعار مفعلاً في الصلاحيات)
+                    const isCommitteesNotifEnabled = isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees', 'logistics_committees']);
+                    if (!isCommitteesNotifEnabled) return;
+
                     // 1. شعبة المتابعة اللوجستية (المسؤولة المركزية عن لجان التحقيق)
                     const isLogisticsStaff = userDepts.some(d => d && (d.includes('لوجست') || d.includes('لجان'))) 
                         || !!perms['archive'] 
@@ -805,8 +861,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 }
 
                 if (b.type === 'leave_approval_confirmed_fp') {
-                    // تأكيد موافقة مدير القسم لوحدة البصمة والإدارة
-                    if (isAdminStationeryStaff || isExecutiveLeadership || currentRole === 'admin' || currentRole === 'programmer') {
+                    // تأكيد موافقة مدير القسم لوحدة البصمة والإدارة (حصراً إذا كان إشعار البصمة أو الإجازات مفعلاً)
+                    const isFpNotifEnabled = isNotificationEnabledForKeys(['u_fingerprint', 'fp_leaves', 'fp_morning_status', 'admin_and_it']);
+                    if (isFpNotifEnabled && (isAdminStationeryStaff || isExecutiveLeadership || currentRole === 'admin' || currentRole === 'programmer')) {
                         bNotifs.push({
                             id: `notif_leave_fp_${b.id}`,
                             type: 'leave_approval_fp',
@@ -822,9 +879,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 }
 
                 if (b.type === 'leave_approval_division_copy') {
-                    // نسخة الشعبة المعنية بالموافقة ضمن الموقف الصباحي
+                    // نسخة الشعبة المعنية بالموافقة ضمن الموقف الصباحي (حصراً إذا كان إشعار الموقف الصباحي أو الإجازات مفعلاً للشعبة)
+                    const divDeptKey = getDivisionKeyFromWorkplace(b.department);
+                    const isDivNotifEnabled = isNotificationEnabledForKeys([
+                        'morning_status', 
+                        'fp_leaves', 
+                        'leaves', 
+                        `${divDeptKey}_morning_status`,
+                        `${divDeptKey}_follow_up`
+                    ]);
                     const isConcernedStaff = currentRole === 'admin' || currentRole === 'programmer' || userDepts.some(d => isSameDepartment(d, b.department)) || (b.department && userDept && (userDept.includes(b.department) || b.department.includes(userDept)));
-                    if (isConcernedStaff) {
+                    if (isDivNotifEnabled && isConcernedStaff) {
                         bNotifs.push({
                             id: `notif_leave_div_${b.id}`,
                             type: 'leave_approval_division',
@@ -840,8 +905,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 }
 
                 if (b.type === 'stationery') {
-                    // إذا كان المستخدم من كوادر شعبة الإدارة والحاسبة المسؤولة عن التجهيز
-                    if (isAdminStationeryStaff) {
+                    // إذا كان المستخدم من كوادر شعبة الإدارة والحاسبة المسؤولة عن التجهيز (ومفعل له إشعار الاحتياجات)
+                    const isAdminStationeryNotif = isNotificationEnabledForKeys(['admin_stationery', 'stationery', 'u_papers', 'admin_and_it']);
+                    if (isAdminStationeryStaff && isAdminStationeryNotif) {
                         bNotifs.push({
                             id: `broadcast_stationery_${b.id}`,
                             type: 'broadcast',
@@ -855,47 +921,54 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                             dept: b.department || 'الإدارة'
                         });
                     } else if (!isExecutiveLeadership && userDepts.some(d => d && (d === b.department || b.department?.includes(d) || d.includes(b.department)))) {
-                        // إشعار لموظفي الشعبة صاحبة الطلب عند التحديث
-                        const statusText = b.status === 'completed' ? 'تم تجهيز وتسليم الطلب ✅' : b.status === 'in_progress' ? 'الطلب قيد التدقيق والتجهيز ⏳' : 'طلب احتياجات مسجل';
-                        bNotifs.push({
-                            id: `broadcast_stationery_dept_${b.id}_${b.status || 'new'}`,
-                            type: 'broadcast',
-                            broadcastType: 'stationery',
-                            tab: 'stationery',
-                            targetUrl: '',
-                            title: statusText,
-                            message: `طلبكم: "${b.title}" ${b.adminNotes ? `- ملاحظات: ${b.adminNotes}` : ''}`,
-                            timestamp: (b.adminUpdatedAt?.seconds || b.timestamp.seconds) * 1000,
-                            dept: b.department
-                        });
+                        // إشعار لموظفي الشعبة صاحبة الطلب عند التحديث (إذا كان الإشعار مفعلاً لشعبتهم)
+                        const isDeptStationeryNotif = isNotificationEnabledForKeys(['stationery', 'admin_stationery', `${getDivisionKeyFromWorkplace(b.department)}_stationery`]);
+                        if (isDeptStationeryNotif) {
+                            const statusText = b.status === 'completed' ? 'تم تجهيز وتسليم الطلب ✅' : b.status === 'in_progress' ? 'الطلب قيد التدقيق والتجهيز ⏳' : 'طلب احتياجات مسجل';
+                            bNotifs.push({
+                                id: `broadcast_stationery_dept_${b.id}_${b.status || 'new'}`,
+                                type: 'broadcast',
+                                broadcastType: 'stationery',
+                                tab: 'stationery',
+                                targetUrl: '',
+                                title: statusText,
+                                message: `طلبكم: "${b.title}" ${b.adminNotes ? `- ملاحظات: ${b.adminNotes}` : ''}`,
+                                timestamp: (b.adminUpdatedAt?.seconds || b.timestamp.seconds) * 1000,
+                                dept: b.department
+                            });
+                        }
                     }
                     return;
                 }
 
-                // بقية الأنواع: forms و circulars
+                // بقية الأنواع: forms و circulars (حصراً عند تفعيل إشعار الاستمارات أو التعاميم)
                 if (currentRole === 'admin' || !b.department || b.department === 'الكل' || userDepts.includes(b.department)) {
-                    const typeName = b.type === 'form' ? 'طلب ملء معلومات' : 'تعميم إداري';
-                    const tabName = b.type === 'form' ? 'forms' : 'instructions_circulars';
-                    bNotifs.push({
-                        id: `broadcast_${b.id}`,
-                        type: 'broadcast',
-                        broadcastType: b.type,
-                        tab: tabName,
-                        title: `إعلان جديد: ${typeName}`,
-                        message: `${b.title}`,
-                        timestamp: b.timestamp.seconds * 1000
-                    });
+                    const isForm = b.type === 'form';
+                    const notifKeys = isForm ? ['forms', 'admin_forms', 'director_forms'] : ['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars'];
+                    if (isNotificationEnabledForKeys(notifKeys)) {
+                        const typeName = isForm ? 'طلب ملء معلومات' : 'تعميم إداري';
+                        const tabName = isForm ? 'forms' : 'instructions_circulars';
+                        bNotifs.push({
+                            id: `broadcast_${b.id}`,
+                            type: 'broadcast',
+                            broadcastType: b.type,
+                            tab: tabName,
+                            title: `إعلان جديد: ${typeName}`,
+                            message: `${b.title}`,
+                            timestamp: b.timestamp.seconds * 1000
+                        });
+                    }
                 }
             });
 
             setBroadcastNotifs(bNotifs);
         }, (err) => console.warn('DashboardLayout broadcasts snapshot notice:', err?.message));
 
-        // Listen for Inquiries (استعلامات) Unread Notes
+        // Listen for Inquiries (استعلامات) Unread Notes (حصراً عند تفعيل إشعار الاستعلامات في الصلاحيات)
         const qInquiries = query(collection(db, 'admin_inquiries'), where('hasUnreadNotes', '==', true));
         const unsubInquiries = onSnapshot(qInquiries, (snap) => {
-            const hasInqPerm = currentRole === 'admin' || dbUserData?.permissions?.['central_follow_up'] || profile?.permissions?.['central_follow_up'];
-            if (!hasInqPerm) {
+            const hasInqNotif = isNotificationEnabledForKeys(['inquiries', 'central_inquiries', 'central_follow_up']);
+            if (!hasInqNotif) {
                 setInquiryNotifs([]);
                 return;
             }
@@ -913,11 +986,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             setInquiryNotifs(inqNotifs);
         }, (err) => console.warn('DashboardLayout inquiries snapshot notice:', err?.message));
 
-        // Listen for Ban/Lift Ban (منع ورفع منع) Recent Entries
+        // Listen for Ban/Lift Ban (منع ورفع منع) Recent Entries (حصراً عند تفعيل إشعار منع ورفع المنع)
         const qBanLifts = query(collection(db, 'private_transport_ban_lifts'), orderBy('timestamp', 'desc'), limit(5));
         const unsubBanLifts = onSnapshot(qBanLifts, (snap) => {
-            const hasBanLiftPerm = currentRole === 'admin' || dbUserData?.permissions?.['private_transport_ban_lift'] || profile?.permissions?.['private_transport_ban_lift'] || dbUserData?.permissions?.['private_transport'] || profile?.permissions?.['private_transport'];
-            if (!hasBanLiftPerm) {
+            const hasBanLiftNotif = isNotificationEnabledForKeys(['private_transport_ban_lift', 'unit_bans', 'private_transport']);
+            if (!hasBanLiftNotif) {
                 setBanLiftNotifs([]);
                 return;
             }
@@ -944,14 +1017,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             try { unsubBanLifts(); } catch {}
         };
     } catch (e) {}
-  }, [user]);
+  }, [user, isNotificationEnabledForKeys]);
 
   // استماع ومتابعة دورة الـ 10 أيام للجان قيد الإنجاز (حصراً لموظفي وحدة اللجان بشعبة اللوجستية عند تفعيل الإشعار لهم)
   useEffect(() => {
     if (!user) return;
-    const perms = dbUserData?.permissions || profile?.permissions || {};
-    const notifs = dbUserData?.notifications || profile?.notifications || {};
-    const userDept = (dbUserData?.department || profile?.department || user?.department || '').trim();
     
     // استثناء مدير القسم والإدارة العليا نهائياً من إشعار اللجان الدوري
     if (['department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || isExecutiveMarginRole(currentRole)) {
@@ -959,14 +1029,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    const perms = dbUserData?.permissions || profile?.permissions || {};
+    const userDept = (dbUserData?.department || profile?.department || user?.department || '').trim();
     const isLogisticsStaff = isSameDepartment(userDept, 'شعبة المتابعة اللوجستية') || isSameDepartment(userDept, 'اللوجستية');
-    const isNotificationEnabled = Boolean(
-      notifs['committees'] || 
-      notifs['committees_alert'] || 
-      perms['committees_alert'] === true || 
-      perms['committees_alert'] === 'view' || 
-      perms['committees_alert'] === 'edit'
-    );
+
+    const isNotificationEnabled = isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees']);
+    if (!isNotificationEnabled) {
+      setCommitteesNotifs([]);
+      return;
+    }
     const hasCommitteesPerm = perms['committees'] === 'view' || perms['committees'] === 'edit' || perms['committees'] === true;
 
     if (!isNotificationEnabled || (!isLogisticsStaff && currentRole !== 'programmer') || (!hasCommitteesPerm && currentRole !== 'programmer')) {
@@ -1024,7 +1095,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       });
       return () => unsub();
     } catch (e) {}
-  }, [user, dbUserData, profile, currentRole]);
+  }, [user, dbUserData, profile, currentRole, isNotificationEnabledForKeys]);
 
   // ===== INBOX LOGIC =====
 
