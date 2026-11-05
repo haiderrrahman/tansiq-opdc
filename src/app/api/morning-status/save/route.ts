@@ -480,6 +480,12 @@ export async function POST(req: NextRequest) {
       await clientSetDoc(clientDoc(clientDb, branchColName, docId), payload, { merge: true }).catch(() => {});
       await clientSetDoc(clientDoc(clientDb, `${branchPrefix}_daily_morning_status`, docId), payload, { merge: true }).catch(() => {});
       await clientSetDoc(clientDoc(clientDb, 'daily_morning_status', docId), payload, { merge: true }).catch(() => {});
+      // المسار الموحد الدائم: daily_morning_status/{date}/departments/{id}
+      await clientSetDoc(
+        clientDoc(clientDb, 'daily_morning_status', statusData.date, 'departments', canonicalDeptId),
+        payload,
+        { merge: true }
+      ).catch(() => {});
       await clientSetDoc(
         clientDoc(clientDb, 'central_employee_records', `division_morning_status_${docId}`),
         {
@@ -834,6 +840,11 @@ export async function GET(req: NextRequest) {
       }
 
       try {
+        const uSnap = await clientGetDoc(clientDoc(clientDb, 'daily_morning_status', date, 'departments', canonicalDeptId));
+        if (uSnap.exists()) best = pickNewerStatus(best, serializeMorningDoc(uSnap));
+      } catch (_) {}
+
+      try {
         const hubClientSnap = await clientGetDoc(
           clientDoc(clientDb, 'developer_chats', '__morning_status_hub__', 'messages', docId)
         );
@@ -930,6 +941,12 @@ export async function GET(req: NextRequest) {
           } catch (_) {}
         }
       }
+
+      // 2.5 المسار الموحد الدائم: daily_morning_status/{date}/departments
+      try {
+        const uSnap = await clientGetDocs(clientCollection(clientDb, 'daily_morning_status', date, 'departments'));
+        uSnap.docs.forEach((d) => addCandidate(d));
+      } catch (_) {}
 
       // 3. من قناة المزامنة المفتوحة developer_chats/__morning_status_hub__/messages عبر Client SDK
       await Promise.all(

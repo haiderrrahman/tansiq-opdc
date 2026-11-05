@@ -241,46 +241,15 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
     const [showPrintModal, setShowPrintModal] = useState(false);
     const [selectedDetailItem, setSelectedDetailItem] = useState<{ type: 'tanker' | 'gprs', data: any } | null>(null);
 
-    // ── 1. Real-time Firebase Sync with Auto-Seed ──
+    // ── 1. Real-time Firebase Sync (قراءة فقط: لا كتابة بيانات افتراضية تلقائية عند التحميل) ──
     useEffect(() => {
-        const unsubTankers = onSnapshot(collection(db, 'logistics_tankers_systems'), async (snap) => {
-            if (snap.empty && !isSeeding) {
-                setIsSeeding(true);
-                try {
-                    for (const item of INITIAL_TANKERS_SEED) {
-                        await addDoc(collection(db, 'logistics_tankers_systems'), {
-                            ...item,
-                            timestamp: serverTimestamp(),
-                            createdAt: new Date().toISOString()
-                        });
-                    }
-                } catch (e) {
-                    console.error("Error seeding tankers data:", e);
-                } finally {
-                    setIsSeeding(false);
-                }
-            } else {
-                setTankersList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-            }
-        });
+        const unsubTankers = onSnapshot(collection(db, 'logistics_tankers_systems'), (snap) => {
+            setTankersList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        }, (err) => console.warn('tankers systems listener:', err?.message));
 
-        const unsubGprs = onSnapshot(collection(db, 'logistics_gprs_tracking'), async (snap) => {
-            if (snap.empty && !isSeeding) {
-                try {
-                    for (const item of INITIAL_GPRS_SEED) {
-                        await addDoc(collection(db, 'logistics_gprs_tracking'), {
-                            ...item,
-                            timestamp: serverTimestamp(),
-                            createdAt: new Date().toISOString()
-                        });
-                    }
-                } catch (e) {
-                    console.error("Error seeding GPRS data:", e);
-                }
-            } else {
-                setGprsList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-            }
-        });
+        const unsubGprs = onSnapshot(collection(db, 'logistics_gprs_tracking'), (snap) => {
+            setGprsList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        }, (err) => console.warn('gprs listener:', err?.message));
 
         return () => {
             unsubTankers();

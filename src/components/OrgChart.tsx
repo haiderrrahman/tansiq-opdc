@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { logActivityEvent } from '@/lib/activityLog';
 import { 
   Building, GitBranch, Users, Download, ZoomIn, ZoomOut, RotateCcw, 
   Search, ShieldCheck, Printer, Check, Monitor, Target, Truck, Car, MapPin, Package, 
@@ -377,6 +378,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
             updatedBy: updaterName
           });
           globalShowAlert("تم حفظ وتحديث الهيكلية التنظيمية بنجاح", "success");
+          logActivityEvent({ action: 'تحديث الهيكلية التنظيمية', module: 'الهيكلية', details: 'حفظ تعديلات الهيكل التنظيمي', performedBy: profile || user });
         } catch (directErr: any) {
           const isDirectQuota = String(directErr?.message || '').toLowerCase().includes('quota') || String(directErr?.message || '').includes('resource_exhausted') || String(directErr?.message || '').includes('8');
           if (isDirectQuota) {

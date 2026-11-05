@@ -872,6 +872,34 @@ export async function syncStaffMemberChange(
       status === 'متقاعد' || status === 'منقول' || status === 'منفصل' || status === 'مستقيل' || status === 'إنهاء خدمة' || status === 'مفصول';
     const isTransferred = isOutOfCadre;
 
+    // مرآة فورية دائمة في employee_records لتعديل الملاك (الاسم، المنصب، الوحدة، الصفة) - تُكتب مباشرة في السحابة
+    try {
+      const profileKey = normalizeArabic(cleanName).replace(/\s+/g, '_') || String(staffMember.id || 'unknown');
+      const profileFields: Record<string, any> = {
+        type: 'staff_profile',
+        subType: 'roster_profile',
+        employeeId: staffMember.id || official?.id || profileKey,
+        employeeName: rawName,
+        name: rawName,
+        jobTitle: staffMember.jobTitle ?? official?.jobTitle ?? '',
+        position: staffMember.position ?? official?.position ?? '',
+        education: staffMember.education ?? official?.education ?? '',
+        department: staffMember.department || '',
+        unit: staffMember.unit ?? official?.unit ?? '',
+        employmentStatus: staffMember.employmentStatus || (isTransferred ? 'منقول' : 'مستمر'),
+        employmentType: staffMember.employmentType || 'ملاك',
+        fingerprintNumber: staffMember.fingerprintNumber || '',
+        isActive: !isTransferred,
+        isTransferred,
+        updatedAt: new Date().toISOString(),
+        serverUpdatedAt: serverTimestamp(),
+      };
+      Object.keys(profileFields).forEach((k) => profileFields[k] === undefined && delete profileFields[k]);
+      await setDoc(doc(db, 'employee_records', `staff_profile_${profileKey}`), profileFields, { merge: true });
+    } catch (profileErr) {
+      console.warn('employee_records roster mirror notice:', profileErr);
+    }
+
     // Check if employee is designated as branch manager
     const pos = staffMember.position || official?.position || '';
     const isProg = isProgrammerRole(staffMember);

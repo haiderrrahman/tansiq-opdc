@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { logActivityEvent } from '@/lib/activityLog';
 import { db } from '@/lib/firebase';
 import { collection, doc, onSnapshot, addDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { Users, Plus, Search, FileText, Printer, Trash2, Edit, CheckCircle2, Clock, AlertCircle, Paperclip, X, ChevronRight } from 'lucide-react';
@@ -313,8 +314,10 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                       
                       if (isEditing) {
                           await updateDoc(doc(db, 'committees', selectedCommittee.id), payload);
+                          logActivityEvent({ action: 'تعديل لجنة', module: 'اللجان', details: String((payload as any).name || (payload as any).subject || selectedCommittee.id) });
                       } else {
                           await addDoc(collection(db, 'committees'), payload);
+                          logActivityEvent({ action: 'إضافة لجنة', module: 'اللجان', details: String((payload as any).name || (payload as any).subject || '') });
                       }
                       setShowCommitteeForm(false);
                   }} className="p-6 space-y-5 max-h-[75vh] overflow-y-auto custom-scrollbar">
@@ -393,6 +396,7 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                       await addDoc(collection(db, `committees/${selectedCommittee.id}/actions`), payload);
                       // تحديث الـ latestAction في اللجنة الرئيسية للطباعة
                       await updateDoc(doc(db, 'committees', selectedCommittee.id), { latestAction: payload });
+                      logActivityEvent({ action: 'إضافة إجراء على لجنة', module: 'اللجان', details: String(selectedCommittee.id) });
                       setShowActionForm(false);
                   }} className="p-6 space-y-5 max-h-[75vh] overflow-y-auto custom-scrollbar">
                      

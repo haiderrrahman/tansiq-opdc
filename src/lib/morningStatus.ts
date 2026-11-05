@@ -179,6 +179,21 @@ export const MORNING_STATUS_DIVISIONS: MorningDivisionDef[] = [
 ];
 
 /**
+ * المسار الموحد والدائم لكافة المواقف الصباحية:
+ * daily_morning_status/{YYYY-MM-DD}/departments/{department_id}
+ */
+export function unifiedDateDocRef(date: string) {
+  return doc(db, 'daily_morning_status', date);
+}
+export function unifiedDeptDocRef(date: string, departmentId: string) {
+  const div = findMorningDivision(departmentId);
+  return doc(db, 'daily_morning_status', date, 'departments', div ? div.id : departmentId);
+}
+export function unifiedDeptCollectionRef(date: string) {
+  return collection(db, 'daily_morning_status', date, 'departments');
+}
+
+/**
  * إرجاع تاريخ اليوم بصيغة YYYY-MM-DD بالتوقيت المحلي العراقي
  */
 export function getTodayDateString(): string {
@@ -674,27 +689,28 @@ export async function saveDivisionMorningStatus(
     } catch (_) {}
   })();
 
+  // المسار الموحد الدائم: daily_morning_status/{YYYY-MM-DD}/departments/{department_id}
+  const unifiedWrite = Promise.race([
+    Promise.all([
+      setDoc(unifiedDeptDocRef(statusData.date, canonicalDeptId), firestorePayload, { merge: true }),
+      setDoc(unifiedDateDocRef(statusData.date), { date: statusData.date, updatedAt: nowIso, lastDepartmentId: canonicalDeptId }, { merge: true }),
+    ]),
+    new Promise<null>((r) => setTimeout(() => r(null), 5000)),
+  ]);
+
+  // مسارات ثانوية للتوافق مع سجل العمليات وملفات الموظفين (لا تعتمد عليها وحدة البصمة)
   const primaryWrites: Promise<any>[] = [
+    unifiedWrite,
     serverPostPromise,
-    setDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId), firestorePayload, { merge: true }),
-    setDoc(doc(db, 'daily_morning_status', docId), firestorePayload, { merge: true }),
-    setDoc(doc(db, branchColName, docId), firestorePayload, { merge: true }),
-    setDoc(doc(db, `${prefix}_daily_morning_status`, docId), firestorePayload, { merge: true }).catch(() => {}),
+    setDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId), firestorePayload, { merge: true }).catch(() => {}),
     setDoc(doc(db, 'central_employee_records', centralDivDocId), centralDivPayload, { merge: true }).catch(() => {}),
     setDoc(doc(db, 'employee_records', centralDivDocId), centralDivPayload, { merge: true }).catch(() => {}),
   ];
 
-  // حفظ الوثيقة تحت المعرفات البديلة للشعبة لضمان التقاطها فورياً أياً كان المعرف المستخدم
-  for (const aId of aliasDocIds) {
-    if (aId !== docId) {
-      primaryWrites.push(
-        setDoc(doc(db, 'daily_morning_status', aId), firestorePayload, { merge: true }).catch(() => {}),
-        setDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', aId), firestorePayload, { merge: true }).catch(() => {})
-      );
-    }
+  const writeResults = await Promise.allSettled(primaryWrites);
+  if (writeResults[0].status === 'rejected') {
+    throw new Error('تعذر حفظ الموقف الصباحي في السحابة: ' + String((writeResults[0] as any).reason?.message || ''));
   }
-
-  await Promise.allSettled(primaryWrites);
 
   // ب) إطلاق التحديث الفوري الموضعي وعبر النوافذ المفتوحة فوراً (0ms)
   if (typeof window !== 'undefined') {
@@ -1191,53 +1207,6 @@ export function listenDailyMorningStatus(
         }
       } catch {}
 
-      // ج) فحص مباشر عبر Firestore client getDoc للوثائق الفردية للشعب الـ 10
-      try {
-        await Promise.all(
-          MORNING_STATUS_DIVISIONS.map(async (div) => {
-            const specificDocId = `${date}_${div.id}`;
-            const branchPrefix = getDepartmentMorningCollectionPrefix(div.id);
-            const tryKeys = [specificDocId];
-            if (div.id === 'performance') tryKeys.push(`${date}_quality`, `${date}_indep-quality`);
-            if (div.id === 'director_office') tryKeys.push(`${date}_office_unit`, `${date}_office-unit`);
-            if (div.id === 'private_transport') tryKeys.push(`${date}_private-transport`);
-            if (div.id === 'middle_euphrates') tryKeys.push(`${date}_middle-euphrates`);
-
-            for (const tk of tryKeys) {
-              try {
-                const rootSnap = await getDoc(doc(db, 'daily_morning_status', tk));
-                if (rootSnap.exists()) {
-                  if (storeStatus(rootSnap.data(), div.id)) anyUpdated = true;
-                  break;
-                }
-              } catch (_) {}
-              try {
-                const hubSnap = await getDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', tk));
-                if (hubSnap.exists()) {
-                  if (storeStatus(hubSnap.data(), div.id)) anyUpdated = true;
-                  break;
-                }
-              } catch (_) {}
-              try {
-                const branchSnap = await getDoc(doc(db, `${branchPrefix}_morning_status`, tk));
-                if (branchSnap.exists()) {
-                  if (storeStatus(branchSnap.data(), div.id)) anyUpdated = true;
-                  break;
-                }
-              } catch (_) {}
-              try {
-                const centralSnap = await getDoc(doc(db, 'central_employee_records', `division_morning_status_${tk}`));
-                if (centralSnap.exists()) {
-                  const raw = centralSnap.data() as any;
-                  if (storeStatus(raw?.statusData || raw, div.id)) anyUpdated = true;
-                  break;
-                }
-              } catch (_) {}
-            }
-          })
-        );
-      } catch (_) {}
-
       if (anyUpdated && !isCancelled) {
         notify();
       }
@@ -1381,80 +1350,23 @@ export function listenDailyMorningStatus(
     unsubs.push(unsubDaily);
   } catch (_) {}
 
-  // 6. الاستماع المباشر لوثائق الشعب الـ 10 الفردية (بدون أي استعلامات مركبة ولا متطلبات فهارس)
-  for (const div of MORNING_STATUS_DIVISIONS) {
-    const specificDocId = `${date}_${div.id}`;
-    const branchPrefix = getDepartmentMorningCollectionPrefix(div.id);
-
-    // أ) وثيقة الشعبة في __morning_status_hub__
-    try {
-      const unsubHubDoc = onSnapshot(
-        doc(db, 'developer_chats', '__morning_status_hub__', 'messages', specificDocId),
-        (docSnap) => {
-          if (docSnap.exists()) {
-            const data = docSnap.data() as DivisionMorningStatus;
-            if (data && storeStatus({ ...data, id: docSnap.id }, div.id)) {
-              notify();
-            }
-          }
-        },
-        () => {}
-      );
-      unsubs.push(unsubHubDoc);
-    } catch (_) {}
-
-    // ب) وثيقة الشعبة في daily_morning_status
-    try {
-      const unsubRootDoc = onSnapshot(
-        doc(db, 'daily_morning_status', specificDocId),
-        (docSnap) => {
-          if (docSnap.exists()) {
-            const data = docSnap.data() as DivisionMorningStatus;
-            if (data && storeStatus({ ...data, id: docSnap.id }, div.id)) {
-              notify();
-            }
-          }
-        },
-        () => {}
-      );
-      unsubs.push(unsubRootDoc);
-    } catch (_) {}
-
-    // ج) وثيقة الشعبة في central_employee_records
-    try {
-      const unsubCentralDoc = onSnapshot(
-        doc(db, 'central_employee_records', `division_morning_status_${specificDocId}`),
-        (docSnap) => {
-          if (docSnap.exists()) {
-            const raw = docSnap.data() as any;
-            const data = (raw?.statusData || raw) as DivisionMorningStatus;
-            if (data && storeStatus({ ...data, id: specificDocId }, div.id)) {
-              notify();
-            }
-          }
-        },
-        () => {}
-      );
-      unsubs.push(unsubCentralDoc);
-    } catch (_) {}
-
-    // د) وثيقة الشعبة في مجموعة الفرع المباشرة
-    try {
-      const unsubBranchDoc = onSnapshot(
-        doc(db, `${branchPrefix}_morning_status`, specificDocId),
-        (docSnap) => {
-          if (docSnap.exists()) {
-            const data = docSnap.data() as DivisionMorningStatus;
-            if (data && storeStatus({ ...data, id: docSnap.id }, div.id)) {
-              notify();
-            }
-          }
-        },
-        () => {}
-      );
-      unsubs.push(unsubBranchDoc);
-    } catch (_) {}
-  }
+  // 6. المسار الموحد الدائم: onSnapshot مباشر على daily_morning_status/{date}/departments
+  try {
+    const unsubUnified = onSnapshot(
+      unifiedDeptCollectionRef(date),
+      (snapshot) => {
+        let changed = false;
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (!data) return;
+          if (storeStatus({ ...data, date: data.date || date }, docSnap.id)) changed = true;
+        });
+        if (changed) notify();
+      },
+      (err) => console.warn('Unified morning status listener error:', err?.message)
+    );
+    unsubs.push(unsubUnified);
+  } catch (_) {}
 
   return () => {
     isCancelled = true;
@@ -1508,8 +1420,8 @@ export function listenDivisionMorningStatus(
         departmentName: localStatus.departmentName || (matchedDiv ? matchedDiv.name : canonicalDeptId),
         isSubmitted: true,
       }));
-      // 1. رفع إلى قناة المزامنة اللحظية المفتوحة __morning_status_hub__
-      await setDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId), clean, { merge: true }).catch(() => {});
+      // 1. رفع إلى المسار الموحد الدائم daily_morning_status/{date}/departments/{id}
+      await setDoc(unifiedDeptDocRef(date, canonicalDeptId), clean, { merge: true }).catch(() => {});
       // 2. رفع إلى Firebase Storage
       try {
         const fileRef = storageRef(storage, `public/morning_status/${date}/${canonicalDeptId}.json`);
@@ -1601,48 +1513,37 @@ export function listenDivisionMorningStatus(
     applyResolved(liveData);
   };
 
-  // 3. الاستماع المباشر لقناة المزامنة المفتوحة __morning_status_hub__
+  // 3. المسار الموحد الدائم: onSnapshot مباشر على daily_morning_status/{date}/departments/{id}
   try {
-    const hubUnsub = onSnapshot(
-      doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId),
+    const unifiedUnsub = onSnapshot(
+      unifiedDeptDocRef(date, canonicalDeptId),
       (snap) => handleDocSnap(snap),
-      () => {}
+      (err) => console.warn(`Unified division listener ${canonicalDeptId} notice:`, err?.message)
     );
-    unsubs.push(hubUnsub);
+    unsubs.push(unifiedUnsub);
   } catch (_) {}
 
-  // 4. الاستماع إلى مجموعة الشعبة المباشرة
-  try {
-    const branchUnsub = onSnapshot(doc(db, branchColName, docId), (snap) => {
-      handleDocSnap(snap);
-    }, () => {});
-    unsubs.push(branchUnsub);
-  } catch (_) {}
-
-  // 5. الاستماع للمجموعة المركزية daily_morning_status
-  try {
-    const rootUnsub = onSnapshot(doc(db, 'daily_morning_status', docId), (snap) => {
-      handleDocSnap(snap);
-    }, (err) => {
-      console.warn(`Firestore onSnapshot root division ${canonicalDeptId} notice:`, err?.message);
-    });
-    unsubs.push(rootUnsub);
-  } catch (_) {}
-
-  // 6. الاستماع إلى central_employee_records و employee_records
-  try {
-    const centralUnsub = onSnapshot(doc(db, 'central_employee_records', `division_morning_status_${docId}`), (snap) => {
-      handleDocSnap(snap);
-    }, () => {});
-    unsubs.push(centralUnsub);
-  } catch (_) {}
-
-  try {
-    const empUnsub = onSnapshot(doc(db, 'employee_records', `division_morning_status_${docId}`), (snap) => {
-      handleDocSnap(snap);
-    }, () => {});
-    unsubs.push(empUnsub);
-  } catch (_) {}
+  // 4. قراءة لمرة واحدة من المسارات القديمة لترحيل أي موقف سابق إلى المسار الموحد
+  (async () => {
+    for (const legacy of [
+      doc(db, 'daily_morning_status', docId),
+      doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId),
+      doc(db, branchColName, docId),
+    ]) {
+      try {
+        const snap = await getDoc(legacy);
+        if (snap.exists() && !isCancelled) {
+          handleDocSnap(snap);
+          const raw: any = snap.data();
+          const data = raw?.statusData || raw;
+          if (Array.isArray(data?.records) && data.records.length > 0) {
+            setDoc(unifiedDeptDocRef(date, canonicalDeptId), JSON.parse(JSON.stringify({ ...data, id: docId, date, departmentId: canonicalDeptId })), { merge: true }).catch(() => {});
+          }
+          break;
+        }
+      } catch (_) {}
+    }
+  })();
 
   return () => {
     isCancelled = true;
@@ -1663,6 +1564,10 @@ export async function getDivisionMorningStatus(
   const canonicalDeptId = matchedDiv ? matchedDiv.id : departmentId;
   const docId = `${date}_${canonicalDeptId}`;
   const prefix = getDepartmentMorningCollectionPrefix(canonicalDeptId);
+  try {
+    const uSnap = await getDoc(unifiedDeptDocRef(date, canonicalDeptId));
+    if (uSnap.exists()) return uSnap.data() as DivisionMorningStatus;
+  } catch (_) {}
   try {
     const hubSnap = await getDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId));
     if (hubSnap.exists()) {

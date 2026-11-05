@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { logActivityEvent } from '@/lib/activityLog';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc, query, where, getDocs, writeBatch } from 'firebase/firestore';
 import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown, ArrowRight, Building2, Fuel, Gauge, CheckCircle2 } from 'lucide-react';
@@ -468,6 +469,7 @@ export default function GeneratorsTab({ dbUser }: any) {
                e.preventDefault(); const form = e.target;
                const payload = { province: form.province.value, month: genMonthFilter, registeredCount: form.registeredCount.value, suppliedCount: form.suppliedCount.value, totalCapacityKV: form.totalCapacityKV.value, allocatedQuantity: form.allocatedQuantity.value, totalSuppliedActualLiters: form.totalSuppliedActualLiters.value, registeredGasOilActual: form.registeredGasOilActual.value, notes: form.notes?.value || '', timestamp: serverTimestamp() };
                if(editingItem) await updateDoc(doc(db, 'generator_reports', editingItem.id), payload); else await addDoc(collection(db, 'generator_reports'), payload);
+               logActivityEvent({ action: editingItem ? 'تعديل إحصائية المولدات' : 'إضافة إحصائية المولدات', module: 'المولدات', details: `محافظة ${payload.province} - شهر ${payload.month}`, department: 'الشعبة اللوجستية' });
                setShowGenForm(false);
             }}>
                <div className="grid grid-cols-2 sm:grid-cols-2 gap-4">

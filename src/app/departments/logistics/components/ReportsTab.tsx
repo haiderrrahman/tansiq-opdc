@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { logActivityEvent } from '@/lib/activityLog';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc, query, orderBy, getDocs, where, writeBatch } from 'firebase/firestore';
 import { FileText, Plus, Trash2, Edit, X, Printer, Paperclip, Download, Upload, FileDown, ArrowRight, CheckCircle2, Clock, AlertTriangle, Search, Filter } from 'lucide-react';
@@ -662,9 +663,11 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
                 try {
                   if (editingItem) {
                     await updateDoc(doc(db, 'official_reports', editingItem.id), payload);
+                    logActivityEvent({ action: 'تعديل تقرير رسمي', module: 'التقارير', details: String((payload as any).title || (payload as any).subject || editingItem.id), department: 'الشعبة اللوجستية' });
                     globalShowAlert('تم تحديث التقرير بنجاح', 'success');
                   } else {
                     await addDoc(collection(db, 'official_reports'), payload);
+                    logActivityEvent({ action: 'إضافة تقرير رسمي', module: 'التقارير', details: String((payload as any).title || (payload as any).subject || ''), department: 'الشعبة اللوجستية' });
                     globalShowAlert('تمت إضافة التقرير بنجاح', 'success');
                   }
                   setShowReportForm(false);

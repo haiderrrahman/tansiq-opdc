@@ -1,5 +1,6 @@
 "use client";
 import { Send, Mail, PenTool, ClipboardList, BookOpen, FileText, Plus, Printer, Search, CheckCircle2, Clock, AlertTriangle, X, Trash2, Edit } from 'lucide-react';
+import { logActivityEvent } from '@/lib/activityLog';
 
 
 import React, { useState, useMemo, useRef, Suspense } from 'react';
@@ -157,8 +158,10 @@ function ReportsContent() {
     try {
       if (editingItem?.id) {
         await updateDoc(doc(db, 'official_letters', editingItem.id), { ...data, updatedAt: serverTimestamp() });
+        logActivityEvent({ action: 'تعديل كتاب رسمي', module: 'الكتب الرسمية', details: String((data as any).subject || (data as any).title || editingItem.id), performedBy: profile || user });
       } else {
         await addDoc(collection(db, 'official_letters'), { ...data, createdBy: user?.uid, timestamp: serverTimestamp() });
+        logActivityEvent({ action: 'إضافة كتاب رسمي', module: 'الكتب الرسمية', details: String((data as any).subject || (data as any).title || ''), performedBy: profile || user });
       }
       setShowForm(false); setEditingItem(null);
     } catch { globalShowAlert('خطأ في الحفظ'); }

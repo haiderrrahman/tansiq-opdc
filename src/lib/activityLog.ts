@@ -282,7 +282,10 @@ export async function logActivity(
       action: action.trim(),
       activity: action.trim(),
       details: details ? details.trim() : '',
+      module: extra.module || category,
+      performedBy: userName,
       date: extra.date || todayDate,
+      timeWithSeconds: new Date().toLocaleTimeString('en-GB', { hour12: false }),
       createdAt: extra.createdAt || nowIso,
       updatedAt: nowIso,
     };
@@ -335,6 +338,29 @@ export async function logActivity(
   } catch (error) {
     console.warn('Activity log write notice:', error);
   }
+}
+
+/**
+ * الدالة المركزية الموحدة لتسجيل أي عملية حفظ/تعديل/إرسال في activity_logs
+ * logActivityEvent({ action, module, details, performedBy })
+ * performedBy: كائن المستخدم (أو اسمه كنص). تُسجَّل: اسم المستخدم، نوع العملية، القسم، والتاريخ والوقت بالثواني.
+ */
+export async function logActivityEvent(params: {
+  action: string;
+  module?: string;
+  details?: string;
+  performedBy?: ActivityUser | string | null;
+  department?: string;
+  extra?: Record<string, any>;
+}) {
+  const { action, module, details, performedBy, department, extra = {} } = params;
+  const user: ActivityUser | null =
+    typeof performedBy === 'string' ? { name: performedBy } : performedBy || null;
+  return logActivity(user, action, details, {
+    ...extra,
+    ...(module ? { module, category: extra.category || module } : {}),
+    ...(department ? { department } : {}),
+  });
 }
 
 /**
