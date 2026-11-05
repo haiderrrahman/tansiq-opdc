@@ -655,8 +655,8 @@ export async function saveDivisionMorningStatus(
     aliasDocIds.push(`${statusData.date}_middle-euphrates`);
   }
 
-  // إرسال مباشر وسريع لمسار الخادم API بالتوازي لضمان التغذية المركزية الفورية وتحديث الذاكرة
-  const serverPostPromise = (async () => {
+  // 1. إرسال موثوق وأساسي لمسار الخادم API (/api/morning-status/save) بصلاحيات firebase-admin الإدارية الكاملة
+  const sendToServerApi = async (): Promise<{ ok: boolean; data?: any; error?: string }> => {
     try {
       let token = '';
       if (auth.currentUser) {
@@ -667,10 +667,14 @@ export async function saveDivisionMorningStatus(
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      await Promise.race([
-        fetch('/api/morning-status/save', {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
+
+      try {
+        const res = await fetch('/api/morning-status/save', {
           method: 'POST',
           headers,
+          signal: controller?.signal,
           body: JSON.stringify({
             docId,
             statusData: cleanPayload,
@@ -681,35 +685,61 @@ export async function saveDivisionMorningStatus(
               role: userProfile?.role || 'employee',
               department: userProfile?.department || '',
               unit: userProfile?.unit || '',
-            }
-          })
-        }),
-        new Promise<null>((r) => setTimeout(() => r(null), 1800))
-      ]);
-    } catch (_) {}
-  })();
+            },
+          }),
+        });
+        if (timeoutId) clearTimeout(timeoutId);
 
-  // المسار الموحد الدائم: daily_morning_status/{YYYY-MM-DD}/departments/{department_id}
-  const unifiedWrite = Promise.race([
-    Promise.all([
-      setDoc(unifiedDeptDocRef(statusData.date, canonicalDeptId), firestorePayload, { merge: true }),
-      setDoc(unifiedDateDocRef(statusData.date), { date: statusData.date, updatedAt: nowIso, lastDepartmentId: canonicalDeptId }, { merge: true }),
-    ]),
-    new Promise<null>((r) => setTimeout(() => r(null), 5000)),
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          return { ok: false, error: errJson.error || `HTTP ${res.status}` };
+        }
+        const data = await res.json().catch(() => ({ success: true }));
+        return { ok: true, data };
+      } catch (fetchErr: any) {
+        if (timeoutId) clearTimeout(timeoutId);
+        return { ok: false, error: fetchErr?.message || 'تعذر الاتصال بمسار الخادم' };
+      }
+    } catch (e: any) {
+      return { ok: false, error: e?.message || 'خطأ غير متوقع' };
+    }
+  };
+
+  // 2. بالتوازي: تنفيذ محاولات الحفظ المباشر من المتصفح (Client-side) مع احتواء أخطاء الصلاحيات
+  const clientWrites = Promise.allSettled([
+    setDoc(unifiedDeptDocRef(statusData.date, canonicalDeptId), firestorePayload, { merge: true }),
+    setDoc(unifiedDateDocRef(statusData.date), { date: statusData.date, updatedAt: nowIso, lastDepartmentId: canonicalDeptId }, { merge: true }),
+    setDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId), firestorePayload, { merge: true }),
+    setDoc(doc(db, 'central_employee_records', centralDivDocId), centralDivPayload, { merge: true }),
+    setDoc(doc(db, 'employee_records', centralDivDocId), centralDivPayload, { merge: true }),
   ]);
 
-  // مسارات ثانوية للتوافق مع سجل العمليات وملفات الموظفين (لا تعتمد عليها وحدة البصمة)
-  const primaryWrites: Promise<any>[] = [
-    unifiedWrite,
-    serverPostPromise,
-    setDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId), firestorePayload, { merge: true }).catch(() => {}),
-    setDoc(doc(db, 'central_employee_records', centralDivDocId), centralDivPayload, { merge: true }).catch(() => {}),
-    setDoc(doc(db, 'employee_records', centralDivDocId), centralDivPayload, { merge: true }).catch(() => {}),
-  ];
+  // ننتظر استجابة الخادم كمرجع أساسي، أو نجاح الكتابة المباشرة
+  const [serverResult, clientResults] = await Promise.all([
+    sendToServerApi(),
+    Promise.race([
+      clientWrites,
+      new Promise<any[]>((r) => setTimeout(() => r([]), 3500)),
+    ]),
+  ]);
 
-  const writeResults = await Promise.allSettled(primaryWrites);
-  if (writeResults[0].status === 'rejected') {
-    throw new Error('تعذر حفظ الموقف الصباحي في السحابة: ' + String((writeResults[0] as any).reason?.message || ''));
+  // التحقق: إذا نجح الخادم (مسار Admin SDK المضمون)، نعتبر الحفظ ناجحاً 100% ولا نتأثر بأي قيود للمتصفح
+  if (!serverResult.ok) {
+    const clientSuccess =
+      Array.isArray(clientResults) &&
+      clientResults.length > 0 &&
+      clientResults[0].status === 'fulfilled';
+
+    if (!clientSuccess) {
+      const clientErrMsg =
+        Array.isArray(clientResults) && clientResults[0]?.status === 'rejected'
+          ? (clientResults[0] as any).reason?.message
+          : '';
+      throw new Error(
+        'تعذر حفظ الموقف الصباحي في السحابة: ' +
+          (serverResult.error || clientErrMsg || 'يرجى التأكد من الصلاحيات والاتصال بالشبكة')
+      );
+    }
   }
 
   // ب) إطلاق التحديث الفوري الموضعي وعبر النوافذ المفتوحة فوراً (0ms)

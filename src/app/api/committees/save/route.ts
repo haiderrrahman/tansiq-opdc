@@ -137,6 +137,38 @@ export async function POST(req: NextRequest) {
         console.warn('clientDb committee save warning:', clientErr);
       }
 
+      // توثيق الإجراء في subcollection: committees/{docId}/actions
+      if (body.actionPayload) {
+        try {
+          if (adminDb) {
+            await adminDb.collection('committees').doc(docId).collection('actions').add({
+              ...body.actionPayload,
+              timestamp: FieldValue.serverTimestamp(),
+            }).catch(() => {});
+          }
+          await clientSetDoc(clientDoc(clientCollection(clientDb, 'committees', docId, 'actions')), {
+            ...body.actionPayload,
+            timestamp: new Date(),
+          }).catch(() => {});
+        } catch (_) {}
+      }
+
+      // توثيق الحدث في activity_logs
+      if (body.logActivity) {
+        try {
+          if (adminDb) {
+            await adminDb.collection('activity_logs').add({
+              ...body.logActivity,
+              timestamp: FieldValue.serverTimestamp(),
+            }).catch(() => {});
+          }
+          await clientSetDoc(clientDoc(clientCollection(clientDb, 'activity_logs')), {
+            ...body.logActivity,
+            timestamp: new Date(),
+          }).catch(() => {});
+        } catch (_) {}
+      }
+
       return NextResponse.json({ success: true, docId });
     }
 

@@ -437,8 +437,32 @@ export async function POST(req: NextRequest) {
           ...payload,
           updatedAt: FieldValue.serverTimestamp(),
         };
+        // 1. مسار الوثيقة التقليدي
         await adminDb.collection('daily_morning_status').doc(docId).set(adminPayload, { merge: true }).catch(() => {});
+        // 2. المسار الموحد الدائم: daily_morning_status/{YYYY-MM-DD}/departments/{department_id}
+        await adminDb
+          .collection('daily_morning_status')
+          .doc(statusData.date)
+          .collection('departments')
+          .doc(canonicalDeptId)
+          .set(adminPayload, { merge: true })
+          .catch(() => {});
+        // 3. وثيقة التاريخ الأب
+        await adminDb
+          .collection('daily_morning_status')
+          .doc(statusData.date)
+          .set(
+            {
+              date: statusData.date,
+              updatedAt: FieldValue.serverTimestamp(),
+              lastDepartmentId: canonicalDeptId,
+            },
+            { merge: true }
+          )
+          .catch(() => {});
+        // 4. مجموعات الشعب والمجاميع التاريخية
         await adminDb.collection(branchColName).doc(docId).set(adminPayload, { merge: true }).catch(() => {});
+        await adminDb.collection(`${branchPrefix}_daily_morning_status`).doc(docId).set(adminPayload, { merge: true }).catch(() => {});
         await adminDb
           .collection('central_employee_records')
           .doc(`division_morning_status_${docId}`)
@@ -486,6 +510,12 @@ export async function POST(req: NextRequest) {
         payload,
         { merge: true }
       ).catch(() => {});
+      // وثيقة التاريخ الأب
+      await clientSetDoc(
+        clientDoc(clientDb, 'daily_morning_status', statusData.date),
+        { date: statusData.date, updatedAt: nowIso, lastDepartmentId: canonicalDeptId },
+        { merge: true }
+      ).catch(() => {});
       await clientSetDoc(
         clientDoc(clientDb, 'central_employee_records', `division_morning_status_${docId}`),
         {
@@ -508,6 +538,64 @@ export async function POST(req: NextRequest) {
       ).catch(() => {});
     } catch (clientWriteErr) {
       console.warn('clientDb write notice:', clientWriteErr);
+    }
+
+    // 2.5 توثيق الحدث في سجل النشاطات activity_logs عبر مسار الخادم (Admin SDK و Client SDK)
+    try {
+      const isNew = !exists;
+      const modCount = Number(payload.modificationCount) || (isNew ? 0 : 1);
+      const actionTitle = isNew ? 'إرسال الموقف الصباحي للشعبة' : 'تعديل الموقف الصباحي للشعبة';
+      const statsSummary = `الكادر: ${records.length} موظفاً (حضور: ${presentCount}، إجازات: ${leaveCount}، مرضية: ${sickLeaveCount}، زمنية: ${timeOffCount}، استراحة: ${restCount}، غياب: ${absenceCount}، إيفاد: ${missionsCount})`;
+      const notesSummary = statusData.generalNotes ? ` - ملاحظات: ${statusData.generalNotes}` : '';
+      const detailsText = isNew
+        ? `تم اعتماد وإرسال الموقف الصباحي لشعبة (${canonicalDeptName}) لتاريخ (${statusData.date}). مدخل البيانات: (${actorName})، مسؤول الشعبة المعتمد: (${payload.submittedBy}) - ${statsSummary}${notesSummary}`
+        : `تم حفظ وتعديل الموقف الصباحي لشعبة (${canonicalDeptName}) لتاريخ (${statusData.date}) [تعديل رقم ${modCount}]. المعدل: (${actorName})، مسؤول الشعبة المعتمد: (${payload.submittedBy}) - ${statsSummary}${notesSummary}`;
+
+      const logRecord: Record<string, any> = {
+        action: actionTitle,
+        activity: actionTitle,
+        details: detailsText,
+        userName: actorName,
+        name: actorName,
+        performedBy: actorName,
+        department: canonicalDeptName,
+        departmentId: canonicalDeptId,
+        category: 'موقف صباحي ودوام',
+        type: 'morning_status',
+        module: 'موقف صباحي ودوام',
+        morningStatusDate: statusData.date,
+        date: statusData.date,
+        totalStaff: records.length,
+        presentCount,
+        leaveCount,
+        sickLeaveCount,
+        timeOffCount,
+        restCount,
+        absenceCount,
+        missionsCount,
+        isModified: !isNew,
+        modificationCount: modCount,
+        generalNotes: String(statusData.generalNotes || '').trim(),
+        dataEntryBy: actorName,
+        submittedBy: payload.submittedBy,
+        uid: actorUid,
+        userId: actorUid,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      if (adminDb) {
+        await adminDb.collection('activity_logs').add({
+          ...logRecord,
+          timestamp: FieldValue.serverTimestamp(),
+        }).catch((e: any) => console.warn('adminDb activity_log error:', e));
+      }
+      await clientSetDoc(clientDoc(clientCollection(clientDb, 'activity_logs')), {
+        ...logRecord,
+        timestamp: new Date(),
+      }).catch(() => {});
+    } catch (logErr) {
+      console.warn('Server activity_logs write notice:', logErr);
     }
 
     // 3. إرسال نسخة من كافة الإجازات والمرضيات والحضور والواجبات لمدير القسم والملف الشخصي ووحدة البصمة

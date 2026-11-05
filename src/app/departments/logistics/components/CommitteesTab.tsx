@@ -72,6 +72,7 @@ import {
   Calendar,
   Activity,
   GitCommit,
+  Save,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
@@ -114,7 +115,7 @@ import {
   DIVISION_BRANCH_MAP,
   normalizeDivisionKey
 } from '@/lib/departments';
-import { logActivity } from '@/lib/activityLog';
+import { logActivity, logActivityEvent } from '@/lib/activityLog';
 import { OPDC_LOGO_DATA_URL } from '@/lib/opdcLogoBase64';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 
@@ -910,6 +911,12 @@ export default function CommitteesTab({
   // شريط قطار المراحل التفاعلي (نظام اسطوانات المراحل الستة المباشر)
   const [trainCommittee, setTrainCommittee] = useState<CommitteeItem | null>(null);
   const [activeStageDetail, setActiveStageDetail] = useState<number | null>(null);
+  const [trainStageEditModal, setTrainStageEditModal] = useState<{
+    committee: CommitteeItem;
+    stageId: number;
+    stageTitle: string;
+  } | null>(null);
+  const [savingStage, setSavingStage] = useState(false);
   const trainContainerRef = useRef<HTMLDivElement | null>(null);
 
   const trainWorkflow = useMemo(() => {
@@ -926,6 +933,159 @@ export default function CommitteesTab({
         trainContainerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }, 60);
+  };
+
+  // حفظ وتحديث مرحلة من مراحل قطار الإجراءات مباشرة في Firestore مع توثيق الحدث في actions وسجل العمليات
+  const handleSaveTrainStage = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!trainStageEditModal) return;
+    const { committee, stageId, stageTitle } = trainStageEditModal;
+    const form = e.currentTarget;
+    setSavingStage(true);
+
+    try {
+      const docId = String(committee.id || (committee as any).seedId || (committee as any).firestoreDocId || '').trim();
+      const oldFirestoreDocId = String((committee as any)?.firestoreDocId || '').trim();
+
+      const stageUpdates: Partial<CommitteeItem> = {
+        updatedAt: new Date().toISOString(),
+        updatedByName: currentDataEntrantName || user?.displayName || user?.email || '',
+      };
+
+      let actionDetails = '';
+
+      if (stageId === 1) {
+        const orderNum = (form.elements.namedItem('stageOrderNo') as HTMLInputElement)?.value?.trim() || '';
+        const orderDt = (form.elements.namedItem('stageOrderDate') as HTMLInputElement)?.value?.trim() || '';
+        stageUpdates.orderNumber = orderNum;
+        stageUpdates.orderDate = orderDt;
+        stageUpdates.adminOrderNumber = orderNum;
+        stageUpdates.adminOrderDate = orderDt;
+        stageUpdates.adminOrderNumberAndDate = orderNum && orderDt ? `${orderNum} في ${orderDt}` : (orderNum || orderDt || '');
+        actionDetails = `تحديث بيانات الأمر الإداري: ${orderNum} في ${orderDt}`;
+      } else if (stageId === 2) {
+        const followup = (form.elements.namedItem('stageFollowup') as HTMLTextAreaElement)?.value?.trim() || '';
+        stageUpdates.followupInquiries = followup;
+        stageUpdates.ourActions = followup;
+        actionDetails = `تحديث إجراءات ومخاطبات الشعبة: ${followup}`;
+      } else if (stageId === 3) {
+        const response = (form.elements.namedItem('stageResponse') as HTMLTextAreaElement)?.value?.trim() || '';
+        stageUpdates.headResponse = response;
+        stageUpdates.responses = response;
+        actionDetails = `تحديث إجابة وموقف رئيس اللجنة: ${response}`;
+      } else if (stageId === 4) {
+        const legal = (form.elements.namedItem('stageLegalRecs') as HTMLTextAreaElement)?.value?.trim() || '';
+        stageUpdates.legalRecommendations = legal;
+        actionDetails = `تحديث التوصيات القانونية ومحضر التحقيق: ${legal}`;
+      } else if (stageId === 5) {
+        const approvalNum = (form.elements.namedItem('stageApprovalNo') as HTMLInputElement)?.value?.trim() || '';
+        const approvalDt = (form.elements.namedItem('stageApprovalDate') as HTMLInputElement)?.value?.trim() || '';
+        const dgAppr = (form.elements.namedItem('stageDgApproval') as HTMLInputElement)?.value?.trim() || '';
+        stageUpdates.approvalNumber = approvalNum;
+        stageUpdates.approvalDate = approvalDt;
+        stageUpdates.dgApproval = dgAppr || (approvalNum && approvalDt ? `تمت المصادقة بالعدد ${approvalNum} في ${approvalDt}` : (approvalNum || approvalDt || 'تمت المصادقة'));
+        actionDetails = `تحديث مصادقة السيد المدير العام: ${stageUpdates.dgApproval}`;
+      } else if (stageId === 6) {
+        const stVal = (form.elements.namedItem('stageStatus') as HTMLSelectElement)?.value || 'منجز';
+        const orderIss = (form.elements.namedItem('stageOrderIssued') as HTMLInputElement)?.value?.trim() || '';
+        const notesVal = (form.elements.namedItem('stageNotes') as HTMLTextAreaElement)?.value?.trim() || '';
+        stageUpdates.status = stVal;
+        stageUpdates.statusRaw = stVal;
+        stageUpdates._statusManuallyEdited = true;
+        if (orderIss) stageUpdates.orderIssued = orderIss;
+        if (notesVal) stageUpdates.notes = notesVal;
+        actionDetails = `حسم وإنجاز القضية - الحالة: ${stVal} ${orderIss ? `(أمر الصدور: ${orderIss})` : ''}`;
+      }
+
+      const extraNotes = (form.elements.namedItem('stageActionNote') as HTMLInputElement)?.value?.trim();
+      if (extraNotes) {
+        actionDetails += ` - ملاحظات إضافية: ${extraNotes}`;
+      }
+
+      const updatedCommittee: CommitteeItem = {
+        ...committee,
+        ...stageUpdates,
+        id: docId,
+        firestoreDocId: docId,
+      };
+
+      // 1. تحديث الحالة فوراً في الذاكرة والكاش المحلي
+      setTrainCommittee(updatedCommittee);
+      setFirestoreCommittees((prev) => {
+        const next = [...prev];
+        const idx = next.findIndex(
+          (p) =>
+            (p.id && p.id === docId) ||
+            ((p as any).seedId && (p as any).seedId === docId) ||
+            ((p as any).firestoreDocId && (p as any).firestoreDocId === docId)
+        );
+        if (idx !== -1) {
+          next[idx] = { ...next[idx], ...updatedCommittee };
+        } else {
+          next.unshift(updatedCommittee);
+        }
+        try {
+          localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      setTrainStageEditModal(null);
+      showToast(`تم حفظ وتحديث المرحلة (${stageTitle}) بنجاح وتثبيتها في السحابة.`, 'success');
+
+      // 2. الحفظ المباشر في Firestore في مجموعتي committees و actions
+      const actionPayload = {
+        action: `تحديث مرحلة قطار الإجراءات (المرحلة ${stageId}: ${stageTitle})`,
+        stageId,
+        stageTitle,
+        details: actionDetails,
+        committeeId: docId,
+        committeeTitle: committee.name || committee.subject || '',
+        orderNumber: updatedCommittee.orderNumber || '',
+        orderDate: updatedCommittee.orderDate || '',
+        status: updatedCommittee.status || 'مستمر',
+        performedBy: currentDataEntrantName || user?.displayName || user?.email || 'مدخل البيانات',
+        userId: user?.uid || '',
+        timestamp: new Date().toISOString(),
+      };
+
+      const logActivityPayload = {
+        action: `تحديث مرحلة قطار الإجراءات (المرحلة ${stageId})`,
+        module: 'اللجان التحقيقية',
+        performedBy: dbUser || user || currentDataEntrantName,
+        department: 'شعبة المتابعة اللوجستية',
+        details: `تم تحديث المرحلة (${stageId} - ${stageTitle}) للجنة (${committee.name || committee.subject}): ${actionDetails}`,
+        extra: {
+          committeeId: docId,
+          stageId,
+          status: updatedCommittee.status,
+          workplace: updatedCommittee.workplace,
+        },
+      };
+
+      Promise.allSettled([
+        setDoc(doc(db, 'committees', docId), updatedCommittee, { merge: true }),
+        addDoc(collection(db, `committees/${docId}/actions`), actionPayload),
+        fetch('/api/committees/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_item',
+            item: updatedCommittee,
+            docId,
+            firestoreDocId: oldFirestoreDocId || docId,
+            actionPayload,
+            logActivity: logActivityPayload,
+          }),
+        }),
+        logActivityEvent(logActivityPayload),
+      ]).catch((bgErr) => console.warn('Stage save background notice:', bgErr));
+    } catch (err: any) {
+      console.error('Error updating committee stage:', err);
+      globalShowAlert(`حدث خطأ أثناء تحديث المرحلة: ${err?.message || ''}`, 'error');
+    } finally {
+      setSavingStage(false);
+    }
   };
 
   // التحكم بعرض وحجم وسحب الجدول
@@ -2510,6 +2670,23 @@ export default function CommitteesTab({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'save_item', item: fullDoc, docId, firestoreDocId }),
         }),
+        addDoc(collection(db, `committees/${docId}/actions`), {
+          action: editingSubCase ? 'تعديل قضية مشتقة' : 'إضافة قضية مشتقة',
+          details: `${newSub.subject} (${newSub.caseNumber || '-'}) - الحالة: ${newSub.status}`,
+          committeeId: docId,
+          subCaseId: newSub.id,
+          performedBy: currentDataEntrantName || user?.displayName || user?.email || '',
+          userId: user?.uid || '',
+          timestamp: new Date().toISOString(),
+        }),
+        logActivityEvent({
+          action: editingSubCase ? 'تعديل قضية بلجنة' : 'إضافة قضية بلجنة',
+          module: 'اللجان التحقيقية',
+          performedBy: dbUser || user || currentDataEntrantName,
+          department: 'شعبة المتابعة اللوجستية',
+          details: `${newSub.subject} في ملف اللجنة: ${subCaseModalCommittee.name}`,
+          extra: { committeeId: docId, subCaseId: newSub.id },
+        }),
         logActivity(
           dbUser || user,
           editingSubCase ? 'تعديل قضية بلجنة' : 'إضافة قضية بلجنة',
@@ -3829,14 +4006,59 @@ export default function CommitteesTab({
         entityName: newCommitteeDoc.workplace || userExternalEntity,
       });
 
+      // حفظ إعداد اللجنة الدائمة في permanent_committee_configs كي لا يختفي التبويب بعد التحديث
+      const newConfigData = {
+        key: newKey,
+        title,
+        headName,
+        members,
+        orderNo,
+        orderDate,
+        entity: newCommitteeDoc.workplace || entity,
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentDataEntrantName || user?.displayName || user?.email || '',
+      };
+      setPermanentConfigs((prev) => {
+        const next = { ...prev, [newKey]: newConfigData };
+        try {
+          localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      const newActionPayload = {
+        action: 'تشكيل لجنة دائمة جديدة',
+        details: `تم تشكيل اللجنة الدائمة (${title}) - أمر ${orderNo || '-'} في ${orderDate || '-'}`,
+        committeeId: docId,
+        performedBy: currentDataEntrantName || user?.displayName || user?.email || '',
+        userId: user?.uid || '',
+        timestamp: new Date().toISOString(),
+      };
+      const newLogPayload = {
+        action: 'إضافة لجنة دائمة',
+        module: 'اللجان التحقيقية',
+        performedBy: dbUser || user || currentDataEntrantName,
+        department: 'شعبة المتابعة اللوجستية',
+        details: newActionPayload.details,
+        extra: { committeeId: docId, permanentKey: newKey },
+      };
+
       // 2. الحفظ بالخلفية دون أي تعطيل للواجهة
       Promise.allSettled([
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'save_item', item: newCommitteeDoc, docId }),
+          body: JSON.stringify({ action: 'save_config', key: newKey, configData: newConfigData }),
         }),
-        setDoc(doc(db, 'committees', docId), newCommitteeDoc, { merge: true })
+        fetch('/api/committees/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'save_item', item: newCommitteeDoc, docId, actionPayload: newActionPayload, logActivity: newLogPayload }),
+        }),
+        setDoc(doc(db, 'permanent_committee_configs', newKey), newConfigData, { merge: true }),
+        setDoc(doc(db, 'committees', docId), newCommitteeDoc, { merge: true }),
+        addDoc(collection(db, `committees/${docId}/actions`), newActionPayload),
+        logActivityEvent(newLogPayload),
       ]).catch((bgErr) => console.warn('New perm committee background save note:', bgErr));
     } catch (err) {
       console.error('Error adding permanent committee:', err);
@@ -3919,14 +4141,33 @@ export default function CommitteesTab({
         entityName: newCaseDoc.workplace || userExternalEntity,
       });
 
+      const caseActionPayload = {
+        action: 'إضافة قضية إلى لجنة دائمة',
+        details: `تمت إضافة القضية (${caseSubject}) إلى ${targetPerm?.title || 'اللجنة الدائمة'}`,
+        committeeId: docId,
+        performedBy: currentDataEntrantName || user?.displayName || user?.email || '',
+        userId: user?.uid || '',
+        timestamp: new Date().toISOString(),
+      };
+      const caseLogPayload = {
+        action: 'إضافة قضية للجنة دائمة',
+        module: 'اللجان التحقيقية',
+        performedBy: dbUser || user || currentDataEntrantName,
+        department: 'شعبة المتابعة اللوجستية',
+        details: caseActionPayload.details,
+        extra: { committeeId: docId, permanentKey: permKey },
+      };
+
       // 2. الحفظ بالخلفية
       Promise.allSettled([
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'save_item', item: newCaseDoc, docId }),
+          body: JSON.stringify({ action: 'save_item', item: newCaseDoc, docId, actionPayload: caseActionPayload, logActivity: caseLogPayload }),
         }),
-        setDoc(doc(db, 'committees', docId), newCaseDoc, { merge: true })
+        setDoc(doc(db, 'committees', docId), newCaseDoc, { merge: true }),
+        addDoc(collection(db, `committees/${docId}/actions`), caseActionPayload),
+        logActivityEvent(caseLogPayload),
       ]).catch((bgErr) => console.warn('Case perm background save note:', bgErr));
     } catch (err) {
       console.error('Error adding case to permanent committee:', err);
@@ -4076,7 +4317,15 @@ export default function CommitteesTab({
           'تعديل رئيس وبيانات لجنة دائمية',
           `تم تحديث بيانات ورئيس اللجنة (${title}): رئيس اللجنة: ${headName}، أمر التشكيل: ${orderNo} في ${orderDate}`,
           { permKey: key, workplace: entity }
-        )
+        ),
+        logActivityEvent({
+          action: 'تعديل رئيس وبيانات لجنة دائمة',
+          module: 'اللجان التحقيقية',
+          performedBy: dbUser || user || currentDataEntrantName,
+          department: 'شعبة المتابعة اللوجستية',
+          details: `تم تحديث بيانات ورئيس اللجنة (${title}): ${headName}، أمر ${orderNo} في ${orderDate}`,
+          extra: { permKey: key },
+        }),
       ]).catch((bgErr) => console.warn('Permanent committee background sync note:', bgErr));
     } catch (err) {
       console.error('Error saving permanent committee config:', err);
@@ -5397,6 +5646,17 @@ export default function CommitteesTab({
                         >
                           <Edit className="w-3.5 h-3.5" />
                           <span>تعديل رقم وتاريخ الأمر</span>
+                        </button>
+                      )}
+                      {canEditComms && trainCommittee && (
+                        <button
+                          type="button"
+                          onClick={() => setTrainStageEditModal({ committee: trainCommittee, stageId: stageObj.id, stageTitle: stageObj.title })}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white text-xs font-bold transition-all flex items-center gap-1.5 border border-emerald-500/30"
+                          title="تحديث بيانات هذه المرحلة وحفظها في السحابة"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>تحديث المرحلة</span>
                         </button>
                       )}
                       <button
@@ -7957,6 +8217,22 @@ export default function CommitteesTab({
                           seedId,
                         }),
                       }),
+                      addDoc(collection(db, `committees/${docId}/actions`), {
+                        action: editingItem ? 'تعديل بيانات اللجنة' : 'إضافة لجنة جديدة',
+                        details: `${payload.name || payload.subject} - الحالة: ${payload.status} - أمر ${payload.orderNumber || '-'}`,
+                        committeeId: docId,
+                        performedBy: currentDataEntrantName || user?.displayName || user?.email || '',
+                        userId: user?.uid || '',
+                        timestamp: new Date().toISOString(),
+                      }),
+                      logActivityEvent({
+                        action: editingItem ? 'تعديل لجنة' : 'إضافة لجنة',
+                        module: 'اللجان التحقيقية',
+                        performedBy: dbUser || user || currentDataEntrantName,
+                        department: 'شعبة المتابعة اللوجستية',
+                        details: `${editingItem ? 'تعديل' : 'إضافة'} اللجنة: ${payload.name || payload.subject} (أمر ${payload.orderNumber || '-'})`,
+                        extra: { committeeId: docId, workplace: formWorkplace },
+                      }),
                       logActivity(
                         dbUser || user,
                         editingItem ? 'تعديل لجنة' : 'إضافة لجنة',
@@ -9298,6 +9574,73 @@ export default function CommitteesTab({
             </div>
           </div>
         )}
+
+        {trainStageEditModal && (() => {
+          const c = trainStageEditModal.committee;
+          const sid = trainStageEditModal.stageId;
+          const inputCls = 'w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white';
+          const labelCls = 'block text-[11px] font-black text-slate-600 dark:text-slate-300 mb-1';
+          return (
+            <div className="fixed inset-0 z-[260] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 print:hidden">
+              <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800">
+                <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  <h3 className="text-sm font-black text-slate-800 dark:text-white">
+                    تحديث المرحلة {sid}: {trainStageEditModal.stageTitle}
+                  </h3>
+                  <button type="button" onClick={() => setTrainStageEditModal(null)} className="p-2 text-slate-400 hover:text-rose-500">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <form onSubmit={handleSaveTrainStage} className="p-4 space-y-3" dir="rtl">
+                  {sid === 1 && (
+                    <>
+                      <div><label className={labelCls}>رقم الأمر الإداري</label><input name="stageOrderNo" defaultValue={c.orderNumber || c.adminOrderNumber || ''} className={inputCls} /></div>
+                      <div><label className={labelCls}>تاريخ الأمر</label><input name="stageOrderDate" defaultValue={c.orderDate || c.adminOrderDate || ''} className={inputCls} /></div>
+                    </>
+                  )}
+                  {sid === 2 && (
+                    <div><label className={labelCls}>إجراءات ومخاطبات الشعبة</label><textarea name="stageFollowup" rows={4} defaultValue={c.followupInquiries || ''} className={inputCls} /></div>
+                  )}
+                  {sid === 3 && (
+                    <div><label className={labelCls}>إجابة رئيس اللجنة</label><textarea name="stageResponse" rows={4} defaultValue={c.headResponse || ''} className={inputCls} /></div>
+                  )}
+                  {sid === 4 && (
+                    <div><label className={labelCls}>التوصيات المرفوعة إلى القانونية</label><textarea name="stageLegalRecs" rows={4} defaultValue={c.legalRecommendations || ''} className={inputCls} /></div>
+                  )}
+                  {sid === 5 && (
+                    <>
+                      <div><label className={labelCls}>رقم المصادقة</label><input name="stageApprovalNo" defaultValue={c.approvalNumber || ''} className={inputCls} /></div>
+                      <div><label className={labelCls}>تاريخ المصادقة</label><input name="stageApprovalDate" defaultValue={c.approvalDate || ''} className={inputCls} /></div>
+                      <div><label className={labelCls}>نص المصادقة</label><input name="stageDgApproval" defaultValue={c.dgApproval || ''} className={inputCls} /></div>
+                    </>
+                  )}
+                  {sid === 6 && (
+                    <>
+                      <div>
+                        <label className={labelCls}>حالة القضية</label>
+                        <select name="stageStatus" defaultValue={c.status || 'منجز'} className={inputCls}>
+                          <option value="مستمر">مستمر</option>
+                          <option value="مصادق عليها">مصادق عليها</option>
+                          <option value="منجز">منجز</option>
+                        </select>
+                      </div>
+                      <div><label className={labelCls}>الأمر الإداري بالتوصيات</label><input name="stageOrderIssued" defaultValue={c.orderIssued || ''} className={inputCls} /></div>
+                      <div><label className={labelCls}>ملاحظات</label><textarea name="stageNotes" rows={2} defaultValue={c.notes || ''} className={inputCls} /></div>
+                    </>
+                  )}
+                  <div><label className={labelCls}>ملاحظة إضافية للسجل (اختياري)</label><input name="stageActionNote" className={inputCls} /></div>
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+                    <button type="button" onClick={() => setTrainStageEditModal(null)} className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300">إلغاء</button>
+                    <button type="submit" disabled={savingStage} className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60">
+                      <Save className="w-4 h-4" />
+                      <span>{savingStage ? 'جارٍ الحفظ...' : 'حفظ'}</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
     </div>
   );

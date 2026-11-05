@@ -23,7 +23,7 @@ import {
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields, cleanArabicHeader } from '@/lib/xlsxReports';
 import { parseDocxReportData } from '@/lib/docxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { logActivity } from '@/lib/activityLog';
+import { logActivity, logActivityEvent } from '@/lib/activityLog';
 import { isSupervisoryRole, isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
@@ -555,6 +555,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
           if (docs.length > 0 || collectionDocsMap.has(col)) {
             collectionDocsMap.set(col, docs);
+            // إزالة السجلات التجريبية الافتراضية بمجرد توفر سجلات حقيقية من Firestore
+            if (docs.length > 0) {
+              collectionDocsMap.delete('__baseline__');
+            }
             updateCombinedDocs();
 
             try {
@@ -1239,6 +1243,22 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       // استخدام setDoc مع { merge: true } يضمن الحفظ والإضافة دون أي فشل سواء كان السجل جديداً أو معدلاً
       await setDoc(doc(db, collectionName, docId), payload, { merge: true });
       await logActivity(effectiveUser, editingItem?.id ? 'تعديل موقف' : 'إضافة موقف', `تم ${editingItem?.id ? 'تعديل' : 'إضافة'} قيد في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
+      await logActivityEvent({
+        action: editingItem?.id ? 'تعديل قيد في الموقف الدوري' : 'إضافة قيد في الموقف الدوري',
+        module: 'المواقف الدورية',
+        performedBy: effectiveUser,
+        department: payload.branch || cleanUserBranch || report.title,
+        details: `تم ${editingItem?.id ? 'تعديل قيد' : 'حفظ قيد جديد'} في (${report.title}) - الفترة: (${payload.periodKey || payload.month || selectedMonth}) - الفرع: (${payload.branch || '-'})`,
+        extra: {
+          reportKey: report.key,
+          collectionName,
+          docId,
+          periodKey: payload.periodKey,
+          month: payload.month,
+          branch: payload.branch,
+          updatedAt: new Date().toISOString(),
+        }
+      }).catch(() => null);
 
       if (keepOpenOnSave) {
         setEditingItem(null);

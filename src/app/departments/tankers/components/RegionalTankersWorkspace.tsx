@@ -448,26 +448,18 @@ export default function RegionalTankersWorkspace({
                 // تصفية السجلات التابعة لهذا القاطع
                 const sectorDbTankers = dbList.filter(t => matchesSector(t, sector));
 
-                // إذا كانت السجلات في Firestore أقل من 2 لهذا القاطع، ندمج البذور التوضيحية لضمان حيوية الشاشة
-                const seeds = SECTOR_SEEDS[sector] || [];
-                const merged = [...sectorDbTankers];
-                seeds.forEach(seed => {
-                    if (!merged.some(m => m.tankerNumber === seed.tankerNumber)) {
-                        merged.push(seed);
-                    }
-                });
-
-                setTankers(merged);
+                // الاعتماد التام على السجلات الحقيقية المحفوظة في Firestore دون دمج بذور تجريبية
+                setTankers(sectorDbTankers);
                 setLoading(false);
             }, (error) => {
                 console.error("Firestore error in RegionalTankersWorkspace:", error);
-                setTankers(SECTOR_SEEDS[sector] || []);
+                setTankers([]);
                 setLoading(false);
             });
 
             return () => unsub();
         } catch (e) {
-            setTankers(SECTOR_SEEDS[sector] || []);
+            setTankers([]);
             setLoading(false);
         }
     }, [sector]);
