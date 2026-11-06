@@ -9,15 +9,81 @@ import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs } from 'firebase/firestore';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, getAuth as getClientAuth } from 'firebase/auth';
 import { initializeApp as initClientApp, getApps as getClientApps } from 'firebase/app';
-import { 
-  Briefcase, Users, ShieldCheck, Plus, Trash2, Edit, X, Eye, EyeOff, Search, 
-  CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, 
-  ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, 
-  Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, 
-  RefreshCw, Truck, MessageSquare, Ban, Unlock, ArrowDownCircle, LayoutDashboard, 
-  BarChart, CheckSquare, BarChart3, Building, Scale, FileSpreadsheet, ClipboardCheck, 
-  CheckCircle, Check, Plane, Calendar, Clock, Table2, Network, Award, GraduationCap, 
-  TrendingUp, Globe, Filter, ChevronDown, Bell, BellOff, Sparkles, ShieldAlert, Edit3, Sun, Phone
+import {
+  Briefcase,
+  Users,
+  ShieldCheck,
+  Plus,
+  Trash2,
+  Edit,
+  X,
+  Eye,
+  EyeOff,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
+  Activity,
+  History,
+  Key,
+  Home,
+  Archive,
+  BookOpen,
+  ClipboardList,
+  PenTool,
+  Fingerprint,
+  Mail,
+  Send,
+  FileText,
+  Settings,
+  Radio,
+  Zap,
+  Cpu,
+  UserCheck,
+  User,
+  MapPin,
+  Droplet,
+  Factory,
+  Warehouse,
+  Wrench,
+  RefreshCw,
+  Truck,
+  MessageSquare,
+  Ban,
+  Unlock,
+  ArrowDownCircle,
+  LayoutDashboard,
+  BarChart,
+  CheckSquare,
+  BarChart3,
+  Building,
+  Scale,
+  FileSpreadsheet,
+  ClipboardCheck,
+  CheckCircle,
+  Check,
+  Plane,
+  Calendar,
+  Clock,
+  Table2,
+  Network,
+  Award,
+  GraduationCap,
+  TrendingUp,
+  Globe,
+  Filter,
+  ChevronDown,
+  Bell,
+  BellOff,
+  Sparkles,
+  ShieldAlert,
+  Edit3,
+  Sun,
+  Phone,
+  Droplets,
+  Navigation,
+  Building2,
+  Layers,
+  Flame
 } from 'lucide-react';
 import { 
   normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, 
@@ -663,18 +729,18 @@ const ROLES = [
 // قائمة المواقف الشهرية والتقارير المخصصة للجهات الخارجية والفروع
 const DETAILED_REPORTS_LIST = [
   { 
-    key: 'inquiries', 
-    title: 'موقف وسجل متابعة الاستعلامات وشؤون المواطنين', 
-    category: 'الاستعلامات والتنسيق',
-    desc: 'تسجيل ومتابعة المراجعين، تدقيق الهويات، متابعة الإجراءات، وسجلات الدخول والاستفسارات الخاصة بالجهة.',
-    icon: <Search className="w-5 h-5 text-indigo-500" /> 
-  },
-  { 
     key: 'committees', 
     title: 'موقف اللجان التحقيقية والدائمية', 
-    category: 'اللوجستية والرقابة',
-    desc: 'إدخال ومتابعة وتحديث بيانات اللجان التحقيقية والدائمية والإدخالات الفرعية وسحب تقارير Excel و PDF الشاملة الخاصة بالجهة.',
+    category: 'شعبة المتابعة اللوجستية',
+    desc: 'إدخال ومتابعة وتحديث بيانات اللجان التحقيقية والدائمية وسحب التقارير الشاملة.',
     icon: <ShieldCheck className="w-5 h-5 text-cyan-500" /> 
+  },
+  { 
+    key: 'inquiries', 
+    title: 'موقف وسجل متابعة الاستعلامات وشؤون المواطنين', 
+    category: 'شعبة الاستعلامات والتنسيق',
+    desc: 'تسجيل ومتابعة المراجعين، تدقيق الهويات، وسجلات الدخول والاستفسارات الخاصة بالجهة.',
+    icon: <Search className="w-5 h-5 text-indigo-500" /> 
   },
   { 
     key: 'minister', 
@@ -688,133 +754,63 @@ const DETAILED_REPORTS_LIST = [
     title: 'تقارير السيد وكيل الوزارة', 
     category: 'التقارير الوزارية',
     desc: 'إدخال وتحديث ومتابعة الموقف المرفوع لمكتب السيد الوكيل الخاص بالجهة.',
-    icon: <FileText className="w-5 h-5 text-fuchsia-500" /> 
+    icon: <FileSpreadsheet className="w-5 h-5 text-fuchsia-500" /> 
   },
   { 
     key: 'generators', 
-    title: 'موقف المولدات السكنية', 
-    category: 'المولدات والمحطات',
-    desc: 'متابعة حصص وتجهيز المولدات السكنية الأهلية الخاصة بالفرع.',
+    title: 'موقف وحصص المولدات السكنية', 
+    category: 'شعبة المتابعة اللوجستية',
+    desc: 'إدخال ومتابعة موقف تجهيز وتوزيع حصص زيت الغاز للمولدات السكنية والمناطق المخدومة.',
     icon: <Zap className="w-5 h-5 text-amber-500" /> 
   },
   { 
-    key: 'branch_all', 
-    title: 'كافة مواقف وسجلات الفرع التوزيعي (شامل)', 
-    category: 'مواقف الفروع',
-    desc: 'صلاحية شاملة على كافة مواقف الفرع (المحطات، حركة المنتجات، المعامل، الإدارة والأمن).',
-    icon: <Building className="w-5 h-5 text-teal-500" /> 
+    key: 'fuel_reports', 
+    title: 'تقارير حركة المشتقات النفطية والوقود', 
+    category: 'شعبة حركة الوقود',
+    desc: 'متابعة وتدقيق التقارير للوارد والمنصرف من المشتقات النفطية والوقود بالمحافظات.',
+    icon: <Droplets className="w-5 h-5 text-rose-500" /> 
   },
   { 
-    key: 'weekly_quantities', 
-    title: 'موقف محطات الوقود والكميات الأسبوعية', 
-    category: 'المحطات والمولدات',
-    desc: 'متابعة وتحديث تجهيز ومبيعات محطات الوقود الأسبوعية.',
-    icon: <Building className="w-5 h-5 text-emerald-500" /> 
+    key: 'tankers_system', 
+    title: 'نظام ومواقف حركة الحوضيات', 
+    category: 'شعبة متابعة الحوضيات',
+    desc: 'متابعة حركة الحوضيات الناقلة للوقود، خطوط السير، والتحميل والتفريغ.',
+    icon: <Navigation className="w-5 h-5 text-sky-500" /> 
   },
   { 
-    key: 'factories_monthly', 
-    title: 'الموقف الشهري للمجهز للمعامل (إسفلت، جص، طابوق)', 
-    category: 'المعامل ودوائر الدولة',
-    desc: 'متابعة وتحديث تجهيز المعامل ودوائر الدولة بالمنتجات النفطية.',
-    icon: <Factory className="w-5 h-5 text-orange-500" /> 
+    key: 'private_transport', 
+    title: 'مواقف واعتماد النقل الأهلي', 
+    category: 'شعبة النقل الأهلي',
+    desc: 'متابعة تجديد واعتماد مركبات النقل الأهلي، السواق، المحطات، وقوائم المنع.',
+    icon: <Truck className="w-5 h-5 text-yellow-500" /> 
   },
   { 
-    key: 'projects_monthly', 
-    title: 'الموقف الشهري للمشاريع ونسب الإنجاز', 
-    category: 'الإدارة والأمن',
-    desc: 'متابعة مشاريع التطوير والإعمار الخاصة بالفرع.',
-    icon: <Wrench className="w-5 h-5 text-indigo-500" /> 
+    key: 'central_positions', 
+    title: 'مواقف وسجلات المتابعة المركزية', 
+    category: 'شعبة المتابعة المركزية وبغداد',
+    desc: 'المواقف المركزية، المحطات، ومستودعات التوزيع التابعة لمقر الشركة وهيأة توزيع بغداد.',
+    icon: <Building2 className="w-5 h-5 text-purple-500" /> 
   },
   { 
-    key: 'field_tours_monthly', 
-    title: 'الموقف الشهري للجولات الميدانية للمواقع والمنافذ', 
-    category: 'الإدارة والأمن',
-    desc: 'توثيق الجولات الميدانية والتفتيشية على المواقع.',
-    icon: <Globe className="w-5 h-5 text-cyan-500" /> 
+    key: 'southern_positions', 
+    title: 'مواقف وسجلات المنطقة الجنوبية', 
+    category: 'شعبة متابعة الجنوبية وواسط',
+    desc: 'المواقف الميدانية وحركة المنتجات والمحطات لفروع البصرة، ميسان، ذي قار، وواسط.',
+    icon: <Layers className="w-5 h-5 text-emerald-500" /> 
   },
   { 
-    key: 'western_private_tankers_accidents', 
-    title: 'موقف حوادث حوضيات الشركات الأهلية الناقلة (الشعبة الغربية)', 
-    category: 'الإدارة والأمن',
-    desc: 'متابعة حوادث ومعوقات حركة حوضيات الشركات الأهلية الناقلة لفروع المنطقة الغربية وفرعي كركوك وديالى.',
-    icon: <Truck className="w-5 h-5 text-amber-500" /> 
+    key: 'middle_positions', 
+    title: 'مواقف وسجلات الفرات الأوسط', 
+    category: 'شعبة متابعة الفرات الأوسط',
+    desc: 'المواقف اليومية والسجلات لفروع كربلاء المقدسة، النجف الأشرف، بابل، والديوانية.',
+    icon: <Flame className="w-5 h-5 text-teal-500" /> 
   },
   { 
-    key: 'western_gov_tankers_accidents', 
-    title: 'موقف حوادث الحوضيات الحكومية (الشعبة الغربية)', 
-    category: 'الإدارة والأمن',
-    desc: 'متابعة حوادث ومعوقات حركة الحوضيات الحكومية التابعة للشركة وفروع المنطقة الغربية.',
-    icon: <Truck className="w-5 h-5 text-sky-500" /> 
-  },
-  { 
-    key: 'western_buildings_accidents', 
-    title: 'موقف الحوادث للمباني والمواقع (الشعبة الغربية)', 
-    category: 'الإدارة والأمن',
-    desc: 'توثيق حوادث المحطات والمستودعات والمباني التابعة لفروع المنطقة الغربية.',
-    icon: <Building className="w-5 h-5 text-rose-500" /> 
-  },
-  { 
-    key: 'western_protests_monthly', 
-    title: 'موقف التظاهرات (الشعبة الغربية)', 
-    category: 'الإدارة والأمن',
-    desc: 'متابعة وتوثيق التظاهرات والاحتجاجات في فروع المنطقة الغربية.',
-    icon: <ShieldAlert className="w-5 h-5 text-purple-500" /> 
-  },
-  { 
-    key: 'government_transport_monthly', 
-    title: 'الموقف الشهري لنشاط نقل السيارات الحكومية والحوضيات', 
-    category: 'حركة المنتجات',
-    desc: 'حركة النقل الحكومي والحوضيات التابعة للفرع.',
-    icon: <Truck className="w-5 h-5 text-sky-500" /> 
-  },
-  { 
-    key: 'lpg_sales_monthly', 
-    title: 'الموقف الشهري لمبيعات الغاز السائل والمنافذ', 
-    category: 'حركة المنتجات',
-    desc: 'مبيعات الغاز السائل ومنافذ التجهيز.',
-    icon: <Droplet className="w-5 h-5 text-blue-500" /> 
-  },
-  { 
-    key: 'lpg_cylinders_sales_monthly', 
-    title: 'الموقف الشهري لمبيعات أسطوانات الغاز السائل والوكالات', 
-    category: 'حركة المنتجات',
-    desc: 'تجهيز ومبيعات أسطوانات الغاز عبر الوكالات.',
-    icon: <Droplet className="w-5 h-5 text-indigo-500" /> 
-  },
-  { 
-    key: 'bakeries_white_oil_monthly', 
-    title: 'الموقف الشهري لتجهيز الأفران والمخابز بالنفط الأبيض', 
-    category: 'حركة المنتجات',
-    desc: 'حصص وتجهيز الأفران والمخابز بالنفط الأبيض.',
-    icon: <Droplet className="w-5 h-5 text-amber-500" /> 
-  },
-  { 
-    key: 'stopped_quantities_monthly', 
-    title: 'موقف الكميات الموقوفة (كل شهرين)', 
-    category: 'حركة المنتجات',
-    desc: 'موقف ثنائي الأشهر لمتابعة الكميات الموقوفة وحساباتها التفصيلية (يُسحب كل شهرين).',
-    icon: <AlertTriangle className="w-5 h-5 text-rose-500" /> 
-  },
-  { 
-    key: 'pos_revenue_monthly', 
-    title: 'الموقف الشهري لإيرادات الدفع الإلكتروني (POS)', 
-    category: 'حركة المنتجات',
-    desc: 'إيرادات ومبيعات الدفع الإلكتروني في المنافذ.',
-    icon: <CreditCardIcon className="w-5 h-5 text-emerald-500" /> 
-  },
-  { 
-    key: 'pos_equipment_monthly', 
-    title: 'الموقف الشهري لأجهزة الدفع الإلكتروني (POS)', 
-    category: 'حركة المنتجات',
-    desc: 'إحصاء وحالة أجهزة الدفع الإلكتروني بالفرع.',
-    icon: <Cpu className="w-5 h-5 text-teal-500" /> 
-  },
-  { 
-    key: 'heavy_trans_monthly', 
-    title: 'موقف نشاط النقل والتكييل الثقيل', 
-    category: 'حركة المنتجات',
-    desc: 'متابعة حركة نشاط النقل والتكييل ونشاط الحوضيات.',
-    icon: <Truck className="w-5 h-5 text-purple-500" /> 
+    key: 'western_positions', 
+    title: 'مواقف وسجلات المنطقة الغربية', 
+    category: 'شعبة متابعة المنطقة الغربية',
+    desc: 'المواقف والسجلات الميدانية لفروع الأنبار، نينوى، صلاح الدين، كركوك، وديالى.',
+    icon: <Building2 className="w-5 h-5 text-orange-500" /> 
   }
 ];
 
@@ -1868,11 +1864,16 @@ function UsersContent() {
       };
 
       if (editingUser) {
-        const branchVal = (!isInternalAccount) ? (assignedBranch || '') : '';
+        const isBranchChoice = !isInternalAccount && selectedExternalType === 'branch';
+   const branchVal = isBranchChoice ? (selectedBranch || '') : '';
+   const chosenEntity = !isInternalAccount ? (isBranchChoice ? '' : (selectedCommission || '')) : '';
         // تحديث مباشر وفوري لقاعدة البيانات لمنع التعليق
         const directPayload: Record<string, any> = {
           ...userPayload,
           assignedBranch: branchVal,
+   externalEntity: chosenEntity,
+   department: !isInternalAccount ? (chosenEntity || branchVal || realWorkplace) : realWorkplace,
+   workplace: !isInternalAccount ? (chosenEntity || branchVal || realWorkplace) : realWorkplace,
           permissions: cleanPermissions as any,
           notifications: cleanNotifications,
           permissionsCustomized: true,

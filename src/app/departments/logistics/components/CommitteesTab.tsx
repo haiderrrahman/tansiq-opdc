@@ -1214,6 +1214,19 @@ export default function CommitteesTab({
   // صلاحية حذف اللجان المؤقتة والدائمية: متاحة لموظفي شعبة اللوجستية ووحدة اللجان والمخولين بالإضافة والتعديل
   // الحذف يتبع صلاحية التعديل حصراً (عرض فقط = لا حذف)
   // حصر الحذف حصراً برتبة (delete) أو الإدارة العليا؛ رتبة (edit) تسمح بالإضافة والتعديل وتمنع الحذف قطعياً
+  
+  // فحص آمن لصفة الحساب الخارجي واسم الجهة التابعة في موضع مهيأ
+  const isExternalUserAccount = Boolean(
+    !isSystemSuperUser && (
+      (user as any)?.accountType === 'external' ||
+      (user as any)?.externalType ||
+      (user as any)?.assignedBranch ||
+      (user as any)?.externalEntity ||
+      Boolean((user as any)?.isExternalEntity || (user as any)?.accountType === 'external')
+    )
+  );
+  const userExternalEntityName = ((user as any)?.externalEntity || (user as any)?.assignedBranch || (user as any)?.workplace || (user as any)?.department || '').trim();
+
   const canDeleteTemporaryCommittee = Boolean(
     isSystemSuperUser ||
     (!isDisabledOrViewerRole && !isExplicitViewOnly && (
