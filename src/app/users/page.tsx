@@ -1836,6 +1836,19 @@ function UsersContent() {
       }
 
       const nowIso = new Date().toISOString();
+      
+      // حساب الجهة الخارجية الصريحة وتصفير أي فروع قديمة
+      const isBranchSelected = !isInternalAccount && selectedExternalType === 'branch';
+      const isCustomSelected = !isInternalAccount && selectedExternalType === 'custom';
+      const accurateEntityName = !isInternalAccount
+        ? (isBranchSelected ? '' : (isCustomSelected ? (externalEntity || '').trim() : (selectedCommission || '').trim()))
+        : '';
+      const accurateBranchName = isBranchSelected ? (selectedBranch || '').trim() : '';
+      const accurateWorkplace = !isInternalAccount
+        ? (accurateEntityName || accurateBranchName || 'جهة خارجية')
+        : selectedDivision;
+      const accurateEntitiesList = accurateEntityName ? [accurateEntityName] : [];
+
       const userPayload = {
         name,
         username,
@@ -1845,8 +1858,8 @@ function UsersContent() {
         role,
         accountType: isInternalAccount ? 'internal' : 'external',
         externalType: isInternalAccount ? undefined : selectedExternalType,
-        department: realWorkplace,
-        workplace: realWorkplace,
+        department: accurateWorkplace,
+        workplace: accurateWorkplace,
         unit: isInternalAccount ? unit : '',
         jobTitle,
         education,
@@ -1855,8 +1868,8 @@ function UsersContent() {
         permissionsCustomized: true,
         notifications: cleanNotifications,
         assignedBranch,
-        externalEntity,
-        externalEntities,
+        externalEntity: accurateEntityName,
+        externalEntities: accurateEntitiesList,
         isExternalEntity: !isInternalAccount,
         assignedReportKey: assignedReportKey || 'none',
         reportAccessLevel,
@@ -1870,7 +1883,7 @@ function UsersContent() {
         // تحديث مباشر وفوري لقاعدة البيانات لمنع التعليق
         const directPayload: Record<string, any> = {
           ...userPayload,
-          assignedBranch: branchVal,
+          assignedBranch: accurateBranchName,
    externalEntity: chosenEntity,
    department: !isInternalAccount ? (chosenEntity || branchVal || realWorkplace) : realWorkplace,
    workplace: !isInternalAccount ? (chosenEntity || branchVal || realWorkplace) : realWorkplace,
@@ -1896,11 +1909,11 @@ function UsersContent() {
           phoneNumber: formPhone.trim(),
           accountType: isInternalAccount ? 'internal' : 'external',
           externalType: isInternalAccount ? undefined : selectedExternalType,
-          department: realWorkplace,
-          workplace: realWorkplace,
-          externalEntity,
-          externalEntities,
-          assignedBranch: branchVal,
+          department: accurateWorkplace,
+          workplace: accurateWorkplace,
+          externalEntity: accurateEntityName,
+          externalEntities: accurateEntitiesList,
+          assignedBranch: accurateBranchName,
           updatedAt: nowIso,
           _localUpdated: Date.now(),
           updatedBy: user?.uid || 'admin',
@@ -2057,7 +2070,7 @@ function UsersContent() {
             targetUsername: username,
             employeeName: name,
             employeeId: officialStaff?.id || editingUser.officialId || username,
-            department: realWorkplace,
+            department: accurateWorkplace,
             category: 'إدارة الحسابات والصلاحيات'
           }
         ).catch(() => null);
@@ -2096,7 +2109,7 @@ function UsersContent() {
                 username,
                 name,
                 fullName: name,
-                department: realWorkplace,
+                department: accurateWorkplace,
                 unit: unit,
                 jobTitle: jobTitle,
                 role: role,
@@ -2243,10 +2256,10 @@ function UsersContent() {
               phoneNumber: formPhone.trim(),
               accountType: isInternalAccount ? 'internal' : 'external',
               externalType: isInternalAccount ? undefined : selectedExternalType,
-              department: realWorkplace,
-              workplace: realWorkplace,
-              externalEntity,
-              externalEntities,
+              department: accurateWorkplace,
+              workplace: accurateWorkplace,
+              externalEntity: accurateEntityName,
+              externalEntities: accurateEntitiesList,
               assignedBranch: (!isInternalAccount) ? (assignedBranch || '') : '',
               updatedAt: nowIso,
               _localUpdated: Date.now(),
@@ -2305,7 +2318,7 @@ function UsersContent() {
                 username,
                 name,
                 fullName: name,
-                department: realWorkplace,
+                department: accurateWorkplace,
                 unit: unit,
                 jobTitle: jobTitle,
                 role: role,
@@ -2333,7 +2346,7 @@ function UsersContent() {
               targetUsername: username,
               employeeName: name,
               employeeId: officialStaff?.id || username,
-              department: realWorkplace,
+              department: accurateWorkplace,
               category: 'إدارة الحسابات والصلاحيات'
             }
           ).catch(() => null);
@@ -3122,7 +3135,7 @@ function UsersContent() {
                           <span>الصلاحيات التفصيلية لكل صفحة وسجل مع زر الإشعارات المستقل</span>
                         </h4>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          حدد مستوى الوصول: (لا يوجد | عرض فقط | عرض وإضافة)، ومفتاح 🔔 الإشعار المستقل لكل صفحة.
+                          حدد مستوى الوصول: (لا يوجد | عرض فقط | تعديل | حذف 🗑️)، ومفتاح 🔔 الإشعار المستقل لكل صفحة.
                         </p>
                       </div>
                     </div>
@@ -3523,11 +3536,24 @@ function UsersContent() {
                                   onClick={() => handlePermissionChange(rep.key, 'edit')}
                                   className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
                                     curLevel === 'edit'
-                                      ? 'bg-indigo-600 text-white shadow-sm'
+                                      ? 'bg-amber-600 text-white shadow-sm'
                                       : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                                   }`}
+                                  title="إضافة وتعديل بيانات ومواقف (بدون حذف)"
                                 >
-                                  عرض وإضافة
+                                  تعديل
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePermissionChange(rep.key, 'delete')}
+                                  className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
+                                    curLevel === 'delete'
+                                      ? 'bg-rose-600 text-white shadow-sm'
+                                      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                                  }`}
+                                  title="صلاحية الحذف الكامل للموقف وإلغاء السجلات"
+                                >
+                                  حذف 🗑️
                                 </button>
                               </div>
 
@@ -3692,7 +3718,7 @@ function UsersContent() {
                                   ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30'
                                   : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30'
                               }`}>
-                                {level === 'edit' ? 'عرض وإضافة' : 'عرض فقط'}
+                                {level === 'delete' ? 'حذف شامل 🗑️' : level === 'edit' ? 'تعديل وإضافة' : level === 'view' ? 'عرض فقط' : 'لا يوجد'}
                               </span>
                               {hasNotif ? (
                                 <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/15 text-amber-500 border border-amber-500/30 flex items-center gap-1">
