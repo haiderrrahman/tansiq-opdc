@@ -1840,13 +1840,14 @@ function UsersContent() {
       // حساب الجهة الخارجية الصريحة وتصفير أي فروع قديمة
       const isBranchSelected = !isInternalAccount && selectedExternalType === 'branch';
       const isCustomSelected = !isInternalAccount && selectedExternalType === 'custom';
+      
       const accurateEntityName = !isInternalAccount
-        ? (isBranchSelected ? '' : (isCustomSelected ? (externalEntity || '').trim() : (selectedCommission || '').trim()))
+        ? (isBranchSelected ? '' : (selectedCommission || externalEntity || '').trim())
         : '';
       const accurateBranchName = isBranchSelected ? (selectedBranch || '').trim() : '';
       const accurateWorkplace = !isInternalAccount
         ? (accurateEntityName || accurateBranchName || 'جهة خارجية')
-        : selectedDivision;
+        : (selectedDivision || 'قسم التنسيق والمتابعة المركزي');
       const accurateEntitiesList = accurateEntityName ? [accurateEntityName] : [];
 
       const userPayload = {
@@ -3163,6 +3164,14 @@ function UsersContent() {
                                   title="منح كامل الصلاحيات مع تفعيل الإشعارات"
                                 >
                                   إضافة + 🔔
+                                </button>
+                              <button
+                                  type="button"
+                                  onClick={() => handleBulkDivisionPermissions(group.permissions, 'delete', true)}
+                                  className="text-[10px] font-black px-2 py-1 rounded bg-rose-600 hover:bg-rose-600 text-rose-600 dark:text-rose-600 border border-rose-500/30 transition-colors"
+                                  title="منح كامل الصلاحيات مع تفعيل الإشعارات"
+                                >
+                                  حذف 🗑️ 🔔
                                 </button>
                                 <button
                                   type="button"
