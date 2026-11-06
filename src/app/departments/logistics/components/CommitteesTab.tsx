@@ -1194,7 +1194,7 @@ export default function CommitteesTab({
     isSystemSuperUser ||
     (!isDisabledOrViewerRole && !isExplicitViewOnly && (
       hasExplicitCommitteesPerm
-        ? hasEditOrAddPerm(rawCommitteesPerm)
+        ? (hasEditOrAddPerm(rawCommitteesPerm) || rawCommitteesPerm === 'delete')
         : false // حظر التجاوز: بدون إذن صريح يمنع التعديل قطعياً
     ))
   );
@@ -1213,7 +1213,15 @@ export default function CommitteesTab({
 
   // صلاحية حذف اللجان المؤقتة والدائمية: متاحة لموظفي شعبة اللوجستية ووحدة اللجان والمخولين بالإضافة والتعديل
   // الحذف يتبع صلاحية التعديل حصراً (عرض فقط = لا حذف)
-  const canDeleteTemporaryCommittee = canEditComms;
+  // حصر الحذف حصراً برتبة (delete) أو الإدارة العليا؛ رتبة (edit) تسمح بالإضافة والتعديل وتمنع الحذف قطعياً
+  const canDeleteTemporaryCommittee = Boolean(
+    isSystemSuperUser ||
+    (!isDisabledOrViewerRole && !isExplicitViewOnly && (
+      hasExplicitCommitteesPerm
+        ? (rawCommitteesPerm === 'delete' || rawCommitteesPerm === 'manager' || rawCommitteesPerm === 'full')
+        : (isDivisionHead || ['admin', 'مدير قسم', 'مدير القسم'].includes(currentRoleNorm))
+    ))
+  );
 
   // اسم مدخل البيانات في النظام
   const currentDataEntrantName = useMemo(() => {

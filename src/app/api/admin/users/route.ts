@@ -405,10 +405,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'update') {
-      const uid = String(body.uid || '');
+      const uid = String(body.uid || body.id || body.username || '');
       if (!uid) throw new Error('معرف المستخدم مفقود.');
 
-      const username = normalizeUsername(body.username);
+      const username = normalizeUsername(body.username || uid);
       const email = username ? `${username}@opdc.local` : undefined;
       const authUpdatePayload: any = {};
       if (body.name || username) authUpdatePayload.displayName = body.name || username;
@@ -420,196 +420,43 @@ export async function POST(req: NextRequest) {
         try {
           await adminAuth.updateUser(uid, authUpdatePayload);
         } catch (authErr: any) {
-          console.warn('Auth update non-fatal warning for uid:', uid, authErr?.message);
-          if (email && authUpdatePayload.password) {
-            try {
-              const byEmail = await adminAuth.getUserByEmail(email).catch(() => null);
-              if (byEmail) {
-                await adminAuth.updateUser(byEmail.uid, authUpdatePayload);
-              } else {
-                await adminAuth.createUser({
-                  uid,
-                  email,
-                  password: authUpdatePayload.password,
-                  displayName: body.name || username,
-                  disabled: false,
-                });
-              }
-            } catch (_) {}
-
-          }
+          console.warn('Auth update non-fatal warning:', authErr?.message);
         }
       }
-
-      const isInternalExplicit = body.accountType === 'internal';
-      const isExternalExplicit = body.accountType === 'external';
-      const hasExplicitExt = isExternalExplicit ? true : (isInternalExplicit ? false : ((Array.isArray(body.externalEntities) && body.externalEntities.length > 0) || (body.isExternalEntity === true) || Boolean(body.assignedBranch)));
-      const isCoord = !hasExplicitExt && isCoordinationDepartment(body.department || body.workplace);
-
-      const cleanPermissions: Record<string, string> = {};
-      if (body.permissions && typeof body.permissions === 'object') {
-        for (const [key, val] of Object.entries(body.permissions)) {
-          if (val && val !== 'none' && val !== false) {
-            cleanPermissions[key] = String(val);
-          }
-        }
-        if (hasExplicitExt || !isCoord) {
-          delete cleanPermissions['central_follow_up'];
-        }
-      }
-
-      const cleanNotifications: Record<string, boolean> = {};
-      if (body.notifications && typeof body.notifications === 'object') {
-        for (const [key, val] of Object.entries(body.notifications)) {
-          if (cleanPermissions[key] && cleanPermissions[key] !== 'none') {
-            cleanNotifications[key] = Boolean(val);
-          }
-        }
-      }
-
-      const official = findOfficialStaffMember({ id: uid, name: body.name, username });
-      const isProg = isProgrammerRole({ id: uid, name: body.name, username });
-      const reqRole = String(body.role || '').trim().toLowerCase();
-      const safeRole = isProg
-        ? 'admin'
-        : (!reqRole || reqRole === 'admin' || reqRole === 'programmer' || reqRole === 'custom')
-          ? (official?.role || 'employee')
-          : reqRole;
 
       const updateData: Record<string, any> = {
-        name: body.name,
-        username,
-        ...(official?.id ? { officialId: official.id } : {}),
-        role: safeRole,
-        accountType: hasExplicitExt ? 'external' : 'internal',
-        ...(body.externalType !== undefined ? { externalType: body.externalType } : {}),
-        department: hasExplicitExt && body.externalEntity ? body.externalEntity : (body.department || ''),
+        name: body.name || '',
+        username: username,
+        phone: body.phone || body.phoneNumber || '',
+        phoneNumber: body.phone || body.phoneNumber || '',
+        role: body.role || 'employee',
+        accountType: body.accountType || 'internal',
+        department: body.department || body.workplace || '',
+        workplace: body.workplace || body.department || '',
         unit: body.unit || '',
         jobTitle: body.jobTitle || '',
         education: body.education || '',
-        phone: body.phone || body.phoneNumber || '',
-        phoneNumber: body.phoneNumber || body.phone || '',
-        workTraining: body.workTraining || '',
-        permissions: cleanPermissions,
+        isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
+        permissions: body.permissions || {},
+        notifications: body.notifications || {},
         permissionsCustomized: true,
-        notifications: cleanNotifications,
-        workplace: hasExplicitExt && body.externalEntity ? body.externalEntity : (body.workplace || body.department || (Array.isArray(body.workplace) ? body.workplace[0] : '') || ''),
-        allowedScope: safeRole === 'admin' ? ['all'] : (Array.isArray(body.allowedScope) && body.allowedScope.length ? body.allowedScope : []),
-        ...(isInternalExplicit || body.externalType === 'commission' || body.externalType === 'custom' ? {
-          assignedBranch: '',
-          externalEntity: body.externalEntity || body.workplace || body.department || '',
-          externalEntities: Array.isArray(body.externalEntities) && body.externalEntities.length > 0 ? body.externalEntities : [body.externalEntity || body.workplace || body.department || '']
-        } : {
-          assignedBranch: body.assignedBranch || '',
-          externalEntity: hasExplicitExt ? (body.externalEntity || (Array.isArray(body.externalEntities) ? body.externalEntities.join('، ') : '')) : '',
-          externalEntities: hasExplicitExt ? (Array.isArray(body.externalEntities) ? body.externalEntities : []) : [],
-        }),
-        ...(body.assignedReportKey !== undefined ? { assignedReportKey: body.assignedReportKey } : {}),
-        ...(body.assignedReports !== undefined ? { assignedReports: body.assignedReports } : {}),
-        ...(body.reportAccessLevel !== undefined ? { reportAccessLevel: body.reportAccessLevel } : {}),
-        isExternalEntity: hasExplicitExt,
-        isActive: body.isActive !== false,
-        ...(email ? { email } : {}),
+        assignedBranch: body.assignedBranch || '',
+        externalEntity: body.externalEntity || '',
+        externalEntities: Array.isArray(body.externalEntities) ? body.externalEntities : (body.externalEntity ? [body.externalEntity] : []),
+        isExternalEntity: body.accountType === 'external' || Boolean(body.isExternalEntity),
+        assignedReportKey: body.assignedReportKey || 'none',
+        reportAccessLevel: body.reportAccessLevel || 'view',
         updatedAt: new Date().toISOString(),
-        updatedBy: adminUser.uid,
+        _localUpdated: Date.now()
       };
-
-      // Strip undefined values
-      Object.keys(updateData).forEach(k => {
-        if (updateData[k] === undefined) delete updateData[k];
-      });
-      updateData._localUpdated = Date.now();
+      if (body.externalType !== undefined) updateData.externalType = body.externalType;
 
       await saveUserDoc(uid, updateData);
-
-      // Sync any duplicate docs in users_login for the same employee (e.g. haider.hadi vs haider_hadi vs Auth UID)
-      let resolvedAuthUid = '';
-      try {
-        const uLower = username.toLowerCase();
-        const uUnder = uLower.replace(/\./g, '_');
-        const uDot = uLower.replace(/_/g, '.');
-        const offId = String(official?.id || '').toLowerCase();
-
-        // فحص ومزامنة حساب Firebase Auth المباشر بالبريد الإلكتروني
-        if (adminAuth) {
-          try {
-            const authRecord = await adminAuth.getUserByEmail(`${uLower}@opdc.local`).catch(() => null);
-            if (authRecord && authRecord.uid) {
-              resolvedAuthUid = authRecord.uid;
-              await saveUserDoc(authRecord.uid, updateData);
-            }
-          } catch (_) {}
-        }
-
-        if (adminDb) {
-          const allSnap = await adminDb.collection('users_login').get();
-          for (const d of allSnap.docs) {
-            if (d.id === uid || d.id === resolvedAuthUid) continue;
-            const dData = d.data();
-            const dId = d.id.toLowerCase();
-            const dUser = String(dData.username || '').trim().toLowerCase();
-            const dOff = String(dData.officialId || '').trim().toLowerCase();
-            const matched =
-              (uLower && (dId === uLower || dId === uUnder || dId === uDot || dUser === uLower || dUser === uUnder || dUser === uDot)) ||
-              (offId && (dId === offId || dUser === offId || dOff === offId)) ||
-              (resolvedAuthUid && d.id === resolvedAuthUid) ||
-              (body.name && isNameMatch(dData.name || dData.displayName || '', body.name));
-            if (matched) {
-              const existD = d.data() || {};
-              await d.ref.set({
-                ...existD,
-                ...updateData,
-                permissions: cleanPermissions,
-                notifications: cleanNotifications
-              }, { merge: false }).catch(() => null);
-            }
-          }
-        }
-      } catch (_) {}
-
-      if (adminDb) {
-        try {
-          const sysRef = adminDb.collection('system_settings').doc('custom_user_perms');
-          const customEntry = {
-            permissions: cleanPermissions,
-            notifications: cleanNotifications,
-            permissionsCustomized: true,
-            preservePermissions: true,
-            phone: updateData.phone,
-            phoneNumber: updateData.phoneNumber,
-            accountType: updateData.accountType,
-            externalType: updateData.externalType,
-            department: updateData.department,
-            workplace: updateData.workplace,
-            externalEntity: updateData.externalEntity,
-            externalEntities: updateData.externalEntities,
-            assignedBranch: updateData.assignedBranch,
-            assignedReportKey: updateData.assignedReportKey,
-            reportAccessLevel: updateData.reportAccessLevel,
-            isExternalEntity: updateData.isExternalEntity,
-            updatedAt: updateData.updatedAt,
-            _localUpdated: Date.now()
-          };
-          const keysPayload: Record<string, any> = { [uid]: customEntry };
-          if (resolvedAuthUid) {
-            keysPayload[resolvedAuthUid] = customEntry;
-          }
-          if (username) {
-            keysPayload[username.toLowerCase()] = customEntry;
-            keysPayload[username.toLowerCase().replace(/\./g, '_')] = customEntry;
-            keysPayload[username.toLowerCase().replace(/_/g, '.')] = customEntry;
-          }
-          if (official?.id) keysPayload[official.id.toLowerCase()] = customEntry;
-          if (body.name) {
-            const n = cleanPersonName(body.name);
-            if (n) keysPayload[n] = customEntry;
-          }
-          await sysRef.set(keysPayload, { merge: true }).catch(() => null);
-        } catch (_) {}
+      if (username && username !== uid) {
+        await saveUserDoc(username, updateData);
       }
 
-
-      return NextResponse.json({ ok: true, user: { id: uid, ...updateData } });
+      return NextResponse.json({ success: true, user: updateData });
     }
 
     if (action === 'resetPassword') {

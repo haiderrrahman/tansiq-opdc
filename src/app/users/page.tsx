@@ -903,7 +903,7 @@ function UsersContent() {
   const [formIsActive, setFormIsActive] = useState<boolean>(true);
 
   // Tab 2 & 3: Permissions & Notifications
-  const [userPermissions, setUserPermissions] = useState<Record<string, 'none' | 'view' | 'edit'>>({});
+  const [userPermissions, setUserPermissions] = useState<Record<string, 'none' | 'view' | 'edit' | 'delete'>>({});
   const [userNotifications, setUserNotifications] = useState<Record<string, boolean>>({});
   const [assignedReportKey, setAssignedReportKey] = useState<string>('none');
   const [reportAccessLevel, setReportAccessLevel] = useState<'edit' | 'view'>('edit');
@@ -1180,7 +1180,7 @@ function UsersContent() {
   // أزرار سريعة للشعبة
   const handleBulkDivisionPermissions = (
     permissions: Array<{ key: string; isHeader?: boolean }>, 
-    level: 'edit' | 'view' | 'none',
+    level: 'delete' | 'edit' | 'view' | 'none',
     enableNotifications: boolean
   ) => {
     const validPerms = permissions.filter(p => !p.isHeader);
@@ -1801,11 +1801,11 @@ function UsersContent() {
       }
 
       // بناء مصفوفة الصلاحيات والإشعارات وفق اختيار المبرمج حصراً دون فرض صفحات إضافية
-      const cleanPermissions: Record<string, 'view' | 'edit'> = {};
+      const cleanPermissions: Record<string, any> = {};
       const cleanNotifications: Record<string, boolean> = {};
 
       Object.entries(userPermissions).forEach(([key, level]) => {
-        if (level === 'view' || level === 'edit') {
+        if (level === 'view' || level === 'edit' || level === 'delete') {
           cleanPermissions[key] = level;
           if (userNotifications[key]) {
             cleanNotifications[key] = true;
@@ -1855,7 +1855,7 @@ function UsersContent() {
         jobTitle,
         education,
         isActive,
-        permissions: cleanPermissions,
+        permissions: cleanPermissions as any,
         permissionsCustomized: true,
         notifications: cleanNotifications,
         assignedBranch,
@@ -1873,7 +1873,7 @@ function UsersContent() {
         const directPayload: Record<string, any> = {
           ...userPayload,
           assignedBranch: branchVal,
-          permissions: cleanPermissions,
+          permissions: cleanPermissions as any,
           notifications: cleanNotifications,
           permissionsCustomized: true,
           updatedAt: nowIso,
@@ -1887,7 +1887,7 @@ function UsersContent() {
 
         // حفظ الصلاحيات وبيانات جهة العمل التفصيلية في السجل الدائم الموثوق والمشترك لمنع أي تصفير مستقبلاً
         const customData = {
-          permissions: cleanPermissions,
+          permissions: cleanPermissions as any,
           notifications: cleanNotifications,
           permissionsCustomized: true,
           preservePermissions: true,
@@ -1989,19 +1989,35 @@ function UsersContent() {
           console.warn('System settings custom perms save notice:', sysErr);
         }
 
+        // 1. الحفظ السحابي الإلزامي الموثوق عبر الخادم Server-First
+        try {
+          await fetch('/api/admin/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'update',
+              uid: editingUser.uid || editingUser.id || username,
+              ...cleanDirectPayload,
+              permissions: cleanPermissions as any,
+              notifications: cleanNotifications
+            })
+          });
+        } catch (serverErr) {
+          console.warn('Server API save fallback notice:', serverErr);
+        }
+
+        // 2. تحديث المستندات المحلية المتطابقة
         await Promise.all(Array.from(candidateDocIds).map(async (docId) => {
           try {
             await setDoc(doc(db, 'users_login', docId), cleanDirectPayload, { merge: true });
-          } catch (e) {
-            console.warn('Direct write to users_login/' + docId + ' failed:', e);
-          }
+          } catch (e) {}
         }));
 
         // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير
         const updatedUserObj = { 
           ...editingUser, 
           ...userPayload, 
-          permissions: cleanPermissions, 
+          permissions: cleanPermissions as any, 
           notifications: cleanNotifications, 
           permissionsCustomized: true,
           updatedAt: nowIso,
@@ -2064,7 +2080,7 @@ function UsersContent() {
                 actorUid: user?.uid || user?.id || 'admin',
                 ...userPayload,
                 externalType: isInternalAccount ? undefined : selectedExternalType,
-                permissions: cleanPermissions,
+                permissions: cleanPermissions as any,
                 notifications: cleanNotifications,
                 permissionsCustomized: true,
                 ...(password && password.length >= 6 ? { password } : {})
@@ -2084,7 +2100,7 @@ function UsersContent() {
                 role: role,
                 education: education,
                 userUid: editingUser.id,
-                permissions: cleanPermissions,
+                permissions: cleanPermissions as any,
                 permissionsCustomized: true,
                 preservePermissions: true,
               }, {
@@ -2217,7 +2233,7 @@ function UsersContent() {
           // حفظ فوري ومؤكد في system_settings/custom_user_perms
           try {
             const customData = {
-              permissions: cleanPermissions,
+              permissions: cleanPermissions as any,
               notifications: cleanNotifications,
               permissionsCustomized: true,
               preservePermissions: true,
@@ -2259,7 +2275,7 @@ function UsersContent() {
             id: finalId,
             uid: finalId,
             ...userPayload,
-            permissions: cleanPermissions,
+            permissions: cleanPermissions as any,
             notifications: cleanNotifications,
             permissionsCustomized: true,
             updatedAt: nowIso,
@@ -2292,7 +2308,7 @@ function UsersContent() {
                 jobTitle: jobTitle,
                 role: role,
                 education: education,
-                permissions: cleanPermissions,
+                permissions: cleanPermissions as any,
                 permissionsCustomized: true,
                 preservePermissions: true,
               }, undefined, profile || user);
