@@ -1850,6 +1850,16 @@ function UsersContent() {
         : (selectedDivision || 'قسم التنسيق والمتابعة المركزي');
       const accurateEntitiesList = accurateEntityName ? [accurateEntityName] : [];
 
+      const finalChosenEntity = !isInternalAccount && selectedExternalType !== "branch"
+        ? (selectedCommission || externalEntity || "").trim()
+        : "";
+      const finalChosenBranch = !isInternalAccount && selectedExternalType === "branch"
+        ? (selectedBranch || "").trim()
+        : "";
+      const finalWorkplace = !isInternalAccount
+        ? (finalChosenEntity || finalChosenBranch || "جهة خارجية")
+        : (selectedDivision || "قسم التنسيق والمتابعة المركزي");
+
       const userPayload = {
         name,
         username,
