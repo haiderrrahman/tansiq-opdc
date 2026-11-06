@@ -441,7 +441,7 @@ export async function POST(req: NextRequest) {
         notifications: body.notifications || {},
         permissionsCustomized: true,
         assignedBranch: body.assignedBranch || '',
-        externalEntity: body.externalEntity || '',
+        externalEntity: body.externalEntity || body.workplace || body.department || '',
         externalEntities: Array.isArray(body.externalEntities) ? body.externalEntities : (body.externalEntity ? [body.externalEntity] : []),
         isExternalEntity: body.accountType === 'external' || Boolean(body.isExternalEntity),
         assignedReportKey: body.assignedReportKey || 'none',
