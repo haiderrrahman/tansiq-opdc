@@ -4,33 +4,36 @@ import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
-import { 
-  Truck, 
-  Bus, 
-  Map, 
-  MapPin, 
-  Droplets, 
-  TrendingUp, 
-  ShieldCheck, 
-  Layers, 
-  Cpu, 
-  Target, 
-  X, 
-  LayoutDashboard, 
-  ArrowLeft, 
-  Lock, 
-  UserCheck, 
-  Sparkles, 
-  Search, 
-  FileSpreadsheet, 
-  Droplet, 
+import {
+  Truck,
+  Bus,
+  Map,
+  MapPin,
+  Droplets,
+  TrendingUp,
+  ShieldCheck,
+  Layers,
+  Cpu,
+  Target,
+  X,
+  LayoutDashboard,
+  ArrowLeft,
+  Lock,
+  UserCheck,
+  Sparkles,
+  Search,
+  FileSpreadsheet,
+  Droplet,
   ClipboardCheck,
   Building2,
   Edit3,
   Check,
   RotateCcw,
   Network,
-  Users
+  Users,
+  Flame,
+  Navigation,
+  Zap
 } from 'lucide-react';
 import Link from 'next/link';
 import { isProgrammerRole, isExternalInquiryUser, getUserExternalEntity, getExternalUserCards, type ExternalPortalCard } from '@/lib/departments';
@@ -767,14 +770,15 @@ export default function Home() {
     switch (type) {
       case 'search': return <Search className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
       case 'southern': return <FileSpreadsheet className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
-      case 'middle': return <Droplets className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
-      case 'western': return <Map className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
-      case 'central': return <Target className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
-      case 'transport': return <Bus className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
-      case 'tankers': return <Truck className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
-      case 'fuel': return <Droplet className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
-      case 'committees': return <ClipboardCheck className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
-      default: return <Search className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
+      case 'middle': return <Layers className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
+      case 'western': return <Flame className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
+      case 'central': return <Building2 className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
+      case 'transport': return <Truck className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
+      case 'tankers': return <Navigation className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
+      case 'fuel': return <Droplets className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
+      case 'committees': return <ShieldCheck className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 text-cyan-400" />;
+      case 'generators': return <Zap className="w-10 h-10 sm:w-12 sm:h-12 shrink-0" />;
+      default: return <ShieldCheck className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 text-indigo-400" />;
     }
   };
 

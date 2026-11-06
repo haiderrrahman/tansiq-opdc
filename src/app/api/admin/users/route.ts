@@ -451,9 +451,25 @@ export async function POST(req: NextRequest) {
       };
       if (body.externalType !== undefined) updateData.externalType = body.externalType;
 
-      await saveUserDoc(uid, updateData);
-      if (username && username !== uid) {
-        await saveUserDoc(username, updateData);
+      const docIdsToUpdate = new Set<string>();
+      if (uid) docIdsToUpdate.add(uid);
+      if (username) docIdsToUpdate.add(username);
+      if (body.id) docIdsToUpdate.add(String(body.id));
+      if (Array.isArray(body.candidateDocIds)) {
+        body.candidateDocIds.forEach((id: any) => id && docIdsToUpdate.add(String(id)));
+      }
+
+      for (const dId of Array.from(docIdsToUpdate)) {
+        await saveUserDoc(dId, updateData);
+      }
+
+      if (adminDb && username) {
+        try {
+          const qSnap = await adminDb.collection('users_login').where('username', '==', username).get();
+          for (const d of qSnap.docs) {
+            await saveUserDoc(d.id, updateData);
+          }
+        } catch (_) {}
       }
 
       return NextResponse.json({ success: true, user: updateData });

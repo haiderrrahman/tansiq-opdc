@@ -1141,7 +1141,7 @@ function UsersContent() {
   }, [editingUser, showModal]);
 
   // إدارة تعديل الصلاحية مع شرط إيقاف الإشعارات تلقائياً إذا كانت 'لا يوجد'
-  const handlePermissionChange = (permKey: string, level: 'none' | 'view' | 'edit') => {
+  const handlePermissionChange = (permKey: string, level: 'none' | 'view' | 'edit' | 'delete') => {
     setUserPermissions(prev => {
       const updated = { ...prev };
       if (level === 'none') {
@@ -1997,6 +1997,7 @@ function UsersContent() {
             body: JSON.stringify({
               action: 'update',
               uid: editingUser.uid || editingUser.id || username,
+              candidateDocIds: Array.from(candidateDocIds),
               ...cleanDirectPayload,
               permissions: cleanPermissions as any,
               notifications: cleanNotifications
@@ -3230,11 +3231,24 @@ function UsersContent() {
                                           onClick={() => handlePermissionChange(p.key, 'edit')}
                                           className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
                                             curLevel === 'edit'
-                                              ? 'bg-indigo-600 text-white shadow-sm'
+                                              ? 'bg-amber-600 text-white shadow-sm'
                                               : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                                           }`}
+                                          title="إضافة وتعديل بيانات (بدون حذف)"
                                         >
-                                          عرض وإضافة
+                                          تعديل
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handlePermissionChange(p.key, 'delete')}
+                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
+                                            curLevel === 'delete'
+                                              ? 'bg-rose-600 text-white shadow-sm'
+                                              : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                                          }`}
+                                          title="صلاحية الحذف وإلغاء الأوامر والقيود"
+                                        >
+                                          حذف 🗑️
                                         </button>
                                       </div>
 
@@ -3346,11 +3360,24 @@ function UsersContent() {
                                           onClick={() => handlePermissionChange(k, 'edit')}
                                           className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
                                             curLevel === 'edit'
-                                              ? 'bg-indigo-600 text-white shadow-sm'
+                                              ? 'bg-amber-600 text-white shadow-sm'
                                               : 'text-slate-400 hover:text-slate-600'
                                           }`}
+                                          title="إضافة وتعديل موقف (بدون حذف)"
                                         >
-                                          عرض وإضافة
+                                          تعديل
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handlePermissionChange(k, 'delete')}
+                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
+                                            curLevel === 'delete'
+                                              ? 'bg-rose-600 text-white shadow-sm'
+                                              : 'text-slate-400 hover:text-slate-600'
+                                          }`}
+                                          title="صلاحية الحذف وإلغاء الموقف"
+                                        >
+                                          حذف 🗑️
                                         </button>
                                       </div>
 
@@ -3425,7 +3452,8 @@ function UsersContent() {
                           }}
                           className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                         >
-                          <option value="edit">عرض وإضافة (كامل)</option>
+                          <option value="edit">تعديل وإضافة (بدون حذف)</option>
+                            <option value="delete">حذف وإلغاء (شامل)</option>
                           <option value="view">عرض واطلاع فقط</option>
                         </select>
                       </div>
