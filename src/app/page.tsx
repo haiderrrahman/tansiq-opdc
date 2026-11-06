@@ -392,13 +392,17 @@ export default function Home() {
 
   // صلاحيات إدارة جدول الملاك لا تعني الدخول للشعبة نفسها (مثل مخولي وحدة الجودة بتحديث الملاك)
   const STAFF_MGMT_KEYS = ['fp_staff_table', 'central_staff', 'staff_table', 'staff', 'staff_directory'];
-  // الصلاحية تُحتسب فقط إذا كانت ممنوحة فعلاً (عرض/تعديل) وليست مجرد مفتاح موجود بقيمة "بدون"
+  // الصلاحية تُحتسب فقط إذا كانت ممنوحة فعلاً (عرض/تعديل) ومحصنة بالكامل ضد null/undefined
+  const safePerms: Record<string, any> = (perms && typeof perms === "object") ? perms : {};
   const isGranted = (k: string) => {
-    const v = (perms as any)[k];
-    return v === 'view' || v === 'edit' || v === 'manager' || v === true;
+    const v = safePerms[k];
+    return v === "view" || v === "edit" || v === "manager" || v === true;
   };
   const hasGrantedKey = (match: (k: string) => boolean) =>
-    Object.keys(perms).some(k => !STAFF_MGMT_KEYS.includes(k) && match(k) && isGranted(k));
+    Object.keys(safePerms).some(k => {
+      const isStaffKey = Array.isArray(STAFF_MGMT_KEYS) ? STAFF_MGMT_KEYS.includes(k) : false;
+      return !isStaffKey && match(k) && isGranted(k);
+    });
 
   const canAccessLogistics = useMemo(() => 
     isTopDirectorOrAdmin || (!isCustomized && userDept.includes('اللوجستية')) || isGranted('logistics_follow_up') || ['committees', 'generators', 'minister', 'deputy', 'archive', 'electronic_systems', 'correspondence'].some(k => isGranted(k)) || hasGrantedKey(k => k.startsWith('logistics_')),
