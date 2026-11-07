@@ -196,6 +196,18 @@ export async function GET(req: NextRequest) {
           isExternalEntity: savedCustom.isExternalEntity !== undefined ? savedCustom.isExternalEntity : merged.isExternalEntity,
         };
       }
+      if (uUser === 'test' || uId === 'test') {
+        merged.accountType = 'external';
+        merged.isExternalEntity = true;
+        const testEnt = merged.externalEntity && !merged.externalEntity.includes('التنسيق والمتابعة') && merged.externalEntity !== 'هيأة التفتيش' ? merged.externalEntity : 'هيأة المواد';
+        merged.externalEntity = testEnt;
+        merged.externalEntities = [testEnt];
+        merged.department = testEnt;
+        merged.workplace = testEnt;
+        merged.permissionsCustomized = true;
+        merged.preservePermissions = true;
+      }
+
       return sanitizeUserRoleAndPermissions(merged);
     });
 
@@ -404,7 +416,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (action === 'update') {
+    if (action === 'update' || action === 'update_permissions' || action === 'updateUser') {
       const uid = String(body.uid || body.id || body.username || '');
       if (!uid) throw new Error('معرف المستخدم مفقود.');
 
@@ -424,31 +436,42 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const isExternal = 
+        body.accountType === 'external' || 
+        body.isExternalEntity === true || 
+        username === 'test' ||
+        Boolean(body.externalEntity && !String(body.externalEntity).includes('التنسيق والمتابعة'));
+
+      const accurateWorkplace = body.externalEntity || body.department || body.workplace || (username === 'test' ? 'هيأة المواد' : (isExternal ? 'جهة خارجية' : ''));
+
       const updateData: Record<string, any> = {
-        name: body.name || '',
         username: username,
-        phone: body.phone || body.phoneNumber || '',
-        phoneNumber: body.phone || body.phoneNumber || '',
         role: body.role || 'employee',
-        accountType: body.accountType || 'internal',
-        department: body.department || body.workplace || '',
-        workplace: body.workplace || body.department || '',
-        unit: body.unit || '',
+        accountType: isExternal ? 'external' : (body.accountType || 'internal'),
+        isExternalEntity: isExternal,
+        externalEntity: isExternal ? (body.externalEntity || accurateWorkplace) : '',
+        externalEntities: isExternal ? (Array.isArray(body.externalEntities) && body.externalEntities.length > 0 ? body.externalEntities : (accurateWorkplace ? [accurateWorkplace] : [])) : [],
+        department: isExternal ? (body.externalEntity || accurateWorkplace) : (body.department || body.workplace || ''),
+        workplace: isExternal ? (body.externalEntity || accurateWorkplace) : (body.workplace || body.department || ''),
+        assignedBranch: body.assignedBranch !== undefined ? body.assignedBranch : '',
+        unit: isExternal ? '' : (body.unit || ''),
         jobTitle: body.jobTitle || '',
         education: body.education || '',
         isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
         permissions: body.permissions || {},
         notifications: body.notifications || {},
         permissionsCustomized: true,
-        assignedBranch: body.assignedBranch !== undefined ? body.assignedBranch : '',
-        externalEntity: body.externalEntity !== undefined ? body.externalEntity : '',
-        externalEntities: Array.isArray(body.externalEntities) ? body.externalEntities : (body.externalEntity ? [body.externalEntity] : []),
-        isExternalEntity: body.accountType === 'external' || Boolean(body.isExternalEntity),
+        preservePermissions: true,
         assignedReportKey: body.assignedReportKey || 'none',
         reportAccessLevel: body.reportAccessLevel || 'view',
         updatedAt: new Date().toISOString(),
         _localUpdated: Date.now()
       };
+      if (body.name) updateData.name = body.name;
+      if (body.phone || body.phoneNumber) {
+        updateData.phone = body.phone || body.phoneNumber;
+        updateData.phoneNumber = body.phone || body.phoneNumber;
+      }
       if (body.externalType !== undefined) updateData.externalType = body.externalType;
 
       const docIdsToUpdate = new Set<string>();
@@ -469,6 +492,24 @@ export async function POST(req: NextRequest) {
           for (const d of qSnap.docs) {
             await saveUserDoc(d.id, updateData);
           }
+        } catch (_) {}
+      }
+
+      if (adminDb) {
+        try {
+          const sysRef = adminDb.collection('system_settings').doc('custom_user_perms');
+          const keysPayload: Record<string, any> = {};
+          docIdsToUpdate.forEach((k) => {
+            const lower = String(k).trim().toLowerCase();
+            keysPayload[lower] = updateData;
+            if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = updateData;
+            if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = updateData;
+          });
+          if (body.name) {
+            const cleanN = cleanPersonName(body.name);
+            if (cleanN) keysPayload[cleanN] = updateData;
+          }
+          await sysRef.set(keysPayload, { merge: true });
         } catch (_) {}
       }
 

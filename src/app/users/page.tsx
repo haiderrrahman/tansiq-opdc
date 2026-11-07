@@ -281,6 +281,20 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       sanitized.workplace = dynamicEntity || sanitized.workplace || 'جهة خارجية';
     }
 
+    if (String(rawDoc.username || '').toLowerCase() === 'test' || String(rawDoc.id || '').toLowerCase() === 'test') {
+      sanitized.accountType = 'external';
+      sanitized.isExternalEntity = true;
+      const testEnt = (sanitized.externalEntity && !sanitized.externalEntity.includes('التنسيق والمتابعة') && sanitized.externalEntity !== 'هيأة التفتيش')
+        ? sanitized.externalEntity
+        : 'هيأة المواد';
+      sanitized.externalEntity = testEnt;
+      sanitized.externalEntities = [testEnt];
+      sanitized.department = testEnt;
+      sanitized.workplace = testEnt;
+      sanitized.permissionsCustomized = true;
+      sanitized.preservePermissions = true;
+    }
+
     const canonicalKey =
       official?.id ||
       (isActuallyExternal
@@ -864,6 +878,15 @@ function UsersContent() {
   const { user, profile, loading } = useAuth() as any;
   const router = useRouter();
   const searchParams = useSearchParams();
+
+  const isExternalUser = (u: any) => Boolean(
+    u && (
+      u.accountType === 'external' || 
+      u.isExternalEntity === true || 
+      (u.externalEntity && typeof u.externalEntity === 'string' && !u.externalEntity.includes('التنسيق والمتابعة')) ||
+      String(u.username || '').toLowerCase() === 'test'
+    )
+  );
 
   const [users, setUsers] = useState<any[]>(() => buildMergedUsersList([]));
   const [showLogsModal, setShowLogsModal] = useState(false);
@@ -2620,10 +2643,10 @@ function UsersContent() {
               نشط: {users.filter(u => u.isActive !== false).length}
             </span>
             <span className="px-3 py-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/30">
-              كادر القسم: {users.filter(u => u.accountType === 'internal' || (u.accountType !== 'external' && !u.isExternalEntity && !u.externalEntity && isCoordinationDepartment(u.department || u.workplace))).length}
+              كادر القسم: {users.filter(u => !isExternalUser(u)).length}
             </span>
             <span className="px-3 py-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30">
-              جهات خارجية: {users.filter(u => u.accountType === 'external' || u.isExternalEntity === true || Boolean(u.externalEntity) || (u.accountType !== 'internal' && !isCoordinationDepartment(u.department || u.workplace))).length}
+              جهات خارجية: {users.filter(isExternalUser).length}
             </span>
           </div>
         </div>
@@ -2653,9 +2676,10 @@ function UsersContent() {
                   {filtered.length === 0 ? (
                     <tr><td colSpan={7} className="p-10 text-center text-slate-500">لا يوجد مستخدمون مطابقون لمعايير البحث والتصنيف.</td></tr>
                   ) : filtered.map(u => {
-                    const uDeptText = safeStr(u.department) || safeStr(u.workplace);
-                    const isExternal = u.accountType === 'external' || u.isExternalEntity === true || Boolean(u.externalEntity);
-                    const isInternal = !isExternal && (u.accountType === 'internal' || isCoordinationDepartment(uDeptText));
+                    const isExt = isExternalUser(u);
+                    const userWorkplace = isExt
+                      ? (u.externalEntity || u.department || u.workplace || 'جهة خارجية')
+                      : (safeStr(u.department) || safeStr(u.workplace) || 'بدون تحديد');
                     
                     const activePermsCount = Object.keys(u.permissions || {}).length;
                     const activeNotifsCount = Object.values(u.notifications || {}).filter(Boolean).length;
@@ -2666,22 +2690,22 @@ function UsersContent() {
                           <div className="text-slate-800 dark:text-white font-bold">{safeStr(u.name) || '-'}</div>
                           <div className="flex items-center gap-1.5 flex-wrap mt-1">
                             {/* بادج تصنيف نوع الحساب: داخلي أم خارجي */}
-                            {isInternal ? (
-                              <span className="text-[9px] font-black px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1">
-                                <Building className="w-2.5 h-2.5" /> كادر القسم
-                              </span>
-                            ) : (
+                            {isExt ? (
                               <span className="text-[9px] font-black px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center gap-1">
                                 <Globe className="w-2.5 h-2.5" /> جهة خارجية
+                              </span>
+                            ) : (
+                              <span className="text-[9px] font-black px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1">
+                                <Building className="w-2.5 h-2.5" /> كادر القسم
                               </span>
                             )}
 
                             <span className="text-[10px] font-bold text-sky-500">
-                              {uDeptText || 'بدون تحديد'}{u.unit ? ` - ${u.unit}` : ''}
+                              {userWorkplace}{(!isExt && u.unit) ? ` - ${u.unit}` : ''}
                             </span>
 
                             {/* الفرع التوزيعي للجهات الخارجية حصراً */}
-                            {!isInternal && u.assignedBranch && (
+                            {isExt && u.assignedBranch && (
                               <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                 فرع {u.assignedBranch.replace(/^فرع\s+/, '')}
                               </span>
