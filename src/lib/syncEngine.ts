@@ -762,6 +762,14 @@ export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: Staf
  * تنقية سجل المستخدم بالكامل (الدور + الصلاحيات + الإشعارات) لمنع منح دور admin لأي موظف غير المبرمج
  */
 export function sanitizeUserRoleAndPermissions<T extends Record<string, any>>(userDoc: T, officialArg?: StaffMember): T {
+  // حماية الحسابات الخارجية من استبدال نوعها أو جهتها
+  if (userDoc && (userDoc.accountType === 'external' || userDoc.isExternalEntity === true)) {
+    return {
+      ...userDoc,
+      accountType: 'external',
+      isExternalEntity: true
+    };
+  }
   if (!userDoc) return userDoc;
 
   // الحفاظ المطلق على الصلاحيات والإشعارات المخصصة التي حددها المبرمج لأي حساب
@@ -1798,6 +1806,11 @@ export async function runFullSystemSync(actor?: any): Promise<{
         if (u.username && String(u.username).toLowerCase().replace(/\./g, '_') === official.id.toLowerCase()) return true;
         return isNameMatch(u.name || u.displayName, official.name);
       });
+
+      // إذا كان الحساب خارجياً، نتجاوز مزامنته مع كوادر القسم منعاً لتغيير جهته أو صلاحياته
+      if (existingUser && (existingUser.accountType === 'external' || existingUser.isExternalEntity === true)) {
+        continue;
+      }
 
       const deptMapping = findDivisionMapping(official.department);
       const officialDept = deptMapping ? deptMapping.officialDeptName : official.department;

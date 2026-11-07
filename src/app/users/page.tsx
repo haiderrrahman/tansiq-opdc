@@ -252,7 +252,23 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       preservePermissions: isCustom,
     };
 
-    const canonicalKey =
+    
+    // LOCK_DYNAMIC_EXTERNAL_MERGE: الحفاظ على أي جهة خارجية يحددها المستخدم ديناميكياً
+    const isActuallyExternal = 
+      rawDoc.accountType === 'external' || 
+      rawDoc.isExternalEntity === true || 
+      savedCustom?.accountType === 'external' ||
+      savedCustom?.isExternalEntity === true;
+
+    if (isActuallyExternal) {
+      sanitized.accountType = 'external';
+      sanitized.isExternalEntity = true;
+      const dynamicEntity = rawDoc.externalEntity || savedCustom?.externalEntity || rawDoc.assignedBranch || savedCustom?.assignedBranch || rawDoc.department || rawDoc.workplace || '';
+      sanitized.externalEntity = dynamicEntity;
+      sanitized.department = dynamicEntity || sanitized.department;
+      sanitized.workplace = dynamicEntity || sanitized.workplace;
+    }
+const canonicalKey =
       official?.id ||
       normalizeArabic(cleanPersonName(sanitized.name || sanitized.displayName || '')) ||
       String(sanitized.username || sanitized.id || '').toLowerCase().replace(/\./g, '_');
@@ -1073,7 +1089,11 @@ function UsersContent() {
               c.includes(normalizedTarget) ||
               (normalizedTarget.startsWith('فرع ') && c.includes(normalizedTarget.replace(/^فرع\s+/, '')))
             );
-            setSelectedCommission(matchedC || normalizedTarget || '');
+            const finalExtName = (matchedC || normalizedTarget || '').trim();
+            if (finalExtName && !headquartersCommissions.includes(finalExtName)) {
+              setHeadquartersCommissions(prev => [finalExtName, ...prev]);
+            }
+            setSelectedCommission(finalExtName);
           }
         }
 
@@ -1841,13 +1861,18 @@ function UsersContent() {
       const isBranchSelected = !isInternalAccount && selectedExternalType === 'branch';
       const isCustomSelected = !isInternalAccount && selectedExternalType === 'custom';
       
-      const accurateEntityName = !isInternalAccount
-        ? (isBranchSelected ? '' : (selectedCommission || externalEntity || '').trim())
-        : '';
-      const accurateBranchName = isBranchSelected ? (selectedBranch || '').trim() : '';
-      const accurateWorkplace = !isInternalAccount
-        ? (accurateEntityName || accurateBranchName || 'جهة خارجية')
-        : (selectedDivision || 'قسم التنسيق والمتابعة المركزي');
+      let accurateEntityName = '';
+      if (!isInternalAccount) {
+        if (selectedExternalType === 'branch') {
+          accurateEntityName = (selectedBranch || '').trim();
+        } else if (selectedExternalType === 'custom') {
+          accurateEntityName = (customEntityText || '').trim();
+        } else {
+          accurateEntityName = (selectedCommission || '').trim();
+        }
+      }
+      const accurateBranchName = (!isInternalAccount && selectedExternalType === 'branch') ? accurateEntityName : '';
+      const accurateWorkplace = !isInternalAccount ? (accurateEntityName || 'جهة خارجية') : (selectedDivision || 'قسم التنسيق والمتابعة المركزي');
       const accurateEntitiesList = accurateEntityName ? [accurateEntityName] : [];
 
       const finalChosenEntity = !isInternalAccount && selectedExternalType !== "branch"
@@ -1894,13 +1919,18 @@ function UsersContent() {
         // تحديث مباشر وفوري لقاعدة البيانات لمنع التعليق
         const directPayload: Record<string, any> = {
           ...userPayload,
-          assignedBranch: accurateBranchName,
-   externalEntity: chosenEntity,
-   department: !isInternalAccount ? (chosenEntity || branchVal || realWorkplace) : realWorkplace,
-   workplace: !isInternalAccount ? (chosenEntity || branchVal || realWorkplace) : realWorkplace,
+          accountType: isInternalAccount ? 'internal' : 'external',
+          isExternalEntity: !isInternalAccount,
+          externalType: isInternalAccount ? undefined : selectedExternalType,
+          externalEntity: !isInternalAccount ? accurateWorkplace : '',
+          externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
+          assignedBranch: (!isInternalAccount && selectedExternalType === 'branch') ? accurateWorkplace : '',
+          department: accurateWorkplace,
+          workplace: accurateWorkplace,
           permissions: cleanPermissions as any,
           notifications: cleanNotifications,
           permissionsCustomized: true,
+          preservePermissions: true,
           updatedAt: nowIso,
           _localUpdated: Date.now(),
           updatedBy: user?.uid || 'admin'
@@ -2042,7 +2072,7 @@ function UsersContent() {
         // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير
         const updatedUserObj = { 
           ...editingUser, 
-          ...userPayload, 
+          ...directPayload, 
           permissions: cleanPermissions as any, 
           notifications: cleanNotifications, 
           permissionsCustomized: true,
