@@ -272,6 +272,9 @@ export const formatPolitePersonName = (rawName: string): string => {
  */
 export function findOfficialStaffMember(userOrStaff: any): StaffMember | undefined {
   if (!userOrStaff) return undefined;
+  if (userOrStaff.accountType === 'external' || userOrStaff.isExternalEntity === true || Boolean(userOrStaff.externalEntity)) {
+    return undefined;
+  }
   const rawId = String(userOrStaff.officialId || userOrStaff.id || userOrStaff.uid || '').trim().toLowerCase();
   const rawUsername = String(userOrStaff.username || (userOrStaff.email ? String(userOrStaff.email).split('@')[0] : '') || '').trim().toLowerCase();
   const normId = rawId.replace(/\./g, '_');
@@ -762,15 +765,24 @@ export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: Staf
  * تنقية سجل المستخدم بالكامل (الدور + الصلاحيات + الإشعارات) لمنع منح دور admin لأي موظف غير المبرمج
  */
 export function sanitizeUserRoleAndPermissions<T extends Record<string, any>>(userDoc: T, officialArg?: StaffMember): T {
-  // حماية الحسابات الخارجية من استبدال نوعها أو جهتها
-  if (userDoc && (userDoc.accountType === 'external' || userDoc.isExternalEntity === true)) {
+  if (!userDoc) return userDoc;
+
+  // حماية الحسابات الخارجية من استبدال نوعها أو جهتها أو تحويلها إلى كادر داخلي
+  if (userDoc.accountType === 'external' || userDoc.isExternalEntity === true || Boolean(userDoc.externalEntity)) {
+    const rawRole = String(userDoc.role || '').trim().toLowerCase();
+    const isProg = isProgrammerRole(userDoc);
+    const cleanRole = isProg ? 'admin' : (rawRole === 'admin' || rawRole === 'programmer' ? 'employee' : (rawRole || 'employee'));
     return {
       ...userDoc,
+      role: cleanRole,
       accountType: 'external',
-      isExternalEntity: true
+      isExternalEntity: true,
+      permissions: (userDoc.permissions && typeof userDoc.permissions === 'object') ? userDoc.permissions : {},
+      notifications: (userDoc.notifications && typeof userDoc.notifications === 'object') ? userDoc.notifications : {},
+      permissionsCustomized: true,
+      preservePermissions: true,
     };
   }
-  if (!userDoc) return userDoc;
 
   // الحفاظ المطلق على الصلاحيات والإشعارات المخصصة التي حددها المبرمج لأي حساب
   const hasExistingPerms = Boolean(
@@ -1808,7 +1820,7 @@ export async function runFullSystemSync(actor?: any): Promise<{
       });
 
       // إذا كان الحساب خارجياً، نتجاوز مزامنته مع كوادر القسم منعاً لتغيير جهته أو صلاحياته
-      if (existingUser && (existingUser.accountType === 'external' || existingUser.isExternalEntity === true)) {
+      if (existingUser && (existingUser.accountType === 'external' || existingUser.isExternalEntity === true || Boolean(existingUser.externalEntity))) {
         continue;
       }
 

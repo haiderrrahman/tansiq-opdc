@@ -223,8 +223,17 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
   };
 
   rawDocs.forEach((rawDoc) => {
-    const official = findOfficialStaffMember(rawDoc);
     const savedCustom = findSavedCustomPerms(rawDoc, persistentPerms);
+    const isActuallyExternal = 
+      rawDoc.accountType === 'external' || 
+      rawDoc.isExternalEntity === true || 
+      Boolean(rawDoc.externalEntity) ||
+      (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities.length > 0) ||
+      savedCustom?.accountType === 'external' ||
+      savedCustom?.isExternalEntity === true ||
+      Boolean(savedCustom?.externalEntity) ||
+      (rawDoc.assignedBranch && !isCoordinationDepartment(rawDoc.department));
+
     const isCustomizedDoc = rawDoc.permissionsCustomized === true || rawDoc.preservePermissions === true;
     const rawHasPerms = rawDoc.permissions && typeof rawDoc.permissions === 'object' && Object.keys(rawDoc.permissions).length > 0;
 
@@ -240,9 +249,10 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       effectivePerms = rawDoc.permissions;
       isCustom = true;
     } else {
-      effectivePerms = getDefaultPermissionsForStaff({ ...(official || {}), ...rawDoc });
+      effectivePerms = getDefaultPermissionsForStaff(isActuallyExternal ? rawDoc : { ...(findOfficialStaffMember(rawDoc) || {}), ...rawDoc });
     }
 
+    const official = isActuallyExternal ? undefined : findOfficialStaffMember(rawDoc);
     const sanitizedBase = sanitizeUserRoleAndPermissions(rawDoc, official);
     const sanitized = {
       ...sanitizedBase,
@@ -252,26 +262,31 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       preservePermissions: isCustom,
     };
 
-    
     // LOCK_DYNAMIC_EXTERNAL_MERGE: الحفاظ على أي جهة خارجية يحددها المستخدم ديناميكياً
-    const isActuallyExternal = 
-      rawDoc.accountType === 'external' || 
-      rawDoc.isExternalEntity === true || 
-      savedCustom?.accountType === 'external' ||
-      savedCustom?.isExternalEntity === true;
-
     if (isActuallyExternal) {
       sanitized.accountType = 'external';
       sanitized.isExternalEntity = true;
-      const dynamicEntity = rawDoc.externalEntity || savedCustom?.externalEntity || rawDoc.assignedBranch || savedCustom?.assignedBranch || rawDoc.department || rawDoc.workplace || '';
+      const dynamicEntity = 
+        rawDoc.externalEntity || 
+        (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) ||
+        savedCustom?.externalEntity || 
+        rawDoc.assignedBranch || 
+        savedCustom?.assignedBranch || 
+        rawDoc.workplace || 
+        rawDoc.department || 
+        '';
       sanitized.externalEntity = dynamicEntity;
-      sanitized.department = dynamicEntity || sanitized.department;
-      sanitized.workplace = dynamicEntity || sanitized.workplace;
+      sanitized.externalEntities = dynamicEntity ? [dynamicEntity] : [];
+      sanitized.department = dynamicEntity || sanitized.department || 'جهة خارجية';
+      sanitized.workplace = dynamicEntity || sanitized.workplace || 'جهة خارجية';
     }
-const canonicalKey =
+
+    const canonicalKey =
       official?.id ||
-      normalizeArabic(cleanPersonName(sanitized.name || sanitized.displayName || '')) ||
-      String(sanitized.username || sanitized.id || '').toLowerCase().replace(/\./g, '_');
+      (isActuallyExternal
+        ? `ext_${String(sanitized.username || sanitized.id || sanitized.uid || '').toLowerCase().trim()}`
+        : (normalizeArabic(cleanPersonName(sanitized.name || sanitized.displayName || '')) ||
+           String(sanitized.username || sanitized.id || '').toLowerCase().replace(/\./g, '_')));
 
     if (!canonicalKey) {
       dedupedMap.set(String(sanitized.id || Math.random()), sanitized);
@@ -340,8 +355,10 @@ const canonicalKey =
       matchedIds.add(String(u.officialId).toLowerCase().replace(/\./g, '_'));
       matchedIds.add(String(u.officialId).toLowerCase().replace(/_/g, '.'));
     }
-    const n = normalizeArabic(cleanPersonName(u.name || u.displayName || ''));
-    if (n) matchedNames.add(n);
+    if (u.accountType !== 'external' && !u.isExternalEntity && !u.externalEntity) {
+      const n = normalizeArabic(cleanPersonName(u.name || u.displayName || ''));
+      if (n) matchedNames.add(n);
+    }
   });
 
   // Ensure all STAFF_DATA and StaffTable cached members have accounts represented
@@ -377,7 +394,7 @@ const canonicalKey =
       (cleanUnderscore && matchedIds.has(cleanUnderscore)) ||
       (cleanDot && matchedIds.has(cleanDot)) ||
       (normName && matchedNames.has(normName)) ||
-      baseDocs.some((u) => isNameMatch(u.name || u.displayName || '', official.name));
+      baseDocs.some((u) => u.accountType !== 'external' && !u.isExternalEntity && !u.externalEntity && isNameMatch(u.name || u.displayName || '', official.name));
 
     if (!alreadyExists) {
       const cachedOverride = staffCache.find(
@@ -1057,7 +1074,7 @@ function UsersContent() {
         setFormIsActive(sanitizedEditing.isActive !== false);
 
         const isInternal = sanitizedEditing.accountType === 'internal' || 
-          (!sanitizedEditing.accountType && isCoordinationDepartment(sanitizedEditing.department || sanitizedEditing.workplace));
+          (!sanitizedEditing.accountType && !sanitizedEditing.isExternalEntity && !sanitizedEditing.externalEntity && isCoordinationDepartment(sanitizedEditing.department || sanitizedEditing.workplace));
         
         setAccountType(isInternal ? 'internal' : 'external');
         
@@ -1074,11 +1091,22 @@ function UsersContent() {
         } else {
           // جهة خارجية (الهيئات والأقسام والفروع التوزيعية أو جهة مخصصة)
           const extType = sanitizedEditing.externalType;
-          const entityTarget = String(sanitizedEditing.externalEntity || rawWp || '').trim();
+          const entityTarget = String(
+            sanitizedEditing.externalEntity || 
+            (Array.isArray(sanitizedEditing.externalEntities) && sanitizedEditing.externalEntities[0]) || 
+            rawWp || 
+            sanitizedEditing.department || 
+            sanitizedEditing.workplace || 
+            sanitizedEditing.assignedBranch || 
+            ''
+          ).trim();
 
           if (extType === 'custom') {
             setSelectedExternalType('custom');
             setCustomEntityText(entityTarget);
+          } else if (extType === 'branch') {
+            setSelectedExternalType('branch');
+            setSelectedBranch(entityTarget || EXTERNAL_PROVINCIAL_BRANCHES[0]);
           } else {
             setSelectedExternalType('commission');
             const targetName = entityTarget || sanitizedEditing.assignedBranch || '';
@@ -1090,10 +1118,14 @@ function UsersContent() {
               (normalizedTarget.startsWith('فرع ') && c.includes(normalizedTarget.replace(/^فرع\s+/, '')))
             );
             const finalExtName = (matchedC || normalizedTarget || '').trim();
-            if (finalExtName && !headquartersCommissions.includes(finalExtName)) {
-              setHeadquartersCommissions(prev => [finalExtName, ...prev]);
+            if (finalExtName) {
+              if (!headquartersCommissions.includes(finalExtName)) {
+                setHeadquartersCommissions(prev => [finalExtName, ...prev.filter(c => c !== finalExtName)]);
+              }
+              setSelectedCommission(finalExtName);
+            } else {
+              setSelectedCommission('');
             }
-            setSelectedCommission(finalExtName);
           }
         }
 
@@ -1858,9 +1890,6 @@ function UsersContent() {
       const nowIso = new Date().toISOString();
       
       // حساب الجهة الخارجية الصريحة وتصفير أي فروع قديمة
-      const isBranchSelected = !isInternalAccount && selectedExternalType === 'branch';
-      const isCustomSelected = !isInternalAccount && selectedExternalType === 'custom';
-      
       let accurateEntityName = '';
       if (!isInternalAccount) {
         if (selectedExternalType === 'branch') {
@@ -1871,19 +1900,9 @@ function UsersContent() {
           accurateEntityName = (selectedCommission || '').trim();
         }
       }
-      const accurateBranchName = (!isInternalAccount && selectedExternalType === 'branch') ? accurateEntityName : '';
       const accurateWorkplace = !isInternalAccount ? (accurateEntityName || 'جهة خارجية') : (selectedDivision || 'قسم التنسيق والمتابعة المركزي');
-      const accurateEntitiesList = accurateEntityName ? [accurateEntityName] : [];
-
-      const finalChosenEntity = !isInternalAccount && selectedExternalType !== "branch"
-        ? (selectedCommission || externalEntity || "").trim()
-        : "";
-      const finalChosenBranch = !isInternalAccount && selectedExternalType === "branch"
-        ? (selectedBranch || "").trim()
-        : "";
-      const finalWorkplace = !isInternalAccount
-        ? (finalChosenEntity || finalChosenBranch || "جهة خارجية")
-        : (selectedDivision || "قسم التنسيق والمتابعة المركزي");
+      const accurateBranchName = (!isInternalAccount && selectedExternalType === 'branch') ? accurateEntityName : '';
+      const accurateEntitiesList = (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [];
 
       const userPayload = {
         name,
@@ -1893,6 +1912,7 @@ function UsersContent() {
         ...(officialStaff?.id ? { officialId: officialStaff.id } : {}),
         role,
         accountType: isInternalAccount ? 'internal' : 'external',
+        isExternalEntity: !isInternalAccount,
         externalType: isInternalAccount ? undefined : selectedExternalType,
         department: accurateWorkplace,
         workplace: accurateWorkplace,
@@ -1902,20 +1922,17 @@ function UsersContent() {
         isActive,
         permissions: cleanPermissions as any,
         permissionsCustomized: true,
+        preservePermissions: true,
         notifications: cleanNotifications,
-        assignedBranch,
-        externalEntity: accurateEntityName,
-        externalEntities: accurateEntitiesList,
-        isExternalEntity: !isInternalAccount,
+        assignedBranch: accurateBranchName,
+        externalEntity: !isInternalAccount ? accurateWorkplace : '',
+        externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
         assignedReportKey: assignedReportKey || 'none',
         reportAccessLevel,
         workTraining,
       };
 
       if (editingUser) {
-        const isBranchChoice = !isInternalAccount && selectedExternalType === 'branch';
-   const branchVal = isBranchChoice ? (selectedBranch || '') : '';
-   const chosenEntity = !isInternalAccount ? (isBranchChoice ? '' : (selectedCommission || '')) : '';
         // تحديث مباشر وفوري لقاعدة البيانات لمنع التعليق
         const directPayload: Record<string, any> = {
           ...userPayload,
@@ -1949,12 +1966,13 @@ function UsersContent() {
           phone: formPhone.trim(),
           phoneNumber: formPhone.trim(),
           accountType: isInternalAccount ? 'internal' : 'external',
+          isExternalEntity: !isInternalAccount,
           externalType: isInternalAccount ? undefined : selectedExternalType,
+          externalEntity: !isInternalAccount ? accurateWorkplace : '',
+          externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
+          assignedBranch: accurateBranchName,
           department: accurateWorkplace,
           workplace: accurateWorkplace,
-          externalEntity: accurateEntityName,
-          externalEntities: accurateEntitiesList,
-          assignedBranch: accurateBranchName,
           updatedAt: nowIso,
           _localUpdated: Date.now(),
           updatedBy: user?.uid || 'admin',
@@ -2073,9 +2091,16 @@ function UsersContent() {
         const updatedUserObj = { 
           ...editingUser, 
           ...directPayload, 
+          accountType: isInternalAccount ? 'internal' : 'external',
+          isExternalEntity: !isInternalAccount,
+          externalEntity: !isInternalAccount ? accurateWorkplace : '',
+          externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
+          department: accurateWorkplace,
+          workplace: accurateWorkplace,
           permissions: cleanPermissions as any, 
           notifications: cleanNotifications, 
           permissionsCustomized: true,
+          preservePermissions: true,
           updatedAt: nowIso,
           _localUpdated: Date.now(),
         };
@@ -2296,12 +2321,13 @@ function UsersContent() {
               phone: formPhone.trim(),
               phoneNumber: formPhone.trim(),
               accountType: isInternalAccount ? 'internal' : 'external',
+              isExternalEntity: !isInternalAccount,
               externalType: isInternalAccount ? undefined : selectedExternalType,
               department: accurateWorkplace,
               workplace: accurateWorkplace,
-              externalEntity: accurateEntityName,
-              externalEntities: accurateEntitiesList,
-              assignedBranch: (!isInternalAccount) ? (assignedBranch || '') : '',
+              externalEntity: !isInternalAccount ? accurateWorkplace : '',
+              externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
+              assignedBranch: (!isInternalAccount && selectedExternalType === 'branch') ? accurateWorkplace : '',
               updatedAt: nowIso,
               _localUpdated: Date.now(),
               updatedBy: user?.uid || 'admin',
@@ -2331,9 +2357,16 @@ function UsersContent() {
             id: finalId,
             uid: finalId,
             ...userPayload,
+            accountType: isInternalAccount ? 'internal' : 'external',
+            isExternalEntity: !isInternalAccount,
+            externalEntity: !isInternalAccount ? accurateWorkplace : '',
+            externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
+            department: accurateWorkplace,
+            workplace: accurateWorkplace,
             permissions: cleanPermissions as any,
             notifications: cleanNotifications,
             permissionsCustomized: true,
+            preservePermissions: true,
             updatedAt: nowIso,
             _localUpdated: Date.now(),
           };
@@ -2587,10 +2620,10 @@ function UsersContent() {
               نشط: {users.filter(u => u.isActive !== false).length}
             </span>
             <span className="px-3 py-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/30">
-              كادر القسم: {users.filter(u => u.accountType === 'internal' || isCoordinationDepartment(u.department || u.workplace)).length}
+              كادر القسم: {users.filter(u => u.accountType === 'internal' || (u.accountType !== 'external' && !u.isExternalEntity && !u.externalEntity && isCoordinationDepartment(u.department || u.workplace))).length}
             </span>
             <span className="px-3 py-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30">
-              جهات خارجية: {users.filter(u => u.accountType === 'external' || (!isCoordinationDepartment(u.department || u.workplace) && u.accountType !== 'internal')).length}
+              جهات خارجية: {users.filter(u => u.accountType === 'external' || u.isExternalEntity === true || Boolean(u.externalEntity) || (u.accountType !== 'internal' && !isCoordinationDepartment(u.department || u.workplace))).length}
             </span>
           </div>
         </div>
@@ -2621,8 +2654,8 @@ function UsersContent() {
                     <tr><td colSpan={7} className="p-10 text-center text-slate-500">لا يوجد مستخدمون مطابقون لمعايير البحث والتصنيف.</td></tr>
                   ) : filtered.map(u => {
                     const uDeptText = safeStr(u.department) || safeStr(u.workplace);
-                    const isInternal = u.accountType === 'internal' || 
-                      (!u.accountType && isCoordinationDepartment(uDeptText));
+                    const isExternal = u.accountType === 'external' || u.isExternalEntity === true || Boolean(u.externalEntity);
+                    const isInternal = !isExternal && (u.accountType === 'internal' || isCoordinationDepartment(uDeptText));
                     
                     const activePermsCount = Object.keys(u.permissions || {}).length;
                     const activeNotifsCount = Object.values(u.notifications || {}).filter(Boolean).length;
