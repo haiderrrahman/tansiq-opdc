@@ -1199,16 +1199,17 @@ export default function CommitteesTab({
     ))
   );
   const canDeleteComms = Boolean(
-    canEditComms && (
+    canEditComms &&
+    (dbUser as any)?.reportAccessLevel !== 'edit' &&
+    (dbUser as any)?.reportAccessLevel !== 'view' && (
       isSystemSuperUser ||
       (user as any)?.role === 'admin' ||
       (user as any)?.role === 'programmer' ||
       (dbUser as any)?.role === 'admin' ||
       (dbUser as any)?.role === 'programmer' ||
+      (dbUser as any)?.reportAccessLevel === 'delete' ||
       rawCommitteesPerm === 'delete' ||
-      (user as any)?.permissions?.committees === 'delete' ||
       (dbUser as any)?.permissions?.committees === 'delete' ||
-      (user as any)?.permissions?.central_follow_up === 'delete' ||
       (dbUser as any)?.permissions?.central_follow_up === 'delete'
     )
   );
@@ -2431,7 +2432,7 @@ export default function CommitteesTab({
                     type="button"
                     onClick={() => handleDeleteSubCase(parentCommittee, caseItem.id)}
                     className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                    title="حذف القضية المشتقة"
+                    style={{ display: canDeleteComms ? undefined : "none" }} title="حذف القضية المشتقة"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -6649,7 +6650,7 @@ export default function CommitteesTab({
                                     );
                                   }}
                                   className="w-7 h-7 flex items-center justify-center bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white rounded-lg border border-rose-500/20 transition-all hover:scale-105 active:scale-95 shadow-xs"
-                                  title="حذف اللجنة نهائياً (موظفي شعبة اللوجستية)"
+                                  style={{ display: canDeleteComms ? undefined : "none" }} title="حذف اللجنة نهائياً (موظفي شعبة اللوجستية)"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -7280,7 +7281,7 @@ export default function CommitteesTab({
                                             type="button"
                                             onClick={() => handleDeletePermanentCase(cItem, group)}
                                             className="p-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 transition-all"
-                                            title="حذف القضية نهائياً من اللجنة الدائمية"
+                                            style={{ display: canDeleteComms ? undefined : "none" }} title="حذف القضية نهائياً من اللجنة الدائمية"
                                           >
                                             <Trash2 className="w-3.5 h-3.5" />
                                           </button>

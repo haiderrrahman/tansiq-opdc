@@ -3178,10 +3178,12 @@ function UsersContent() {
                               <button
                                   type="button"
                                   onClick={() => handleBulkDivisionPermissions(group.permissions, 'delete', true)}
-                                  className="text-[10px] font-black px-2 py-1 rounded bg-rose-600 hover:bg-rose-600 text-rose-600 dark:text-rose-600 border border-rose-500/30 transition-colors"
-                                  title="منح كامل الصلاحيات مع تفعيل الإشعارات"
+                                  className="px-2.5 py-1 text-xs font-black rounded-lg bg-red-600 hover:bg-red-700 !text-white shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 border border-red-500"
+                                  title="منح صلاحية الحذف الكامل لكافة صفحات وسجلات الشعبة"
+                                  style={{ backgroundColor: '#dc2626', color: '#ffffff' }}
                                 >
-                                  حذف 🗑️ 🔔
+                                  <span style={{ color: '#ffffff', fontWeight: 900 }}>حذف</span>
+                                  <span style={{ color: '#ffffff' }}>🗑️</span>
                                 </button>
                                 <button
                                   type="button"
