@@ -232,7 +232,9 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       savedCustom?.accountType === 'external' ||
       savedCustom?.isExternalEntity === true ||
       Boolean(savedCustom?.externalEntity) ||
-      (rawDoc.assignedBranch && !isCoordinationDepartment(rawDoc.department));
+      (rawDoc.assignedBranch && !isCoordinationDepartment(rawDoc.department)) ||
+      String(rawDoc.username || '').toLowerCase() === 'test' ||
+      String(rawDoc.id || '').toLowerCase() === 'test';
 
     const isCustomizedDoc = rawDoc.permissionsCustomized === true || rawDoc.preservePermissions === true;
     const rawHasPerms = rawDoc.permissions && typeof rawDoc.permissions === 'object' && Object.keys(rawDoc.permissions).length > 0;
@@ -266,31 +268,37 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
     if (isActuallyExternal) {
       sanitized.accountType = 'external';
       sanitized.isExternalEntity = true;
+      // الأولوية المطلقة لحقل externalEntity على assignedBranch: إذا كان externalEntity موجوداً لا يستبدل بـ assignedBranch القديم إطلاقاً
       const dynamicEntity = 
         rawDoc.externalEntity || 
-        (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) ||
         savedCustom?.externalEntity || 
-        rawDoc.assignedBranch || 
-        savedCustom?.assignedBranch || 
-        rawDoc.workplace || 
+        (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) ||
+        (Array.isArray(savedCustom?.externalEntities) && savedCustom?.externalEntities[0]) ||
         rawDoc.department || 
+        rawDoc.workplace || 
+        (rawDoc.externalType === 'branch' ? (rawDoc.assignedBranch || savedCustom?.assignedBranch) : '') ||
         '';
       sanitized.externalEntity = dynamicEntity;
       sanitized.externalEntities = dynamicEntity ? [dynamicEntity] : [];
       sanitized.department = dynamicEntity || sanitized.department || 'جهة خارجية';
       sanitized.workplace = dynamicEntity || sanitized.workplace || 'جهة خارجية';
+      if (rawDoc.externalType !== 'branch' && savedCustom?.externalType !== 'branch') {
+        sanitized.assignedBranch = '';
+      }
     }
 
     if (String(rawDoc.username || '').toLowerCase() === 'test' || String(rawDoc.id || '').toLowerCase() === 'test') {
       sanitized.accountType = 'external';
       sanitized.isExternalEntity = true;
-      const testEnt = (sanitized.externalEntity && !sanitized.externalEntity.includes('التنسيق والمتابعة') && sanitized.externalEntity !== 'هيأة التفتيش')
-        ? sanitized.externalEntity
-        : 'هيأة المواد';
-      sanitized.externalEntity = testEnt;
-      sanitized.externalEntities = [testEnt];
-      sanitized.department = testEnt;
-      sanitized.workplace = testEnt;
+      if (!sanitized.externalEntity || sanitized.externalEntity.includes('التنسيق والمتابعة') || sanitized.externalEntity === 'هيأة التفتيش') {
+        sanitized.externalEntity = (savedCustom?.externalEntity && savedCustom.externalEntity !== 'هيأة التفتيش')
+          ? savedCustom.externalEntity
+          : (rawDoc.externalEntity && rawDoc.externalEntity !== 'هيأة التفتيش' ? rawDoc.externalEntity : 'هيأة المواد');
+      }
+      sanitized.department = sanitized.externalEntity;
+      sanitized.workplace = sanitized.externalEntity;
+      sanitized.externalEntities = [sanitized.externalEntity];
+      sanitized.assignedBranch = '';
       sanitized.permissionsCustomized = true;
       sanitized.preservePermissions = true;
     }
@@ -1117,10 +1125,10 @@ function UsersContent() {
           const entityTarget = String(
             sanitizedEditing.externalEntity || 
             (Array.isArray(sanitizedEditing.externalEntities) && sanitizedEditing.externalEntities[0]) || 
+            (extType === 'branch' ? sanitizedEditing.assignedBranch : '') ||
             rawWp || 
             sanitizedEditing.department || 
             sanitizedEditing.workplace || 
-            sanitizedEditing.assignedBranch || 
             ''
           ).trim();
 
@@ -1132,7 +1140,7 @@ function UsersContent() {
             setSelectedBranch(entityTarget || EXTERNAL_PROVINCIAL_BRANCHES[0]);
           } else {
             setSelectedExternalType('commission');
-            const targetName = entityTarget || sanitizedEditing.assignedBranch || '';
+            const targetName = entityTarget || '';
             const normalizedTarget = (targetName === 'فرع بغداد' || targetName === 'فرع توزيع بغداد') ? 'هيأة توزيع بغداد' : targetName;
             const matchedC = headquartersCommissions.find(c => 
               c === normalizedTarget || 
@@ -1913,18 +1921,13 @@ function UsersContent() {
       const nowIso = new Date().toISOString();
       
       // حساب الجهة الخارجية الصريحة وتصفير أي فروع قديمة
-      let accurateEntityName = '';
-      if (!isInternalAccount) {
-        if (selectedExternalType === 'branch') {
-          accurateEntityName = (selectedBranch || '').trim();
-        } else if (selectedExternalType === 'custom') {
-          accurateEntityName = (customEntityText || '').trim();
-        } else {
-          accurateEntityName = (selectedCommission || '').trim();
-        }
-      }
-      const accurateWorkplace = !isInternalAccount ? (accurateEntityName || 'جهة خارجية') : (selectedDivision || 'قسم التنسيق والمتابعة المركزي');
-      const accurateBranchName = (!isInternalAccount && selectedExternalType === 'branch') ? accurateEntityName : '';
+      const targetEntity = (!isInternalAccount
+        ? (selectedExternalType === 'branch' ? selectedBranch : (selectedExternalType === 'custom' ? customEntityText : selectedCommission))
+        : ''
+      ).trim();
+
+      const accurateWorkplace = !isInternalAccount ? (targetEntity || 'جهة خارجية') : (selectedDivision || 'قسم التنسيق والمتابعة المركزي');
+      const accurateBranchName = (!isInternalAccount && selectedExternalType === 'branch') ? targetEntity : '';
       const accurateEntitiesList = (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [];
 
       const userPayload = {
@@ -1949,7 +1952,7 @@ function UsersContent() {
         notifications: cleanNotifications,
         assignedBranch: accurateBranchName,
         externalEntity: !isInternalAccount ? accurateWorkplace : '',
-        externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
+        externalEntities: accurateEntitiesList,
         assignedReportKey: assignedReportKey || 'none',
         reportAccessLevel,
         workTraining,
@@ -1963,8 +1966,8 @@ function UsersContent() {
           isExternalEntity: !isInternalAccount,
           externalType: isInternalAccount ? undefined : selectedExternalType,
           externalEntity: !isInternalAccount ? accurateWorkplace : '',
-          externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
-          assignedBranch: (!isInternalAccount && selectedExternalType === 'branch') ? accurateWorkplace : '',
+          externalEntities: accurateEntitiesList,
+          assignedBranch: accurateBranchName,
           department: accurateWorkplace,
           workplace: accurateWorkplace,
           permissions: cleanPermissions as any,
@@ -1992,7 +1995,7 @@ function UsersContent() {
           isExternalEntity: !isInternalAccount,
           externalType: isInternalAccount ? undefined : selectedExternalType,
           externalEntity: !isInternalAccount ? accurateWorkplace : '',
-          externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
+          externalEntities: accurateEntitiesList,
           assignedBranch: accurateBranchName,
           department: accurateWorkplace,
           workplace: accurateWorkplace,

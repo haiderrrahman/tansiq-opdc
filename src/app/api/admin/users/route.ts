@@ -199,11 +199,17 @@ export async function GET(req: NextRequest) {
       if (uUser === 'test' || uId === 'test') {
         merged.accountType = 'external';
         merged.isExternalEntity = true;
-        const testEnt = merged.externalEntity && !merged.externalEntity.includes('التنسيق والمتابعة') && merged.externalEntity !== 'هيأة التفتيش' ? merged.externalEntity : 'هيأة المواد';
-        merged.externalEntity = testEnt;
-        merged.externalEntities = [testEnt];
-        merged.department = testEnt;
-        merged.workplace = testEnt;
+        if (!merged.externalEntity || merged.externalEntity.includes('التنسيق والمتابعة') || merged.externalEntity === 'هيأة التفتيش') {
+          merged.externalEntity = (savedCustom?.externalEntity && savedCustom.externalEntity !== 'هيأة التفتيش')
+            ? savedCustom.externalEntity
+            : (merged.externalEntity && merged.externalEntity !== 'هيأة التفتيش' ? merged.externalEntity : 'هيأة المواد');
+        }
+        merged.department = merged.externalEntity;
+        merged.workplace = merged.externalEntity;
+        merged.externalEntities = [merged.externalEntity];
+        if (merged.externalType !== 'branch') {
+          merged.assignedBranch = '';
+        }
         merged.permissionsCustomized = true;
         merged.preservePermissions = true;
       }
@@ -439,21 +445,22 @@ export async function POST(req: NextRequest) {
       const isExternal = 
         body.accountType === 'external' || 
         body.isExternalEntity === true || 
-        username === 'test' ||
         Boolean(body.externalEntity && !String(body.externalEntity).includes('التنسيق والمتابعة'));
 
-      const accurateWorkplace = body.externalEntity || body.department || body.workplace || (username === 'test' ? 'هيأة المواد' : (isExternal ? 'جهة خارجية' : ''));
+      const accurateWorkplace = String(body.externalEntity || body.department || body.workplace || '').trim() || (isExternal ? 'جهة خارجية' : '');
+      const isBranchType = isExternal && body.externalType === 'branch';
+      const branchVal = isBranchType ? String(body.assignedBranch || accurateWorkplace || '').trim() : '';
 
       const updateData: Record<string, any> = {
         username: username,
         role: body.role || 'employee',
         accountType: isExternal ? 'external' : (body.accountType || 'internal'),
         isExternalEntity: isExternal,
-        externalEntity: isExternal ? (body.externalEntity || accurateWorkplace) : '',
+        externalEntity: isExternal ? accurateWorkplace : '',
         externalEntities: isExternal ? (Array.isArray(body.externalEntities) && body.externalEntities.length > 0 ? body.externalEntities : (accurateWorkplace ? [accurateWorkplace] : [])) : [],
-        department: isExternal ? (body.externalEntity || accurateWorkplace) : (body.department || body.workplace || ''),
-        workplace: isExternal ? (body.externalEntity || accurateWorkplace) : (body.workplace || body.department || ''),
-        assignedBranch: body.assignedBranch !== undefined ? body.assignedBranch : '',
+        department: isExternal ? accurateWorkplace : (body.department || body.workplace || ''),
+        workplace: isExternal ? accurateWorkplace : (body.workplace || body.department || ''),
+        assignedBranch: branchVal,
         unit: isExternal ? '' : (body.unit || ''),
         jobTitle: body.jobTitle || '',
         education: body.education || '',
