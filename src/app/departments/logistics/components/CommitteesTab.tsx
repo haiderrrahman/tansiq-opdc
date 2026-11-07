@@ -1198,6 +1198,14 @@ export default function CommitteesTab({
         : false // حظر التجاوز: بدون إذن صريح يمنع التعديل قطعياً
     ))
   );
+  const canDeleteComms = Boolean(
+    canEditComms && (
+      (user as any)?.role === 'admin' ||
+      (user as any)?.role === 'programmer' ||
+      (user as any)?.permissions?.committees === 'delete' ||
+      (user as any)?.permissions?.central_follow_up === 'delete'
+    )
+  );
 
   // فحص انتماء الموظف لشعبة اللوجستية أو وحدة اللجان (سواء من جهة العمل، القسم، الوحدة، أو الصلاحيات)
   const isLogisticsStaff = Boolean(

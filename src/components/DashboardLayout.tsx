@@ -524,6 +524,29 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   const isNotifAllowed = useCallback((n: any) => {
       if (!n) return false;
+
+      // فلترة الإشعارات للجهات الخارجية حصراً: حجب إشعارات الجهات الأخرى
+      const userExtEntity = String(
+        (effectiveUser as any)?.externalEntity ||
+        (effectiveUser as any)?.assignedBranch ||
+        (effectiveUser as any)?.workplace ||
+        ''
+      ).trim();
+
+      const isExtAccount = Boolean(
+        (effectiveUser as any)?.accountType === 'external' ||
+        (effectiveUser as any)?.isExternalEntity ||
+        (userExtEntity && !userExtEntity.includes('التنسيق والمتابعة'))
+      );
+
+      if (isExtAccount && userExtEntity) {
+        const notifText = `${n.title || ''} ${n.body || ''} ${n.message || ''} ${n.entity || ''} ${n.targetEntity || ''} ${n.branch || ''} ${n.department || ''}`;
+        if (!notifText.includes(userExtEntity)) {
+          return false;
+        }
+      }
+
+      if (!n) return false;
       if (n.type === 'dept_margin') return isNotificationEnabledForKeys(['manager_mail', 'department_followup', 'director_incoming_mail', 'dept_margin']);
       if (n.type === 'mail' && n.id?.startsWith('exec_mail_')) return isNotificationEnabledForKeys(['director_incoming_mail', 'manager_mail', 'department_followup']);
       if (n.type === 'mail') return isNotificationEnabledForKeys(getDeptMailNotifKeys(n.dept || ''));
