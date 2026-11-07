@@ -525,23 +525,20 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const isNotifAllowed = useCallback((n: any) => {
       if (!n) return false;
 
-      // فلترة الإشعارات للجهات الخارجية حصراً: حجب إشعارات الجهات الأخرى
-      const userExtEntity = String(
-        (effectiveUser as any)?.externalEntity ||
-        (effectiveUser as any)?.assignedBranch ||
-        (effectiveUser as any)?.workplace ||
-        ''
-      ).trim();
-
-      const isExtAccount = Boolean(
+      // استخراج الهيأة الخارجية للمستخدم وتصفية الإشعارات لجهته حصراً
+      const rawEntity = (dbUserData as any)?.externalEntity || (profile as any)?.externalEntity || (effectiveUser as any)?.externalEntity || (dbUserData as any)?.assignedBranch || (profile as any)?.assignedBranch || (dbUserData as any)?.workplace || '';
+      const userExt = String(rawEntity).trim();
+      const isExt = Boolean(
+        (dbUserData as any)?.accountType === 'external' ||
+        (profile as any)?.accountType === 'external' ||
         (effectiveUser as any)?.accountType === 'external' ||
-        (effectiveUser as any)?.isExternalEntity ||
-        (userExtEntity && !userExtEntity.includes('التنسيق والمتابعة'))
+        (userExt && !userExt.includes('التنسيق والمتابعة') && !userExt.includes('قسم التنسيق'))
       );
 
-      if (isExtAccount && userExtEntity) {
-        const notifText = `${n.title || ''} ${n.body || ''} ${n.message || ''} ${n.entity || ''} ${n.targetEntity || ''} ${n.branch || ''} ${n.department || ''}`;
-        if (!notifText.includes(userExtEntity)) {
+      if (isExt && userExt) {
+        const norm = (s: string) => String(s || '').replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+        const nStr = norm(`${n.title || ''} ${n.body || ''} ${n.message || ''} ${n.entity || ''} ${n.targetEntity || ''} ${n.department || ''} ${n.dept || ''} ${n.branch || ''}`);
+        if (!nStr.includes(norm(userExt))) {
           return false;
         }
       }

@@ -1200,10 +1200,16 @@ export default function CommitteesTab({
   );
   const canDeleteComms = Boolean(
     canEditComms && (
+      isSystemSuperUser ||
       (user as any)?.role === 'admin' ||
       (user as any)?.role === 'programmer' ||
+      (dbUser as any)?.role === 'admin' ||
+      (dbUser as any)?.role === 'programmer' ||
+      rawCommitteesPerm === 'delete' ||
       (user as any)?.permissions?.committees === 'delete' ||
-      (user as any)?.permissions?.central_follow_up === 'delete'
+      (dbUser as any)?.permissions?.committees === 'delete' ||
+      (user as any)?.permissions?.central_follow_up === 'delete' ||
+      (dbUser as any)?.permissions?.central_follow_up === 'delete'
     )
   );
 
