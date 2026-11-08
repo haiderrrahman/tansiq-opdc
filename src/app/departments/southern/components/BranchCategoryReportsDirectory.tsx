@@ -1,3 +1,5 @@
+// STRICT_MONTH_WEEK_SELECTOR_ENABLED
+// MONTH_PROMPT_ENFORCED
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';

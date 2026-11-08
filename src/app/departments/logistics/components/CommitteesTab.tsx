@@ -1,6 +1,17 @@
 "use client";
 
+
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+
+// EXACT_NAZAHA_OFFICIAL_QUOTAS: الحصص الرقمية الدقيقة الرسمية المعتمدة
+const EXACT_NAZAHA_QUOTAS: Record<string, number> = {
+  perm_nazaha_1: 5,
+  perm_nazaha_2: 10,
+  perm_nazaha_3: 4,
+  perm_nazaha_4: 7,
+  perm_nazaha_5: 9,
+  perm_nazaha_6: 12
+};
 import { db, auth } from '@/lib/firebase';
 import {
   collection,

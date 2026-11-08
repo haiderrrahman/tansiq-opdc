@@ -762,13 +762,15 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
       if (matchedKey && deletedNames.has(matchedKey)) continue;
       if (matchedKey) seenKeys.add(matchedKey);
       // اعتماد حالة المنتسب وتفاصيله المعدلة في جدول الملاك بوحدة الجودة كأولوية قصوى
-      const effStatus = (matched.employmentStatus !== undefined && matched.employmentStatus !== null)
+      // للموظفين المنقولين رسمياً (مثل مرتضى نعمه، احمد صلاح، محمد خالد) يتم الحفاظ على حالتهم كمنقولين إلا إذا وجد تعديل معتمد ومقصود من وحدة الجودة
+      const isOfficialTransferred = official.employmentStatus === 'منقول' || official.isTransferred === true;
+      const effStatus = (matched.isQualityRosterOverride && matched.employmentStatus)
         ? matched.employmentStatus
-        : (official.employmentStatus || 'مستمر');
+        : (isOfficialTransferred ? 'منقول' : (matched.employmentStatus || official.employmentStatus || 'مستمر'));
 
-      const effActive = (matched.isActive !== undefined && matched.isActive !== null)
-        ? matched.isActive
-        : (official.isActive !== false);
+      const effActive = isOfficialTransferred && !matched.isQualityRosterOverride
+        ? false
+        : ((matched.isActive !== undefined && matched.isActive !== null) ? matched.isActive : (official.isActive !== false));
 
       const staffItem = {
         ...official,
@@ -824,52 +826,62 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     }
   }
 
-  // 2. إضافة أي مستخدمين إضافيين في Firestore تابعين للقسم
+  // 2. إضافة أي مستخدمين إضافيين معتمدين رسمياً في ملاك القسم تم إنشاؤهم عبر وحدة الجودة
   for (const fu of dbUsers || []) {
-    if (fu?.isDeleted === true) continue;
-    if (!matchedFirestoreDocIds.has(fu.id)) {
-      if (fu?.name === 'ميس هاشم كمر' || fu?.displayName === 'ميس هاشم كمر') continue;
-      const key = staffNameKey(fu.name || fu.displayName);
-      if (key && deletedNames.has(key)) continue;
-      if (key) {
-        const primary = primaryOf(key);
-        if (primary && primary.id !== fu.id) continue;
-        if (seenKeys.has(key)) { matchedFirestoreDocIds.add(fu.id); continue; }
-        const fuName = fu.name || fu.displayName || '';
-        const dupOfExisting = key.split(' ').length >= 3 && list.some(s =>
-          staffNameKey(s.name || '').split(' ').length >= 3 && isNameMatch(s.name || '', fuName)
-        );
-        if (dupOfExisting) { matchedFirestoreDocIds.add(fu.id); continue; }
-      }
-      const isExternal = fu.isExternalEntity === true || 
-                         fu.accountType === 'external' || 
-                         isExternalEntityUser(fu);
-      const isCoord = !isExternal && (
-        fu.accountType === 'internal' || 
-        isCoordinationDepartment(fu.department || fu.workplace) || 
-        isCoordinationStaff(fu)
-      );
+    if (!fu || fu.isDeleted === true) continue;
+    if (matchedFirestoreDocIds.has(fu.id)) continue;
+    if (fu?.name === 'ميس هاشم كمر' || fu?.displayName === 'ميس هاشم كمر') continue;
 
-      if (isCoord) {
-        if (key) seenKeys.add(key);
-        matchedFirestoreDocIds.add(fu.id);
-        const staffItem = {
-          ...fu,
-          firestoreDocId: fu.id,
-          isOfficial: false,
-          isLinked: true,
-          grade: fu.grade || fu.jobGrade || '',
-          stage: fu.stage || fu.jobStage || '',
-          bonusDate: fu.bonusDate || fu.nextPromotionDate || '',
-          neededCourses: fu.neededCourses || '',
-          isActive: isStaffActive(fu),
-          employmentStatus: getStaffCadreStatus(fu),
-          employmentType: fu.employmentType || 'ملاك'
-        };
+    // استبعاد حسابات النظام والبرمجة والحسابات الفنية
+    if (fu.id === 'admin' || fu.username === 'admin' || fu.role === 'admin' || fu.isProgrammer === true) {
+      continue;
+    }
 
-        if (isStaffInTotalCadre(staffItem)) {
-          list.push(staffItem);
-        }
+    const rawFuName = (fu.name || fu.displayName || '').trim();
+    if (!rawFuName) continue;
+    const key = staffNameKey(rawFuName);
+    if (!key || deletedNames.has(key)) continue;
+
+    // فحص ما إذا كان هذا السجل مطابقاً لأحد المنتسبين الموجودين مسبقاً في القائمة لمنع التكرار نهائياً
+    const alreadyExists = list.some(s => isNameMatch(s.name || '', rawFuName) || (s.id && s.id === fu.id));
+    if (alreadyExists) {
+      matchedFirestoreDocIds.add(fu.id);
+      continue;
+    }
+
+    if (key) {
+      const primary = primaryOf(key);
+      if (primary && primary.id !== fu.id) continue;
+      if (seenKeys.has(key)) { matchedFirestoreDocIds.add(fu.id); continue; }
+    }
+
+    // المنتسب الإضافي في كادر القسم يجب أن يكون مضافاً بشكل صريح ضمن الملاك أو تعديلات وحدة الجودة
+    // ولا يتم إدخال الحسابات العشوائية في users_login كمنتسبين في ملاك القسم
+    const isExplicitRosterMember = fu.isQualityRosterOverride === true || fu.addedViaRoster === true || fu.isCadreMember === true;
+    const isExternal = fu.isExternalEntity === true || 
+                       fu.accountType === 'external' || 
+                       isExternalEntityUser(fu);
+
+    if (isExplicitRosterMember && !isExternal) {
+      if (key) seenKeys.add(key);
+      matchedFirestoreDocIds.add(fu.id);
+      const staffItem = {
+        ...fu,
+        firestoreDocId: fu.id,
+        isOfficial: false,
+        isLinked: true,
+        name: rawFuName,
+        grade: fu.grade || fu.jobGrade || '',
+        stage: fu.stage || fu.jobStage || '',
+        bonusDate: fu.bonusDate || fu.nextPromotionDate || '',
+        neededCourses: fu.neededCourses || '',
+        isActive: isStaffActive(fu),
+        employmentStatus: getStaffCadreStatus(fu),
+        employmentType: fu.employmentType || 'ملاك'
+      };
+
+      if (isStaffInTotalCadre(staffItem)) {
+        list.push(staffItem);
       }
     }
   }
@@ -949,42 +961,45 @@ export function getActiveStaffByDivisionMap(
   for (const s of activeList) {
     let assignedDivId: string | null = null;
 
-    // 1. إذا كانت الوحدة محددة وتتبع شعبة معينة بوضوح (مثل الأرشفة، الوارد، الصادر، البصمة تتبع الإدارة والحاسبة)
-    const unitText = (s.unit || '').trim();
-    if (unitText) {
+    // 1. فحص الشعبة الأساسية التابع لها المنتسب أولاً كأولوية قصوى ومطلقة
+    const deptText = (s.department || s.workplace || '').trim();
+    if (deptText) {
       for (const div of divisions) {
-        if (isStaffInDivision(unitText, div.id)) {
+        if (isStaffInDivision(deptText, div.id)) {
           assignedDivId = div.id;
           break;
         }
       }
     }
 
-    // 2. فحص الشعبة إذا لم تُحدد الوحدة أو لم تطابق شعبة خاصة
+    // 2. إذا لم تتطابق الشعبة (مثلاً الشعبة غير محددة أو عامة)، فحص الوحدة (مثل وحدة البصمة، وحدة الأرشفة تتبع الإدارة والحاسبة)
     if (!assignedDivId) {
-      for (const div of divisions) {
-        if (isStaffInDivision(s.department || s.workplace || '', div.id)) {
-          assignedDivId = div.id;
-          break;
+      const unitText = (s.unit || '').trim();
+      if (unitText) {
+        for (const div of divisions) {
+          if (isStaffInDivision(unitText, div.id)) {
+            assignedDivId = div.id;
+            break;
+          }
         }
       }
     }
 
-    // 3. إذا لم تتطابق التسمية، المطابقة مع السجل الرسمي للشخص في STAFF_DATA
+    // 3. إذا لم تتطابق التسمية، المطابقة مع السجل الرسمي للشخص في STAFF_DATA (الشعبة أولاً ثم الوحدة)
     if (!assignedDivId) {
       const orig = STAFF_DATA.find(o => isNameMatch(o.name, s.name) || o.id === s.id);
       if (orig) {
-        if (orig.unit) {
+        if (orig.department) {
           for (const div of divisions) {
-            if (isStaffInDivision(orig.unit, div.id)) {
+            if (isStaffInDivision(orig.department, div.id)) {
               assignedDivId = div.id;
               break;
             }
           }
         }
-        if (!assignedDivId) {
+        if (!assignedDivId && orig.unit) {
           for (const div of divisions) {
-            if (isStaffInDivision(orig.department || '', div.id)) {
+            if (isStaffInDivision(orig.unit, div.id)) {
               assignedDivId = div.id;
               break;
             }

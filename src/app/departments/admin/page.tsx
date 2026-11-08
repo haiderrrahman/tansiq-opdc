@@ -13,7 +13,7 @@ import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
-import { Briefcase, Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar, Lightbulb, Award, Printer, Activity, Sun } from 'lucide-react';
+import { Briefcase, Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar, Lightbulb, Award, Printer, Activity, Sun, Edit2, Check } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import StaffTable from '@/components/StaffTable';
@@ -35,8 +35,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { logActivity } from '@/lib/activityLog';
 import { compressDocumentScan, compressAvatarFile } from '@/lib/imageCompression';
 import { isSupervisoryRole, isProgrammerRole, isDivisionSupervisory, isTopDepartmentLeadership } from '@/lib/departments';
-import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
-import { getUnitManagerFromRoster, readStaffCache, buildQualityStaffRoster, listenQualityStaffRoster, isStaffContract, isStaffDeputedOutside, isStaffLongLeave } from '@/lib/qualityRoster';
+import { sanitizeUserRoleAndPermissions, isNameMatch, syncStaffMemberChange } from '@/lib/syncEngine';
+import { getUnitManagerFromRoster, readStaffCache, buildQualityStaffRoster, listenQualityStaffRoster, isStaffContract, isStaffDeputedOutside, isStaffLongLeave, saveStaffOverrideToHubAndStorage } from '@/lib/qualityRoster';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -135,9 +135,14 @@ function AdminContent() {
   });
   const [attendanceViewMode, setAttendanceViewMode] = useState<'morning_status' | 'records'>('morning_status');
   const [cachedStaff, setCachedStaff] = useState<any[]>(() => buildQualityStaffRoster(readStaffCache()));
-  const [showFullQualityCadreInFp, setShowFullQualityCadreInFp] = useState(false);
+  const [showFullQualityCadreInFp, setShowFullQualityCadreInFp] = useState(true);
   const [fpCadreSearch, setFpCadreSearch] = useState('');
   const [fpCadreDeptFilter, setFpCadreDeptFilter] = useState('all');
+  const [fpCadreStatusFilter, setFpCadreStatusFilter] = useState('all');
+  const [fpCadreViewMode, setFpCadreViewMode] = useState<'table' | 'cards'>('table');
+  const [editingFpMemberId, setEditingFpMemberId] = useState<string | null>(null);
+  const [editingFpValue, setEditingFpValue] = useState<string>('');
+  const [savingFpId, setSavingFpId] = useState<string | null>(null);
   const [fingerprintSubView, setFingerprintSubView] = useState<'morning_status' | 'cadre_and_records'>('morning_status');
 
   useEffect(() => {
@@ -153,22 +158,15 @@ function AdminContent() {
     return getUnitManagerFromRoster('u_fingerprint', 'وحدة البصمة', 'admin', cachedStaff);
   }, [cachedStaff]);
 
-  const fingerprintStaff = React.useMemo(() => {
-    return (cachedStaff || []).filter(s => {
-      const active = s.employmentStatus !== 'منقول' && s.employmentStatus !== 'متقاعد' && s.isActive !== false;
-      const unitMatch = s.unit === 'وحدة البصمة' || (s.unit && s.unit.includes('بصمة'));
-      const deptMatch = s.department === 'وحدة البصمة';
-      return active && (unitMatch || deptMatch);
-    });
-  }, [cachedStaff]);
-
   const fpCadreStats = React.useMemo(() => {
     const total = cachedStaff.length;
     const contracts = cachedStaff.filter(s => isStaffContract(s)).length;
     const permanent = total - contracts;
     const deputed = cachedStaff.filter(s => isStaffDeputedOutside(s)).length;
     const onLeave = cachedStaff.filter(s => isStaffLongLeave(s)).length;
-    return { total, permanent, contracts, deputed, onLeave };
+    const withFp = cachedStaff.filter(s => s.fingerprintNumber && String(s.fingerprintNumber).trim() !== '').length;
+    const withoutFp = total - withFp;
+    return { total, permanent, contracts, deputed, onLeave, withFp, withoutFp };
   }, [cachedStaff]);
 
   const fpCadreDepartments = React.useMemo(() => {
@@ -178,6 +176,10 @@ function AdminContent() {
   const filteredFpCadre = React.useMemo(() => {
     return cachedStaff.filter(s => {
       if (fpCadreDeptFilter !== 'all' && s.department !== fpCadreDeptFilter) return false;
+      if (fpCadreStatusFilter === 'has_fp' && (!s.fingerprintNumber || String(s.fingerprintNumber).trim() === '')) return false;
+      if (fpCadreStatusFilter === 'no_fp' && s.fingerprintNumber && String(s.fingerprintNumber).trim() !== '') return false;
+      if (fpCadreStatusFilter === 'permanent' && isStaffContract(s)) return false;
+      if (fpCadreStatusFilter === 'contracts' && !isStaffContract(s)) return false;
       if (fpCadreSearch.trim()) {
         const q = fpCadreSearch.trim().toLowerCase();
         const match =
@@ -192,7 +194,38 @@ function AdminContent() {
       }
       return true;
     });
-  }, [cachedStaff, fpCadreDeptFilter, fpCadreSearch]);
+  }, [cachedStaff, fpCadreDeptFilter, fpCadreStatusFilter, fpCadreSearch]);
+
+  const handleSaveFingerprintNumber = async (staff: any, newFpNum: string) => {
+    try {
+      const docId = staff.firestoreDocId || staff.id;
+      setSavingFpId(docId || staff.name);
+      const cleanFp = newFpNum.trim();
+      const updatedStaff = {
+        ...staff,
+        fingerprintNumber: cleanFp,
+      };
+      if (docId) {
+        await saveStaffOverrideToHubAndStorage(docId, updatedStaff);
+      }
+      await syncStaffMemberChange(updatedStaff, staff, profile || user);
+
+      setCachedStaff(prev => prev.map(s => {
+        if ((docId && (s.id === docId || s.firestoreDocId === docId)) || isNameMatch(s.name, staff.name)) {
+          return { ...s, fingerprintNumber: cleanFp };
+        }
+        return s;
+      }));
+
+      setEditingFpMemberId(null);
+      globalShowAlert(`تم تحديث رقم البصمة للمنتسب (${staff.name}) إلى (${cleanFp || 'بدون'}) وحفظه في السحابة بنجاح`, 'success');
+    } catch (err: any) {
+      console.error('Error updating fingerprint number:', err);
+      globalShowAlert(`حدث خطأ أثناء حفظ رقم البصمة: ${err?.message || 'يرجى المحاولة مجدداً'}`, 'error');
+    } finally {
+      setSavingFpId(null);
+    }
+  };
 
   useEffect(() => {
     const mode = searchParams.get('mode');
@@ -777,58 +810,67 @@ function AdminContent() {
                         <CentralMorningStatusDashboard onBack={() => router.push('/departments/admin')} />
                     ) : (
                         <>
-                    {/* كادر وملاك وحدة البصمة والكادر العام للقسم - مترابط لحظياً 100% مع جدول الملاك في وحدة الجودة */}
-                    <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-violet-500/30 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
+                    {/* منظومة ملاك وبصمة موظفي قسم التنسيق والمتابعة المركزي (70 منتسباً) - مترابط لحظياً 100% مع جدول الملاك في وحدة الجودة والفايربيس */}
+                    <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-violet-500/30 rounded-3xl p-5 sm:p-6 shadow-xl space-y-5">
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
                             <div className="flex items-center gap-3">
                                 <div className="p-2.5 rounded-2xl bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
-                                    <Users className="w-6 h-6" />
+                                    <Fingerprint className="w-6 h-6" />
                                 </div>
                                 <div>
                                     <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
-                                        <span>كادر وحدة البصمة وملاك القسم المعتمد</span>
+                                        <span>منظومة ملاك وبصمة موظفي القسم المعتمد</span>
                                         <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
-                                            وحدة البصمة: {fingerprintStaff.length} موظف
+                                            ملاك القسم بوحدة البصمة: {fpCadreStats.total} موظفاً
                                         </span>
                                         <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                                            إجمالي ملاك القسم (الجودة): {fpCadreStats.total} منتسب
+                                            مربوط لحظياً مع وحدة الجودة (70)
                                         </span>
                                     </h3>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
-                                        يعتمد الكادر وتفاصيله (العنوان الوظيفي، المنصب، التحصيل الدراسي، الشعبة، الوحدة، الصفة، ورقم البصمة) مباشرة ولحظياً على جدول الملاك في وحدة الجودة
+                                        إدارة وتوثيق أرقام البصمات وحركات الدوام لكافة منتسبي القسم الـ 70 موزعين على كافة الشعب والتشكيلات • مسؤول الوحدة: {fingerprintUnitHead?.name || 'مصطفى علاء عبد الكريم'}
                                     </p>
                                 </div>
                             </div>
                             <div className="flex items-center gap-2 flex-wrap">
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
-                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                                    <span>مربوط لحظياً مع جدول الملاك (وحدة الجودة)</span>
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowFullQualityCadreInFp(prev => !prev)}
-                                    className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all border flex items-center gap-1.5 cursor-pointer ${
-                                        showFullQualityCadreInFp
-                                            ? 'bg-violet-600 text-white border-violet-500 shadow-md shadow-violet-500/20'
-                                            : 'bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 border-violet-500/30'
-                                    }`}
-                                >
-                                    <Table2 className="w-3.5 h-3.5" />
-                                    <span>{showFullQualityCadreInFp ? 'إخفاء جدول كادر القسم الكامل' : `استعراض كادر القسم من جدول الملاك (${fpCadreStats.total})`}</span>
-                                </button>
+                                <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700">
+                                    <button
+                                        type="button"
+                                        onClick={() => setFpCadreViewMode('table')}
+                                        className={`px-3 py-1 rounded-lg text-xs font-black transition-all ${
+                                            fpCadreViewMode === 'table'
+                                                ? 'bg-violet-600 text-white shadow-sm'
+                                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                        }`}
+                                    >
+                                        جدول البصمة
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFpCadreViewMode('cards')}
+                                        className={`px-3 py-1 rounded-lg text-xs font-black transition-all ${
+                                            fpCadreViewMode === 'cards'
+                                                ? 'bg-violet-600 text-white shadow-sm'
+                                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                        }`}
+                                    >
+                                        بطاقات المنتسبين
+                                    </button>
+                                </div>
                                 <Link 
                                     href="/departments/performance?tab=staff"
                                     className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-violet-50 dark:hover:bg-violet-950/40 text-slate-700 dark:text-slate-300 hover:text-violet-600 text-xs font-black transition-all border border-slate-200 dark:border-slate-700 flex items-center gap-1"
                                 >
+                                    <Table2 className="w-3.5 h-3.5" />
                                     <span>جدول الملاك بالجودة</span>
                                 </Link>
                             </div>
                         </div>
 
-                        {/* شريط إحصائيات ملاك القسم المستمد من وحدة الجودة */}
+                        {/* شريط إحصائيات ملاك القسم المعتمد في وحدة البصمة */}
                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                             <div className="p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-center">
-                                <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">الكادر الكلي (ملاك الجودة)</div>
+                                <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">إجمالي الملاك (الجودة والبصمة)</div>
                                 <div className="text-base font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{fpCadreStats.total}</div>
                             </div>
                             <div className="p-2.5 rounded-2xl bg-teal-500/10 border border-teal-500/25 text-center">
@@ -839,146 +881,282 @@ function AdminContent() {
                                 <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">العقود الوزارية</div>
                                 <div className="text-base font-black text-amber-600 dark:text-amber-400 mt-0.5">{fpCadreStats.contracts}</div>
                             </div>
-                            <div className="p-2.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 text-center">
-                                <div className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">المنسبون</div>
-                                <div className="text-base font-black text-cyan-600 dark:text-cyan-400 mt-0.5">{fpCadreStats.deputed}</div>
+                            <div className="p-2.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 text-center">
+                                <div className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">مسجلو البصمة</div>
+                                <div className="text-base font-black text-indigo-600 dark:text-indigo-400 mt-0.5">{fpCadreStats.withFp}</div>
                             </div>
-                            <div className="p-2.5 rounded-2xl bg-violet-500/10 border border-violet-500/25 text-center col-span-2 sm:col-span-1">
-                                <div className="text-[11px] font-bold text-violet-700 dark:text-violet-300">المجازون</div>
-                                <div className="text-base font-black text-violet-600 dark:text-violet-400 mt-0.5">{fpCadreStats.onLeave}</div>
+                            <div className="p-2.5 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-center col-span-2 sm:col-span-1">
+                                <div className="text-[11px] font-bold text-rose-700 dark:text-rose-300">بدون رقم بصمة</div>
+                                <div className="text-base font-black text-rose-600 dark:text-rose-400 mt-0.5">{fpCadreStats.withoutFp}</div>
                             </div>
                         </div>
 
-                        {fingerprintStaff.length === 0 ? (
-                            <div className="p-6 text-center text-slate-400 text-xs font-bold bg-slate-50 dark:bg-slate-950/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
-                                لا يوجد موظفون مسجلون بوحدة البصمة في جدول الملاك حالياً. أي إضافة أو نقل إلى وحدة البصمة في وحدة الجودة ستظهر هنا فوراً.
+                        {/* أدوات البحث والتصفية بحسب الشعبة وحالة البصمة */}
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                            <div className="relative flex-1">
+                                <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                                <input
+                                    type="text"
+                                    value={fpCadreSearch}
+                                    onChange={(e) => setFpCadreSearch(e.target.value)}
+                                    placeholder="ابحث في ملاك وبصمة الموظفين (الاسم، العنوان الوظيفي، المنصب، الشعبة، رقم البصمة)..."
+                                    className="w-full h-10 pr-10 pl-4 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-violet-500"
+                                />
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <select
+                                    value={fpCadreDeptFilter}
+                                    onChange={(e) => setFpCadreDeptFilter(e.target.value)}
+                                    className="h-10 px-3 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-violet-500"
+                                >
+                                    <option value="all">جميع شعب وتشكيلات القسم ({fpCadreStats.total})</option>
+                                    {fpCadreDepartments.map((d: string) => (
+                                        <option key={d} value={d}>{d}</option>
+                                    ))}
+                                </select>
+                                <select
+                                    value={fpCadreStatusFilter}
+                                    onChange={(e) => setFpCadreStatusFilter(e.target.value)}
+                                    className="h-10 px-3 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-violet-500"
+                                >
+                                    <option value="all">جميع الحالات</option>
+                                    <option value="has_fp">مسجل برقم بصمة ({fpCadreStats.withFp})</option>
+                                    <option value="no_fp">بدون رقم بصمة ({fpCadreStats.withoutFp})</option>
+                                    <option value="permanent">ملاك دائم ({fpCadreStats.permanent})</option>
+                                    <option value="contracts">عقود وزارية ({fpCadreStats.contracts})</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        {filteredFpCadre.length === 0 ? (
+                            <div className="p-8 text-center text-slate-400 text-xs font-bold bg-slate-50 dark:bg-slate-950/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
+                                لا توجد نتائج مطابقة لبحثك في جدول ملاك وبصمة القسم حالياً.
+                            </div>
+                        ) : fpCadreViewMode === 'table' ? (
+                            <div className="overflow-x-auto max-h-[520px] custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-800">
+                                <table className="w-full text-right text-xs">
+                                    <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-black">
+                                        <tr>
+                                            <th className="p-3 w-10 text-center">ت</th>
+                                            <th className="p-3 min-w-[170px]">اسم الموظف</th>
+                                            <th className="p-3 min-w-[130px]">العنوان الوظيفي</th>
+                                            <th className="p-3 min-w-[150px]">المنصب / الملاحظات</th>
+                                            <th className="p-3 min-w-[110px]">التحصيل الدراسي</th>
+                                            <th className="p-3 min-w-[160px]">الشعبة / التشكيل</th>
+                                            <th className="p-3 text-center min-w-[90px]">الصفة</th>
+                                            <th className="p-3 text-center min-w-[150px]">رقم البصمة</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900/60">
+                                        {filteredFpCadre.map((emp: any, i: number) => {
+                                            const contract = isStaffContract(emp);
+                                            const empKey = emp.firestoreDocId || emp.id || emp.name;
+                                            const isEditingThis = editingFpMemberId === empKey;
+                                            const isSavingThis = savingFpId === empKey;
+
+                                            return (
+                                                <tr key={empKey || i} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
+                                                    <td className="p-2.5 text-center font-mono text-slate-400">{i + 1}</td>
+                                                    <td className="p-2.5 font-black text-slate-900 dark:text-white">
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="w-7 h-7 rounded-lg bg-violet-500/10 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 flex items-center justify-center font-black text-xs shrink-0">
+                                                                {(emp.name || 'م').charAt(0)}
+                                                            </div>
+                                                            <span>{emp.name}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="p-2.5 text-slate-700 dark:text-slate-200">{emp.jobTitle || '—'}</td>
+                                                    <td className="p-2.5">
+                                                        {emp.position ? (
+                                                            <span className="px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 text-[11px]">
+                                                                {emp.position}
+                                                            </span>
+                                                        ) : '—'}
+                                                    </td>
+                                                    <td className="p-2.5 text-slate-600 dark:text-slate-400">{emp.education || '—'}</td>
+                                                    <td className="p-2.5">
+                                                        <div className="text-slate-800 dark:text-slate-200">{emp.department || '—'}</div>
+                                                        {emp.unit && <div className="text-[10px] text-violet-600 dark:text-violet-400">{emp.unit}</div>}
+                                                    </td>
+                                                    <td className="p-2.5 text-center">
+                                                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-black border ${contract ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'}`}>
+                                                            {contract ? 'عقد وزاري' : 'ملاك دائم'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="p-2.5 text-center">
+                                                        {isEditingThis ? (
+                                                            <div className="flex items-center justify-center gap-1">
+                                                                <input
+                                                                    type="text"
+                                                                    value={editingFpValue}
+                                                                    onChange={(e) => setEditingFpValue(e.target.value)}
+                                                                    placeholder="رقم البصمة"
+                                                                    className="w-24 h-7 px-2 text-xs font-mono font-bold text-center rounded-lg bg-slate-50 dark:bg-slate-950 border border-violet-500 text-slate-900 dark:text-white focus:outline-none"
+                                                                    autoFocus
+                                                                    onKeyDown={(e) => {
+                                                                        if (e.key === 'Enter') handleSaveFingerprintNumber(emp, editingFpValue);
+                                                                        if (e.key === 'Escape') setEditingFpMemberId(null);
+                                                                    }}
+                                                                />
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSaveFingerprintNumber(emp, editingFpValue)}
+                                                                    disabled={isSavingThis}
+                                                                    className="p-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer transition-colors shadow-sm"
+                                                                    title="حفظ رقم البصمة ومزامنته مع فايربيس"
+                                                                >
+                                                                    <Check className="w-3.5 h-3.5" />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setEditingFpMemberId(null)}
+                                                                    className="p-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-300 cursor-pointer transition-colors"
+                                                                    title="إلغاء"
+                                                                >
+                                                                    <X className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="flex items-center justify-center gap-2">
+                                                                {emp.fingerprintNumber ? (
+                                                                    <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 font-mono font-black text-xs">
+                                                                        #{emp.fingerprintNumber}
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="text-[11px] text-slate-400 font-bold">
+                                                                        — غير مسجل
+                                                                    </span>
+                                                                )}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setEditingFpMemberId(empKey);
+                                                                        setEditingFpValue(emp.fingerprintNumber || '');
+                                                                    }}
+                                                                    className="p-1 rounded-lg text-slate-400 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/50 transition-colors cursor-pointer"
+                                                                    title="تعديل رقم البصمة"
+                                                                >
+                                                                    <Edit2 className="w-3 h-3" />
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
                             </div>
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                {fingerprintStaff.map((staff: any) => (
-                                    <div 
-                                        key={staff.id || staff.name}
-                                        className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 flex flex-col justify-between gap-2.5 hover:border-violet-500/50 transition-all group shadow-sm"
-                                    >
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className="w-10 h-10 rounded-xl bg-violet-500/10 dark:bg-violet-500/20 border border-violet-500/20 dark:border-violet-500/30 text-violet-700 dark:text-violet-300 flex items-center justify-center font-black text-sm shrink-0">
-                                                    {(staff.name || 'م').charAt(0)}
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <div className="font-black text-sm text-slate-900 dark:text-white truncate group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
-                                                        {staff.name}
+                                {filteredFpCadre.map((staff: any) => {
+                                    const contract = isStaffContract(staff);
+                                    const staffKey = staff.firestoreDocId || staff.id || staff.name;
+                                    const isEditingThis = editingFpMemberId === staffKey;
+                                    const isSavingThis = savingFpId === staffKey;
+
+                                    return (
+                                        <div 
+                                            key={staffKey}
+                                            className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 flex flex-col justify-between gap-2.5 hover:border-violet-500/50 transition-all group shadow-sm"
+                                        >
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <div className="w-10 h-10 rounded-xl bg-violet-500/10 dark:bg-violet-500/20 border border-violet-500/20 dark:border-violet-500/30 text-violet-700 dark:text-violet-300 flex items-center justify-center font-black text-sm shrink-0">
+                                                        {(staff.name || 'م').charAt(0)}
                                                     </div>
-                                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-bold truncate">
-                                                        {staff.jobTitle || 'موظف'} {staff.position ? `• ${staff.position}` : ''}
+                                                    <div className="min-w-0">
+                                                        <div className="font-black text-sm text-slate-900 dark:text-white truncate group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
+                                                            {staff.name}
+                                                        </div>
+                                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-bold truncate">
+                                                            {staff.jobTitle || 'موظف'} {staff.position ? `• ${staff.position}` : ''}
+                                                        </div>
                                                     </div>
                                                 </div>
+                                                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 border ${contract ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'}`}>
+                                                    {contract ? 'عقد وزاري' : 'ملاك دائم'}
+                                                </span>
                                             </div>
-                                            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 border ${isStaffContract(staff) ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'}`}>
-                                                {isStaffContract(staff) ? 'عقد وزاري' : 'ملاك دائم'}
-                                            </span>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[10px] font-bold">
-                                            {staff.education && (
-                                                <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700">
-                                                    🎓 {staff.education}
-                                                </span>
-                                            )}
-                                            {staff.unit && (
-                                                <span className="px-2 py-0.5 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
-                                                    {staff.unit}
-                                                </span>
-                                            )}
-                                            {staff.fingerprintNumber && (
-                                                <span className="px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 font-mono">
-                                                    بصمة: #{staff.fingerprintNumber}
-                                                </span>
-                                            )}
-                                            {(staff.phone || staff.phoneNumber) && (
-                                                <span className="px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 font-mono" dir="ltr">
-                                                    {staff.phone || staff.phoneNumber}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-
-                        {/* جدول استعراض الكادر الكامل للقسم المرتبط بجدول الملاك في وحدة الجودة */}
-                        {showFullQualityCadreInFp && (
-                            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3 animate-in fade-in duration-200">
-                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-                                    <div className="relative flex-1">
-                                        <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
-                                        <input
-                                            type="text"
-                                            value={fpCadreSearch}
-                                            onChange={(e) => setFpCadreSearch(e.target.value)}
-                                            placeholder="ابحث في جدول ملاك وحدة الجودة (الاسم، العنوان الوظيفي، المنصب، الشعبة، التحصيل الدراسي، رقم البصمة)..."
-                                            className="w-full h-10 pr-10 pl-4 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-violet-500"
-                                        />
-                                    </div>
-                                    <select
-                                        value={fpCadreDeptFilter}
-                                        onChange={(e) => setFpCadreDeptFilter(e.target.value)}
-                                        className="h-10 px-3 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-violet-500"
-                                    >
-                                        <option value="all">جميع شعب وتشكيلات القسم ({fpCadreStats.total})</option>
-                                        {fpCadreDepartments.map((d: string) => (
-                                            <option key={d} value={d}>{d}</option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div className="overflow-x-auto max-h-[420px] custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-800">
-                                    <table className="w-full text-right text-xs">
-                                        <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-black">
-                                            <tr>
-                                                <th className="p-3 w-10 text-center">ت</th>
-                                                <th className="p-3 min-w-[170px]">اسم الموظف</th>
-                                                <th className="p-3 min-w-[130px]">العنوان الوظيفي</th>
-                                                <th className="p-3 min-w-[150px]">المنصب / الملاحظات الرسمية</th>
-                                                <th className="p-3 min-w-[110px]">التحصيل الدراسي</th>
-                                                <th className="p-3 min-w-[160px]">الشعبة / الوحدة</th>
-                                                <th className="p-3 text-center min-w-[85px]">الصفة والحالة</th>
-                                                <th className="p-3 text-center min-w-[80px]">رقم البصمة</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900/60">
-                                            {filteredFpCadre.map((emp: any, i: number) => {
-                                                const contract = isStaffContract(emp);
-                                                return (
-                                                    <tr key={emp.id || emp.name || i} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
-                                                        <td className="p-2.5 text-center font-mono text-slate-400">{i + 1}</td>
-                                                        <td className="p-2.5 font-black text-slate-900 dark:text-white">{emp.name}</td>
-                                                        <td className="p-2.5 text-slate-700 dark:text-slate-200">{emp.jobTitle || '—'}</td>
-                                                        <td className="p-2.5">
-                                                            {emp.position ? (
-                                                                <span className="px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 text-[11px]">
-                                                                    {emp.position}
+                                            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[10px] font-bold">
+                                                {staff.department && (
+                                                    <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700 truncate max-w-[170px]">
+                                                        🏢 {staff.department}
+                                                    </span>
+                                                )}
+                                                {staff.education && (
+                                                    <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700">
+                                                        🎓 {staff.education}
+                                                    </span>
+                                                )}
+                                                {staff.unit && (
+                                                    <span className="px-2 py-0.5 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
+                                                        {staff.unit}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="pt-2 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between gap-2">
+                                                {isEditingThis ? (
+                                                    <div className="flex items-center gap-1 w-full">
+                                                        <input
+                                                            type="text"
+                                                            value={editingFpValue}
+                                                            onChange={(e) => setEditingFpValue(e.target.value)}
+                                                            placeholder="رقم البصمة"
+                                                            className="flex-1 h-7 px-2 text-xs font-mono font-bold rounded-lg bg-slate-50 dark:bg-slate-950 border border-violet-500 text-slate-900 dark:text-white focus:outline-none"
+                                                            autoFocus
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === 'Enter') handleSaveFingerprintNumber(staff, editingFpValue);
+                                                                if (e.key === 'Escape') setEditingFpMemberId(null);
+                                                            }}
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSaveFingerprintNumber(staff, editingFpValue)}
+                                                            disabled={isSavingThis}
+                                                            className="p-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                                                            title="حفظ"
+                                                        >
+                                                            <Check className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setEditingFpMemberId(null)}
+                                                            className="p-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+                                                            title="إلغاء"
+                                                        >
+                                                            <X className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="text-[11px] text-slate-400 font-bold">البصمة:</span>
+                                                            {staff.fingerprintNumber ? (
+                                                                <span className="px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 font-mono font-black text-xs">
+                                                                    #{staff.fingerprintNumber}
                                                                 </span>
-                                                            ) : '—'}
-                                                        </td>
-                                                        <td className="p-2.5 text-slate-600 dark:text-slate-400">{emp.education || '—'}</td>
-                                                        <td className="p-2.5">
-                                                            <div className="text-slate-800 dark:text-slate-200">{emp.department || '—'}</div>
-                                                            {emp.unit && <div className="text-[10px] text-violet-600 dark:text-violet-400">{emp.unit}</div>}
-                                                        </td>
-                                                        <td className="p-2.5 text-center">
-                                                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-black border ${contract ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'}`}>
-                                                                {contract ? 'عقد وزاري' : 'ملاك دائم'}
-                                                            </span>
-                                                        </td>
-                                                        <td className="p-2.5 text-center font-mono text-indigo-600 dark:text-indigo-400">
-                                                            {emp.fingerprintNumber ? `#${emp.fingerprintNumber}` : '—'}
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                                            ) : (
+                                                                <span className="text-[11px] text-slate-400">غير مسجل</span>
+                                                            )}
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setEditingFpMemberId(staffKey);
+                                                                setEditingFpValue(staff.fingerprintNumber || '');
+                                                            }}
+                                                            className="p-1 rounded-lg text-slate-400 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/50 transition-colors cursor-pointer text-xs flex items-center gap-1 font-bold"
+                                                        >
+                                                            <Edit2 className="w-3 h-3" />
+                                                            <span>تعديل</span>
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         )}
                     </div>

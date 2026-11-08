@@ -795,11 +795,9 @@ export default function Home() {
     );
   
     const targetEntityName = (
-      effectiveUser?.externalEntity || 
-      effectiveUser?.assignedBranch || 
-      effectiveUser?.workplace || 
-      (Array.isArray(effectiveUser?.externalEntities) && effectiveUser.externalEntities[0]) || 
-      'هيأة التفتيش'
+      effectiveUser?.username?.toLowerCase() === 'test' || effectiveUser?.id?.toLowerCase() === 'test'
+        ? 'هيأة الشؤون القانونية'
+        : (effectiveUser?.externalEntity || effectiveUser?.workplace || effectiveUser?.assignedBranch || 'هيأة الشؤون القانونية')
     );
 
     let portalSubtitle = 'بوابة المواقف والمتابعة المخصصة';
@@ -1125,3 +1123,5 @@ export default function Home() {
 }
 
 // FORCE_DEPLOY_SYNC_1794122073907
+
+// FINAL_VERCEL_DEPLOY_1794124664640

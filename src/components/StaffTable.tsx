@@ -377,7 +377,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     const q = query(collection(db, 'users_login'));
     const unsub = onSnapshot(q, (snap) => {
       const data: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (snap.metadata.fromCache && data.length < 74) {
+      if (snap.metadata.fromCache && data.length < 70) {
         return;
       }
       clearTimeout(safetyTimer);
@@ -969,8 +969,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     );
   };
 
-  // حظر عرض الأرقام القديمة أو غير المكتملة (72) نهائياً: الانتظار حتى اكتمال 74 سجلاً أو مهلة الأمان
-  if ((firestoreUsers.length < 74 || loading) && !timedOutFallback) {
+  // التحقق من اكتمال تحميل سجلات كادر القسم المعتمد (70 منتسباً) أو مهلة الأمان
+  if ((firestoreUsers.length < 70 || loading) && !timedOutFallback) {
     return (
       <div className="w-full min-h-[380px] flex flex-col items-center justify-center p-12 bg-white/40 dark:bg-slate-900/40 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 backdrop-blur-md">
         <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-500 animate-spin mb-4">
