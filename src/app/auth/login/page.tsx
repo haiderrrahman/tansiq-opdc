@@ -72,17 +72,18 @@ export default function LoginPage() {
 
               const baseObj = isSavedNewer ? { ...(profileData || {}), ...(saved || {}) } : { ...(saved || {}), ...(profileData || {}) };
 
+              const activeExt = (isSavedNewer && saved.externalEntity) ? saved.externalEntity : (profileData?.externalEntity || saved?.externalEntity || saved?.workplace || profileData?.workplace || '');
               profileData = {
                 ...baseObj,
                 accountType: isExt ? 'external' : (baseObj.accountType || 'internal'),
                 externalType: extType,
                 permissions: (isSavedNewer && saved.permissions) ? saved.permissions : (profileData?.permissions || saved.permissions || {}),
                 notifications: (isSavedNewer && saved.notifications) ? saved.notifications : (profileData?.notifications || saved.notifications || {}),
-                externalEntity: (isSavedNewer && saved.externalEntity) ? saved.externalEntity : (profileData?.externalEntity || saved?.externalEntity || ''),
-                externalEntities: (isSavedNewer && Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0) ? saved.externalEntities : (profileData?.externalEntities || (saved?.externalEntity ? [saved.externalEntity] : [])),
-                workplace: isCommOrCustom ? (saved.externalEntity || profileData?.externalEntity || baseObj.workplace || '') : baseObj.workplace,
-                department: isCommOrCustom ? (saved.externalEntity || profileData?.externalEntity || baseObj.department || '') : baseObj.department,
-                assignedBranch: isCommOrCustom ? '' : (isSavedNewer ? (saved.assignedBranch !== undefined ? saved.assignedBranch : '') : (profileData?.assignedBranch || saved?.assignedBranch || '')),
+                externalEntity: isExt ? activeExt : '',
+                externalEntities: isExt ? (activeExt ? [activeExt] : (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 ? saved.externalEntities : [])) : [],
+                workplace: (isExt && activeExt) ? activeExt : (baseObj.workplace || ''),
+                department: (isExt && activeExt) ? activeExt : (baseObj.department || ''),
+                assignedBranch: (isExt && extType === 'branch') ? (activeExt || saved.assignedBranch || profileData?.assignedBranch || '') : '',
                 permissionsCustomized: Boolean(profileData?.permissionsCustomized || saved?.permissionsCustomized),
               };
             }
@@ -92,19 +93,21 @@ export default function LoginPage() {
         try {
           const sanitizedSync = sanitizeUserRoleAndPermissions(profileData);
           const extType = profileData.externalType || '';
-          const isCommOrCustom = extType === 'commission' || extType === 'custom';
-          const freshBranch = isCommOrCustom ? '' : (profileData.assignedBranch || '');
+          const isExt = Boolean(profileData.accountType === 'external' || profileData.isExternalEntity || profileData.externalEntity);
+          const currentExtEntity = profileData.externalEntity || profileData.workplace || profileData.department || '';
+          const freshBranch = (isExt && extType === 'branch') ? (currentExtEntity || profileData.assignedBranch || '') : '';
           const syncDoc = { 
             ...sanitizedSync, 
             uid: cred.user.uid,
             username: cleanUser,
             email: finalEmail,
-            accountType: profileData.accountType || 'internal',
+            accountType: isExt ? 'external' : (profileData.accountType || 'internal'),
+            isExternalEntity: isExt,
             externalType: extType,
-            workplace: (profileData.externalEntity && isCommOrCustom) ? profileData.externalEntity : (profileData.workplace || profileData.department || ''),
-            department: (profileData.externalEntity && isCommOrCustom) ? profileData.externalEntity : (profileData.department || profileData.workplace || ''),
-            externalEntity: profileData.externalEntity || '',
-            externalEntities: profileData.externalEntities || (profileData.externalEntity ? [profileData.externalEntity] : []),
+            workplace: (isExt && currentExtEntity) ? currentExtEntity : (profileData.workplace || profileData.department || ''),
+            department: (isExt && currentExtEntity) ? currentExtEntity : (profileData.department || profileData.workplace || ''),
+            externalEntity: isExt ? currentExtEntity : '',
+            externalEntities: isExt ? (currentExtEntity ? [currentExtEntity] : (profileData.externalEntities || [])) : [],
             assignedBranch: freshBranch,
             _localUpdated: Date.now(),
             updatedAt: new Date().toISOString() 

@@ -248,10 +248,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 permissions: (saved.permissions && Object.keys(saved.permissions).length > 0) ? saved.permissions : (data?.permissions || {}),
                 notifications: (saved.notifications && Object.keys(saved.notifications).length > 0) ? saved.notifications : (data?.notifications || {}),
                 externalEntity: isExt ? activeExtEntity : '',
-                externalEntities: isExt ? (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 ? saved.externalEntities : (activeExtEntity ? [activeExtEntity] : [])) : [],
+                externalEntities: isExt ? (activeExtEntity ? [activeExtEntity] : (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 ? saved.externalEntities : [])) : [],
                 workplace: (isExt && activeExtEntity) ? activeExtEntity : baseObj.workplace,
                 department: (isExt && activeExtEntity) ? activeExtEntity : baseObj.department,
-                assignedBranch: (isExt && extType === 'branch') ? (saved.assignedBranch !== undefined ? saved.assignedBranch : (data?.assignedBranch || '')) : '',
+                assignedBranch: (isExt && extType === 'branch') ? (activeExtEntity || saved.assignedBranch || data?.assignedBranch || '') : '',
                 permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized || (saved.permissions && Object.keys(saved.permissions).length > 0)),
                 preservePermissions: true,
               };

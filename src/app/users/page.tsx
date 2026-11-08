@@ -287,22 +287,6 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       }
     }
 
-    if (String(rawDoc.username || '').toLowerCase() === 'test' || String(rawDoc.id || '').toLowerCase() === 'test') {
-      sanitized.accountType = 'external';
-      sanitized.isExternalEntity = true;
-      if (!sanitized.externalEntity || sanitized.externalEntity.includes('التنسيق والمتابعة') || sanitized.externalEntity === 'هيأة التفتيش') {
-        sanitized.externalEntity = (savedCustom?.externalEntity && savedCustom.externalEntity !== 'هيأة التفتيش')
-          ? savedCustom.externalEntity
-          : (rawDoc.externalEntity && rawDoc.externalEntity !== 'هيأة التفتيش' ? rawDoc.externalEntity : 'هيأة المواد');
-      }
-      sanitized.department = sanitized.externalEntity;
-      sanitized.workplace = sanitized.externalEntity;
-      sanitized.externalEntities = [sanitized.externalEntity];
-      sanitized.assignedBranch = '';
-      sanitized.permissionsCustomized = true;
-      sanitized.preservePermissions = true;
-    }
-
     const canonicalKey =
       official?.id ||
       (isActuallyExternal

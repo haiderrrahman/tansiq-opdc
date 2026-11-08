@@ -795,9 +795,7 @@ export default function Home() {
     );
   
     const targetEntityName = (
-      effectiveUser?.username?.toLowerCase() === 'test' || effectiveUser?.id?.toLowerCase() === 'test'
-        ? 'هيأة الشؤون القانونية'
-        : (effectiveUser?.externalEntity || effectiveUser?.workplace || effectiveUser?.assignedBranch || 'هيأة الشؤون القانونية')
+      effectiveUser?.externalEntity || effectiveUser?.workplace || effectiveUser?.assignedBranch || 'جهة خارجية'
     );
 
     let portalSubtitle = 'بوابة المواقف والمتابعة المخصصة';

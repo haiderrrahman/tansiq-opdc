@@ -196,24 +196,6 @@ export async function GET(req: NextRequest) {
           isExternalEntity: savedCustom.isExternalEntity !== undefined ? savedCustom.isExternalEntity : merged.isExternalEntity,
         };
       }
-      if (uUser === 'test' || uId === 'test') {
-        merged.accountType = 'external';
-        merged.isExternalEntity = true;
-        if (!merged.externalEntity || merged.externalEntity.includes('التنسيق والمتابعة') || merged.externalEntity === 'هيأة التفتيش') {
-          merged.externalEntity = (savedCustom?.externalEntity && savedCustom.externalEntity !== 'هيأة التفتيش')
-            ? savedCustom.externalEntity
-            : (merged.externalEntity && merged.externalEntity !== 'هيأة التفتيش' ? merged.externalEntity : 'هيأة الشؤون القانونية');
-        }
-        merged.department = merged.externalEntity;
-        merged.workplace = merged.externalEntity;
-        merged.externalEntities = [merged.externalEntity];
-        if (merged.externalType !== 'branch') {
-          merged.assignedBranch = '';
-        }
-        merged.permissionsCustomized = true;
-        merged.preservePermissions = true;
-      }
-
       return sanitizeUserRoleAndPermissions(merged);
     });
 
@@ -452,20 +434,21 @@ export async function POST(req: NextRequest) {
       const branchVal = isBranchType ? String(body.assignedBranch || accurateWorkplace || '').trim() : '';
 
       const updateData: Record<string, any> = {
-      ...(body.accountType ? { accountType: body.accountType } : {}),
-      ...(body.isExternalEntity !== undefined ? { isExternalEntity: body.isExternalEntity } : {}),
-      ...(body.externalType !== undefined ? { externalType: body.externalType } : {}),
-      ...(body.externalEntity !== undefined ? { externalEntity: body.externalEntity } : {}),
-      ...(body.externalEntities !== undefined ? { externalEntities: body.externalEntities } : {}),
-      ...(body.department !== undefined ? { department: body.department } : {}),
-      ...(body.workplace !== undefined ? { workplace: body.workplace } : {}),
-      ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
-      ...(body.permissions ? { permissions: body.permissions } : {}),
-      ...(body.notifications ? { notifications: body.notifications } : {}),
-      permissionsCustomized: true,
-      preservePermissions: true,
-      updatedAt: new Date().toISOString()
-    };
+        ...(body.accountType ? { accountType: body.accountType } : {}),
+        ...(body.isExternalEntity !== undefined ? { isExternalEntity: body.isExternalEntity } : {}),
+        ...(body.externalType !== undefined ? { externalType: body.externalType } : {}),
+        ...(body.externalEntity !== undefined ? { externalEntity: body.externalEntity } : {}),
+        ...(body.externalEntities !== undefined ? { externalEntities: body.externalEntities } : {}),
+        ...(body.department !== undefined ? { department: body.department } : {}),
+        ...(body.workplace !== undefined ? { workplace: body.workplace } : {}),
+        ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
+        ...(body.permissions ? { permissions: body.permissions } : {}),
+        ...(body.notifications ? { notifications: body.notifications } : {}),
+        permissionsCustomized: true,
+        preservePermissions: true,
+        updatedAt: new Date().toISOString(),
+        _localUpdated: Date.now()
+      };
       if (body.name) updateData.name = body.name;
       if (body.phone || body.phoneNumber) {
         updateData.phone = body.phone || body.phoneNumber;
