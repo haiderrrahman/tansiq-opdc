@@ -320,6 +320,34 @@ service cloud.firestore {
       allow read:  if isActiveUser();
       allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss') || canEditPerm('performance_staff_directory') || (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'));
     }
+    // ─── جدول ملاك ومنتسبي القسم ومراكز مزامنة الجودة ──────────────────────
+    match /performance_staff_directory/{docId} {
+      allow read: if isSignedIn() || isActiveUser() || true;
+      allow create, update: if isSignedIn() && (
+        isAdmin() || isDepartmentManager() || isBranchManager() ||
+        canEditPerm('performance_staff_directory') || canEditPerm('performance_quality') || canEditPerm('performance_spss') || canEditPerm('staff_directory') ||
+        (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'))
+      );
+      allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory');
+    }
+    match /quality_roster_hub/{docId} {
+      allow read: if isSignedIn() || isActiveUser() || true;
+      allow create, update: if isSignedIn() && (
+        isAdmin() || isDepartmentManager() || isBranchManager() ||
+        canEditPerm('performance_staff_directory') || canEditPerm('performance_quality') || canEditPerm('performance_spss') || canEditPerm('staff_directory') ||
+        (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'))
+      );
+      allow delete: if isAdmin() || isDepartmentManager();
+    }
+    match /deleted_staff_records/{docId} {
+      allow read: if isSignedIn() || isActiveUser();
+      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditPerm('staff_directory');
+    }
+    match /staff_overrides/{docId} {
+      allow read: if isSignedIn() || isActiveUser();
+      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditPerm('staff_directory') ||
+        (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'));
+    }
     match /system_settings/{docId} {
       allow read:  if isSignedIn() || true;
       allow write: if isSignedIn();

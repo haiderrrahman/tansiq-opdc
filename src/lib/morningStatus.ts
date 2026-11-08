@@ -398,11 +398,11 @@ export function getDefaultStaffForDepartment(
 
   for (const s of divisionStaff) {
     if (!s) continue;
-    if (s.isDeleted === true || s.isActive === false || s.isTransferred === true) continue;
+    if (s.isDeleted === true || s.isTransferred === true) continue;
     const st = String(s.employmentStatus || '');
     if (st === 'منقول' || st === 'متقاعد' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') continue;
     const notesStr = String(s.statusNotes || '') + ' ' + String(s.notes || '') + ' ' + String(s.position || '');
-    if (notesStr.includes('منقول') || notesStr.includes('نقل خارج') || notesStr.includes('انفكاك') || notesStr.includes('سابق')) continue;
+    if (notesStr.includes('منقول خارج ملاك') || notesStr.includes('انفكاك')) continue;
 
     const rawName = (s.name || s.fullName || '').trim();
     if (!rawName) continue;
@@ -439,7 +439,7 @@ export function getDefaultStaffForDepartment(
   // ضمان عدم فراغ القائمة نهائياً تحت أي ظرف (خطة أمان 100% مستندة إلى سجلات STAFF_DATA الرسمية)
   if (records.length === 0) {
     const fallbackList = STAFF_DATA.filter(s => {
-      if (s.isActive === false || s.employmentStatus === 'منقول' || s.employmentStatus === 'متقاعد' || s.employmentStatus === 'منفصل' || s.employmentStatus === 'منسب' || s.employmentStatus === 'مستقيل' || s.employmentStatus === 'مفصول' || s.employmentStatus === 'إنهاء خدمة') return false;
+      if (s.employmentStatus === 'منقول' || s.isTransferred || s.employmentStatus === 'متقاعد' || s.employmentStatus === 'منفصل' || s.employmentStatus === 'مستقيل' || s.employmentStatus === 'مفصول' || s.employmentStatus === 'إنهاء خدمة') return false;
       return isStaffInDivision(s.department || '', targetId) || isStaffInDivision(s.unit || '', targetId);
     });
 

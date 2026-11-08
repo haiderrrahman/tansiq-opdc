@@ -140,7 +140,7 @@ export function writeDeletedStaffNames(deletedRecordsOrNames: any[]): void {
 export const isStaffInTotalCadre = (s: any): boolean => {
   if (!s) return false;
   if (s.isDeleted === true) return false;
-  const status = String(s.employmentStatus || '');
+  const status = String(s.employmentStatus || '').trim();
   
   // 1. المستبعدون قطعياً: المحالون للتقاعد، والمنفصلون عن الخدمة، والمستقيلون
   if (status === 'متقاعد' || status === 'منفصل' || status === 'مستقيل' || status === 'مفصول' || status === 'إنهاء خدمة') {
@@ -159,7 +159,13 @@ export const isStaffInTotalCadre = (s: any): boolean => {
     return true;
   }
 
-  // 4. الكادر الفعلي المستمر
+  // 4. الموظف الرسمي ضمن ملاك وكادر القسم (STAFF_DATA أو isOfficial أو عضو كادر معتمد)
+  // يبقى محسوباً ومثبتاً في كادر الـ 70 منتسباً دائماً طالما لم ينقل أو يتقاعد أو ينفصل
+  if (s.isOfficial === true || s.isCadreMember === true) {
+    return true;
+  }
+
+  // 5. الكادر الفعلي المستمر للحسابات الإضافية
   return s.isActive !== false;
 };
 
@@ -169,7 +175,7 @@ export const getStaffCadreStatus = (s: any): 'مستمر' | 'متقاعد' | 'م
   if (st === 'منسب') return 'منسب';
   if (st === 'متقاعد') return 'متقاعد';
   if (st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') return 'منفصل';
-  if (st === 'منقول' || s?.isActive === false) return 'منقول';
+  if (st === 'منقول') return 'منقول';
   return 'مستمر';
 };
 
@@ -737,7 +743,11 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   for (const official of STAFF_DATA) {
     if (official.name === 'ميس هاشم كمر') continue;
     const officialKey = staffNameKey(official.name);
-    if (officialKey && (seenKeys.has(officialKey) || deletedNames.has(officialKey))) continue;
+    if (officialKey && seenKeys.has(officialKey)) continue;
+
+    const isOfficialTransferred = official.employmentStatus === 'منقول' || official.isTransferred === true;
+    // المنتسب الرسمي المستمر لا يُحذف بواسطة شواهد الحذف العشوائية لضمان الحفاظ على كادر الـ 70 ثابتاً
+    if (officialKey && deletedNames.has(officialKey) && isOfficialTransferred) continue;
 
     // جمع كافة السجلات المطابقة للمنتسب (بالمعرف الرسمي أو اسم المستخدم أو الاسم) لضمان أخذ أحدث تعديل من جدول الملاك في وحدة الجودة
     const matchingDocsForOfficial = dbUsers.filter((fu: any) => {
@@ -752,31 +762,31 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     if (officialKey) seenKeys.add(officialKey);
 
     if (matched) {
-      if (matched.isDeleted === true) continue;
+      if (matched.isDeleted === true && isOfficialTransferred) continue;
       matchingDocsForOfficial.forEach((d: any) => {
         matchedFirestoreDocIds.add(d.id);
         const dk = staffNameKey(d.name || d.displayName || '');
         if (dk) seenKeys.add(dk);
       });
       const matchedKey = staffNameKey(matched.name || matched.displayName);
-      if (matchedKey && deletedNames.has(matchedKey)) continue;
+      if (matchedKey && deletedNames.has(matchedKey) && isOfficialTransferred) continue;
       if (matchedKey) seenKeys.add(matchedKey);
       // اعتماد حالة المنتسب وتفاصيله المعدلة في جدول الملاك بوحدة الجودة كأولوية قصوى
       // للموظفين المنقولين رسمياً (مثل مرتضى نعمه، احمد صلاح، محمد خالد) يتم الحفاظ على حالتهم كمنقولين إلا إذا وجد تعديل معتمد ومقصود من وحدة الجودة
-      const isOfficialTransferred = official.employmentStatus === 'منقول' || official.isTransferred === true;
       const effStatus = (matched.isQualityRosterOverride && matched.employmentStatus)
         ? matched.employmentStatus
         : (isOfficialTransferred ? 'منقول' : (matched.employmentStatus || official.employmentStatus || 'مستمر'));
 
-      const effActive = isOfficialTransferred && !matched.isQualityRosterOverride
-        ? false
-        : ((matched.isActive !== undefined && matched.isActive !== null) ? matched.isActive : (official.isActive !== false));
+      // المنتسب الرسمي في كادر القسم يبقى نشطاً في الكادر دائماً إلا إذا كان منقولاً
+      // أما حالة تفعيل الحساب الإلكتروني users_login فتسجل بشكل منفصل
+      const effActive = isOfficialTransferred && !matched.isQualityRosterOverride ? false : true;
 
       const staffItem = {
         ...official,
         ...matched,
         firestoreDocId: matched.id,
         isOfficial: true,
+        isCadreMember: true,
         isLinked: true,
         name: matched.name || official.name,
         jobTitle: (matched.jobTitle !== undefined && matched.jobTitle !== null && matched.jobTitle !== '') ? matched.jobTitle : official.jobTitle,
@@ -788,11 +798,12 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
         stage: matched.stage || matched.jobStage || official.stage || '',
         bonusDate: matched.bonusDate || matched.nextPromotionDate || '',
         neededCourses: matched.neededCourses || '',
-        fingerprintNumber: matched.fingerprintNumber || '',
-        overtimeHours: matched.overtimeHours || '',
-        vacationDays: matched.vacationDays || '',
-        absenceDays: matched.absenceDays || '',
+        fingerprintNumber: matched.fingerprintNumber || (official as any).fingerprintNumber || '',
+        overtimeHours: matched.overtimeHours || (official as any).overtimeHours || '',
+        vacationDays: matched.vacationDays || (official as any).vacationDays || '',
+        absenceDays: matched.absenceDays || (official as any).absenceDays || '',
         isActive: effActive,
+        webAccountActive: matched.isActive !== undefined ? matched.isActive : true,
         employmentStatus: effStatus,
         employmentType: matched.employmentType || official.employmentType || 'ملاك'
       };
@@ -806,18 +817,20 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
         id: official.id,
         firestoreDocId: null,
         isOfficial: true,
+        isCadreMember: true,
         isLinked: false,
         grade: official.grade || '',
         stage: official.stage || '',
         bonusDate: '',
         neededCourses: '',
-        isActive: official.isActive !== false && isStaffActive(official),
+        isActive: !isOfficialTransferred,
+        webAccountActive: true,
         employmentStatus: getStaffCadreStatus(official),
         employmentType: official.employmentType || 'ملاك',
-        fingerprintNumber: '',
-        overtimeHours: '',
-        vacationDays: '',
-        absenceDays: ''
+        fingerprintNumber: (official as any).fingerprintNumber || '',
+        overtimeHours: (official as any).overtimeHours || '',
+        vacationDays: (official as any).vacationDays || '',
+        absenceDays: (official as any).absenceDays || ''
       };
 
       if (isStaffInTotalCadre(staffItem)) {
@@ -892,7 +905,8 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   for (const item of list) {
     if (!isStaffInTotalCadre(item)) continue;
     const key = staffNameKey(item.name || item.displayName || '');
-    if (key && (finalSeen.has(key) || deletedNames.has(key))) continue;
+    const isTransferred = item.employmentStatus === 'منقول' || item.isTransferred === true;
+    if (key && (finalSeen.has(key) || (deletedNames.has(key) && (!item.isOfficial || isTransferred)))) continue;
     if (key) finalSeen.add(key);
     finalUniqueList.push(item);
   }
@@ -941,15 +955,15 @@ export function getActiveStaffByDivisionMap(
   activeList: any[];
 } {
   const rawActiveList = getActiveQualityStaffList(firestoreUsers);
-  // استبعاد قطعي لأي موظف منقول خارج القسم أو محال للتقاعد أو منفصل أو معطل الحساب
+  // استبعاد قطعي لأي موظف منقول خارج القسم أو محال للتقاعد أو منفصل
   const activeList = rawActiveList.filter(s => {
     if (!s) return false;
-    if (s.isDeleted === true || s.isActive === false || s.isTransferred === true) return false;
+    if (s.isDeleted === true || s.isTransferred === true) return false;
     const st = String(s.employmentStatus || '');
     if (st === 'منقول' || st === 'متقاعد' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') return false;
     const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '') + ' ' + String(s.position || '');
-    if (notes.includes('منقول') || notes.includes('نقل خارج') || notes.includes('انفكاك') || notes.includes('سابق')) return false;
-    return true;
+    if (notes.includes('منقول خارج ملاك') || notes.includes('انفكاك')) return false;
+    return isStaffInTotalCadre(s);
   });
 
   const byDivision: Record<string, any[]> = {};
