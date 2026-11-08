@@ -785,6 +785,15 @@ export default function Home() {
   if (isExternal) {
     const externalCards = getExternalUserCards(effectiveUser);
     const isSingleCard = externalCards.length === 1;
+
+    const currentExternalEntity = (
+      effectiveUser?.externalEntity || 
+      effectiveUser?.workplace || 
+      effectiveUser?.assignedBranch || 
+      (Array.isArray(effectiveUser?.externalEntities) && effectiveUser.externalEntities[0]) || 
+      'هيأة الشؤون القانونية'
+    );
+  
     const targetEntityName = (
       effectiveUser?.externalEntity || 
       effectiveUser?.assignedBranch || 

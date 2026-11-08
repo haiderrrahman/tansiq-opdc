@@ -202,7 +202,7 @@ export async function GET(req: NextRequest) {
         if (!merged.externalEntity || merged.externalEntity.includes('التنسيق والمتابعة') || merged.externalEntity === 'هيأة التفتيش') {
           merged.externalEntity = (savedCustom?.externalEntity && savedCustom.externalEntity !== 'هيأة التفتيش')
             ? savedCustom.externalEntity
-            : (merged.externalEntity && merged.externalEntity !== 'هيأة التفتيش' ? merged.externalEntity : 'هيأة المواد');
+            : (merged.externalEntity && merged.externalEntity !== 'هيأة التفتيش' ? merged.externalEntity : 'هيأة الشؤون القانونية');
         }
         merged.department = merged.externalEntity;
         merged.workplace = merged.externalEntity;
