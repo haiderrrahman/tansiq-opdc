@@ -47,20 +47,28 @@ export async function saveStaffViaServer(body: {
     } catch (_) {}
   }
 
-  const res = await fetch('/api/staff/sync', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      ...body,
-      actor: effectiveActor || {
-        uid: current?.uid,
-        email: current?.email,
-        name: current?.displayName || 'حيدر رحمن خليف',
-        role: 'admin',
-        isProgrammer: true
-      }
-    }),
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 7000);
+  let res: Response;
+  try {
+    res = await fetch('/api/staff/sync', {
+      method: 'POST',
+      headers,
+      signal: controller.signal,
+      body: JSON.stringify({
+        ...body,
+        actor: effectiveActor || {
+          uid: current?.uid,
+          email: current?.email,
+          name: current?.displayName || 'حيدر رحمن خليف',
+          role: 'admin',
+          isProgrammer: true
+        }
+      }),
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success) {
     throw new Error(data?.error || 'تعذر حفظ بيانات المنتسب عبر الخادم.');

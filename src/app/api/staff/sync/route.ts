@@ -49,24 +49,40 @@ const STORAGE_DELETED_PATH = 'public/quality_roster/deleted_staff.json';
 
 async function readStorageJson(path: string): Promise<Record<string, any>> {
   try {
-    const fileRef = storageRef(clientStorage, path);
-    const url = await getDownloadURL(fileRef);
-    const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
-    if (res.ok) {
-      const data = await res.json();
-      if (data && typeof data === 'object') return data;
-    }
+    const timeoutPromise = new Promise<Record<string, any>>((resolve) => setTimeout(() => resolve({}), 2500));
+    const fetchPromise = (async () => {
+      try {
+        const fileRef = storageRef(clientStorage, path);
+        const url = await getDownloadURL(fileRef);
+        const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { 
+          cache: 'no-store',
+          signal: AbortSignal.timeout(2500)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && typeof data === 'object') return data;
+        }
+      } catch (_) {}
+      return {};
+    })();
+    return await Promise.race([fetchPromise, timeoutPromise]);
   } catch (_) {}
   return {};
 }
 
 async function writeStorageJson(path: string, data: Record<string, any>): Promise<void> {
   try {
-    const fileRef = storageRef(clientStorage, path);
-    await uploadString(fileRef, JSON.stringify(data), 'raw', {
-      contentType: 'application/json',
-      customMetadata: { updatedAt: new Date().toISOString() },
-    });
+    const timeoutPromise = new Promise<void>((resolve) => setTimeout(resolve, 2500));
+    const uploadPromise = (async () => {
+      try {
+        const fileRef = storageRef(clientStorage, path);
+        await uploadString(fileRef, JSON.stringify(data), 'raw', {
+          contentType: 'application/json',
+          customMetadata: { updatedAt: new Date().toISOString() },
+        });
+      } catch (_) {}
+    })();
+    await Promise.race([uploadPromise, timeoutPromise]);
   } catch (_) {}
 }
 

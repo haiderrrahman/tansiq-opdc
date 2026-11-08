@@ -36,7 +36,8 @@ import {
   saveStaffViaServer,
   cleanPersonName,
   normalizeArabic,
-  isNameMatch
+  isNameMatch,
+  findOfficialStaffMember
 } from '@/lib/syncEngine';
 import TableControlToolbar from '@/components/TableControlToolbar';
 import { 
@@ -722,15 +723,20 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     const cleanKey = staffNameKey(formData.name || '');
     const cleanSlug = cleanName ? cleanName.replace(/\s+/g, '_') : `new_${Date.now()}`;
     const generatedId = `staff_${Date.now()}_${cleanSlug}`;
-    const targetDocId = editingStaff?.firestoreDocId || (editingStaff?.id && !editingStaff.id.startsWith('staff-') && !editingStaff.id.startsWith('user_') ? editingStaff.id : (editingStaff ? null : generatedId));
-    const targetId = editingStaff?.id || targetDocId || generatedId;
+    const matchingOfficial = findOfficialStaffMember({ name: formData.name });
+    const targetDocId = editingStaff?.firestoreDocId || (editingStaff?.id && !editingStaff.id.startsWith('staff-') && !editingStaff.id.startsWith('user_') ? editingStaff.id : (matchingOfficial?.id || generatedId));
+    const targetId = editingStaff?.id || matchingOfficial?.id || targetDocId || generatedId;
 
     const updatedMember = {
+      ...(matchingOfficial || {}),
       ...(editingStaff || {}),
       ...formData,
       name: formData.name.trim(),
-      officialId: editingStaff?.officialId || editingStaff?.id || targetId,
+      officialId: editingStaff?.officialId || matchingOfficial?.id || editingStaff?.id || targetId,
       isActive: !isOut,
+      isTransferred: isOut ? true : false,
+      position: formData.position || '',
+      statusNotes: formData.statusNotes || '',
       employmentStatus: formData.employmentStatus || (isOut ? 'منقول' : 'مستمر'),
       accountType: 'internal',
       isExternalEntity: false,
@@ -757,10 +763,14 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       }
 
       // 1. تسجيل التعديل فوراً في كاش التعديلات المركزية لوحدة الجودة
-      writeStaffOverridesCache({ [targetId]: updatedMember });
-      if (targetDocId && targetDocId !== targetId) {
-        writeStaffOverridesCache({ [targetDocId]: updatedMember });
+      const overridesToSave: Record<string, any> = { [targetId]: updatedMember };
+      if (matchingOfficial?.id) {
+        overridesToSave[matchingOfficial.id] = { ...updatedMember, id: matchingOfficial.id };
       }
+      if (targetDocId && targetDocId !== targetId) {
+        overridesToSave[targetDocId] = updatedMember;
+      }
+      writeStaffOverridesCache(overridesToSave);
 
       // 2. التحديث الفوري للواجهة وحفظ الكاش المحلي
       setFirestoreUsers(prev => {
@@ -768,6 +778,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         const matchIdx = copy.findIndex(u => 
           (targetDocId && (u.id === targetDocId || u.firestoreDocId === targetDocId)) ||
           (targetId && (u.id === targetId || u.username === targetId)) ||
+          (matchingOfficial?.id && (u.id === matchingOfficial.id || u.officialId === matchingOfficial.id)) ||
           (formData.name && isNameMatch(u.name || u.displayName || '', formData.name)) ||
           (editingStaff?.name && isNameMatch(u.name || u.displayName || '', editingStaff.name))
         );
@@ -780,28 +791,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         return copy;
       });
 
-      // 3. الحفظ الفوري المؤكد والمباشر في Firestore ومراكز المزامنة
-      await Promise.allSettled([
-        saveStaffOverrideToHubAndStorage(targetId, updatedMember),
-        syncStaffMemberChange(updatedMember, prevStaffData, profile || user)
-      ]);
-
-      await logActivity(
-        profile || user,
-        isEditMode ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
-        `تم ${isEditMode ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
-        {
-          employeeName: formData.name,
-          targetEmployeeName: formData.name,
-          employeeId: targetDocId || targetId || '',
-          targetEmployeeId: targetDocId || targetId || '',
-          department: formData.department,
-          jobTitle: formData.jobTitle,
-          status: formData.employmentStatus,
-          category: 'data_edit'
-        }
-      ).catch(() => {});
-
+      // 3. إشعار الواجهة وإغلاق النافذة فوراً دون أي تأخير
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: updatedMember }));
       }
@@ -813,6 +803,35 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         isEditMode ? 'تم حفظ وتعديل بيانات المنتسب بنجاح وتحديث الكادر!' : 'تمت إضافة المنتسب بنجاح وتثبيته في كادر ملاك القسم!',
         'success'
       );
+
+      // 4. الحفظ في فايربيس ومراكز المزامنة في الخلفية دون تجميد واجهة المستخدم
+      (async () => {
+        try {
+          await Promise.allSettled([
+            saveStaffOverrideToHubAndStorage(targetId, updatedMember),
+            matchingOfficial?.id && matchingOfficial.id !== targetId ? saveStaffOverrideToHubAndStorage(matchingOfficial.id, updatedMember) : Promise.resolve(),
+            syncStaffMemberChange(updatedMember, prevStaffData, profile || user)
+          ]);
+
+          await logActivity(
+            profile || user,
+            isEditMode ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
+            `تم ${isEditMode ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
+            {
+              employeeName: formData.name,
+              targetEmployeeName: formData.name,
+              employeeId: targetDocId || targetId || '',
+              targetEmployeeId: targetDocId || targetId || '',
+              department: formData.department,
+              jobTitle: formData.jobTitle,
+              status: formData.employmentStatus,
+              category: 'data_edit'
+            }
+          ).catch(() => {});
+        } catch (bgErr) {
+          console.warn('Background staff save sync warning:', bgErr);
+        }
+      })();
     } catch (err: any) {
       console.error('Error saving staff member:', err);
       globalShowAlert(`حدث خطأ أثناء حفظ التعديلات: ${err?.message || 'يرجى المحاولة مجدداً'}`, 'error');
