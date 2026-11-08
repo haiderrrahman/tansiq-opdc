@@ -1,6 +1,6 @@
 import { db, auth } from '@/lib/firebase';
 import { 
-  collection, doc, getDoc, getDocs, setDoc, updateDoc, 
+  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   serverTimestamp, query, where 
 } from 'firebase/firestore';
 import { STAFF_DATA, StaffMember } from '@/lib/staffData';
@@ -1044,6 +1044,9 @@ export async function syncStaffMemberChange(
       neededCourses: staffMember.neededCourses || '',
       accountType: 'internal',
       isExternalEntity: false,
+      isQualityRosterOverride: true,
+      isCadreMember: true,
+      addedViaRoster: true,
       updatedAt: serverTimestamp(),
       updatedBy: actor?.name || actor?.displayName || 'نظام التنسيق والمتابعة'
     };
@@ -1094,6 +1097,14 @@ export async function syncStaffMemberChange(
 
     // 2.0 مزامنة فورية مع مركز ملاك وحدة الجودة (__quality_roster_hub__ + Storage + BroadcastChannel)
     // لضمان تحديث الكادر في وحدة البصمة والموقف الصباحي وكافة المتصفحات في نفس اللحظة
+    if (!isTransferred && !isOutOfCadre) {
+      const tombstoneCleanKey = normalizeArabic(cleanPersonName(rawName)).replace(/\s+/g, '_');
+      if (tombstoneCleanKey) {
+        deleteDoc(doc(db, 'deleted_staff_records', tombstoneCleanKey)).catch(() => {});
+        deleteDoc(doc(db, 'deleted_staff_records', `staff_${tombstoneCleanKey}`)).catch(() => {});
+      }
+    }
+
     const effectiveHubId = targetDocId || official?.id || staffMember.id || `staff_${cleanName.replace(/\s+/g, '_')}`;
     const hubPromise = saveStaffOverrideToHubAndStorage(effectiveHubId, serverPayload).catch(() => {});
 

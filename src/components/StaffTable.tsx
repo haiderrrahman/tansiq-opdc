@@ -61,7 +61,10 @@ import {
   docScore,
   listenQualityStaffRoster,
   deleteStaffFromHubAndStorage,
-  mergeQualityRosterOverrides
+  saveStaffOverrideToHubAndStorage,
+  mergeQualityRosterOverrides,
+  unmarkStaffDeleted,
+  writeStaffOverridesCache
 } from '@/lib/qualityRoster';
 
 
@@ -688,6 +691,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
     const isOut = formData.employmentStatus !== 'مستمر' || formData.isActive === false;
     const cleanName = cleanPersonName(formData.name || '');
+    const cleanKey = staffNameKey(formData.name || '');
     const cleanSlug = cleanName ? cleanName.replace(/\s+/g, '_') : `new_${Date.now()}`;
     const generatedId = `staff_${cleanSlug}`;
     const targetDocId = editingStaff?.firestoreDocId || (editingStaff?.id && !editingStaff.id.startsWith('staff-') && !editingStaff.id.startsWith('user_') ? editingStaff.id : (editingStaff ? null : generatedId));
@@ -701,15 +705,36 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       isActive: !isOut,
       employmentStatus: formData.employmentStatus || (isOut ? 'منقول' : 'مستمر'),
       accountType: 'internal',
+      isExternalEntity: false,
+      isQualityRosterOverride: true,
+      isCadreMember: true,
+      addedViaRoster: true,
       firestoreDocId: targetDocId,
       id: targetId,
+      updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
     };
 
     const isEditMode = Boolean(editingStaff);
     const prevStaffData = editingStaff ? { ...editingStaff } : null;
 
     try {
-      // 1. التحديث الفوري فائق السرعة للواجهة وحفظ الكاش المحلي (Optimistic UI - بدون أي انتظار)
+      // 0. فك أي علامة حذف سابقة لهذا الاسم لضمان بقائه وظهوره في الكادر فوراً
+      if (cleanKey) {
+        unmarkStaffDeleted(cleanKey);
+        setDeletedStaffNames(prev => prev.filter(k => k !== cleanKey));
+        try {
+          deleteDoc(doc(db, 'deleted_staff_records', cleanKey)).catch(() => {});
+        } catch (_) {}
+      }
+
+      // 1. تسجيل التعديل فوراً في كاش التعديلات المركزية لوحدة الجودة
+      writeStaffOverridesCache({ [targetId]: updatedMember });
+      if (targetDocId && targetDocId !== targetId) {
+        writeStaffOverridesCache({ [targetDocId]: updatedMember });
+      }
+
+      // 2. التحديث الفوري فائق السرعة للواجهة وحفظ الكاش المحلي (Optimistic UI - بدون أي انتظار)
       setFirestoreUsers(prev => {
         const copy = [...prev];
         const matchIdx = copy.findIndex(u => 
@@ -741,9 +766,12 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         'success'
       );
 
-      // 2. المزامنة في الخلفية مع فايربيس وقواعد البيانات والمخطط التنظيمي وبطاقات الواجهة
+      // 3. المزامنة في الخلفية مع فايربيس وقواعد البيانات والمخطط التنظيمي وبطاقات الواجهة
       (async () => {
         try {
+          // حفظ فوري في مركز ملاك وحدة الجودة السحابي quality_roster_hub
+          await saveStaffOverrideToHubAndStorage(targetId, updatedMember).catch(() => {});
+
           await syncStaffMemberChange(
             updatedMember,
             prevStaffData,

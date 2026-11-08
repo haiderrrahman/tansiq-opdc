@@ -134,6 +134,19 @@ export function writeDeletedStaffNames(deletedRecordsOrNames: any[]): void {
   } catch {}
 }
 
+/**
+ * فك وإلغاء علامة الحذف لمنتسب أعيدت إضافته أو تفعيله لضمان بقائه في الكادر
+ */
+export function unmarkStaffDeleted(nameOrKey: string): void {
+  if (typeof window === 'undefined' || !nameOrKey) return;
+  try {
+    const key = staffNameKey(nameOrKey);
+    const existing = readDeletedStaffNames();
+    const filtered = existing.filter(k => staffNameKey(k) !== key && k !== nameOrKey);
+    localStorage.setItem('opdc_deleted_staff_names', JSON.stringify(filtered));
+  } catch {}
+}
+
 // فحص ما إذا كان المنتسب ينتمي للكادر الكلي للقسم
 // يشمل: المستمرين، المنسبين من القسم إلى خارجه، والمجازين إجازات طويلة
 // ويستبعد: المتقاعدين، المنفصلين، والمنقولين خارج ملاك القسم نهائياً والمحذوفين
@@ -228,7 +241,8 @@ export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap
     const docId = String(u.id || u.firestoreDocId || u.officialId || u.username || u.name || '').trim();
     if (!docId) return;
     const nKey = staffNameKey(u.name || u.displayName || '');
-    if (u.isDeleted === true || (nKey && deletedSet.has(nKey))) {
+    const isExplicitActive = (isOverride || u.isQualityRosterOverride || u.addedViaRoster || u.isCadreMember) && u.isDeleted !== true && u.isActive !== false;
+    if (u.isDeleted === true || (nKey && deletedSet.has(nKey) && !isExplicitActive)) {
       map.delete(docId);
       return;
     }
@@ -858,7 +872,8 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     const rawFuName = (fu.name || fu.displayName || '').trim();
     if (!rawFuName) continue;
     const key = staffNameKey(rawFuName);
-    if (!key || deletedNames.has(key)) continue;
+    const isOverrideOrAdded = fu.isQualityRosterOverride === true || fu.addedViaRoster === true || fu.isCadreMember === true;
+    if (!key || (deletedNames.has(key) && !isOverrideOrAdded)) continue;
 
     // فحص ما إذا كان هذا السجل مطابقاً لأحد المنتسبين الموجودين مسبقاً في القائمة لمنع التكرار نهائياً
     const alreadyExists = list.some(s => isNameMatch(s.name || '', rawFuName) || (s.id && s.id === fu.id));
@@ -873,20 +888,19 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
       if (seenKeys.has(key)) { matchedFirestoreDocIds.add(fu.id); continue; }
     }
 
-    // المنتسب الإضافي في كادر القسم يجب أن يكون مضافاً بشكل صريح ضمن الملاك أو تعديلات وحدة الجودة
-    // ولا يتم إدخال الحسابات العشوائية في users_login كمنتسبين في ملاك القسم
-    const isExplicitRosterMember = fu.isQualityRosterOverride === true || fu.addedViaRoster === true || fu.isCadreMember === true;
+    // المنتسب الإضافي في كادر القسم: يضاف إذا كان مضافاً صراحة أو كان حساباً داخلياً غير مخصص لجهة خارجية
     const isExternal = fu.isExternalEntity === true || 
                        fu.accountType === 'external' || 
                        isExternalEntityUser(fu);
 
-    if (isExplicitRosterMember && !isExternal) {
+    if (!isExternal || isOverrideOrAdded) {
       if (key) seenKeys.add(key);
       matchedFirestoreDocIds.add(fu.id);
       const staffItem = {
         ...fu,
         firestoreDocId: fu.id,
         isOfficial: false,
+        isCadreMember: true,
         isLinked: true,
         name: rawFuName,
         grade: fu.grade || fu.jobGrade || '',
@@ -911,7 +925,8 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     if (!isStaffInTotalCadre(item)) continue;
     const key = staffNameKey(item.name || item.displayName || '');
     const isTransferred = item.employmentStatus === 'منقول' || item.isTransferred === true;
-    if (key && (finalSeen.has(key) || (deletedNames.has(key) && (!item.isOfficial || isTransferred)))) continue;
+    const isOverrideOrAdded = item.isQualityRosterOverride === true || item.addedViaRoster === true || item.isCadreMember === true;
+    if (key && (finalSeen.has(key) || (deletedNames.has(key) && !isOverrideOrAdded && (!item.isOfficial || isTransferred)))) continue;
     if (key) finalSeen.add(key);
     finalUniqueList.push(item);
   }

@@ -270,7 +270,7 @@ export async function GET(req: NextRequest) {
     });
 
     const users = Array.from(usersMap.values()).filter(
-      (u: any) => !u.isDeleted && !deletedKeys.has(normalize(u.name || u.displayName || u.id))
+      (u: any) => !u.isDeleted && (!deletedKeys.has(normalize(u.name || u.displayName || u.id)) || u.isQualityRosterOverride === true || u.isCadreMember === true)
     );
 
     return NextResponse.json(
