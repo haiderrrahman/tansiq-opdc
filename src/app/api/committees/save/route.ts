@@ -11,6 +11,11 @@ import {
   deleteDoc as clientDeleteDoc, 
   writeBatch as clientWriteBatch 
 } from 'firebase/firestore';
+import {
+  resolveCanonicalPermanentKey,
+  getCanonicalPermanentTitle,
+  getCanonicalPermanentSheet,
+} from '@/lib/committeesReports';
 
 export const runtime = 'nodejs';
 
@@ -211,8 +216,17 @@ export async function POST(req: NextRequest) {
     // 3. تعميم تعديل رئيس وبيانات اللجنة الدائمية على كافة قضاياها
     if (action === 'sync_permanent_cases') {
       const { key, caseIds, updatePayload } = body;
-      const ids: string[] = Array.isArray(caseIds) ? caseIds : [];
-      const updates = updatePayload || {};
+      const rawIds: string[] = Array.isArray(caseIds) ? caseIds : [];
+      const updates = { ...(updatePayload || {}) };
+
+      // حماية صارمة: استبعاد أي قضية تتبع بذرة لجنة دائمية أخرى لمنع تداخل القضايا
+      const ids = rawIds.filter((id) => {
+        const idMatch = String(id).match(/comm_perm_(perm_[a-zA-Z0-9_]+)__?\d+/);
+        if (idMatch && idMatch[1] && idMatch[1] !== key) {
+          return false;
+        }
+        return true;
+      });
 
       if (adminDb && ids.length > 0) {
         try {
@@ -224,6 +238,7 @@ export async function POST(req: NextRequest) {
             batch.set(ref, {
               ...updates,
               id,
+              permanentKey: key,
               updatedAt: FieldValue.serverTimestamp(),
             }, { merge: true });
             count++;
@@ -247,6 +262,7 @@ export async function POST(req: NextRequest) {
           clientBatch.set(clientDoc(clientDb, 'committees', id), {
             ...updates,
             id,
+            permanentKey: key,
             updatedAt: new Date().toISOString(),
           }, { merge: true });
           cCount++;
@@ -260,6 +276,61 @@ export async function POST(req: NextRequest) {
       }
 
       return NextResponse.json({ success: true, updatedCount: ids.length });
+    }
+
+    // 3-ب. تحديث وتصحيح دفعة من القضايا (batch_update) لإصلاح أي تداخلات أو مزامنة فورية
+    if (action === 'batch_update') {
+      const cases: any[] = Array.isArray(body.cases) ? body.cases : [];
+      if (adminDb && cases.length > 0) {
+        try {
+          const batchSize = 400;
+          let batch = adminDb.batch();
+          let count = 0;
+          for (const item of cases) {
+            const id = String(item.id || item.docId || '').trim();
+            if (!id) continue;
+            const ref = adminDb.collection('committees').doc(id);
+            batch.set(ref, {
+              ...item,
+              id,
+              updatedAt: FieldValue.serverTimestamp(),
+            }, { merge: true });
+            count++;
+            if (count % batchSize === 0) {
+              await batch.commit();
+              batch = adminDb.batch();
+            }
+          }
+          if (count % batchSize !== 0) {
+            await batch.commit();
+          }
+        } catch (bErr) {
+          console.warn('adminDb batch_update warning:', bErr);
+        }
+      }
+
+      try {
+        const clientBatch = clientWriteBatch(clientDb);
+        let cCount = 0;
+        for (const item of cases) {
+          const id = String(item.id || item.docId || '').trim();
+          if (!id) continue;
+          clientBatch.set(clientDoc(clientDb, 'committees', id), {
+            ...item,
+            id,
+            updatedAt: new Date().toISOString(),
+          }, { merge: true });
+          cCount++;
+          if (cCount >= 400) break;
+        }
+        if (cCount > 0) {
+          await clientBatch.commit();
+        }
+      } catch (cbErr) {
+        console.warn('clientDb batch_update warning:', cbErr);
+      }
+
+      return NextResponse.json({ success: true, count: cases.length });
     }
 
     // 4. حذف قضية أو أمر إداري (مع منع عودة السجل من بيانات البذور أو المستندات المكررة)
@@ -399,23 +470,30 @@ export async function GET(req: NextRequest) {
     let configsDocs: any[] = [];
     let deletedIds: string[] = [];
 
+    const sanitizeDoc = (data: any, dId: string) => {
+      const canonicalId = data.id || dId;
+      const cKey = resolveCanonicalPermanentKey(data);
+      const cSheet = cKey ? getCanonicalPermanentSheet(cKey) : undefined;
+      const cTitle = cKey ? getCanonicalPermanentTitle(cKey) : undefined;
+      return {
+        ...data,
+        id: canonicalId,
+        seedId: data.seedId || data.id || dId,
+        firestoreDocId: dId,
+        permanentKey: cKey || data.permanentKey,
+        sheetName: cSheet || data.sheetName,
+        permanentTitle: (cKey && cKey === data.permanentKey) ? (data.permanentTitle || cTitle) : (cTitle || data.permanentTitle),
+        followupInquiries: data.followupInquiries ?? data.ourActions ?? '',
+        ourActions: data.ourActions ?? data.followupInquiries ?? '',
+        headResponse: data.headResponse ?? data.responses ?? '',
+        responses: data.responses ?? data.headResponse ?? '',
+      };
+    };
+
     if (adminDb) {
       try {
         const snap = await adminDb.collection('committees').get();
-        committeesDocs = snap.docs.map((d: any) => {
-          const data = d.data() || {};
-          const canonicalId = data.id || d.id;
-          return {
-            ...data,
-            id: canonicalId,
-            seedId: data.seedId || data.id || d.id,
-            firestoreDocId: d.id,
-            followupInquiries: data.followupInquiries ?? data.ourActions ?? '',
-            ourActions: data.ourActions ?? data.followupInquiries ?? '',
-            headResponse: data.headResponse ?? data.responses ?? '',
-            responses: data.responses ?? data.headResponse ?? '',
-          };
-        });
+        committeesDocs = snap.docs.map((d: any) => sanitizeDoc(d.data() || {}, d.id));
         const cfgSnap = await adminDb.collection('permanent_committee_configs').get().catch(() => ({ docs: [] }));
         configsDocs = cfgSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
         const delSnap = await adminDb.collection('system_settings').doc('deleted_committees').get().catch(() => null);
@@ -428,20 +506,7 @@ export async function GET(req: NextRequest) {
     if (committeesDocs.length === 0) {
       try {
         const snap = await clientGetDocs(clientCollection(clientDb, 'committees'));
-        committeesDocs = snap.docs.map((d: any) => {
-          const data = d.data() || {};
-          const canonicalId = data.id || d.id;
-          return {
-            ...data,
-            id: canonicalId,
-            seedId: data.seedId || data.id || d.id,
-            firestoreDocId: d.id,
-            followupInquiries: data.followupInquiries ?? data.ourActions ?? '',
-            ourActions: data.ourActions ?? data.followupInquiries ?? '',
-            headResponse: data.headResponse ?? data.responses ?? '',
-            responses: data.responses ?? data.headResponse ?? '',
-          };
-        });
+        committeesDocs = snap.docs.map((d: any) => sanitizeDoc(d.data() || {}, d.id));
       } catch (_) {}
       try {
         const cfgSnap = await clientGetDocs(clientCollection(clientDb, 'permanent_committee_configs'));

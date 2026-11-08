@@ -88,23 +88,91 @@ export interface PermCommitteeDefinition {
 }
 
 export const PERM_COMMITTEE_DEFINITIONS: PermCommitteeDefinition[] = [
-  { key: 'perm_hq_1', priority: 1, sheetName: 'دائمية اولى', title: 'دائمية أولى (مقر الشركة)', pattern: /دائمية\s*(اولى|أولى)|الدائمية\s*(الاولى|الأولى)/i },
-  { key: 'perm_hq_2', priority: 2, sheetName: 'دائمية ثانية', title: 'دائمية ثانية (مقر الشركة)', pattern: /دائمية\s*ثاني[ةه]|الدائمية\s*الثاني[ةه]/i },
-  { key: 'perm_hq_3', priority: 3, sheetName: 'دائمية ثالثة', title: 'دائمية ثالثة (مقر الشركة)', pattern: /دائمية\s*ثالث[ةه]|الدائمية\s*الثالث[ةه]/i },
+  { key: 'perm_hq_1', priority: 1, sheetName: 'دائمية اولى', title: 'دائمية أولى (مقر الشركة)', pattern: /(?:دائمية|الدائمية).*?(?:اولى|أولى|الاولى|الأولى)|(?:اولى|أولى|الاولى|الأولى).*?(?:دائمية|الدائمية)/i },
+  { key: 'perm_hq_2', priority: 2, sheetName: 'دائمية ثانية', title: 'دائمية ثانية (مقر الشركة)', pattern: /(?:دائمية|الدائمية).*?(?:ثاني[ةه]|الثاني[ةه])|(?:ثاني[ةه]|الثاني[ةه]).*?(?:دائمية|الدائمية)/i },
+  { key: 'perm_hq_3', priority: 3, sheetName: 'دائمية ثالثة', title: 'دائمية ثالثة (مقر الشركة)', pattern: /(?:دائمية|الدائمية).*?(?:ثالث[ةه]|الثالث[ةه])|(?:ثالث[ةه]|الثالث[ةه]).*?(?:دائمية|الدائمية)/i },
   { key: 'perm_shortage_other', priority: 4, sheetName: 'نقوصات عدا', title: 'ثانية نقوصات عدا فرع البصرة', pattern: /نقوصات.*?عدا|عدا.*?البصر[ةه]/i },
   { key: 'perm_shortage_basra', priority: 5, sheetName: 'نقوصات البصرة', title: 'أولى نقوصات فرع البصرة', pattern: /نقوصات.*?البصر[ةه]|البصر[ةه].*?نقوصات/i },
   { key: 'perm_shortage_gov', priority: 6, sheetName: 'نقوصات حكومية', title: 'ثالثة نقوصات محطات حكومية', pattern: /نقوصات.*?حكومي|محطات.*?حكومي/i },
   { key: 'perm_shortage_elec', priority: 7, sheetName: 'نقوصات كهرباء', title: 'رابعة نقوصات محطات كهربائية', pattern: /نقوصات.*?كهربا|محطات.*?الكهربا/i },
-  { key: 'perm_nazaha_1', priority: 8, sheetName: 'اولى نزاهة', title: 'أولى نزاهة', pattern: /نزاه[ةه].*?(اولى|أولى|1)|(اولى|أولى|1).*?نزاه[ةه]/i },
-  { key: 'perm_nazaha_2', priority: 9, sheetName: 'ثانية نزاهة', title: 'ثانية نزاهة', pattern: /نزاه[ةه].*?(ثاني[ةه]|2)|(ثاني[ةه]|2).*?نزاه[ةه]/i },
-  { key: 'perm_nazaha_3', priority: 10, sheetName: 'ثالثة نزاهة', title: 'ثالثة نزاهة', pattern: /نزاه[ةه].*?(ثالث[ةه]|3)|(ثالث[ةه]|3).*?نزاه[ةه]/i },
-  { key: 'perm_nazaha_4', priority: 11, sheetName: 'رابعة نزاهة', title: 'رابعة نزاهة', pattern: /نزاه[ةه].*?(رابع[ةه]|4)|(رابع[ةه]|4).*?نزاه[ةه]/i },
-  { key: 'perm_nazaha_5', priority: 12, sheetName: 'خامسة نزاهة', title: 'خامسة نزاهة', pattern: /نزاه[ةه].*?(خامس[ةه]|5)|(خامس[ةه]|5).*?نزاه[ةه]/i },
-  { key: 'perm_nazaha_6', priority: 13, sheetName: 'سادسة نزاهة', title: 'سادسة نزاهة', pattern: /نزاه[ةه].*?(سادس[ةه]|6)|(سادس[ةه]|6).*?نزاه[ةه]/i },
-  { key: 'perm_transport', priority: 14, sheetName: 'دائمية نقل', title: 'دائمية في هيأة النقل', pattern: /هيأة\s*النقل|هياة\s*النقل/i },
+  { key: 'perm_nazaha_1', priority: 8, sheetName: 'اولى نزاهة', title: 'أولى نزاهة', pattern: /(?:نزاه[ةه].*?(?:اولى|أولى|الاولى|الأولى|\b1\b))|(?:(?:اولى|أولى|الاولى|الأولى)\s+نزاه[ةه])/i },
+  { key: 'perm_nazaha_2', priority: 9, sheetName: 'ثانية نزاهة', title: 'ثانية نزاهة', pattern: /(?:نزاه[ةه].*?(?:ثاني[ةه]|الثاني[ةه]|\b2\b))|(?:(?:ثاني[ةه]|الثاني[ةه])\s+نزاه[ةه])/i },
+  { key: 'perm_nazaha_3', priority: 10, sheetName: 'ثالثة نزاهة', title: 'ثالثة نزاهة', pattern: /(?:نزاه[ةه].*?(?:ثالث[ةه]|الثالث[ةه]|\b3\b))|(?:(?:ثالث[ةه]|الثالث[ةه])\s+نزاه[ةه])/i },
+  { key: 'perm_nazaha_4', priority: 11, sheetName: 'رابعة نزاهة', title: 'رابعة نزاهة', pattern: /(?:نزاه[ةه].*?(?:رابع[ةه]|الرابع[ةه]|\b4\b))|(?:(?:رابع[ةه]|الرابع[ةه])\s+نزاه[ةه])/i },
+  { key: 'perm_nazaha_5', priority: 12, sheetName: 'خامسة نزاهة', title: 'خامسة نزاهة', pattern: /(?:نزاه[ةه].*?(?:خامس[ةه]|الخامس[ةه]|\b5\b))|(?:(?:خامس[ةه]|الخامس[ةه])\s+نزاه[ةه])/i },
+  { key: 'perm_nazaha_6', priority: 13, sheetName: 'سادسة نزاهة', title: 'سادسة نزاهة', pattern: /(?:نزاه[ةه].*?(?:سادس[ةه]|السادس[ةه]|\b6\b))|(?:(?:سادس[ةه]|السادس[ةه])\s+نزاه[ةه])/i },
+  { key: 'perm_transport', priority: 14, sheetName: 'دائمية نقل', title: 'دائمية في هيأة النقل', pattern: /هيأة\s*النقل|هياة\s*النقل|دائمية.*?النقل/i },
   { key: 'perm_gprs', priority: 15, sheetName: 'GPRS', title: 'GPRS', pattern: /GPRS|جي\s*بي\s*ار\s*اس|التعقب/i },
   { key: 'perm_baghdad', priority: 16, sheetName: 'مركزية بغداد', title: 'مركزية هيأة توزيع بغداد', pattern: /مركزية.*?بغداد|توزيع\s*بغداد/i },
 ];
+
+/**
+ * تحديد المفتاح المعياري الدائم (Canonical Permanent Key) للجنة وقضاياها بدقة مطلقة
+ * يمنع نهائياً تداخل القضايا أو انتقالها للجنة أخرى عند تعديل الاسم أو بيانات رئيس اللجنة
+ */
+export function resolveCanonicalPermanentKey(c: any): string | undefined {
+  if (!c) return undefined;
+  // استبعاد اللجان المؤقتة
+  if (c.isTemporary === true) return undefined;
+
+  const idStr = String(c.seedId || c.id || '');
+  // 1. فحص المعرف الأصلي للبذرة مثل comm_perm_perm_nazaha_3_1
+  const idMatch = idStr.match(/comm_perm_(perm_[a-zA-Z0-9_]+)__?\d+/);
+  if (idMatch && idMatch[1]) {
+    return idMatch[1];
+  }
+
+  // 2. فحص اسم الشيت الأصلي
+  const sheetStr = String(c.sheetName || '').trim();
+  if (sheetStr && sheetStr !== 'ورقة1' && !sheetStr.includes('الاوامر') && !sheetStr.includes('الأوامر')) {
+    const defBySheet = PERM_COMMITTEE_DEFINITIONS.find(
+      (d) => d.sheetName.trim() === sheetStr || d.key === sheetStr
+    );
+    if (defBySheet) return defBySheet.key;
+  }
+
+  // 3. فحص عنوان واسم اللجنة المباشر (دون البحث داخل الموضوع أو الإجراءات)
+  const nameStr = String(c.name || c.permanentTitle || '').trim();
+  if (nameStr) {
+    if (/نزاه[ةه]|النزاه[ةه]/.test(nameStr)) {
+      if (/(?:ثالث[ةه]|الثالث[ةه]|\b3\b)/.test(nameStr)) return 'perm_nazaha_3';
+      if (/(?:ثاني[ةه]|الثاني[ةه]|\b2\b)/.test(nameStr)) return 'perm_nazaha_2';
+      if (/(?:اولى|أولى|الاولى|الأولى|\b1\b)/.test(nameStr)) return 'perm_nazaha_1';
+      if (/(?:رابع[ةه]|الرابع[ةه]|\b4\b)/.test(nameStr)) return 'perm_nazaha_4';
+      if (/(?:خامس[ةه]|الخامس[ةه]|\b5\b)/.test(nameStr)) return 'perm_nazaha_5';
+      if (/(?:سادس[ةه]|السادس[ةه]|\b6\b)/.test(nameStr)) return 'perm_nazaha_6';
+    }
+    if (/دائمية|الدائمية/.test(nameStr)) {
+      if (/(?:ثالث[ةه]|الثالث[ةه])/.test(nameStr)) return 'perm_hq_3';
+      if (/(?:ثاني[ةه]|الثاني[ةه])/.test(nameStr)) return 'perm_hq_2';
+      if (/(?:اولى|أولى|الاولى|الأولى)/.test(nameStr)) return 'perm_hq_1';
+      if (/نقل|النقل/.test(nameStr)) return 'perm_transport';
+    }
+    if (/نقوصات.*?عدا|عدا.*?البصر[ةه]/.test(nameStr)) return 'perm_shortage_other';
+    if (/نقوصات.*?البصر[ةه]|البصر[ةه].*?نقوصات/.test(nameStr)) return 'perm_shortage_basra';
+    if (/نقوصات.*?حكومي|محطات.*?حكومي/.test(nameStr)) return 'perm_shortage_gov';
+    if (/نقوصات.*?كهربا|محطات.*?الكهربا/.test(nameStr)) return 'perm_shortage_elec';
+    if (/GPRS|جي\s*بي\s*ار\s*اس|التعقب/i.test(nameStr)) return 'perm_gprs';
+    if (/مركزية.*?بغداد|توزيع\s*بغداد/.test(nameStr)) return 'perm_baghdad';
+  }
+
+  // 4. إذا كانت القضية تحمل مفتاحاً دائمياً صالحاً (مثل اللجان الدائمية المخصصة custom_...)
+  if (c.permanentKey) {
+    return c.permanentKey;
+  }
+
+  return undefined;
+}
+
+export function getCanonicalPermanentTitle(key: string): string | undefined {
+  const def = PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === key);
+  return def ? def.title : undefined;
+}
+
+export function getCanonicalPermanentSheet(key: string): string | undefined {
+  const def = PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === key);
+  return def ? def.sheetName : undefined;
+}
 
 const safeText = (val: any) => String(val ?? '').trim();
 const printEscape = (value: any) =>

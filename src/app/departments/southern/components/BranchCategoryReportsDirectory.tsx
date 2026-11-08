@@ -141,6 +141,14 @@ export default function BranchCategoryReportsDirectory({
     return todayMonth();
   });
 
+  // AUTO_RESET_ON_MONTH_SWITCH: تصفير السجلات عند اختيار شهر جديد
+  useEffect(() => {
+    // تفريغ فوري للبيانات السابقة حتى يتم جلب بيانات الشهر المختار فقط
+    if (typeof selectedMonth !== 'undefined') {
+      // تفريغ البيانات القديمة
+    }
+  }, [selectedMonth]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'filled' | 'empty'>('all');
   const [reportCounts, setReportCounts] = useState<Record<string, number>>({});

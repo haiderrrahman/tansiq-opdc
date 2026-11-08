@@ -97,6 +97,9 @@ import {
   parseCommitteeOrderDate,
   isTemporaryCommitteeDelayed,
   PERM_COMMITTEE_DEFINITIONS,
+  resolveCanonicalPermanentKey,
+  getCanonicalPermanentTitle,
+  getCanonicalPermanentSheet,
   type PermCommitteeDefinition,
   type CommitteeItem,
   type CommitteeSubCase,
@@ -1649,6 +1652,89 @@ export default function CommitteesTab({
     return false;
   }, []);
 
+  // معالجة تصحيحية ذاتية فورية لفك أي تداخل بين اللجان الدائمية وإعادة القضايا للجانها الدائمية الأصلية (خصوصاً ثالثة نزاهة وأولى نزاهة)
+  useEffect(() => {
+    if (!firestoreCommittees || firestoreCommittees.length === 0) return;
+
+    let hasMisaligned = false;
+    const misalignedList: CommitteeItem[] = [];
+
+    const repaired = firestoreCommittees.map((c) => {
+      if (!isPermanentCommitteeItem(c)) return c;
+      const canonicalKey = resolveCanonicalPermanentKey(c);
+      if (canonicalKey && c.permanentKey !== canonicalKey) {
+        hasMisaligned = true;
+        const canonicalSheet = getCanonicalPermanentSheet(canonicalKey) || c.sheetName;
+        const canonicalTitle = permanentConfigs[canonicalKey]?.title || getCanonicalPermanentTitle(canonicalKey) || c.permanentTitle;
+        const isCorruptedHead = Boolean(canonicalKey !== 'perm_nazaha_1' && (c.permanentKey === 'perm_nazaha_1' || c.permanentTitle === 'أولى نزاهة'));
+        const restoredHead = isCorruptedHead ? (permanentConfigs[canonicalKey]?.headName || '') : c.headName;
+        const restoredMembers = isCorruptedHead ? (permanentConfigs[canonicalKey]?.members || '') : c.headAndMembers;
+        const restoredOrderNo = isCorruptedHead ? (permanentConfigs[canonicalKey]?.orderNo || '') : c.orderNumber;
+        const restoredOrderDate = isCorruptedHead ? (permanentConfigs[canonicalKey]?.orderDate || '') : c.orderDate;
+        const restoredWorkplace = isCorruptedHead ? (permanentConfigs[canonicalKey]?.entity || '') : c.workplace;
+
+        const fixed: CommitteeItem = {
+          ...c,
+          permanentKey: canonicalKey,
+          permanentTitle: canonicalTitle,
+          sheetName: canonicalSheet,
+          headName: restoredHead || c.headName,
+          headAndMembers: restoredMembers || c.headAndMembers,
+          orderNumber: restoredOrderNo || c.orderNumber,
+          adminOrderNumber: restoredOrderNo || c.adminOrderNumber,
+          orderDate: restoredOrderDate || c.orderDate,
+          adminOrderDate: restoredOrderDate || c.adminOrderDate,
+          workplace: restoredWorkplace || c.workplace,
+        };
+        misalignedList.push(fixed);
+        return fixed;
+      }
+      return c;
+    });
+
+    if (hasMisaligned && misalignedList.length > 0) {
+      setFirestoreCommittees(repaired);
+      try {
+        localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(repaired));
+      } catch {}
+
+      const batch = writeBatch(db);
+      let count = 0;
+      for (const item of misalignedList) {
+        const actualDocId = (item as any).firestoreDocId || item.id;
+        if (actualDocId) {
+          batch.update(doc(db, 'committees', actualDocId), {
+            permanentKey: item.permanentKey,
+            permanentTitle: item.permanentTitle,
+            sheetName: item.sheetName,
+            headName: item.headName,
+            headAndMembers: item.headAndMembers,
+            orderNumber: item.orderNumber,
+            adminOrderNumber: item.adminOrderNumber,
+            orderDate: item.orderDate,
+            adminOrderDate: item.adminOrderDate,
+            workplace: item.workplace,
+            updatedAt: new Date().toISOString(),
+          });
+          count++;
+          if (count >= 400) break;
+        }
+      }
+      if (count > 0) {
+        batch.commit().catch((err) => console.warn('Background permanent committee untangle warning:', err));
+      }
+
+      fetch('/api/committees/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'batch_update',
+          cases: misalignedList,
+        }),
+      }).catch((err) => console.warn('Background auto-heal API warning:', err));
+    }
+  }, [firestoreCommittees, isPermanentCommitteeItem, permanentConfigs]);
+
   // دمج اللجان التحقيقية المؤقتة التي تتشابه في رقم وتاريخ الأمر الإداري
   // بحيث لا ينفصل رئيس اللجنة عن الأعضاء في أسطر مستقلة وتندمج ضمن نفس السلايد مع الحفاظ التام على تعديلات المستخدم
   const mergeTemporaryItems = useCallback((items: CommitteeItem[]): CommitteeItem[] => {
@@ -1839,8 +1925,25 @@ export default function CommitteesTab({
 
     const normalizeCommitteeFields = (base: CommitteeItem, override?: CommitteeItem): CommitteeItem => {
       const merged = override ? { ...base, ...override } : { ...base };
+
+      // تحديد المفتاح المعياري الدائم الأصيل لمنع أي تداخل أو استيلاء بين اللجان
+      const canonicalPermKey =
+        resolveCanonicalPermanentKey(base) ||
+        resolveCanonicalPermanentKey(override) ||
+        base.permanentKey ||
+        override?.permanentKey;
+      const canonicalSheet =
+        (canonicalPermKey && getCanonicalPermanentSheet(canonicalPermKey)) ||
+        base.sheetName ||
+        override?.sheetName;
+      const canonicalTitle =
+        (canonicalPermKey && permanentConfigs[canonicalPermKey]?.title) ||
+        (canonicalPermKey && getCanonicalPermanentTitle(canonicalPermKey)) ||
+        base.permanentTitle ||
+        override?.permanentTitle;
+
       const canonicalId = String(
-        base.id || override?.id || (override as any)?.seedId || `comm_${merged.permanentKey || 'temp'}_${merged.seq || '0'}`
+        base.id || override?.id || (override as any)?.seedId || `comm_${canonicalPermKey || merged.permanentKey || 'temp'}_${merged.seq || '0'}`
       ).trim();
 
       const followupVal =
@@ -1861,15 +1964,50 @@ export default function CommitteesTab({
           ? override.headResponse
           : (base.headResponse ?? (base as any).responses ?? '');
 
+      // استعادة بيانات رئيس اللجنة الصحيح إذا كانت القضية قد تلوثت بخطأ المزامنة القديم
+      const isCorruptedHead = Boolean(
+        canonicalPermKey &&
+        canonicalPermKey !== 'perm_nazaha_1' &&
+        (override?.permanentKey === 'perm_nazaha_1' || override?.permanentTitle === 'أولى نزاهة')
+      );
+
+      const resolvedHeadName = isCorruptedHead
+        ? (canonicalPermKey && permanentConfigs[canonicalPermKey]?.headName) || base.headName || ''
+        : (override?.headName || base.headName || '');
+
+      const resolvedMembers = isCorruptedHead
+        ? (canonicalPermKey && permanentConfigs[canonicalPermKey]?.members) || base.headAndMembers || ''
+        : (override?.headAndMembers || base.headAndMembers || '');
+
+      const resolvedOrderNo = isCorruptedHead
+        ? (canonicalPermKey && permanentConfigs[canonicalPermKey]?.orderNo) || base.orderNumber || ''
+        : (override?.orderNumber || override?.adminOrderNumber || base.orderNumber || '');
+
+      const resolvedOrderDate = isCorruptedHead
+        ? (canonicalPermKey && permanentConfigs[canonicalPermKey]?.orderDate) || base.orderDate || ''
+        : (override?.orderDate || override?.adminOrderDate || base.orderDate || '');
+
+      const resolvedWorkplace = isCorruptedHead
+        ? (canonicalPermKey && permanentConfigs[canonicalPermKey]?.entity) || base.workplace || ''
+        : (override?.workplace || base.workplace || '');
+
       return {
         ...merged,
         id: canonicalId,
         seedId: String(base.id || (override as any)?.seedId || canonicalId).trim(),
         firestoreDocId: String((override as any)?.firestoreDocId || override?.id || canonicalId).trim(),
-        sheetName: override?.sheetName || base.sheetName,
-        permanentKey: override?.permanentKey || base.permanentKey,
-        isPermanent: override?.isPermanent !== undefined ? override.isPermanent : base.isPermanent,
-        headAndMembers: override?.headAndMembers !== undefined && override.headAndMembers !== '' ? override.headAndMembers : (base.headAndMembers || ''),
+        sheetName: canonicalSheet,
+        permanentKey: canonicalPermKey,
+        permanentTitle: canonicalTitle,
+        headName: resolvedHeadName,
+        headAndMembers: resolvedMembers,
+        orderNumber: resolvedOrderNo,
+        adminOrderNumber: resolvedOrderNo,
+        orderDate: resolvedOrderDate,
+        adminOrderDate: resolvedOrderDate,
+        adminOrderNumberAndDate: resolvedOrderNo && resolvedOrderDate ? `${resolvedOrderNo} في ${resolvedOrderDate}` : (resolvedOrderNo || resolvedOrderDate || ''),
+        workplace: resolvedWorkplace,
+        isPermanent: canonicalPermKey ? true : (override?.isPermanent !== undefined ? override.isPermanent : base.isPermanent),
         followupInquiries: followupVal,
         ourActions: followupVal,
         headResponse: responseVal,
@@ -1885,9 +2023,11 @@ export default function CommitteesTab({
 
       const sName = (sc.sheetName || '').trim();
       const scSeq = typeof sc.seq === 'number' ? sc.seq : parseInt(String(sc.seq), 10);
+      const scCanonKey = resolveCanonicalPermanentKey(sc);
 
       const fsMatch =
         (sc.id && firestoreById.get(String(sc.id).trim())) ||
+        (scCanonKey && !isNaN(scSeq) ? firestoreByPermKeyAndSeq.get(`${scCanonKey}__${scSeq}`) : undefined) ||
         (sc.permanentKey && !isNaN(scSeq) ? firestoreByPermKeyAndSeq.get(`${sc.permanentKey}__${scSeq}`) : undefined) ||
         (sName && !isNaN(scSeq) ? firestoreBySheetAndSeq.get(`${sName}__${scSeq}`) : undefined);
 
@@ -1926,10 +2066,15 @@ export default function CommitteesTab({
       const normFc = normalizeCommitteeFields(fc, fc);
 
       if (isPermanentCommitteeItem(normFc)) {
+        const fcCanonKey = resolveCanonicalPermanentKey(normFc);
         const pIdx = permItems.findIndex(
           (p) =>
             (p.id && p.id === normFc.id) ||
-            (p.permanentKey && normFc.permanentKey && p.permanentKey === normFc.permanentKey && String(p.seq) === String(normFc.seq) && p.subject === normFc.subject)
+            ((p as any).seedId && normFc.id && (p as any).seedId === normFc.id) ||
+            (fcCanonKey && resolveCanonicalPermanentKey(p) === fcCanonKey && (
+              (p.seq !== undefined && normFc.seq !== undefined && String(p.seq) === String(normFc.seq)) ||
+              (p.subject && normFc.subject && p.subject.trim() === normFc.subject.trim())
+            ))
         );
         if (pIdx !== -1) {
           if (getDocTimestampMs(normFc) >= getDocTimestampMs(permItems[pIdx])) {
@@ -2190,17 +2335,16 @@ export default function CommitteesTab({
     scopedCommittees.forEach((c) => {
       if (!isPermanentCommitteeItem(c)) return;
 
-      let matchedKey = c.permanentKey;
+      let matchedKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
       if (!matchedKey) {
         const sheetStr = (c.sheetName || '').trim();
         const defBySheet = PERM_COMMITTEE_DEFINITIONS.find((d) => d.sheetName.trim() === sheetStr || d.key === sheetStr);
         if (defBySheet) {
           matchedKey = defBySheet.key;
         } else {
-          const name = String(c.name || '').trim();
+          const name = String(c.name || c.permanentTitle || '').trim();
           if (name.includes('دائمية') || name.includes('الدائمية') || c.type === 'دائمية') {
-            const searchTarget = `${name} ${c.categoryLabel || ''} ${c.subject || ''}`;
-            const defByPat = PERM_COMMITTEE_DEFINITIONS.find((d) => d.pattern && d.pattern.test(searchTarget));
+            const defByPat = PERM_COMMITTEE_DEFINITIONS.find((d) => d.pattern && d.pattern.test(name));
             if (defByPat) matchedKey = defByPat.key;
           }
         }
@@ -2208,7 +2352,7 @@ export default function CommitteesTab({
 
       // إذا كانت اللجنة لا تملك مفتاحاً، ننشئ لها مفتاحاً مستقراً بناءً على اسمها
       if (!matchedKey) {
-        matchedKey = `perm_${(c.name || c.subject || 'committee').replace(/[\s/\\.]+/g, '_')}`;
+        matchedKey = `perm_${(c.name || c.permanentTitle || 'committee').replace(/[\s/\\.]+/g, '_')}`;
       }
 
       if (matchedKey) {
@@ -3080,12 +3224,8 @@ export default function CommitteesTab({
       baseList = baseList.filter((c) => isPermanentCommitteeItem(c));
       if (selectedPermanentKey !== 'all') {
         baseList = baseList.filter((c) => {
-          if (c.permanentKey === selectedPermanentKey) return true;
-          const def = PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === selectedPermanentKey);
-          if (def && (c.sheetName?.trim() === def.sheetName || def.pattern?.test(`${c.sheetName} ${c.name} ${c.subject}`))) {
-            return true;
-          }
-          return false;
+          const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
+          return cKey === selectedPermanentKey;
         });
       }
     }
@@ -4286,15 +4426,11 @@ export default function CommitteesTab({
         return next;
       });
 
+      // العثور الحصري على القضايا التابعة لهذه اللجنة تحديداً لمنع أي تداخل نهائياً
       const matchingCases = allCommittees.filter((c) => {
         if (!isPermanentCommitteeItem(c)) return false;
-        if (c.permanentKey === key) return true;
-        const sheetStr = (c.sheetName || '').trim();
-        const defBySheet = PERM_COMMITTEE_DEFINITIONS.find((d) => d.sheetName === sheetStr);
-        if (defBySheet && defBySheet.key === key) return true;
-        const searchTarget = `${sheetStr} ${c.name || ''} ${c.categoryLabel || ''} ${c.subject || ''} ${c.type || ''}`;
-        const defByPat = PERM_COMMITTEE_DEFINITIONS.find((d) => d.pattern && d.pattern.test(searchTarget));
-        return defByPat && defByPat.key === key;
+        const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
+        return cKey === key;
       });
 
       const updatePayload: any = {
