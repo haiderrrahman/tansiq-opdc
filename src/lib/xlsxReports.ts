@@ -818,3 +818,456 @@ export async function exportBlankExcelTemplate(options: {
     totals: [],
   });
 }
+
+// ══════════════════════════════════════════════════════════════════════════
+// ─── منظومة تقارير ومواقف كتب السيد الوزير والسيد الوكيل الرسمية ────────────
+// ══════════════════════════════════════════════════════════════════════════
+
+export interface OfficialMinisterParseResult {
+  items: Array<{
+    seq: number;
+    department: string;
+    bookNumberDate: string;
+    subject: string;
+    source: string;
+    concernedParty: string;
+    executionStatus: string;
+    rawStatus?: string;
+    nonExecutionReason: string;
+  }>;
+  uncontacted: string[];
+  detectedMonth: string;
+  monthLabel: string;
+  signatories?: {
+    editor?: string;
+    divisionHead?: string;
+    departmentDirector?: string;
+  };
+}
+
+/**
+ * قارئ ذكي لمعالجة واستيراد ملفات إكسل مواقف كتب السيد الوزير والسيد الوكيل الرسمية
+ * يدعم بدقة متناهية الهيكل التجميعي متعدد الهيئات والأقسام، وقراءة التشكيلات التي لم يرد إليها كتاب، والتوقيعات
+ */
+export async function parseOfficialMinisterExcel(file: File): Promise<OfficialMinisterParseResult> {
+  const buffer = await file.arrayBuffer();
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+  const ws = workbook.worksheets[0];
+
+  let currentDept = '';
+  const items: any[] = [];
+  const uncontacted: string[] = [];
+  let isUncontacted = false;
+  const signatories: any = {};
+
+  const fullTextContext = `${file.name || ''} ${ws?.name || ''}`;
+  let detectedMonth = '';
+  let detectedYear = '2026';
+  const yearMatch = fullTextContext.match(/202[4-9]/);
+  if (yearMatch) detectedYear = yearMatch[0];
+
+  for (const m of ARABIC_MONTHS) {
+    if (m.names.some(n => fullTextContext.includes(n))) {
+      detectedMonth = `${detectedYear}-${m.num}`;
+      break;
+    }
+  }
+
+  ws.eachRow((row) => {
+    const rawVals = Array.isArray(row.values) ? row.values.slice(1) : [];
+    const distinctVals = Array.from(new Set(rawVals.map(v => {
+      if (v && typeof v === 'object') {
+        if ('result' in v) v = (v as any).result;
+        else if ('richText' in v) v = (v as any).richText.map((t: any) => t.text).join('');
+      }
+      return v !== null && v !== undefined ? String(v).trim() : '';
+    }).filter(Boolean)));
+
+    const rowText = distinctVals.join(' ');
+
+    if (!detectedMonth) {
+      for (const val of distinctVals) {
+        for (const m of ARABIC_MONTHS) {
+          if (m.names.some(n => val.includes(n))) {
+            const yM = val.match(/202[4-9]/) || [detectedYear];
+            detectedMonth = `${yM[0]}-${m.num}`;
+            break;
+          }
+        }
+        if (detectedMonth) break;
+      }
+    }
+
+    if (rowText.includes('التشكيلات التي') || rowText.includes('لم يرد اليها كتاب') || rowText.includes('لم يرد إليها كتاب')) {
+      isUncontacted = true;
+      return;
+    }
+
+    if (isUncontacted) {
+      if (rowText.includes('المحرر') || rowText.includes('مسؤول شعبة') || rowText.includes('مدير قسم')) {
+        isUncontacted = false;
+      } else {
+        distinctVals.forEach(v => {
+          if (v.length > 2 && !uncontacted.includes(v) && !v.includes('التشكيلات') && !v.includes('كتاب')) {
+            uncontacted.push(v);
+          }
+        });
+        return;
+      }
+    }
+
+    if (rowText.includes('المحرر') || rowText.includes('مسؤول شعبة') || rowText.includes('مدير قسم')) {
+      distinctVals.forEach(v => {
+        if (v.includes('المحرر')) signatories.editor = v;
+        if (v.includes('مسؤول شعبة') || v.includes('المتابعة اللوجستية')) signatories.divisionHead = v;
+        if (v.includes('مدير قسم') || v.includes('التنسيق والمتابعة')) signatories.departmentDirector = v;
+      });
+      return;
+    }
+
+    // فحص ما إذا كان السطر يمثل ترويسة تشكيل / هيأة
+    if (distinctVals.length === 1 && 
+        !distinctVals[0].includes('رقم') && 
+        !distinctVals[0].includes('الموضوع') && 
+        distinctVals[0] !== 'ت' && 
+        !distinctVals[0].includes('حالة التنفيذ') &&
+        distinctVals[0].length >= 3) {
+      currentDept = distinctVals[0].trim();
+      return;
+    }
+
+    if (rowText.includes('رقم وتاريخ') || rowText.includes('الكتاب وتاريخه') || distinctVals.includes('ت')) {
+      return;
+    }
+
+    const c1 = rawVals[0];
+    const c2 = rawVals[1];
+    const c3 = rawVals[2];
+    const c4 = rawVals[3];
+    const c5 = rawVals[4];
+    const c6 = rawVals[5];
+    const c7 = rawVals[6];
+
+    if (c2 || c3) {
+      const rawStatus = String(c6 || '').trim();
+      const rawReason = String(c7 || '').trim();
+      let cleanStatus = 'قيد الإجراء';
+      if (!rawStatus && rawReason.includes('قيد')) cleanStatus = 'قيد الإجراء';
+      else if (rawStatus.includes('منجز') || rawStatus.includes('تم اعداد') || rawStatus.includes('تم إعداد')) cleanStatus = 'منجز';
+      else if (rawStatus.includes('قيد')) cleanStatus = 'قيد الإجراء';
+      else if (rawStatus.includes('غير')) cleanStatus = 'غير منجز';
+      else if (rawStatus) cleanStatus = 'منجز';
+
+      items.push({
+        seq: items.filter(it => it.department === (currentDept || 'تشكيلات عامة')).length + 1,
+        department: currentDept || 'تشكيلات عامة',
+        bookNumberDate: String(c2 || '').trim(),
+        subject: String(c3 || '').trim(),
+        source: String(c4 || '').trim(),
+        concernedParty: String(c5 || '').trim(),
+        executionStatus: cleanStatus,
+        rawStatus: rawStatus,
+        nonExecutionReason: rawReason
+      });
+    }
+  });
+
+  if (!detectedMonth) detectedMonth = `${detectedYear}-03`;
+
+  return {
+    items,
+    uncontacted,
+    detectedMonth,
+    monthLabel: formatArabicMonthYear(detectedMonth),
+    signatories
+  };
+}
+
+/**
+ * تصدير إكسل رسمي مطابق 100% للمرفق المعتمد لكتب السيد الوزير والسيد الوكيل
+ * يشمل: التبويب حسب الهيآت، الجداول المفصلة، التشكيلات التي لم يرد إليها كتاب، وكتلة التوقيعات الرسمية
+ */
+export async function exportOfficialMinisterXlsx(options: {
+  title: string;
+  month: string;
+  items: any[];
+  uncontacted?: string[];
+  signatories?: {
+    editor?: string;
+    divisionHead?: string;
+    departmentDirector?: string;
+    date?: string;
+  };
+  fileName?: string;
+}) {
+  const workbook = new ExcelJS.Workbook();
+  const monthName = formatArabicMonthYear(options.month);
+  const sheet = workbook.addWorksheet(monthName || 'الموقف الشهري', {
+    views: [{ rightToLeft: true }]
+  });
+
+  // تجميع السجلات حسب الهيأة / التشكيل
+  const grouped = new Map<string, any[]>();
+  (options.items || []).forEach(it => {
+    const dept = (it.department || 'تشكيلات عامة').trim();
+    if (!grouped.has(dept)) grouped.set(dept, []);
+    grouped.get(dept)!.push(it);
+  });
+
+  let currentRow = 1;
+
+  // نمط الخط والحدود القياسي
+  const thinBorder: Partial<ExcelJS.Borders> = {
+    top: { style: 'thin', color: { argb: 'FF000000' } },
+    left: { style: 'thin', color: { argb: 'FF000000' } },
+    bottom: { style: 'thin', color: { argb: 'FF000000' } },
+    right: { style: 'thin', color: { argb: 'FF000000' } },
+  };
+
+  for (const [dept, deptItems] of Array.from(grouped.entries())) {
+    // 1. ترويسة التشكيل (سطر مدمج عبر الأعمدة A إلى G)
+    sheet.mergeCells(`A${currentRow}:G${currentRow}`);
+    const deptCell = sheet.getCell(`A${currentRow}`);
+    deptCell.value = dept;
+    deptCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF0F172A' } };
+    deptCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    deptCell.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FFE2E8F0' } // رمادي أزرق فاتح راقي
+    };
+    deptCell.border = thinBorder;
+    sheet.getRow(currentRow).height = 30;
+    currentRow++;
+
+    // 2. ترويسة أعمدة الجدول الرسمية (7 أعمدة)
+    const headers = [
+      'ت',
+      'رقم وتاريخ الكتاب',
+      'الموضوع',
+      'الجهة الوارد منها الكتاب',
+      'الجهة المعنية بالاجراء',
+      'حالة التنفيذ\nمنجز/قيد الاجراء',
+      'غير المنجز( توضيح \nسبب) عدم الانجاز'
+    ];
+    const headerRow = sheet.getRow(currentRow);
+    headers.forEach((h, idx) => {
+      const cell = headerRow.getCell(idx + 1);
+      cell.value = h;
+      cell.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF1E293B' } // كحلي غامق رسمي
+      };
+      cell.border = thinBorder;
+    });
+    headerRow.height = 32;
+    currentRow++;
+
+    // 3. أسطر البيانات التابعة لهذا التشكيل
+    deptItems.forEach((it, idx) => {
+      const row = sheet.getRow(currentRow);
+      const isEven = idx % 2 === 1;
+
+      const cells = [
+        idx + 1,
+        it.bookNumberDate || '',
+        it.subject || '',
+        it.source || '',
+        it.concernedParty || '',
+        it.rawStatus || it.executionStatus || 'قيد الإجراء',
+        it.nonExecutionReason || ''
+      ];
+
+      cells.forEach((val, cIdx) => {
+        const cell = row.getCell(cIdx + 1);
+        cell.value = val;
+        cell.font = { name: 'Arial', size: 10, bold: cIdx === 0 || cIdx === 5 };
+        cell.alignment = {
+          horizontal: cIdx === 0 || cIdx === 5 ? 'center' : (cIdx === 1 ? 'center' : 'right'),
+          vertical: 'middle',
+          wrapText: true
+        };
+        if (isEven) {
+          cell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFF8FAFC' }
+          };
+        }
+        cell.border = thinBorder;
+      });
+
+      row.height = 38;
+      currentRow++;
+    });
+
+    currentRow++; // فراغ بين التشكيلات
+  }
+
+  // 4. قسم التشكيلات التي لم يرد إليها كتاب
+  const uncontactedList = options.uncontacted && options.uncontacted.length > 0 ? options.uncontacted : [];
+  if (uncontactedList.length > 0) {
+    sheet.mergeCells(`A${currentRow}:G${currentRow}`);
+    const unCell = sheet.getCell(`A${currentRow}`);
+    unCell.value = `التشكيلات التي لم يرد إليها كتاب (${uncontactedList.length})`;
+    unCell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+    unCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    unCell.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF475569' }
+    };
+    unCell.border = thinBorder;
+    sheet.getRow(currentRow).height = 28;
+    currentRow++;
+
+    // توزيع التشكيلات على شبكة أعمدة (مثلاً 4 أعمدة في كل صف)
+    const colsCount = 4;
+    for (let i = 0; i < uncontactedList.length; i += colsCount) {
+      const chunk = uncontactedList.slice(i, i + colsCount);
+      const row = sheet.getRow(currentRow);
+      for (let c = 0; c < colsCount; c++) {
+        const cell = row.getCell(c + 1);
+        cell.value = chunk[c] || '';
+        cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FFF1F5F9' }
+        };
+        cell.border = thinBorder;
+      }
+      row.height = 24;
+      currentRow++;
+    }
+
+    currentRow += 2;
+  }
+
+  // 5. التوقيعات الرسمية المعتمدة
+  const sigDate = options.signatories?.date || new Date().toLocaleDateString('ar-IQ');
+  const sigRow = sheet.getRow(currentRow);
+  
+  // المحرر
+  sheet.mergeCells(`B${currentRow}:C${currentRow}`);
+  const edCell = sheet.getCell(`B${currentRow}`);
+  edCell.value = options.signatories?.editor || 'المحرر / السيد طارق ناجي';
+  edCell.font = { name: 'Arial', size: 11, bold: true };
+  edCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+  // مسؤول الشعبة
+  sheet.mergeCells(`D${currentRow}:E${currentRow}`);
+  const divCell = sheet.getCell(`D${currentRow}`);
+  divCell.value = options.signatories?.divisionHead || 'مسؤول شعبة المتابعة اللوجستية / السيد حيدر رحمن خليف';
+  divCell.font = { name: 'Arial', size: 11, bold: true };
+  divCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+  // مدير القسم
+  sheet.mergeCells(`F${currentRow}:G${currentRow}`);
+  const deptDirectorCell = sheet.getCell(`F${currentRow}`);
+  deptDirectorCell.value = options.signatories?.departmentDirector || 'مدير قسم التنسيق والمتابعة المركزي / السيد علي صباح حسن';
+  deptDirectorCell.font = { name: 'Arial', size: 11, bold: true };
+  deptDirectorCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+  sigRow.height = 30;
+  currentRow++;
+
+  // تاريخ التوقيع
+  const dateRow = sheet.getRow(currentRow);
+  sheet.mergeCells(`B${currentRow}:C${currentRow}`);
+  sheet.getCell(`B${currentRow}`).value = sigDate;
+  sheet.getCell(`B${currentRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
+  sheet.getCell(`B${currentRow}`).font = { name: 'Arial', size: 10, italic: true };
+
+  sheet.mergeCells(`D${currentRow}:E${currentRow}`);
+  sheet.getCell(`D${currentRow}`).value = sigDate;
+  sheet.getCell(`D${currentRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
+  sheet.getCell(`D${currentRow}`).font = { name: 'Arial', size: 10, italic: true };
+
+  sheet.mergeCells(`F${currentRow}:G${currentRow}`);
+  sheet.getCell(`F${currentRow}`).value = sigDate;
+  sheet.getCell(`F${currentRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
+  sheet.getCell(`F${currentRow}`).font = { name: 'Arial', size: 10, italic: true };
+
+  // ضبط عروض الأعمدة بدقة لتلائم المحتوى
+  sheet.getColumn(1).width = 6;   // ت
+  sheet.getColumn(2).width = 24;  // رقم وتاريخ الكتاب
+  sheet.getColumn(3).width = 46;  // الموضوع
+  sheet.getColumn(4).width = 28;  // الجهة الوارد منها الكتاب
+  sheet.getColumn(5).width = 28;  // الجهة المعنية بالاجراء
+  sheet.getColumn(6).width = 24;  // حالة التنفيذ
+  sheet.getColumn(7).width = 40;  // توضيح عدم الإنجاز
+
+  // تصدير وتنزيل الملف
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const finalFileName = options.fileName || `${options.title || 'موقف_البريد_الرسمي'}_${options.month || '2026'}.xlsx`;
+  saveAs(blob, finalFileName);
+}
+
+/**
+ * تنزيل نموذج إكسل فارغ معتمد وفق الهيكل الوزاري المبوب لكافة التشكيلات
+ */
+export async function exportBlankOfficialMinisterTemplate(options: {
+  title: string;
+  month: string;
+  formations?: string[];
+  fileName?: string;
+}) {
+  const defaultFormations = options.formations || [
+    'الهيأة الهندسية',
+    'هيأة الشؤون المالية',
+    'هيأة إدارة وتنمية الموارد البشرية',
+    'هيأة التجهيز',
+    'هيأة الشؤون القانونية',
+    'فرع كركوك',
+    'فرع نينوى',
+    'فرع البصرة',
+    'هيأة توزيع بغداد',
+    'فرع بابل',
+    'فرع كربلاء المقدسة',
+    'فرع النجف الأشرف'
+  ];
+
+  const blankItems = defaultFormations.flatMap(dept => [
+    {
+      seq: 1,
+      department: dept,
+      bookNumberDate: '',
+      subject: '',
+      source: 'مكتب رئيس مجلس الوزراء',
+      concernedParty: '',
+      executionStatus: 'قيد الإجراء',
+      nonExecutionReason: ''
+    }
+  ]);
+
+  const defaultUncontacted = [
+    'قسم الرقابة والتدقيق الداخلي المركزي',
+    'هيأة الدراسات والتخطيط والمتابعة',
+    'فرع واسط',
+    'قسم الفحص الهندسي المركزي',
+    'هيأة النقل',
+    'فرع صلاح الدين',
+    'فرع الديوانية',
+    'فرع ديالى',
+    'قسم البيئة المركزي',
+    'فرع الأنبار',
+    'قسم القياس والمعايرة المركزي',
+    'فرع المثنى',
+    'فرع ميسان'
+  ];
+
+  await exportOfficialMinisterXlsx({
+    title: options.title || 'نموذج_فارغ_موقف_البريد_الرسمي',
+    month: options.month || '2026-03',
+    items: blankItems,
+    uncontacted: defaultUncontacted,
+    fileName: options.fileName || `نموذج_فارغ_${options.title || 'موقف_البريد_الرسمي'}_${options.month || '2026'}.xlsx`
+  });
+}
