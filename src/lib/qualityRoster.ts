@@ -338,29 +338,34 @@ export async function saveStaffOverrideToHubAndStorage(docId: string, payload: R
     } catch (_) {}
   }
 
-  // 1. الكتابة المباشرة في مجموعة المزامنة الفورية المفتوحة لكل المستخدمين المسجلين
+  // 1. الكتابة المباشرة فائقة السرعة في Firestore (developer_chats + quality_roster_hub)
   try {
-    await setDoc(doc(db, 'developer_chats', '__quality_roster_hub__', 'messages', docId), fullRecord, { merge: true });
+    await Promise.allSettled([
+      setDoc(doc(db, 'quality_roster_hub', docId), fullRecord, { merge: true }),
+      setDoc(doc(db, 'developer_chats', '__quality_roster_hub__', 'messages', docId), fullRecord, { merge: true })
+    ]);
   } catch (_) {}
 
-  // 2. الكتابة في Firebase Cloud Storage (متاح للجميع)
-  try {
-    const fileRef = storageRef(storage, QUALITY_ROSTER_STORAGE_PATH);
-    let currentObj: Record<string, any> = {};
+  // 2. مزامنة الـ Cloud Storage في الخلفية دون حظر واجهة المستخدم
+  (async () => {
     try {
-      const url = await getDownloadURL(fileRef);
-      const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
-      if (res.ok) {
-        const json = await res.json();
-        if (json && typeof json === 'object') currentObj = json;
-      }
+      const fileRef = storageRef(storage, QUALITY_ROSTER_STORAGE_PATH);
+      let currentObj: Record<string, any> = {};
+      try {
+        const url = await getDownloadURL(fileRef);
+        const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && typeof json === 'object') currentObj = json;
+        }
+      } catch (_) {}
+      currentObj[docId] = { ...(currentObj[docId] || {}), ...fullRecord };
+      await uploadString(fileRef, JSON.stringify(currentObj), 'raw', {
+        contentType: 'application/json',
+        customMetadata: { updatedAt: new Date().toISOString() },
+      });
     } catch (_) {}
-    currentObj[docId] = { ...(currentObj[docId] || {}), ...fullRecord };
-    await uploadString(fileRef, JSON.stringify(currentObj), 'raw', {
-      contentType: 'application/json',
-      customMetadata: { updatedAt: new Date().toISOString() },
-    });
-  } catch (_) {}
+  })();
 }
 
 /**

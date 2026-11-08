@@ -473,29 +473,12 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   const handleConfirmStatusChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!statusModalStaff) return;
-    setSavingStatus(true);
-    try {
-      // 1. إيقاف وتعطيل الحساب والصلاحيات بالكامل في users_login
-      await syncStaffMemberChange(
-        {
-          ...statusModalStaff,
-          isActive: false,
-          employmentStatus: statusForm.employmentStatus,
-          statusOrderNumber: statusForm.statusOrderNumber,
-          statusDate: statusForm.statusDate,
-          statusNotes: statusForm.statusNotes,
-          role: 'disabled',
-          accountStatus: 'حساب معطل',
-          permissions: {},
-          firestoreDocId: statusModalStaff.firestoreDocId || null,
-          id: statusModalStaff.id || null,
-        },
-        statusModalStaff,
-        profile || user
-      );
+    const staffTarget = { ...statusModalStaff };
+    const formTarget = { ...statusForm };
 
-      // 2. مسح المنتسب من الكادر وحفظ شاهد الحذف لضمان عدم عودته نهائياً
-      const cleanKey = staffNameKey(statusModalStaff.name);
+    try {
+      // 1. مسح المنتسب من الكادر وحفظ شاهد الحذف محلياً فوراً
+      const cleanKey = staffNameKey(staffTarget.name);
       if (cleanKey) {
         setDeletedStaffNames(prev => {
           const arr = Array.from(new Set([...prev, cleanKey]));
@@ -503,43 +486,68 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
           return arr;
         });
       }
-      try {
-        await setDoc(doc(db, 'deleted_staff_records', cleanKey || `del_${Date.now()}`), {
-          id: statusModalStaff.id || statusModalStaff.firestoreDocId || '',
-          name: statusModalStaff.name,
-          reason: statusForm.employmentStatus,
-          statusOrderNumber: statusForm.statusOrderNumber || '',
-          statusDate: statusForm.statusDate || '',
-          deletedAt: serverTimestamp(),
-          deletedBy: profile?.name || user?.displayName || 'موظف وحدة الجودة',
-          department: profile?.department || 'وحدة الجودة وتقييم الأداء المؤسسي'
-        }, { merge: true });
-      } catch {}
 
-      // 3. تحديث الكاش والقائمة فورياً
+      // 2. تحديث الكاش والقائمة فورياً (Optimistic UI - بدون أي تأخير)
       setFirestoreUsers(prev => {
         const updated = prev.filter(u => {
-          if (statusModalStaff.firestoreDocId && (u.id === statusModalStaff.firestoreDocId || u.firestoreDocId === statusModalStaff.firestoreDocId)) return false;
-          if (statusModalStaff.name && isNameMatch(u.name || u.displayName || '', statusModalStaff.name)) return false;
+          if (staffTarget.firestoreDocId && (u.id === staffTarget.firestoreDocId || u.firestoreDocId === staffTarget.firestoreDocId)) return false;
+          if (staffTarget.name && isNameMatch(u.name || u.displayName || '', staffTarget.name)) return false;
           return true;
         });
         writeStaffCache(updated, Math.max(0, totalCadreCount - 1));
         return updated;
       });
 
-      await logActivity(
-        profile || user,
-        `نقل وتعطيل حساب منتسب (${statusForm.employmentStatus})`,
-        `تم نقل المنتسب (${statusModalStaff.name})، مسحه من الكادر، وتعطيل حسابه وصلاحياته بالكامل`,
-        { employeeName: statusModalStaff.name, status: statusForm.employmentStatus, orderNumber: statusForm.statusOrderNumber }
-      );
-      
-      globalShowAlert(`تم مسح المنتسب "${statusModalStaff.name}" من الكادر وإيقاف حسابه وصلاحياته بنجاح (${statusForm.employmentStatus})`, 'success');
+      // إغلاق النافذة فوراً وعرض رسالة النجاح
       setStatusModalStaff(null);
+      setSavingStatus(false);
+      globalShowAlert(`تم مسح المنتسب "${staffTarget.name}" من الكادر وإيقاف حسابه فورياً (${formTarget.employmentStatus})`, 'success');
+
+      // 3. المزامنة في الخلفية دون تعطيل واجهة المستخدم
+      (async () => {
+        try {
+          await syncStaffMemberChange(
+            {
+              ...staffTarget,
+              isActive: false,
+              employmentStatus: formTarget.employmentStatus,
+              statusOrderNumber: formTarget.statusOrderNumber,
+              statusDate: formTarget.statusDate,
+              statusNotes: formTarget.statusNotes,
+              role: 'disabled',
+              accountStatus: 'حساب معطل',
+              permissions: {},
+              firestoreDocId: staffTarget.firestoreDocId || null,
+              id: staffTarget.id || null,
+            },
+            staffTarget,
+            profile || user
+          );
+
+          await setDoc(doc(db, 'deleted_staff_records', cleanKey || `del_${Date.now()}`), {
+            id: staffTarget.id || staffTarget.firestoreDocId || '',
+            name: staffTarget.name,
+            reason: formTarget.employmentStatus,
+            statusOrderNumber: formTarget.statusOrderNumber || '',
+            statusDate: formTarget.statusDate || '',
+            deletedAt: serverTimestamp(),
+            deletedBy: profile?.name || user?.displayName || 'موظف وحدة الجودة',
+            department: profile?.department || 'وحدة الجودة وتقييم الأداء المؤسسي'
+          }, { merge: true }).catch(() => {});
+
+          await logActivity(
+            profile || user,
+            `نقل وتعطيل حساب منتسب (${formTarget.employmentStatus})`,
+            `تم نقل المنتسب (${staffTarget.name})، مسحه من الكادر، وتعطيل حسابه وصلاحياته بالكامل`,
+            { employeeName: staffTarget.name, status: formTarget.employmentStatus, orderNumber: formTarget.statusOrderNumber }
+          ).catch(() => {});
+        } catch (bgErr) {
+          console.warn('Background deactivate error:', bgErr);
+        }
+      })();
     } catch (err: any) {
       console.error(err);
       globalShowAlert('فشل تحديث حالة المنتسب: ' + (err?.message || ''), 'error');
-    } finally {
       setSavingStatus(false);
     }
   };
@@ -553,30 +561,56 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     } else {
       globalShowConfirm(
         `هل ترغب في إعادة تفعيل المنتسب "${staffMember.name}" وإعادته للكادر الفعلي المستمر بالقسم؟\n\n• سيعود للظهور في أعلى الجدول ضمن الكادر الفعلي.\n• سيتم احتسابه مجدداً ضمن العدد الفعلي لكادر القسم.\n• سيتم إعادة تنشيط حسابه وصلاحياته السابقة في النظام.`,
-        async () => {
-          try {
-            await syncStaffMemberChange(
-              {
-                ...staffMember,
-                isActive: true,
-                employmentStatus: 'مستمر',
-                firestoreDocId: staffMember.firestoreDocId || null,
-                id: staffMember.id || null,
-              },
-              staffMember,
-              profile || user
-            );
-            await logActivity(
-              profile || user,
-              'إعادة تفعيل منتسب',
-              `تمت إعادة تفعيل المنتسب (${staffMember.name}) وتنشيط حسابه وإعادته للكادر الفعلي المستمر`,
-              { employeeName: staffMember.name, status: 'active' }
-            );
-            globalShowAlert(`تمت إعادة تفعيل المنتسب "${staffMember.name}" وإعادته للكادر الفعلي بنجاح`, 'success');
-          } catch (err: any) {
-            console.error(err);
-            globalShowAlert('فشل تحديث حالة المنتسب: ' + (err?.message || ''), 'error');
+        () => {
+          // 1. إزالة اسمه من المحذوفين
+          const cleanKey = staffNameKey(staffMember.name);
+          if (cleanKey) {
+            setDeletedStaffNames(prev => {
+              const arr = prev.filter(k => k !== cleanKey);
+              try { localStorage.setItem('opdc_deleted_staff_names', JSON.stringify(arr)); } catch {}
+              return arr;
+            });
           }
+
+          // 2. تحديث الكاش والقائمة فورياً (Optimistic)
+          setFirestoreUsers(prev => {
+            const updated = prev.map(u => {
+              if ((staffMember.firestoreDocId && (u.id === staffMember.firestoreDocId || u.firestoreDocId === staffMember.firestoreDocId)) ||
+                  (staffMember.name && isNameMatch(u.name || u.displayName || '', staffMember.name))) {
+                return { ...u, isActive: true, employmentStatus: 'مستمر' };
+              }
+              return u;
+            });
+            writeStaffCache(updated);
+            return updated;
+          });
+
+          globalShowAlert(`تمت إعادة تفعيل المنتسب "${staffMember.name}" وإعادته للكادر الفعلي فوراً`, 'success');
+
+          // 3. المزامنة في الخلفية
+          (async () => {
+            try {
+              await syncStaffMemberChange(
+                {
+                  ...staffMember,
+                  isActive: true,
+                  employmentStatus: 'مستمر',
+                  firestoreDocId: staffMember.firestoreDocId || null,
+                  id: staffMember.id || null,
+                },
+                staffMember,
+                profile || user
+              );
+              await logActivity(
+                profile || user,
+                'إعادة تفعيل منتسب',
+                `تمت إعادة تفعيل المنتسب (${staffMember.name}) وتنشيط حسابه وإعادته للكادر الفعلي المستمر`,
+                { employeeName: staffMember.name, status: 'active' }
+              ).catch(() => {});
+            } catch (err: any) {
+              console.warn('Background reactivate error:', err);
+            }
+          })();
         }
       );
     }
@@ -671,9 +705,11 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       id: targetId,
     };
 
-    setSavingStaff(true);
+    const isEditMode = Boolean(editingStaff);
+    const prevStaffData = editingStaff ? { ...editingStaff } : null;
+
     try {
-      // 1. التحديث الفوري فائق السرعة للواجهة وحفظ الكاش المحلي
+      // 1. التحديث الفوري فائق السرعة للواجهة وحفظ الكاش المحلي (Optimistic UI - بدون أي انتظار)
       setFirestoreUsers(prev => {
         const copy = [...prev];
         const matchIdx = copy.findIndex(u => 
@@ -696,38 +732,49 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: updatedMember }));
       }
 
-      // 2. المزامنة المباشرة مع فايربيس وقواعد البيانات والمخطط التنظيمي وبطاقات الواجهة
-      await syncStaffMemberChange(
-        updatedMember,
-        editingStaff,
-        profile || user
-      );
-
-      await logActivity(
-        profile || user,
-        editingStaff ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
-        `تم ${editingStaff ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
-        {
-          employeeName: formData.name,
-          targetEmployeeName: formData.name,
-          employeeId: targetDocId || targetId || '',
-          targetEmployeeId: targetDocId || targetId || '',
-          department: formData.department,
-          jobTitle: formData.jobTitle,
-          status: formData.employmentStatus,
-          category: 'data_edit'
-        }
-      );
-
-      // تحديث هادئ لقائمة الموظفين
-      fetchStaffFromServer().catch(() => {});
-
+      // إغلاق النافذة فوراً وعرض رسالة النجاح (انعدام تام لأي تأخير)
       setShowModal(false);
-      globalShowAlert('تم حفظ وتعديل بيانات المنتسب بنجاح ومزامنتها مع الهيكلية والواجهة!', 'success');
+      setSavingStaff(false);
+      setEditingStaff(null);
+      globalShowAlert(
+        isEditMode ? 'تم حفظ وتعديل بيانات المنتسب فورياً وتحديث الكادر!' : 'تمت إضافة المنتسب فورياً وتحديث الكادر!',
+        'success'
+      );
+
+      // 2. المزامنة في الخلفية مع فايربيس وقواعد البيانات والمخطط التنظيمي وبطاقات الواجهة
+      (async () => {
+        try {
+          await syncStaffMemberChange(
+            updatedMember,
+            prevStaffData,
+            profile || user
+          );
+
+          await logActivity(
+            profile || user,
+            isEditMode ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
+            `تم ${isEditMode ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
+            {
+              employeeName: formData.name,
+              targetEmployeeName: formData.name,
+              employeeId: targetDocId || targetId || '',
+              targetEmployeeId: targetDocId || targetId || '',
+              department: formData.department,
+              jobTitle: formData.jobTitle,
+              status: formData.employmentStatus,
+              category: 'data_edit'
+            }
+          ).catch(() => {});
+
+          // تحديث هادئ لقائمة الموظفين
+          fetchStaffFromServer().catch(() => {});
+        } catch (bgErr: any) {
+          console.warn('Background staff sync warning:', bgErr);
+        }
+      })();
     } catch (err: any) {
       console.error('Error saving staff member:', err);
       globalShowAlert(`حدث خطأ أثناء حفظ التعديلات: ${err?.message || 'يرجى المحاولة مجدداً'}`, 'error');
-    } finally {
       setSavingStaff(false);
     }
   };

@@ -970,15 +970,16 @@ export async function syncStaffMemberChange(
     let isNewDoc = false;
     let extraDuplicateDocIds: string[] = [];
     let matchingDocs: any[] = [];
+    let usersSnap: any = null;
 
     try {
-      const usersSnap = await getDocs(collection(db, 'users_login'));
+      usersSnap = await getDocs(collection(db, 'users_login'));
       const exactKey = normalizeArabic(cleanName);
       const staffUsernameLower = String(staffMember.username || staffMember.id || official?.id || '').trim().toLowerCase();
       const staffUsernameUnderscore = staffUsernameLower.replace(/\./g, '_');
       const staffUsernameDot = staffUsernameLower.replace(/_/g, '.');
 
-      matchingDocs = usersSnap.docs.filter(d => {
+      matchingDocs = usersSnap.docs.filter((d: any) => {
         const u = d.data();
         const docIdLower = d.id.toLowerCase();
         const uNameLower = String(u.username || '').trim().toLowerCase();
@@ -1094,7 +1095,7 @@ export async function syncStaffMemberChange(
     // 2.0 مزامنة فورية مع مركز ملاك وحدة الجودة (__quality_roster_hub__ + Storage + BroadcastChannel)
     // لضمان تحديث الكادر في وحدة البصمة والموقف الصباحي وكافة المتصفحات في نفس اللحظة
     const effectiveHubId = targetDocId || official?.id || staffMember.id || `staff_${cleanName.replace(/\s+/g, '_')}`;
-    await saveStaffOverrideToHubAndStorage(effectiveHubId, serverPayload).catch(() => {});
+    const hubPromise = saveStaffOverrideToHubAndStorage(effectiveHubId, serverPayload).catch(() => {});
 
     if (lookupDeniedByRules || !targetDocId) {
       targetDocId = await saveStaffViaServer({
@@ -1105,41 +1106,45 @@ export async function syncStaffMemberChange(
         payload: serverPayload,
         actor,
       }, actor).catch(() => effectiveHubId);
+      await hubPromise;
     } else {
-      try {
-        await setDoc(doc(db, 'users_login', targetDocId), userPayload, { merge: true });
-        for (const dupId of extraDuplicateDocIds) {
-          await setDoc(doc(db, 'users_login', dupId), userPayload, { merge: true }).catch(() => null);
+      const directWritePromise = (async () => {
+        try {
+          await setDoc(doc(db, 'users_login', targetDocId), userPayload, { merge: true });
+          for (const dupId of extraDuplicateDocIds) {
+            await setDoc(doc(db, 'users_login', dupId), userPayload, { merge: true }).catch(() => null);
+          }
+          // تحديث الخادم أيضاً في الخلفية لضمان التطابق
+          saveStaffViaServer({
+            action: 'upsert',
+            docId: targetDocId,
+            payload: serverPayload,
+            actor,
+          }, actor).catch(() => {});
+        } catch (writeErr) {
+          console.warn('Direct Firestore write failed, falling back to server sync:', writeErr);
+          targetDocId = await saveStaffViaServer({
+            action: 'upsert',
+            docId: targetDocId,
+            payload: serverPayload,
+            actor,
+          }, actor).catch(() => effectiveHubId);
         }
-        // تحديث الخادم أيضاً في الخلفية لضمان التطابق
-        saveStaffViaServer({
-          action: 'upsert',
-          docId: targetDocId,
-          payload: serverPayload,
-          actor,
-        }, actor).catch(() => {});
-      } catch (writeErr) {
-        console.warn('Direct Firestore write failed, falling back to server sync:', writeErr);
-        targetDocId = await saveStaffViaServer({
-          action: 'upsert',
-          docId: targetDocId,
-          payload: serverPayload,
-          actor,
-        }, actor).catch(() => effectiveHubId);
-      }
+      })();
+      await Promise.all([hubPromise, directWritePromise]);
     }
 
     // 3. SYNCHRONIZE TO ORG CHART & HOMEPAGE CARDS
     if (deptMapping) {
       try {
-        // Read current Org Chart
+        // Read current Org Chart & Homepage Divisions in parallel
         const orgChartDocRef = doc(db, 'system_settings', 'org_chart');
-        const orgSnap = await getDoc(orgChartDocRef);
-        let orgChartData = orgSnap.exists() ? orgSnap.data() : null;
-
-        // Read current Homepage Divisions overrides
         const mainPortalDocRef = doc(db, 'system_settings', 'main_portal_divisions');
-        const portalSnap = await getDoc(mainPortalDocRef);
+        const [orgSnap, portalSnap] = await Promise.all([
+          getDoc(orgChartDocRef),
+          getDoc(mainPortalDocRef)
+        ]);
+        let orgChartData = orgSnap.exists() ? orgSnap.data() : null;
         const portalOverrides = portalSnap.exists() ? (portalSnap.data() as Record<string, any>) : {};
 
         let orgChartModified = false;
@@ -1167,8 +1172,8 @@ export async function syncStaffMemberChange(
 
           // Demote any old branch manager in users_login for this department
           try {
-            const allUsersSnap = await getDocs(collection(db, 'users_login'));
-            allUsersSnap.docs.forEach(async (uDoc) => {
+            const allDocs = usersSnap?.docs || (await getDocs(collection(db, 'users_login'))).docs;
+            const demotePromises = allDocs.map(async (uDoc: any) => {
               if (uDoc.id === targetDocId) return;
               const u = uDoc.data();
               const uDept = findDivisionMapping(u.department || u.workplace);
@@ -1177,9 +1182,10 @@ export async function syncStaffMemberChange(
                   role: 'employee',
                   position: (u.position || '').replace(/مسؤول\s+شعبة\s*[^\n,]*/g, '').trim(),
                   updatedAt: serverTimestamp()
-                });
+                }).catch(() => {});
               }
             });
+            await Promise.all(demotePromises);
           } catch (e) {
             console.warn('Demote previous manager error:', e);
           }
