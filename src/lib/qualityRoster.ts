@@ -175,6 +175,7 @@ export const isStaffInTotalCadre = (s: any): boolean => {
   const isRetired = status === 'متقاعد' || status === 'تقاعد' || pos.includes('تقاعد') || notes.includes('تقاعد');
   const isTransferred = status === 'منقول' || s.isTransferred === true || pos.includes('منقول') || notes.includes('منقول');
   const isExcludedByName = 
+    rawName.includes('بهاء قاسم') || s.id === 'bahaa_qasim' ||
     rawName.includes('سليمة خضر') || s.id === 'salima_khidhir' ||
     rawName.includes('عبد العظيم رحيم') || s.id === 'abduladhim_raheem' ||
     rawName.includes('انور صبحي') || s.id === 'anwar_subhi' ||
@@ -796,6 +797,7 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
       official.employmentStatus === 'متقاعد' || 
       official.isTransferred === true || 
       official.isDeleted === true ||
+      official.name === 'بهاء قاسم سعيد' || official.id === 'bahaa_qasim' ||
       official.name === 'سليمة خضر جسام' || official.id === 'salima_khidhir' ||
       official.name === 'عبد العظيم رحيم صلف' || official.id === 'abduladhim_raheem' ||
       official.name === 'انور صبحي خلف' || official.id === 'anwar_subhi' ||

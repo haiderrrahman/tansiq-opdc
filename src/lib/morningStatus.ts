@@ -433,6 +433,7 @@ export function getDefaultStaffForDepartment(
     if (st === 'منقول' || st === 'متقاعد' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') continue;
     const notesStr = String(s.statusNotes || '') + ' ' + String(s.notes || '') + ' ' + String(s.position || '');
     if (notesStr.includes('منقول خارج ملاك') || notesStr.includes('انفكاك') || notesStr.includes('تقاعد') ||
+        s.name?.includes('بهاء قاسم') || s.id === 'bahaa_qasim' ||
         s.name?.includes('سليمة خضر') || s.id === 'salima_khidhir' ||
         s.name?.includes('عبد العظيم رحيم') || s.id === 'abduladhim_raheem' ||
         s.name?.includes('انور صبحي') || s.id === 'anwar_subhi' ||
