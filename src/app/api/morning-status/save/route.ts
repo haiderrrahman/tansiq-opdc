@@ -279,13 +279,16 @@ export async function POST(req: NextRequest) {
       userProfile?.name || userProfile?.displayName || callerName || statusData.dataEntryBy || 'موظف الشعبة'
     ).trim();
 
-    // تعقيم وتنسيق سجلات الكادر
+    // تعقيم وتنسيق سجلات الكادر مع الحفاظ على المنصب والتحصيل الدراسي ورقم البصمة من جدول الملاك
     const records = (statusData.records || []).map((r: any) => ({
       employeeId: String(r.employeeId || '').trim(),
       employeeName: String(r.employeeName || '').trim(),
       jobTitle: String(r.jobTitle || '').trim(),
+      position: String(r.position || '').trim(),
+      education: String(r.education || '').trim(),
       unit: String(r.unit || '').trim(),
       employmentType: String(r.employmentType || 'ملاك').trim(),
+      fingerprintNumber: String(r.fingerprintNumber || '').trim(),
       status: String(r.status || 'حضور').trim(),
       notes: String(r.notes || '').trim(),
     }));

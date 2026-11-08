@@ -17,7 +17,9 @@ import {
   findMorningDivision,
   normalizeArabicText,
   canUserManageMorningStatus,
-  readStaffCache
+  readStaffCache,
+  getStaffAdministrativeRank,
+  getStaffDisplayUnit
 } from '@/lib/morningStatus';
 import { syncQualityRosterFromServer, writeStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
 import { isNameMatch } from '@/lib/syncEngine';
@@ -27,7 +29,7 @@ import {
   Clock, Users, CheckCircle2, AlertTriangle, Printer, FileSpreadsheet, 
   Save, RefreshCw, Search, ArrowRight, Sparkles, Building2, UserCheck, 
   Calendar, ShieldCheck, Check, Plane, X, AlertCircle, FileText, Filter, Eye,
-  Send, Edit, Lock, Unlock, Edit3
+  Send, Edit, Lock, Unlock, Edit3, GraduationCap
 } from 'lucide-react';
 import { globalShowAlert } from '@/components/UIProvider';
 
@@ -279,8 +281,9 @@ export default function DivisionMorningStatusSection({
       });
 
       return Array.from(map.values()).sort((a, b) => {
-        if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
-        if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
+        const rankA = getStaffAdministrativeRank(a);
+        const rankB = getStaffAdministrativeRank(b);
+        if (rankA !== rankB) return rankA - rankB;
         return a.employeeName.localeCompare(b.employeeName, 'ar');
       });
     });
@@ -362,10 +365,11 @@ export default function DivisionMorningStatusSection({
           }
         });
 
-        // ترتيب: ملاك دائم أولاً ثم عقود، وأبجدياً
+        // ترتيب هرمي إداري رسمي: مسؤول الشعبة أولاً، ثم الوكيل، ثم مسؤولو الوحدات، ثم الموظفون، ثم العقود
         const sorted = Array.from(map.values()).sort((a, b) => {
-          if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
-          if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
+          const rankA = getStaffAdministrativeRank(a);
+          const rankB = getStaffAdministrativeRank(b);
+          if (rankA !== rankB) return rankA - rankB;
           return a.employeeName.localeCompare(b.employeeName, 'ar');
         });
 
@@ -432,7 +436,12 @@ export default function DivisionMorningStatusSection({
   // تطبيق الفلاتر والبحث
   const filteredRecords = useMemo(() => {
     return records.filter(r => {
-      if (searchQuery.trim() && !r.employeeName.includes(searchQuery.trim()) && !(r.jobTitle || '').includes(searchQuery.trim())) {
+      if (searchQuery.trim() && 
+          !r.employeeName.includes(searchQuery.trim()) && 
+          !(r.jobTitle || '').includes(searchQuery.trim()) &&
+          !(r.position || '').includes(searchQuery.trim()) &&
+          !(r.education || '').includes(searchQuery.trim()) &&
+          !(r.unit || '').includes(searchQuery.trim())) {
         return false;
       }
       if (statusFilter !== 'all' && r.status !== statusFilter) {
@@ -1480,6 +1489,11 @@ export default function DivisionMorningStatusSection({
             ) : (
               filteredRecords.map((r, idx) => {
                 const isContract = r.employmentType === 'عقد';
+                const isManager = r.position?.includes('مسؤول شعبة') || r.position?.includes('مدير');
+                const isDeputy = r.position?.includes('وكيل');
+                const isUnitHead = r.position?.includes('مسؤول وحدة');
+                const displayUnit = getStaffDisplayUnit(r.unit, departmentName, r.position);
+
                 return (
                   <div
                     key={`mobile-card-${r.employeeId || r.employeeName}`}
@@ -1489,18 +1503,41 @@ export default function DivisionMorningStatusSection({
                         : (r.status === 'غياب' ? 'bg-rose-50/70' : r.status !== 'حضور' ? 'bg-amber-50/50' : '')
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-cyan-400 font-mono font-bold text-[11px] flex items-center justify-center shrink-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <span className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-cyan-400 font-mono font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                           {idx + 1}
                         </span>
                         <div className="min-w-0">
-                          <span className={`font-black text-sm block truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                            {r.employeeName}
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-semibold block truncate">
-                            {r.jobTitle || '-'} • {r.unit || departmentName}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`font-black text-sm block ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                              {r.employeeName}
+                            </span>
+                            {r.position && (
+                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-black ${
+                                isManager
+                                  ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                                  : isDeputy
+                                    ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30'
+                                    : isUnitHead
+                                      ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30'
+                                      : 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border border-slate-500/20'
+                              }`}>
+                                {r.position}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-slate-400 font-semibold flex-wrap mt-0.5">
+                            <span>{r.jobTitle || '-'}</span>
+                            {r.education && (
+                              <span className="inline-flex items-center gap-0.5 text-cyan-500 dark:text-cyan-400">
+                                <GraduationCap className="w-3 h-3 shrink-0" />
+                                <span>{r.education}</span>
+                              </span>
+                            )}
+                            <span className="text-slate-500">•</span>
+                            <span className="text-slate-300 dark:text-slate-300 font-bold">{displayUnit}</span>
+                          </div>
                           {(r.status === 'إجازة' || r.status === 'مرضية') && (() => {
                             const normName = normalizeArabicText(r.employeeName || '');
                             const isLeaveApproved = Boolean(r.directorApproved) || approvedLeaves.some(l => {
@@ -1615,9 +1652,9 @@ export default function DivisionMorningStatusSection({
               }`}>
                 <tr>
                   <th className="py-3.5 px-4 w-12 text-center">ت</th>
-                  <th className="py-3.5 px-4 min-w-[200px]">الموظف والتصنيف</th>
-                  <th className="py-3.5 px-4 min-w-[130px]">العنوان الوظيفي</th>
-                  <th className="py-3.5 px-4 min-w-[140px]">الوحدة / الموقع الإداري</th>
+                  <th className="py-3.5 px-4 min-w-[220px]">الموظف والمنصب الرسمي</th>
+                  <th className="py-3.5 px-4 min-w-[160px]">العنوان الوظيفي والتحصيل</th>
+                  <th className="py-3.5 px-4 min-w-[160px]">مكان العمل / الوحدة</th>
                   <th className="py-3.5 px-4 text-center min-w-[100px]">الصفة</th>
                   <th className="py-3.5 px-4 text-center min-w-[440px]">
                     <div className="flex items-center justify-center gap-2">
@@ -1647,6 +1684,11 @@ export default function DivisionMorningStatusSection({
                 ) : (
                   filteredRecords.map((r, idx) => {
                     const isContract = r.employmentType === 'عقد';
+                    const isManager = r.position?.includes('مسؤول شعبة') || r.position?.includes('مدير');
+                    const isDeputy = r.position?.includes('وكيل');
+                    const isUnitHead = r.position?.includes('مسؤول وحدة');
+                    const displayUnit = getStaffDisplayUnit(r.unit, departmentName, r.position);
+
                     return (
                       <tr 
                         key={r.employeeId || r.employeeName}
@@ -1660,17 +1702,37 @@ export default function DivisionMorningStatusSection({
                           {idx + 1}
                         </td>
 
+                        {/* الموظف والمنصب الرسمي */}
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2.5">
                             <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
-                              isDark ? 'bg-slate-800 text-cyan-400 border border-slate-700' : 'bg-slate-100 text-slate-700 border border-slate-200'
+                              isManager
+                                ? 'bg-amber-500/20 text-amber-500 border border-amber-500/40 ring-2 ring-amber-500/20'
+                                : isDeputy
+                                  ? 'bg-cyan-500/20 text-cyan-500 border border-cyan-500/40 ring-1 ring-cyan-500/30'
+                                  : isDark ? 'bg-slate-800 text-cyan-400 border border-slate-700' : 'bg-slate-100 text-slate-700 border border-slate-200'
                             }`}>
                               {r.employeeName.slice(0, 1)}
                             </div>
-                            <div>
-                              <span className={`font-black text-sm block ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                {r.employeeName}
-                              </span>
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className={`font-black text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                  {r.employeeName}
+                                </span>
+                                {r.position && (
+                                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black ${
+                                    isManager
+                                      ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                                      : isDeputy
+                                        ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30'
+                                        : isUnitHead
+                                          ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30'
+                                          : 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border border-slate-500/20'
+                                  }`}>
+                                    {r.position}
+                                  </span>
+                                )}
+                              </div>
                               {(r.status === 'إجازة' || r.status === 'مرضية') && (() => {
                                 const normName = normalizeArabicText(r.employeeName || '');
                                 const isLeaveApproved = Boolean(r.directorApproved) || approvedLeaves.some(l => {
@@ -1699,18 +1761,38 @@ export default function DivisionMorningStatusSection({
                           </div>
                         </td>
 
-                        <td className={`py-3 px-4 font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                          {r.jobTitle || '-'}
-                        </td>
-
+                        {/* العنوان الوظيفي والتحصيل الدراسي */}
                         <td className="py-3 px-4">
-                          <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
-                            isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
-                          }`}>
-                            {r.unit || departmentName}
-                          </span>
+                          <div className="flex flex-col gap-0.5">
+                            <span className={`font-bold text-xs ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                              {r.jobTitle || '-'}
+                            </span>
+                            {r.education && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                <GraduationCap className="w-3 h-3 text-cyan-500 shrink-0" />
+                                <span>{r.education}</span>
+                              </span>
+                            )}
+                          </div>
                         </td>
 
+                        {/* مكان العمل / الوحدة */}
+                        <td className="py-3 px-4">
+                          <div className="flex flex-col gap-1 items-start">
+                            <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                              isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
+                            }`}>
+                              {displayUnit}
+                            </span>
+                            {r.fingerprintNumber && (
+                              <span className="text-[10px] font-mono font-bold text-slate-400 dark:text-slate-500">
+                                بصمة: #{r.fingerprintNumber}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* الصفة */}
                         <td className="py-3 px-4 text-center">
                           <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
                             isContract 

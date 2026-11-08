@@ -1089,6 +1089,21 @@ export function getActiveStaffByDivisionMap(
     }
   }
 
+  // فهرسة بديلة لكافة التسميات والمفاتيح القياسية (hyphens, underscores, shortName, name)
+  for (const div of divisions) {
+    const list = byDivision[div.id] || [];
+    if (div.id.includes('_')) byDivision[div.id.replace(/_/g, '-')] = list;
+    if (div.id.includes('-')) byDivision[div.id.replace(/-/g, '_')] = list;
+    if (div.shortName) byDivision[div.shortName] = list;
+    if (div.name) byDivision[div.name] = list;
+  }
+  // ربط خاص لوحدة المكتب / مكتب مدير القسم
+  const officeList = byDivision['director_office'] || byDivision['office-unit'] || [];
+  byDivision['director_office'] = officeList;
+  byDivision['office-unit'] = officeList;
+  byDivision['director-office'] = officeList;
+  byDivision['office_unit'] = officeList;
+
   return {
     byDivision,
     totalActive: activeList.length,

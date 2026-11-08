@@ -378,6 +378,36 @@ export function inferDefaultMorningStatusFromRoster(s: any): {
   return { status: 'حضور', notes: '' };
 }
 
+export function getStaffAdministrativeRank(s: any): number {
+  const pos = String(s.position || '').toLowerCase();
+  const jt = String(s.jobTitle || '').toLowerCase();
+  const role = String(s.role || '').toLowerCase();
+
+  // 1. مسؤول شعبة / مدير قسم / وكيل مدير قسم
+  if (pos.includes('مسؤول شعبة') || pos.includes('مدير') || role === 'branch_manager' || role === 'admin' || role === 'manager') return 1;
+  // 2. وكيل مسؤول شعبة
+  if (pos.includes('وكيل مسؤول') || pos.includes('وكيل شعبة') || role === 'deputy_branch_manager') return 2;
+  // 3. مسؤول وحدة / منسق وحدة
+  if (pos.includes('مسؤول وحدة') || pos.includes('منسق') || role === 'unit_manager') return 3;
+  // 4. موظف ملاك دائم
+  const isContract = s.employmentType === 'عقد' || jt.includes('عقد');
+  if (!isContract) return 4;
+  // 5. عقد وزاري
+  return 5;
+}
+
+export function getStaffDisplayUnit(unit?: string, deptName?: string, position?: string): string {
+  const u = (unit || '').trim();
+  const d = (deptName || '').trim();
+  if (u && u !== d && !u.startsWith('شعبة') && u !== 'الحوضيات' && u !== 'النقل الأهلي' && u !== 'الفرات الأوسط' && u !== 'المنطقة الجنوبية' && u !== 'المنطقة الغربية' && u !== 'المتابعة المركزية' && u !== 'الإدارة والحاسبة' && u !== 'اللوجستية') {
+    return u;
+  }
+  if (position?.includes('مسؤول شعبة') || position?.includes('مدير') || position?.includes('وكيل')) {
+    return 'مقر الشعبة';
+  }
+  return u || 'مقر الشعبة';
+}
+
 /**
  * جلب كادر الشعبة الحصري الفعلي المستمر متزامناً مع جدول الملاك في وحدة الجودة
  * يضمن توزيع الكادر الكلي المعتمد في وحدة الجودة على شعب القسم بدقة متناهية ودون فقدان أي منتسب
@@ -412,6 +442,7 @@ export function getDefaultStaffForDepartment(
 
     const empType = s.employmentType === 'عقد' || (s.jobTitle && s.jobTitle.includes('عقد')) ? 'عقد' : 'ملاك';
     const inferred = inferDefaultMorningStatusFromRoster(s);
+    const officialUnit = getStaffDisplayUnit(s.unit, divDef?.name || divDef?.shortName, s.position);
 
     records.push({
       employeeId: s.employeeId || s.id || s.firestoreDocId || s.uid || rawName,
@@ -419,7 +450,7 @@ export function getDefaultStaffForDepartment(
       jobTitle: s.jobTitle || s.position || '',
       position: s.position || '',
       education: s.education || '',
-      unit: s.unit || (divDef ? divDef.shortName : ''),
+      unit: officialUnit,
       employmentType: empType,
       employmentStatus: s.employmentStatus || 'مستمر',
       fingerprintNumber: s.fingerprintNumber ? String(s.fingerprintNumber) : '',
@@ -436,15 +467,16 @@ export function getDefaultStaffForDepartment(
     });
   }
 
-  // ضمان عدم فراغ القائمة نهائياً تحت أي ظرف (خطة أمان 100% مستندة إلى سجلات STAFF_DATA الرسمية)
+  // ضمان عدم فراغ القائمة نهائياً تحت أي ظرف (خطة أمان 100% مستندة إلى سجلات وحدة الجودة الرسمية)
   if (records.length === 0) {
-    const fallbackList = STAFF_DATA.filter(s => {
-      if (s.employmentStatus === 'منقول' || s.isTransferred || s.employmentStatus === 'متقاعد' || s.employmentStatus === 'منفصل' || s.employmentStatus === 'مستقيل' || s.employmentStatus === 'مفصول' || s.employmentStatus === 'إنهاء خدمة') return false;
+    const fullRoster = buildQualityStaffRoster(firestoreStaff);
+    const fallbackList = fullRoster.filter(s => {
+      if (s.isDeleted || s.employmentStatus === 'منقول' || s.isTransferred || s.employmentStatus === 'متقاعد' || s.employmentStatus === 'منفصل' || s.employmentStatus === 'مستقيل' || s.employmentStatus === 'مفصول' || s.employmentStatus === 'إنهاء خدمة') return false;
       return isStaffInDivision(s.department || '', targetId) || isStaffInDivision(s.unit || '', targetId);
     });
 
     for (const s of fallbackList) {
-      const rawName = (s.name || '').trim();
+      const rawName = (s.name || s.fullName || '').trim();
       if (!rawName) continue;
       const norm = normalizeArabicText(rawName);
       if (seen.has(norm)) continue;
@@ -452,16 +484,17 @@ export function getDefaultStaffForDepartment(
 
       const empType = s.employmentType === 'عقد' || (s.jobTitle && s.jobTitle.includes('عقد')) ? 'عقد' : 'ملاك';
       const inferred = inferDefaultMorningStatusFromRoster(s);
+      const officialUnit = getStaffDisplayUnit(s.unit, divDef?.name || divDef?.shortName, s.position);
       records.push({
-        employeeId: s.id || rawName,
+        employeeId: s.employeeId || s.id || s.firestoreDocId || s.uid || rawName,
         employeeName: rawName,
         jobTitle: s.jobTitle || s.position || '',
         position: s.position || '',
         education: s.education || '',
-        unit: s.unit || (divDef ? divDef.shortName : ''),
+        unit: officialUnit,
         employmentType: empType,
         employmentStatus: s.employmentStatus || 'مستمر',
-        fingerprintNumber: '',
+        fingerprintNumber: s.fingerprintNumber ? String(s.fingerprintNumber) : '',
         grade: s.grade || '',
         stage: s.stage || '',
         status: inferred.status,
@@ -470,10 +503,11 @@ export function getDefaultStaffForDepartment(
     }
   }
 
-  // ترتيب: الملاك الدائم أولاً، ثم العقود، وترتيب أبجدي عربي
+  // ترتيب هرمي إداري رسمي: مسؤول الشعبة أولاً، ثم الوكيل، ثم مسؤولو الوحدات، ثم الموظفون، ثم العقود
   records.sort((a, b) => {
-    if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
-    if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
+    const rankA = getStaffAdministrativeRank(a);
+    const rankB = getStaffAdministrativeRank(b);
+    if (rankA !== rankB) return rankA - rankB;
     return a.employeeName.localeCompare(b.employeeName, 'ar');
   });
 
@@ -500,8 +534,11 @@ export async function saveDivisionMorningStatus(
     employeeId: String(r.employeeId || '').trim(),
     employeeName: String(r.employeeName || '').trim(),
     jobTitle: String(r.jobTitle || '').trim(),
+    position: String(r.position || '').trim(),
+    education: String(r.education || '').trim(),
     unit: String(r.unit || '').trim(),
     employmentType: String(r.employmentType || 'ملاك').trim(),
+    fingerprintNumber: String(r.fingerprintNumber || '').trim(),
     status: (r.status as MorningAttendanceStatus) || 'حضور',
     notes: String(r.notes || '').trim()
   }));

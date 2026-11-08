@@ -72,7 +72,7 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "ahmed_abdulrazzaq", name: "احمد عبدالرزاق عجيل", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة متابعة الحوضيات / المنطقة الغربية", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الغربية", role: "unit_manager" },
   { id: "zainab_hassan", name: "زينب حسن مجيد", jobTitle: "معاون مهندس", position: "مسؤول وحدة متابعة الحوضيات / الفرات الاوسط", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الفرات الاوسط", role: "unit_manager" },
   { id: "mukhallad_adnan", name: "مخلد عدنان سبع", jobTitle: "معاون قانوني", position: "مسؤول وحدة متابعة الحوضيات / المنطقة الجنوبية", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الجنوبية", role: "unit_manager" },
-  { id: "ahmed_salah", name: "احمد صلاح احمد", jobTitle: "رئيس حرفيين اقدم", position: "منقول خارج ملاك الشعبة", education: "متوسطة", department: "شعبة متابعة الحوضيات", unit: "وحدة إدارة الأرشفة", role: "employee", isActive: true, employmentStatus: "منقول", isTransferred: true, statusNotes: "منقول خارج ملاك الشعبة" },
+  { id: "ahmed_salah", name: "احمد صلاح احمد", jobTitle: "رئيس حرفيين اقدم", position: "", education: "متوسطة", department: "شعبة متابعة الحوضيات", unit: "", role: "employee", isActive: true, employmentStatus: "مستمر", employmentType: "ملاك", isTransferred: false },
 
   // 6. شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد
   { id: "hazim_aamir", name: "حازم عامر جعفر", jobTitle: "معاون رئيس مبرمجين انظمة", position: "وكيل مدير قسم ثاني / مسؤول شعبة المتابعة المركزية", education: "بكالوريوس", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "", role: "deputy_manager_2" },
