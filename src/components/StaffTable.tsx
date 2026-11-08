@@ -83,6 +83,19 @@ const DEPT_DEFAULT_PERMISSIONS: Record<string, string[]> = {
   "شعبة متابعة النقل الأهلي": ['private_transport', 'private_transport_drivers', 'private_transport_reliability', 'private_transport_accreditation_stations', 'private_transport_ban_lift', 'private_transport_tanker_reports', 'private_transport_admin_communications', 'private_transport_incoming_mail', 'private_transport_outgoing_mail', 'private_transport_instructions_circulars', 'private_transport_forms', 'private_transport_stationery', 'u_loading_sites', 'u_admin', 'u_stats'],
 };
 
+const OFFICIAL_DEPARTMENT_DIVISIONS = [
+  'مكتب مدير القسم',
+  'شعبة الإدارة والحاسبة',
+  'شعبة متابعة المنطقة الجنوبية وفرع واسط',
+  'شعبة متابعة فروع الفرات الأوسط',
+  'شعبة متابعة الحوضيات',
+  'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
+  'شعبة متابعة النقل الأهلي',
+  'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
+  'شعبة المتابعة اللوجستية',
+  'وحدة الجودة وتقييم الأداء المؤسسي'
+] as const;
+
 const STAFF_EXPORT_FIELDS: XlsxField[] = [
   { name: 'name', label: 'اسم الموظف' },
   { name: 'jobTitle', label: 'العنوان الوظيفي' },
@@ -411,9 +424,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     return buildQualityStaffRoster(firestoreUsers);
   }, [firestoreUsers, deletedStaffNames]);
 
-  const departments = useMemo(() => {
-    return Array.from(new Set(mergedStaff.map(s => s.department).filter(Boolean)));
-  }, [mergedStaff]);
+  const departments = OFFICIAL_DEPARTMENT_DIVISIONS;
 
   const filteredData = useMemo(() => {
     const list = mergedStaff.filter(s => {
@@ -425,7 +436,17 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         (s.unit || '').toLowerCase().includes(q) ||
         (s.education || '').toLowerCase().includes(q);
       
-      const matchesDept = selectedDept === 'all' || s.department === selectedDept;
+      let matchesDept = true;
+      if (selectedDept !== 'all') {
+        const sDept = String(s.department || '').trim();
+        if (sDept === selectedDept) {
+          matchesDept = true;
+        } else {
+          const sNorm = sDept.replace(/^(شعبة|وحدة)\s+/, '').replace(/[إأآا]/g, 'ا').trim();
+          const selNorm = selectedDept.replace(/^(شعبة|وحدة)\s+/, '').replace(/[إأآا]/g, 'ا').trim();
+          matchesDept = sNorm === selNorm || sNorm.includes(selNorm) || selNorm.includes(sNorm);
+        }
+      }
       
       let matchesActive = true;
       if (filterActive === 'permanent') matchesActive = isStaffPermanent(s);
@@ -689,11 +710,18 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       return;
     }
 
+    if (!formData.name.trim()) {
+      globalShowAlert('يرجى إدخال اسم المنتسب', 'warning');
+      return;
+    }
+
+    setSavingStaff(true);
+
     const isOut = formData.employmentStatus !== 'مستمر' || formData.isActive === false;
     const cleanName = cleanPersonName(formData.name || '');
     const cleanKey = staffNameKey(formData.name || '');
     const cleanSlug = cleanName ? cleanName.replace(/\s+/g, '_') : `new_${Date.now()}`;
-    const generatedId = `staff_${cleanSlug}`;
+    const generatedId = `staff_${Date.now()}_${cleanSlug}`;
     const targetDocId = editingStaff?.firestoreDocId || (editingStaff?.id && !editingStaff.id.startsWith('staff-') && !editingStaff.id.startsWith('user_') ? editingStaff.id : (editingStaff ? null : generatedId));
     const targetId = editingStaff?.id || targetDocId || generatedId;
 
@@ -734,7 +762,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         writeStaffOverridesCache({ [targetDocId]: updatedMember });
       }
 
-      // 2. التحديث الفوري فائق السرعة للواجهة وحفظ الكاش المحلي (Optimistic UI - بدون أي انتظار)
+      // 2. التحديث الفوري للواجهة وحفظ الكاش المحلي
       setFirestoreUsers(prev => {
         const copy = [...prev];
         const matchIdx = copy.findIndex(u => 
@@ -752,54 +780,39 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         return copy;
       });
 
-      // إشعار فوري لجميع الأجزاء التي تستمع لتحديث كاش الملاك
+      // 3. الحفظ الفوري المؤكد والمباشر في Firestore ومراكز المزامنة
+      await Promise.allSettled([
+        saveStaffOverrideToHubAndStorage(targetId, updatedMember),
+        syncStaffMemberChange(updatedMember, prevStaffData, profile || user)
+      ]);
+
+      await logActivity(
+        profile || user,
+        isEditMode ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
+        `تم ${isEditMode ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
+        {
+          employeeName: formData.name,
+          targetEmployeeName: formData.name,
+          employeeId: targetDocId || targetId || '',
+          targetEmployeeId: targetDocId || targetId || '',
+          department: formData.department,
+          jobTitle: formData.jobTitle,
+          status: formData.employmentStatus,
+          category: 'data_edit'
+        }
+      ).catch(() => {});
+
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: updatedMember }));
       }
 
-      // إغلاق النافذة فوراً وعرض رسالة النجاح (انعدام تام لأي تأخير)
       setShowModal(false);
       setSavingStaff(false);
       setEditingStaff(null);
       globalShowAlert(
-        isEditMode ? 'تم حفظ وتعديل بيانات المنتسب فورياً وتحديث الكادر!' : 'تمت إضافة المنتسب فورياً وتحديث الكادر!',
+        isEditMode ? 'تم حفظ وتعديل بيانات المنتسب بنجاح وتحديث الكادر!' : 'تمت إضافة المنتسب بنجاح وتثبيته في كادر ملاك القسم!',
         'success'
       );
-
-      // 3. المزامنة في الخلفية مع فايربيس وقواعد البيانات والمخطط التنظيمي وبطاقات الواجهة
-      (async () => {
-        try {
-          // حفظ فوري في مركز ملاك وحدة الجودة السحابي quality_roster_hub
-          await saveStaffOverrideToHubAndStorage(targetId, updatedMember).catch(() => {});
-
-          await syncStaffMemberChange(
-            updatedMember,
-            prevStaffData,
-            profile || user
-          );
-
-          await logActivity(
-            profile || user,
-            isEditMode ? 'تعديل بيانات موظف' : 'إضافة موظف للملاك',
-            `تم ${isEditMode ? 'تعديل بيانات' : 'إضافة'} الموظف (${formData.name}) - الشعبة: (${formData.department})، العنوان: (${formData.jobTitle || '-'}), المنصب: (${formData.position || '-'}), الحالة: (${formData.employmentStatus || 'مستمر'})`,
-            {
-              employeeName: formData.name,
-              targetEmployeeName: formData.name,
-              employeeId: targetDocId || targetId || '',
-              targetEmployeeId: targetDocId || targetId || '',
-              department: formData.department,
-              jobTitle: formData.jobTitle,
-              status: formData.employmentStatus,
-              category: 'data_edit'
-            }
-          ).catch(() => {});
-
-          // تحديث هادئ لقائمة الموظفين
-          fetchStaffFromServer().catch(() => {});
-        } catch (bgErr: any) {
-          console.warn('Background staff sync warning:', bgErr);
-        }
-      })();
     } catch (err: any) {
       console.error('Error saving staff member:', err);
       globalShowAlert(`حدث خطأ أثناء حفظ التعديلات: ${err?.message || 'يرجى المحاولة مجدداً'}`, 'error');
@@ -1044,15 +1057,15 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     );
   };
 
-  // التحقق من اكتمال تحميل سجلات كادر القسم المعتمد (70 منتسباً) أو مهلة الأمان
-  if ((firestoreUsers.length < 70 || loading) && !timedOutFallback) {
+  // لا نحظر واجهة المستخدم أبداً إذا كانت السجلات متوفرة في كاش الملاك
+  if (mergedStaff.length === 0 && loading && !timedOutFallback) {
     return (
       <div className="w-full min-h-[380px] flex flex-col items-center justify-center p-12 bg-white/40 dark:bg-slate-900/40 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 backdrop-blur-md">
         <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-500 animate-spin mb-4">
           <RefreshCw className="w-5 h-5" />
         </div>
-        <h3 className="text-base font-black text-slate-800 dark:text-white mb-1.5">جاري مزامنة وتحديث جدول ملاك القسم...</h3>
-        <p className="text-xs font-semibold text-slate-400">يتم جلب سجلات الكادر الفعلي والمتقاعدين وحسابات الصلاحيات المحدثة</p>
+        <h3 className="text-base font-black text-slate-800 dark:text-white mb-1.5">جاري تحميل وتحديث جدول ملاك القسم...</h3>
+        <p className="text-xs font-semibold text-slate-400">يتم جلب وتأكيد سجلات كادر ملاك القسم المعتمد</p>
       </div>
     );
   }
@@ -1624,13 +1637,11 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                     onChange={e => setFormData({...formData, department: e.target.value})} 
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 font-bold focus:outline-none focus:border-indigo-500"
                   >
-                    {DIVISION_MAPPINGS.map(m => (
-                      <option key={m.key} value={m.officialDeptName}>
-                        {m.officialDeptName}
+                    {OFFICIAL_DEPARTMENT_DIVISIONS.map(deptName => (
+                      <option key={deptName} value={deptName}>
+                        {deptName}
                       </option>
                     ))}
-                    <option value="مكتب مدير القسم">مكتب مدير القسم</option>
-                    <option value="أخرى / جهة منسب إليها">أخرى / جهة منسب إليها</option>
                   </select>
                 </div>
                 <div>

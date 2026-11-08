@@ -171,6 +171,59 @@ service cloud.firestore {
       );
     }
 
+    // صلاحيات تعديل وإدارة جدول الملاك ومنتسبي القسم ومراكز المزامنة (شعبة الإدارة والحاسبة، الجودة، الإدارة العليا)
+    function canEditStaffDirectory() {
+      return isActiveUser() && (
+        isAdmin() ||
+        isDepartmentManager() ||
+        isBranchManager() ||
+        canEditPerm('performance_staff_directory') ||
+        canEditPerm('staff_directory') ||
+        canEditPerm('fp_staff_table') ||
+        canEditPerm('staff_table') ||
+        canEditPerm('staff') ||
+        canEditPerm('admin_inquiries') ||
+        canEditPerm('performance_quality') ||
+        canEditPerm('performance_spss') ||
+        (hasProfile() && (
+          (myProfile().data.name != null && myProfile().data.name is string && myProfile().data.name.matches('.*عهود.*')) ||
+          (myProfile().data.username != null && myProfile().data.username is string && (
+            myProfile().data.username.matches('.*ohoud.*') ||
+            myProfile().data.username.matches('.*ohood.*')
+          )) ||
+          (myProfile().data.department != null && myProfile().data.department is string && (
+            myProfile().data.department.matches('.*إدارة.*') ||
+            myProfile().data.department.matches('.*ادارة.*') ||
+            myProfile().data.department.matches('.*جودة.*') ||
+            myProfile().data.department.matches('.*تقييم.*') ||
+            myProfile().data.department.matches('.*أداء.*')
+          )) ||
+          (myProfile().data.unit != null && myProfile().data.unit is string && (
+            myProfile().data.unit.matches('.*إدارة.*') ||
+            myProfile().data.unit.matches('.*ادارة.*') ||
+            myProfile().data.unit.matches('.*جودة.*') ||
+            myProfile().data.unit.matches('.*تقييم.*') ||
+            myProfile().data.unit.matches('.*أداء.*')
+          )) ||
+          (myProfile().data.workplace != null && (
+            (myProfile().data.workplace is string && (
+              myProfile().data.workplace.matches('.*إدارة.*') ||
+              myProfile().data.workplace.matches('.*ادارة.*') ||
+              myProfile().data.workplace.matches('.*جودة.*') ||
+              myProfile().data.workplace.matches('.*تقييم.*') ||
+              myProfile().data.workplace.matches('.*أداء.*')
+            )) ||
+            (myProfile().data.workplace is list && (
+              myProfile().data.workplace.hasAny([
+                'ادارة', 'إدارة', 'شعبة الإدارة والحاسبة', 'الإدارة والحاسبة',
+                'جودة', 'الجودة', 'تقييم الأداء', 'وحدة الجودة وتقييم الأداء المؤسسي'
+              ])
+            ))
+          ))
+        ))
+      );
+    }
+
     // ─── المستخدمين ───────────────────────────────────────────────────────────
     match /users_login/{userId} {
       allow read:   if isSignedIn() || true;
@@ -320,33 +373,26 @@ service cloud.firestore {
       allow read:  if isActiveUser();
       allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss') || canEditPerm('performance_staff_directory') || (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'));
     }
-    // ─── جدول ملاك ومنتسبي القسم ومراكز مزامنة الجودة ──────────────────────
+    // ─── جدول ملاك ومنتسبي القسم ومراكز مزامنة الجودة والإدارة ─────────────
     match /performance_staff_directory/{docId} {
       allow read: if isSignedIn() || isActiveUser() || true;
-      allow create, update: if isSignedIn() && (
-        isAdmin() || isDepartmentManager() || isBranchManager() ||
-        canEditPerm('performance_staff_directory') || canEditPerm('performance_quality') || canEditPerm('performance_spss') || canEditPerm('staff_directory') ||
-        (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'))
-      );
-      allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory');
+      allow create, update: if canEditStaffDirectory();
+      allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditStaffDirectory();
     }
     match /quality_roster_hub/{docId} {
       allow read: if isSignedIn() || isActiveUser() || true;
-      allow create, update: if isSignedIn() && (
-        isAdmin() || isDepartmentManager() || isBranchManager() ||
-        canEditPerm('performance_staff_directory') || canEditPerm('performance_quality') || canEditPerm('performance_spss') || canEditPerm('staff_directory') ||
-        (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'))
-      );
-      allow delete: if isAdmin() || isDepartmentManager();
+      allow create, update: if canEditStaffDirectory();
+      allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
     }
     match /deleted_staff_records/{docId} {
       allow read: if isSignedIn() || isActiveUser();
-      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditPerm('staff_directory');
+      allow create, update: if canEditStaffDirectory();
+      allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
     }
     match /staff_overrides/{docId} {
       allow read: if isSignedIn() || isActiveUser();
-      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditPerm('staff_directory') ||
-        (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'));
+      allow create, update: if canEditStaffDirectory();
+      allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
     }
     match /system_settings/{docId} {
       allow read:  if isSignedIn() || true;

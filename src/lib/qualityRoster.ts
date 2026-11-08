@@ -901,41 +901,51 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
       if (seenKeys.has(key)) { matchedFirestoreDocIds.add(fu.id); continue; }
     }
 
-    // المنتسب الإضافي في كادر القسم: يضاف إذا كان مضافاً صراحة أو كان حساباً داخلياً غير مخصص لجهة خارجية
+    // قاعدة ذهبية صارمة: كادر وملاك القسم مخصص حصراً لقسم التنسيق والمتابعة المركزي
+    // أي جهة خارجية أو فرع توزيعي أو هيأة يُستبعد قطعياً ولا يدخل في جدول الملاك نهائياً
+    const fuDept = String(fu.department || fu.workplace || '').trim();
+    const isCoordDept = isCoordinationDepartment(fuDept);
     const isExternal = fu.isExternalEntity === true || 
                        fu.accountType === 'external' || 
-                       isExternalEntityUser(fu);
+                       Boolean(fu.assignedBranch && !isCoordDept) ||
+                       isExternalEntityUser(fu) ||
+                       !isCoordDept;
 
-    if (!isExternal || isOverrideOrAdded) {
-      if (key) seenKeys.add(key);
-      matchedFirestoreDocIds.add(fu.id);
-      const staffItem = {
-        ...fu,
-        firestoreDocId: fu.id,
-        isOfficial: false,
-        isCadreMember: true,
-        isLinked: true,
-        name: rawFuName,
-        grade: fu.grade || fu.jobGrade || '',
-        stage: fu.stage || fu.jobStage || '',
-        bonusDate: fu.bonusDate || fu.nextPromotionDate || '',
-        neededCourses: fu.neededCourses || '',
-        isActive: isStaffActive(fu),
-        employmentStatus: getStaffCadreStatus(fu),
-        employmentType: fu.employmentType || 'ملاك'
-      };
+    if (isExternal) {
+      continue;
+    }
 
-      if (isStaffInTotalCadre(staffItem)) {
-        list.push(staffItem);
-      }
+    if (key) seenKeys.add(key);
+    matchedFirestoreDocIds.add(fu.id);
+    const staffItem = {
+      ...fu,
+      firestoreDocId: fu.id,
+      isOfficial: false,
+      isCadreMember: true,
+      isLinked: true,
+      name: rawFuName,
+      grade: fu.grade || fu.jobGrade || '',
+      stage: fu.stage || fu.jobStage || '',
+      bonusDate: fu.bonusDate || fu.nextPromotionDate || '',
+      neededCourses: fu.neededCourses || '',
+      isActive: isStaffActive(fu),
+      employmentStatus: getStaffCadreStatus(fu),
+      employmentType: fu.employmentType || 'ملاك'
+    };
+
+    if (isStaffInTotalCadre(staffItem)) {
+      list.push(staffItem);
     }
   }
 
-  // 3. ضمان نهائي صارم بعدم تكرار أي منتسب واستبعاد غير المشمولين بالكادر
+  // 3. ضمان نهائي صارم بعدم تكرار أي منتسب واستبعاد غير المشمولين بالكادر أو الجهات الخارجية
   const finalUniqueList: any[] = [];
   const finalSeen = new Set<string>();
   for (const item of list) {
     if (!isStaffInTotalCadre(item)) continue;
+    const itemDept = String(item.department || item.workplace || '').trim();
+    if (!item.isOfficial && !isCoordinationDepartment(itemDept)) continue;
+
     const key = staffNameKey(item.name || item.displayName || '');
     const isTransferred = item.employmentStatus === 'منقول' || item.isTransferred === true;
     const isOverrideOrAdded = item.isQualityRosterOverride === true || item.addedViaRoster === true || item.isCadreMember === true;

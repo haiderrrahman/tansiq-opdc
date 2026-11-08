@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
-import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+import { getAdminAuth, getAdminDb, hasAdminCredentials } from '@/lib/firebaseAdmin';
 import { db as clientDb, storage as clientStorage } from '@/lib/firebase';
 import { 
   collection as clientCollection, 
@@ -11,7 +11,7 @@ import {
   deleteDoc as clientDeleteDoc
 } from 'firebase/firestore';
 import { ref as storageRef, uploadString, getDownloadURL } from 'firebase/storage';
-import { isProgrammerRole } from '@/lib/departments';
+import { isProgrammerRole, isCoordinationDepartment, isExternalEntityUser } from '@/lib/departments';
 import { OFFICIAL_CHART_DATA } from '@/lib/orgChartData';
 import { enrichOrgChartFromRoster, getDivisionManagerFromRoster } from '@/lib/qualityRoster';
 
@@ -100,10 +100,17 @@ function canManageStaff(profile: any): boolean {
 
   const perms = profile.permissions || {};
   if (STAFF_EDIT_PERM_KEYS.some(k => perms[k] === 'edit' || perms[k] === 'manager' || perms[k] === 'view')) return true;
+  if (
+    perms.admin_inquiries === 'edit' || 
+    perms.fp_staff_table === 'edit' || 
+    perms.staff_table === 'edit' || 
+    perms.staff === 'edit' || 
+    perms.central_staff === 'edit'
+  ) return true;
 
   // فحص أي صلاحية تشمل الجودة أو تقييم الأداء أو الملاك
   for (const [k, v] of Object.entries(perms)) {
-    if (v && (k.includes('performance') || k.includes('quality') || k.includes('staff') || k.includes('جودة') || k.includes('تقييم'))) {
+    if (v && (k.includes('performance') || k.includes('quality') || k.includes('staff') || k.includes('جودة') || k.includes('تقييم') || k.includes('ملاك'))) {
       return true;
     }
   }
@@ -129,7 +136,10 @@ function canManageStaff(profile: any): boolean {
     dept.includes('اداء') || 
     unit.includes('جودة') || 
     unit.includes('تقييم') ||
-    dept.includes('مكتب مدير')
+    dept.includes('مكتب مدير') ||
+    dept.includes('إدارة') ||
+    dept.includes('ادارة') ||
+    dept.includes('حاسبة')
   );
 }
 
@@ -153,10 +163,12 @@ export async function GET(req: NextRequest) {
 
     let adminDb: any = null;
     let adminAuth: any = null;
-    try {
-      adminAuth = getAdminAuth();
-      adminDb = getAdminDb();
-    } catch (_) {}
+    if (hasAdminCredentials()) {
+      try {
+        adminAuth = getAdminAuth();
+        adminDb = getAdminDb();
+      } catch (_) {}
+    }
 
     if (token) {
       try {
@@ -270,7 +282,19 @@ export async function GET(req: NextRequest) {
     });
 
     const users = Array.from(usersMap.values()).filter(
-      (u: any) => !u.isDeleted && (!deletedKeys.has(normalize(u.name || u.displayName || u.id)) || u.isQualityRosterOverride === true || u.isCadreMember === true)
+      (u: any) => {
+        if (!u || u.isDeleted) return false;
+        const deptStr = String(u.department || u.workplace || '').trim();
+        const isCoordDept = isCoordinationDepartment(deptStr);
+        // استبعاد أي جهة خارجية أو فرع توزيعي قطعياً من كادر ملاك القسم
+        if (!isCoordDept || u.isExternalEntity === true || u.accountType === 'external' || isExternalEntityUser(u)) {
+          return false;
+        }
+        if (deletedKeys.has(normalize(u.name || u.displayName || u.id)) && !u.isQualityRosterOverride && !u.isCadreMember) {
+          return false;
+        }
+        return true;
+      }
     );
 
     return NextResponse.json(
@@ -295,10 +319,12 @@ export async function POST(req: NextRequest) {
 
     let adminDb: any = null;
     let adminAuth: any = null;
-    try {
-      adminAuth = getAdminAuth();
-      adminDb = getAdminDb();
-    } catch (_) {}
+    if (hasAdminCredentials()) {
+      try {
+        adminAuth = getAdminAuth();
+        adminDb = getAdminDb();
+      } catch (_) {}
+    }
 
     let actor: any = null;
     let decoded: any = null;
