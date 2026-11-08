@@ -1119,9 +1119,7 @@ function UsersContent() {
           if (extType === 'custom') {
             setSelectedExternalType('custom');
             setCustomEntityText(entityTarget);
-          } else if (extType === 'branch') {
-            setSelectedExternalType('branch');
-            setSelectedBranch(entityTarget || EXTERNAL_PROVINCIAL_BRANCHES[0]);
+            setSelectedCommission('');
           } else {
             setSelectedExternalType('commission');
             const targetName = entityTarget || '';
@@ -1960,14 +1958,14 @@ function UsersContent() {
       const nowIso = new Date().toISOString();
       
       // حساب الجهة الخارجية الصريحة وتصفير أي فروع قديمة
-      const targetEntity = (!isInternalAccount
-        ? (selectedExternalType === 'branch' ? selectedBranch : (selectedExternalType === 'custom' ? customEntityText : selectedCommission))
-        : ''
-      ).trim();
-
-      const accurateWorkplace = !isInternalAccount ? (targetEntity || 'جهة خارجية') : (selectedDivision || 'قسم التنسيق والمتابعة المركزي');
-      const accurateBranchName = (!isInternalAccount && selectedExternalType === 'branch') ? targetEntity : '';
-      const accurateEntitiesList = (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [];
+      const targetEntity = !isInternalAccount ? externalEntity : '';
+      const accurateWorkplace = realWorkplace;
+      const accurateBranchName = assignedBranch;
+      const accurateEntitiesList = externalEntities;
+      const isBranchEntity = !isInternalAccount && Boolean(assignedBranch);
+      const accurateExternalType = isInternalAccount ? undefined : (
+        selectedExternalType === 'custom' ? 'custom' : (isBranchEntity ? 'branch' : 'commission')
+      );
 
       const userPayload = {
         name,
@@ -1978,7 +1976,7 @@ function UsersContent() {
         role,
         accountType: isInternalAccount ? 'internal' : 'external',
         isExternalEntity: !isInternalAccount,
-        externalType: isInternalAccount ? undefined : selectedExternalType,
+        externalType: accurateExternalType,
         department: accurateWorkplace,
         workplace: accurateWorkplace,
         unit: isInternalAccount ? unit : '',
@@ -1990,7 +1988,7 @@ function UsersContent() {
         preservePermissions: true,
         notifications: cleanNotifications,
         assignedBranch: accurateBranchName,
-        externalEntity: !isInternalAccount ? accurateWorkplace : '',
+        externalEntity: targetEntity,
         externalEntities: accurateEntitiesList,
         assignedReportKey: assignedReportKey || 'none',
         reportAccessLevel,
@@ -2003,8 +2001,8 @@ function UsersContent() {
           ...userPayload,
           accountType: isInternalAccount ? 'internal' : 'external',
           isExternalEntity: !isInternalAccount,
-          externalType: isInternalAccount ? undefined : selectedExternalType,
-          externalEntity: !isInternalAccount ? accurateWorkplace : '',
+          externalType: accurateExternalType,
+          externalEntity: targetEntity,
           externalEntities: accurateEntitiesList,
           assignedBranch: accurateBranchName,
           department: accurateWorkplace,
@@ -2032,8 +2030,8 @@ function UsersContent() {
           phoneNumber: formPhone.trim(),
           accountType: isInternalAccount ? 'internal' : 'external',
           isExternalEntity: !isInternalAccount,
-          externalType: isInternalAccount ? undefined : selectedExternalType,
-          externalEntity: !isInternalAccount ? accurateWorkplace : '',
+          externalType: accurateExternalType,
+          externalEntity: targetEntity,
           externalEntities: accurateEntitiesList,
           assignedBranch: accurateBranchName,
           department: accurateWorkplace,
