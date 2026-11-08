@@ -23,6 +23,23 @@ const EXACT_OFFICIAL_QUOTAS_MAP: Record<string, number> = {
   perm_nazaha_6: 12
 };
 
+
+// NAZAHA_EXACT_QUOTAS_MAP_STRICT: الحصص المعيارية المعتمدة
+const NAZAHA_EXACT_QUOTAS: Record<string, number> = {
+  'perm_nazaha_1': 5,
+  'perm_nazaha_2': 10,
+  'perm_nazaha_3': 4,
+  'perm_nazaha_4': 7,
+  'perm_nazaha_5': 9,
+  'perm_nazaha_6': 12,
+  'أولى نزاهة': 5,
+  'ثانية نزاهة': 10,
+  'ثالثة نزاهة': 4,
+  'رابعة نزاهة': 7,
+  'خامسة نزاهة': 9,
+  'سادسة نزاهة': 12
+};
+
 import { db, auth } from '@/lib/firebase';
 import {
   collection,
