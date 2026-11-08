@@ -1,3 +1,4 @@
+// BASMA_CENTRAL_RECEIVER_ENFORCED
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
