@@ -452,37 +452,20 @@ export async function POST(req: NextRequest) {
       const branchVal = isBranchType ? String(body.assignedBranch || accurateWorkplace || '').trim() : '';
 
       const updateData: Record<string, any> = {
-        // SYNC_ALL_EXTERNAL_FIELDS
-        ...(body.accountType !== undefined ? { accountType: body.accountType } : {}),
-        ...(body.isExternalEntity !== undefined ? { isExternalEntity: body.isExternalEntity } : {}),
-        ...(body.externalType !== undefined ? { externalType: body.externalType } : {}),
-        ...(body.externalEntity !== undefined ? { externalEntity: body.externalEntity } : {}),
-        ...(body.externalEntities !== undefined ? { externalEntities: body.externalEntities } : {}),
-        ...(body.department !== undefined ? { department: body.department } : {}),
-        ...(body.workplace !== undefined ? { workplace: body.workplace } : {}),
-        ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
-        username: username,
-        role: body.role || 'employee',
-        accountType: isExternal ? 'external' : (body.accountType || 'internal'),
-        isExternalEntity: isExternal,
-        externalEntity: isExternal ? accurateWorkplace : '',
-        externalEntities: isExternal ? (Array.isArray(body.externalEntities) && body.externalEntities.length > 0 ? body.externalEntities : (accurateWorkplace ? [accurateWorkplace] : [])) : [],
-        department: isExternal ? accurateWorkplace : (body.department || body.workplace || ''),
-        workplace: isExternal ? accurateWorkplace : (body.workplace || body.department || ''),
-        assignedBranch: branchVal,
-        unit: isExternal ? '' : (body.unit || ''),
-        jobTitle: body.jobTitle || '',
-        education: body.education || '',
-        isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
-        permissions: body.permissions || {},
-        notifications: body.notifications || {},
-        permissionsCustomized: true,
-        preservePermissions: true,
-        assignedReportKey: body.assignedReportKey || 'none',
-        reportAccessLevel: body.reportAccessLevel || 'view',
-        updatedAt: new Date().toISOString(),
-        _localUpdated: Date.now()
-      };
+      ...(body.accountType ? { accountType: body.accountType } : {}),
+      ...(body.isExternalEntity !== undefined ? { isExternalEntity: body.isExternalEntity } : {}),
+      ...(body.externalType !== undefined ? { externalType: body.externalType } : {}),
+      ...(body.externalEntity !== undefined ? { externalEntity: body.externalEntity } : {}),
+      ...(body.externalEntities !== undefined ? { externalEntities: body.externalEntities } : {}),
+      ...(body.department !== undefined ? { department: body.department } : {}),
+      ...(body.workplace !== undefined ? { workplace: body.workplace } : {}),
+      ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
+      ...(body.permissions ? { permissions: body.permissions } : {}),
+      ...(body.notifications ? { notifications: body.notifications } : {}),
+      permissionsCustomized: true,
+      preservePermissions: true,
+      updatedAt: new Date().toISOString()
+    };
       if (body.name) updateData.name = body.name;
       if (body.phone || body.phoneNumber) {
         updateData.phone = body.phone || body.phoneNumber;

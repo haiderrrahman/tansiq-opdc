@@ -1234,10 +1234,10 @@ function UsersContent() {
     setUserNotifications(prev => {
       const updated = { ...prev };
       if (level === 'none') {
-        // قاعدة منطقية صارمة: إذا كان مستوى الوصول (لا يوجد)، يتم إيقاف زر الإشعارات تلقائياً لتلك الصفحة
+        // إذا تم إلغاء الصلاحية (لا يوجد)، يُطفأ الإشعار تلقائياً
         updated[permKey] = false;
-      } else if (prev[permKey] === undefined) {
-        // تفعيل الإشعار افتراضياً عند منح الصلاحية لأول مرة
+      } else if (level === 'edit' || level === 'delete') {
+        // عند منح صلاحية إضافة أو حذف، يُفعّل الإشعار تلقائياً
         updated[permKey] = true;
       }
       return updated;
@@ -1257,12 +1257,67 @@ function UsersContent() {
   };
 
   // أزرار سريعة للشعبة
+  
+  const handleRoleChange = (newRole: string) => {
+    setFormRole(newRole);
+
+    const allKeys: string[] = [];
+    PERMISSION_GROUPS.forEach(g => {
+      g.permissions.forEach(p => {
+        if (!(p as any).isHeader && p.key) allKeys.push(p.key);
+      });
+    });
+
+    if (newRole === 'admin' || isProgrammerRole(editingUser || { name: formName, username: formUsername })) {
+      // مدير نظام: منح كامل الصلاحيات لجميع الشعب وتفعيل كافة الإشعارات
+      const fullPerms: Record<string, 'delete'> = {};
+      const fullNotifs: Record<string, boolean> = {};
+      allKeys.forEach(k => {
+        fullPerms[k] = 'delete';
+        fullNotifs[k] = true;
+      });
+      setUserPermissions(fullPerms);
+      setUserNotifications(fullNotifs);
+    } else if (newRole === 'dept_manager' || newRole === 'manager') {
+      // مدير قسم: منح صلاحية التعديل والإشعارات لكافة شعب القسم
+      const mgrPerms: Record<string, 'edit'> = {};
+      const mgrNotifs: Record<string, boolean> = {};
+      allKeys.forEach(k => {
+        mgrPerms[k] = 'edit';
+        mgrNotifs[k] = true;
+      });
+      setUserPermissions(mgrPerms);
+      setUserNotifications(mgrNotifs);
+    } else if (newRole === 'supervisor' || newRole === 'unit_head') {
+      // مسؤول شعبة: منح كامل الصلاحيات لشعبته وعرض للشعب الأخرى
+      const supPerms: Record<string, 'edit' | 'view'> = {};
+      const supNotifs: Record<string, boolean> = {};
+      const activeDiv = String(selectedDivision || formUnit || editingUser?.department || '').trim();
+
+      PERMISSION_GROUPS.forEach(g => {
+        const isTargetDiv = activeDiv && (g.title.includes(activeDiv) || activeDiv.includes(g.title));
+        g.permissions.forEach(p => {
+          if (!(p as any).isHeader && p.key) {
+            if (isTargetDiv) {
+              supPerms[p.key] = 'edit';
+              supNotifs[p.key] = true;
+            } else {
+              supPerms[p.key] = 'view';
+              supNotifs[p.key] = false;
+            }
+          }
+        });
+      });
+      setUserPermissions(supPerms);
+      setUserNotifications(supNotifs);
+    }
+  };
   const handleBulkDivisionPermissions = (
     permissions: Array<{ key: string; isHeader?: boolean }>, 
     level: 'delete' | 'edit' | 'view' | 'none',
     enableNotifications: boolean
   ) => {
-    const validPerms = permissions.filter(p => !p.isHeader);
+    const validPerms = permissions.filter(p => !(p as any).isHeader);
     setUserPermissions(prev => {
       const updated = { ...prev };
       validPerms.forEach(p => {
@@ -2123,22 +2178,16 @@ function UsersContent() {
         }));
 
         // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير
-        const updatedUserObj = { 
-          ...editingUser, 
-          ...directPayload, 
-          accountType: isInternalAccount ? 'internal' : 'external',
-          isExternalEntity: !isInternalAccount,
-          externalEntity: !isInternalAccount ? accurateWorkplace : '',
-          externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
-          department: accurateWorkplace,
-          workplace: accurateWorkplace,
-          permissions: cleanPermissions as any, 
-          notifications: cleanNotifications, 
+        const updatedUserObj = {
+          ...editingUser,
+          ...directPayload,
+          permissions: cleanPermissions as any,
+          notifications: cleanNotifications,
           permissionsCustomized: true,
-          preservePermissions: true,
           updatedAt: nowIso,
           _localUpdated: Date.now(),
         };
+
         setUsers((prev) => {
           const updatedList = prev.map((u) => {
             const isMatch =
@@ -3171,7 +3220,7 @@ function UsersContent() {
                         <select 
                           name="role" 
                           value={formRole}
-                          onChange={(e) => setFormRole(e.target.value)}
+                          onChange={(e) => handleRoleChange(e.target.value)}
                           className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                         >
                           {ROLES.filter(r => r.value !== 'admin' || isProgrammerRole(editingUser || { name: formName, username: formUsername })).map(r => (
