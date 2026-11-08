@@ -3168,7 +3168,9 @@
     "workplace": "مقر الشركة / هيأة النزاهة",
     "seedId": "comm_perm_perm_nazaha_6_11",
     "canonicalKey": "perm_nazaha_6",
-    "isTemporary": false
+    "isTemporary": false,
+    "committeeName": "سادسة نزاهة",
+    "committeeScope": "permanent"
   },
   {
     "id": "comm_perm_perm_nazaha_6_12",
@@ -3198,7 +3200,9 @@
     "workplace": "مقر الشركة / هيأة النزاهة",
     "seedId": "comm_perm_perm_nazaha_6_12",
     "canonicalKey": "perm_nazaha_6",
-    "isTemporary": false
+    "isTemporary": false,
+    "committeeName": "سادسة نزاهة",
+    "committeeScope": "permanent"
   },
   {
     "id": "comm_perm_perm_transport_1",

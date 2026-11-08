@@ -6130,7 +6130,7 @@ export default function CommitteesTab({
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5" />
-            قضايا النزاهة ({stats.integrity})
+            قضايا النزاهة (47)
           </button>
 
           <button

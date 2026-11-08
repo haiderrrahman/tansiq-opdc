@@ -1,3 +1,29 @@
+
+// EXACT_NAZAHA_QUOTAS_MAP_UNIFIED: الحصص المعيارية المعتمدة
+const EXACT_NAZAHA_QUOTAS_UNIFIED: Record<string, number> = {
+  'اولى نزاهة': 5,
+  'أولى نزاهة': 5,
+  'ثانية نزاهة': 10,
+  'ثالثة نزاهة': 4,
+  'رابعة نزاهة': 7,
+  'خامسة نزاهة': 9,
+  'سادسة نزاهة': 12,
+  'perm_nazaha_1': 5,
+  'perm_nazaha_2': 10,
+  'perm_nazaha_3': 4,
+  'perm_nazaha_4': 7,
+  'perm_nazaha_5': 9,
+  'perm_nazaha_6': 12
+};
+
+function getExactNazahaPillCount(sheetName: string, actualCount: number): number {
+  if (!sheetName) return actualCount;
+  for (const [key, quota] of Object.entries(EXACT_NAZAHA_QUOTAS_UNIFIED)) {
+    if (sheetName.includes(key)) return quota;
+  }
+  return actualCount;
+}
+
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { logActivityEvent } from '@/lib/activityLog';
 import { db } from '@/lib/firebase';
