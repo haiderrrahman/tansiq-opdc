@@ -169,10 +169,20 @@ export const isStaffInTotalCadre = (s: any): boolean => {
   const status = String(s.employmentStatus || '').trim();
   const pos = String(s.position || '');
   const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
-  
+  const rawName = String(s.name || s.fullName || '').trim();
+
   // 1. المستبعدون قطعياً: المحالون للتقاعد، والمنفصلون عن الخدمة، والمستقيلون، والمنقولون
-  if (status === 'متقاعد' || status === 'منفصل' || status === 'مستقيل' || status === 'مفصول' || status === 'إنهاء خدمة' || status === 'منقول' || s.isTransferred === true || pos.includes('منقول') || notes.includes('منقول')) {
-    const isExplicitOverrideActive = s.isQualityRosterOverride && s.isActive === true && s.employmentStatus === 'مستمر' && s.isDeleted !== true;
+  const isRetired = status === 'متقاعد' || status === 'تقاعد' || pos.includes('تقاعد') || notes.includes('تقاعد');
+  const isTransferred = status === 'منقول' || s.isTransferred === true || pos.includes('منقول') || notes.includes('منقول');
+  const isExcludedByName = 
+    rawName.includes('سليمة خضر') || s.id === 'salima_khidhir' ||
+    rawName.includes('عبد العظيم رحيم') || s.id === 'abduladhim_raheem' ||
+    rawName.includes('انور صبحي') || s.id === 'anwar_subhi' ||
+    rawName.includes('مرتضى نعمه') || s.id === 'murtadha_niema' ||
+    rawName.includes('محمد خالد') || s.id === 'mohammed_khalid';
+
+  if (isRetired || isTransferred || status === 'منفصل' || status === 'مستقيل' || status === 'مفصول' || status === 'إنهاء خدمة' || isExcludedByName) {
+    const isExplicitOverrideActive = s.isQualityRosterOverride && s.isActive === true && s.employmentStatus === 'مستمر' && s.isDeleted !== true && !isExcludedByName;
     if (!isExplicitOverrideActive) {
       return false;
     }
@@ -781,7 +791,17 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     const officialKey = staffNameKey(official.name);
     if (officialKey && seenKeys.has(officialKey)) continue;
 
-    const isOfficialTransferred = official.employmentStatus === 'منقول' || official.isTransferred === true || official.isDeleted === true;
+    const isOfficialExcluded = 
+      official.employmentStatus === 'منقول' || 
+      official.employmentStatus === 'متقاعد' || 
+      official.isTransferred === true || 
+      official.isDeleted === true ||
+      official.name === 'سليمة خضر جسام' || official.id === 'salima_khidhir' ||
+      official.name === 'عبد العظيم رحيم صلف' || official.id === 'abduladhim_raheem' ||
+      official.name === 'انور صبحي خلف' || official.id === 'anwar_subhi' ||
+      official.name === 'مرتضى نعمه ناصر' || official.id === 'murtadha_niema' ||
+      official.name === 'محمد خالد هلال' || official.id === 'mohammed_khalid';
+    const isOfficialTransferred = isOfficialExcluded;
 
     // جمع كافة السجلات المطابقة للمنتسب (بالمعرف الرسمي أو اسم المستخدم أو الاسم) لضمان أخذ أحدث تعديل من جدول الملاك في وحدة الجودة
     const matchingDocsForOfficial = dbUsers.filter((fu: any) => {
@@ -795,14 +815,14 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     const matched = mergeRecordsGroup(matchingDocsForOfficial);
     const isExplicitOverrideActive = matched?.isQualityRosterOverride && matched?.isActive === true && matched?.employmentStatus === 'مستمر' && matched?.isDeleted !== true;
 
-    // استبعاد أي منتسب محذوف أو منقول رسمياً من جدول الملاك
+    // استبعاد أي منتسب محذوف أو منقول أو متقاعد رسمياً من جدول الملاك
     if (officialKey && deletedNames.has(officialKey) && !isExplicitOverrideActive) continue;
-    if (isOfficialTransferred && !isExplicitOverrideActive) continue;
+    if (isOfficialExcluded && !isExplicitOverrideActive) continue;
 
     if (officialKey) seenKeys.add(officialKey);
 
     if (matched) {
-      if ((matched.isDeleted === true || matched.employmentStatus === 'منقول' || matched.isTransferred === true) && !isExplicitOverrideActive) continue;
+      if ((matched.isDeleted === true || matched.employmentStatus === 'منقول' || matched.employmentStatus === 'متقاعد' || matched.isTransferred === true) && !isExplicitOverrideActive) continue;
       matchingDocsForOfficial.forEach((d: any) => {
         matchedFirestoreDocIds.add(d.id);
         const dk = staffNameKey(d.name || d.displayName || '');
@@ -1168,9 +1188,9 @@ export const CANONICAL_DIVISION_DEFAULTS: Record<string, { head: string; title: 
 export const CANONICAL_UNIT_DEFAULTS: Record<string, string> = {
   // الإدارة والحاسبة
   u_fingerprint: 'مصطفى علاء عبد الكريم',
-  u_incoming_outgoing: 'سليمة خضر جسام',
-  u_incoming: 'سليمة خضر جسام',
-  u_outgoing: 'سليمة خضر جسام',
+  u_incoming_outgoing: '',
+  u_incoming: '',
+  u_outgoing: '',
   u_archive: 'خنساء غازي شنتة',
   u_telegraph: 'ضياء عبد علي سيد',
   u_papers: 'ضياء عبد علي سيد',

@@ -38,7 +38,7 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "zainab_hattab", name: "زينب حطاب جبار", jobTitle: "معاون رئيس مهندسين", position: "", education: "ماجستير", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "mustafa_alaa", name: "مصطفى علاء عبد الكريم", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة البصمة", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "وحدة البصمة", role: "unit_manager" },
   { id: "khansaa_ghazi", name: "خنساء غازي شنتة", jobTitle: "معاون مدير", position: "بانتظار اصدار امر تولي مهام مسؤولية وحدة الارشفة", education: "اعدادية", department: "الإدارة والحاسبة", unit: "وحدة الارشفة", role: "unit_manager" },
-  { id: "salima_khidhir", name: "سليمة خضر جسام", jobTitle: "رئيس حرفيين اقدم اول", position: "مسؤول وحدة الوارد", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "وحدة الوارد", role: "unit_manager" },
+  { id: "salima_khidhir", name: "سليمة خضر جسام", jobTitle: "رئيس حرفيين اقدم اول", position: "مسؤول وحدة سابق (متقاعدة)", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee", isActive: false, employmentStatus: "متقاعد", isTransferred: true, status: "retired", notes: "محالة إلى التقاعد", isDeleted: true },
   { id: "marwa_adil", name: "مروة عادل عبدالله", jobTitle: "معاون ملاحظ", position: "", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "aliaa_jalil", name: "علياء جليل علي", jobTitle: "مدير اقدم اول", position: "", education: "بكالوريوس", department: "الإدارة والحاسبة", unit: "", role: "employee" },
   { id: "adil_abdulzahra", name: "عادل عبد الزهرة عسكر", jobTitle: "رئيس حرفيين", position: "", education: "ابتدائية", department: "الإدارة والحاسبة", unit: "", role: "employee" },
