@@ -124,11 +124,11 @@ export default function TheatricalProfileAlert() {
   const currentName = (profile?.name || user?.displayName || user?.name || '').trim();
   const currentEmail = (user?.email || '').toLowerCase().trim();
 
-  // Load dismissed alert IDs from sessionStorage to prevent spamming within the same session
+  // Load dismissed alert IDs from localStorage to prevent spamming within the same session
   useEffect(() => {
     if (typeof window !== 'undefined') {
       try {
-        const stored = sessionStorage.getItem('opdc_theatrical_profile_dismissed');
+        const stored = localStorage.getItem('opdc_theatrical_profile_dismissed');
         if (stored) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed)) {
@@ -159,7 +159,7 @@ export default function TheatricalProfileAlert() {
     setDismissedIds(newDismissed);
     if (typeof window !== 'undefined') {
       try {
-        sessionStorage.setItem('opdc_theatrical_profile_dismissed', JSON.stringify(newDismissed));
+        localStorage.setItem('opdc_theatrical_profile_dismissed', JSON.stringify(newDismissed));
       } catch {}
     }
     setActiveAlert(null);

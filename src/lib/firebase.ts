@@ -45,20 +45,15 @@ export async function clearFirestoreIndexedDbCache() {
 }
 
 const initDB = () => {
-  if (typeof window === 'undefined') {
-    return getFirestore(app);
-  }
   try {
     return initializeFirestore(app, {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
-      })
+      ignoreUndefinedProperties: true,
+      experimentalAutoDetectLongPolling: true,
+      localCache: memoryLocalCache()
     });
   } catch (error) {
     try {
-      return initializeFirestore(app, {
-        localCache: memoryLocalCache()
-      });
+      return getFirestore(app);
     } catch {
       return getFirestore(app);
     }
