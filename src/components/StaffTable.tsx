@@ -1544,20 +1544,10 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                           </div>
                         </td>
 
-                        {/* إجراءات التعديل والحذف والإطفاء/النقل */}
+                        {/* إجراءات التعديل والحذف */}
                         {effectiveCanEdit && (
                           <td className="p-4 text-center">
                             <div className="flex items-center justify-center gap-1.5">
-                              {/* زر إطفاء ونقل المنتسب وتعطيل صلاحياته ومسحه من الكادر */}
-                              <button 
-                                type="button"
-                                onClick={() => handleToggleStaffActive(staffMember)} 
-                                className="p-2 rounded-lg transition-colors border bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 border-rose-200 dark:border-rose-800"
-                                title="تصنيف خروج المنتسب (نقل / تقاعد / فصل) وإلغاء صلاحياته ومسحه من الكادر"
-                              >
-                                <UserX className="w-4 h-4" />
-                              </button>
-
                               <button 
                                 onClick={() => handleOpenModal(staffMember)} 
                                 className="p-2 bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 rounded-lg transition-colors"
