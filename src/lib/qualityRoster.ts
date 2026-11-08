@@ -783,9 +783,7 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     const officialKey = staffNameKey(official.name);
     if (officialKey && seenKeys.has(officialKey)) continue;
 
-    const isOfficialTransferred = official.employmentStatus === 'منقول' || official.isTransferred === true;
-    // المنتسب الرسمي المستمر لا يُحذف بواسطة شواهد الحذف العشوائية لضمان الحفاظ على كادر الـ 70 ثابتاً
-    if (officialKey && deletedNames.has(officialKey) && isOfficialTransferred) continue;
+    const isOfficialTransferred = official.employmentStatus === 'منقول' || official.isTransferred === true || official.isDeleted === true;
 
     // جمع كافة السجلات المطابقة للمنتسب (بالمعرف الرسمي أو اسم المستخدم أو الاسم) لضمان أخذ أحدث تعديل من جدول الملاك في وحدة الجودة
     const matchingDocsForOfficial = dbUsers.filter((fu: any) => {
@@ -797,17 +795,23 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     });
 
     const matched = mergeRecordsGroup(matchingDocsForOfficial);
+    const isExplicitOverrideActive = matched?.isQualityRosterOverride && matched?.isActive === true && matched?.employmentStatus === 'مستمر' && matched?.isDeleted !== true;
+
+    // استبعاد أي منتسب محذوف أو منقول رسمياً من جدول الملاك
+    if (officialKey && deletedNames.has(officialKey) && !isExplicitOverrideActive) continue;
+    if (isOfficialTransferred && !isExplicitOverrideActive) continue;
+
     if (officialKey) seenKeys.add(officialKey);
 
     if (matched) {
-      if (matched.isDeleted === true && isOfficialTransferred) continue;
+      if ((matched.isDeleted === true || matched.employmentStatus === 'منقول' || matched.isTransferred === true) && !isExplicitOverrideActive) continue;
       matchingDocsForOfficial.forEach((d: any) => {
         matchedFirestoreDocIds.add(d.id);
         const dk = staffNameKey(d.name || d.displayName || '');
         if (dk) seenKeys.add(dk);
       });
       const matchedKey = staffNameKey(matched.name || matched.displayName);
-      if (matchedKey && deletedNames.has(matchedKey) && isOfficialTransferred && !matched.isQualityRosterOverride) continue;
+      if (matchedKey && deletedNames.has(matchedKey) && !isExplicitOverrideActive) continue;
       if (matchedKey) seenKeys.add(matchedKey);
       // اعتماد حالة المنتسب وتفاصيله المعدلة في جدول الملاك بوحدة الجودة كأولوية قصوى
       // للموظفين المنقولين رسمياً (مثل مرتضى نعمه، احمد صلاح، محمد خالد) يتم الحفاظ على حالتهم كمنقولين إلا إذا وجد تعديل معتمد ومقصود من وحدة الجودة
@@ -964,8 +968,8 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
 
     const key = staffNameKey(item.name || item.displayName || '');
     const isTransferred = item.employmentStatus === 'منقول' || item.isTransferred === true;
-    const isOverrideOrAdded = item.isQualityRosterOverride === true || item.addedViaRoster === true || item.isCadreMember === true;
-    if (key && (finalSeen.has(key) || (deletedNames.has(key) && !isOverrideOrAdded && (!item.isOfficial || isTransferred)))) continue;
+    const isOverrideOrAdded = (item.isQualityRosterOverride === true || item.addedViaRoster === true) && item.isActive !== false && item.employmentStatus === 'مستمر' && item.isDeleted !== true;
+    if (key && (finalSeen.has(key) || (deletedNames.has(key) && !isOverrideOrAdded))) continue;
     if (key) finalSeen.add(key);
     finalUniqueList.push(item);
   }
@@ -1183,7 +1187,7 @@ export const CANONICAL_UNIT_DEFAULTS: Record<string, string> = {
   u_tankers_middle: 'زينب حسن مجيد',
   u_tankers_south: 'مخلد عدنان سبع',
   u_tankers_west: 'احمد عبدالرزاق عجيل',
-  u_archive_mgmt: 'عبد العظيم رحيم صلف',
+  u_archive_mgmt: '',
 
   // النقل الأهلي
   u_loading_sites: 'علاء محسن علي',

@@ -264,6 +264,7 @@ export default function DivisionMorningStatusSection({
 
       // مطابقة حالات الدوام والملاحظات السابقة للموظفين المستمرين فقط
       prev.forEach(r => {
+        if (r.employeeName?.includes('عبد العظيم رحيم') || r.employeeId === 'abduladhim_raheem') return;
         const norm = normalizeArabicText(r.employeeName);
         const def = map.get(norm);
         if (def) {
@@ -347,6 +348,7 @@ export default function DivisionMorningStatusSection({
         
         // استعادة حالات الدوام والملاحظات اليومية المحفوظة مع مطابقة مرنة
         status.records.forEach(r => {
+          if (r.employeeName?.includes('عبد العظيم رحيم') || r.employeeId === 'abduladhim_raheem') return;
           const norm = normalizeArabicText(r.employeeName);
           let def = map.get(norm);
           if (!def) {

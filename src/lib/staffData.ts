@@ -12,6 +12,7 @@ export interface StaffMember {
   isActive?: boolean;
   employmentStatus?: 'مستمر' | 'متقاعد' | 'منقول' | 'منفصل' | string;
   isTransferred?: boolean;
+  isDeleted?: boolean;
   notes?: string;
   status?: string;
   statusReason?: string;
@@ -68,7 +69,7 @@ export const STAFF_DATA: StaffMember[] = [
   // 5. شعبة متابعة الحوضيات
   { id: "mohammed_ahmed_kadhim", name: "محمد احمد كاظم", jobTitle: "معاون مهندس", position: "مسؤول شعبة متابعة الحوضيات", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "", role: "branch_manager" },
   { id: "mohammed_qasim_jabr", name: "محمد قاسم جبر", jobTitle: "معاون مهندس", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة الحوضيات (بغداد - كركوك - ديالى - واسط)", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات بغداد", role: "deputy_branch_manager" },
-  { id: "abduladhim_raheem", name: "عبد العظيم رحيم صلف", jobTitle: "رئيس مهندسين اقدم", position: "مسؤول وحدة ادارة المنع", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة وضع ورفع القيد", role: "unit_manager" },
+  { id: "abduladhim_raheem", name: "عبد العظيم رحيم صلف", jobTitle: "رئيس مهندسين اقدم", position: "مسؤول وحدة سابق (منقول)", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", isTransferred: true, status: "transferred", notes: "منقول خارج ملاك القسم", isDeleted: true },
   { id: "ahmed_abdulrazzaq", name: "احمد عبدالرزاق عجيل", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة متابعة الحوضيات / المنطقة الغربية", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الغربية", role: "unit_manager" },
   { id: "zainab_hassan", name: "زينب حسن مجيد", jobTitle: "معاون مهندس", position: "مسؤول وحدة متابعة الحوضيات / الفرات الاوسط", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الفرات الاوسط", role: "unit_manager" },
   { id: "mukhallad_adnan", name: "مخلد عدنان سبع", jobTitle: "معاون قانوني", position: "مسؤول وحدة متابعة الحوضيات / المنطقة الجنوبية", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الجنوبية", role: "unit_manager" },
