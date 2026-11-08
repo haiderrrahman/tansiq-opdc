@@ -167,10 +167,15 @@ export const isStaffInTotalCadre = (s: any): boolean => {
   if (!s) return false;
   if (s.isDeleted === true) return false;
   const status = String(s.employmentStatus || '').trim();
+  const pos = String(s.position || '');
+  const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
   
-  // 1. المستبعدون قطعياً: المحالون للتقاعد، والمنفصلون عن الخدمة، والمستقيلون، والمنقولون بحالة صريحة
-  if (status === 'متقاعد' || status === 'منفصل' || status === 'مستقيل' || status === 'مفصول' || status === 'إنهاء خدمة' || status === 'منقول') {
-    return false;
+  // 1. المستبعدون قطعياً: المحالون للتقاعد، والمنفصلون عن الخدمة، والمستقيلون، والمنقولون
+  if (status === 'متقاعد' || status === 'منفصل' || status === 'مستقيل' || status === 'مفصول' || status === 'إنهاء خدمة' || status === 'منقول' || s.isTransferred === true || pos.includes('منقول') || notes.includes('منقول')) {
+    const isExplicitOverrideActive = s.isQualityRosterOverride && s.isActive === true && s.employmentStatus === 'مستمر' && s.isDeleted !== true;
+    if (!isExplicitOverrideActive) {
+      return false;
+    }
   }
 
   // 2. إذا تم تحديد الحالة صراحة كـ "مستمر" أو وجد تعديل معتمد ينص على استمراره
@@ -179,14 +184,7 @@ export const isStaffInTotalCadre = (s: any): boolean => {
     return true;
   }
 
-  // 3. المنقولون خارج ملاك القسم نهائياً في السجلات الرسمية القديمة غير المعدلة
-  const pos = String(s.position || '');
-  const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
-  if (s.isTransferred === true || pos.includes('منقول') || notes.includes('منقول')) {
-    return false;
-  }
-
-  // 4. المشمولون ضمن الكادر الكلي: المنسبون خارج القسم والمجازون إجازات طويلة
+  // 3. المشمولون ضمن الكادر الكلي: المنسبون خارج القسم والمجازون إجازات طويلة
   if (isStaffLongLeave(s) || isStaffDeputedOutside(s) || status === 'منسب') {
     return true;
   }

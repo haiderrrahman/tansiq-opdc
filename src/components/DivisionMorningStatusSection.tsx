@@ -264,7 +264,10 @@ export default function DivisionMorningStatusSection({
 
       // مطابقة حالات الدوام والملاحظات السابقة للموظفين المستمرين فقط
       prev.forEach(r => {
-        if (r.employeeName?.includes('عبد العظيم رحيم') || r.employeeId === 'abduladhim_raheem') return;
+        if (r.employeeName?.includes('عبد العظيم رحيم') || r.employeeId === 'abduladhim_raheem' ||
+            r.employeeName?.includes('انور صبحي') || r.employeeId === 'anwar_subhi' ||
+            r.employeeName?.includes('مرتضى نعمه') || r.employeeId === 'murtadha_niema' ||
+            r.employeeName?.includes('محمد خالد') || r.employeeId === 'mohammed_khalid') return;
         const norm = normalizeArabicText(r.employeeName);
         const def = map.get(norm);
         if (def) {
@@ -348,7 +351,10 @@ export default function DivisionMorningStatusSection({
         
         // استعادة حالات الدوام والملاحظات اليومية المحفوظة مع مطابقة مرنة
         status.records.forEach(r => {
-          if (r.employeeName?.includes('عبد العظيم رحيم') || r.employeeId === 'abduladhim_raheem') return;
+          if (r.employeeName?.includes('عبد العظيم رحيم') || r.employeeId === 'abduladhim_raheem' ||
+              r.employeeName?.includes('انور صبحي') || r.employeeId === 'anwar_subhi' ||
+              r.employeeName?.includes('مرتضى نعمه') || r.employeeId === 'murtadha_niema' ||
+              r.employeeName?.includes('محمد خالد') || r.employeeId === 'mohammed_khalid') return;
           const norm = normalizeArabicText(r.employeeName);
           let def = map.get(norm);
           if (!def) {

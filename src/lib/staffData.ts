@@ -84,7 +84,7 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "noori_sabah", name: "نوري صباح جعفر", jobTitle: "معاون مدير", position: "", education: "اعدادية", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "", role: "employee" },
   { id: "alaa_shaboot", name: "علاء شبوط كاظم", jobTitle: "معاون مدير", position: "بانتظار اصدار امر تولي مهام وحدة متابعة المستودعات والشركات الناقلة الاهلية", education: "اعدادية", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "وحدة متابعة المستودعات", role: "unit_manager" },
   { id: "rasha_fadhil", name: "رشا فاضل حريز", jobTitle: "معاون مدير", position: "مسؤول وحدة المتابعة العامة المركزية", education: "بكالوريوس", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "وحدة المتابعة الفنية", role: "unit_manager" },
-  { id: "anwar_subhi", name: "انور صبحي خلف", jobTitle: "مدير تدقيق", position: "منسب من شركة تعبئة الغاز", education: "دبلوم", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "", role: "employee" },
+  { id: "anwar_subhi", name: "انور صبحي خلف", jobTitle: "مدير تدقيق", position: "منقول خارج ملاك القسم", education: "دبلوم", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", isTransferred: true, status: "transferred", notes: "منقول خارج ملاك القسم", isDeleted: true },
 
   // 7. شعبة متابعة النقل الاهلي
   { id: "yasser_mahdi", name: "ياسر مهدي صادق", jobTitle: "رئيس ملاحظين", position: "مسؤول شعبة النقل الاهلي", education: "بكالوريوس", department: "شعبة متابعة النقل الأهلي", unit: "", role: "branch_manager" },
