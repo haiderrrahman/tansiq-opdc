@@ -1,0 +1,3162 @@
+[
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3170,
+    "suppliedCount": 3121,
+    "totalCapacityKV": 734787,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 28071265,
+    "registeredGasOilActual": 28561265,
+    "month": "2024-08"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1806,
+    "suppliedCount": 1790,
+    "totalCapacityKV": 411463,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 16450998,
+    "registeredGasOilActual": 16577160,
+    "month": "2024-08"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2534,
+    "suppliedCount": 2438,
+    "totalCapacityKV": 704613,
+    "allocatedQuantity": 0,
+    "totalSuppliedActualLiters": 27152595,
+    "registeredGasOilActual": 28184520,
+    "month": "2024-08"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1395,
+    "suppliedCount": 1114,
+    "totalCapacityKV": 271348,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 10856340,
+    "registeredGasOilActual": 12453800,
+    "month": "2024-08"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1221,
+    "suppliedCount": 1185,
+    "totalCapacityKV": 217564,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 8702542,
+    "registeredGasOilActual": 9960800,
+    "month": "2024-08"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 1920,
+    "suppliedCount": 1880,
+    "totalCapacityKV": 427221,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 16655120,
+    "registeredGasOilActual": 17088840,
+    "month": "2024-08"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1429,
+    "suppliedCount": 1320,
+    "totalCapacityKV": 313834,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 11957028,
+    "registeredGasOilActual": 12553360,
+    "month": "2024-08"
+  },
+  {
+    "province": "الديوانية",
+    "registeredCount": 668,
+    "suppliedCount": 658,
+    "totalCapacityKV": 1643167,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 6572676,
+    "registeredGasOilActual": 6630000,
+    "month": "2024-08"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1254,
+    "suppliedCount": 1244,
+    "totalCapacityKV": 349433,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 13977320,
+    "registeredGasOilActual": 14078800,
+    "month": "2024-08"
+  },
+  {
+    "province": "المثنى",
+    "registeredCount": 353,
+    "suppliedCount": 341,
+    "totalCapacityKV": 101770,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 4070810,
+    "registeredGasOilActual": 4194600,
+    "month": "2024-08"
+  },
+  {
+    "province": "بابل",
+    "registeredCount": 1453,
+    "suppliedCount": 1437,
+    "totalCapacityKV": 313,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 12532899,
+    "registeredGasOilActual": 12737160,
+    "month": "2024-08"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 893,
+    "suppliedCount": 867,
+    "totalCapacityKV": 207941,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 8317625,
+    "registeredGasOilActual": 9986680,
+    "month": "2024-08"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1121,
+    "suppliedCount": 1121,
+    "totalCapacityKV": 337878,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 13515119,
+    "registeredGasOilActual": 13533809,
+    "month": "2024-08"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2335,
+    "suppliedCount": 1464,
+    "totalCapacityKV": 480522,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4805220,
+    "registeredGasOilActual": 7135580,
+    "month": "2024-08"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 11601,
+    "suppliedCount": 11265,
+    "totalCapacityKV": 3214060,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 127198841,
+    "registeredGasOilActual": 128562400,
+    "month": "2024-08"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3305,
+    "suppliedCount": 2080,
+    "totalCapacityKV": 764552,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 11342300,
+    "registeredGasOilActual": 18000542,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1862,
+    "suppliedCount": 1838,
+    "totalCapacityKV": 421175,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 10522010,
+    "registeredGasOilActual": 10679200,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2539,
+    "suppliedCount": 2478,
+    "totalCapacityKV": 705325,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 17152375,
+    "registeredGasOilActual": 17633125,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1415,
+    "suppliedCount": 1136,
+    "totalCapacityKV": 277053,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 6927020,
+    "registeredGasOilActual": 7783625,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1252,
+    "suppliedCount": 1077,
+    "totalCapacityKV": 22412,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 6502960,
+    "registeredGasOilActual": 6324900,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2104,
+    "suppliedCount": 2045,
+    "totalCapacityKV": 480000,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 10362800,
+    "registeredGasOilActual": 12000000,
+    "month": "2024-10"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1430,
+    "suppliedCount": 1323,
+    "totalCapacityKV": 313834,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 7516950,
+    "registeredGasOilActual": 7845850,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 668,
+    "suppliedCount": 660,
+    "totalCapacityKV": 164508,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 4112724,
+    "registeredGasOilActual": 4143750,
+    "month": "2024-10"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1260,
+    "suppliedCount": 1239,
+    "totalCapacityKV": 355052,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 8876300,
+    "registeredGasOilActual": 8977300,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 387,
+    "suppliedCount": 370,
+    "totalCapacityKV": 111142,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 2778545,
+    "registeredGasOilActual": 2915750,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1461,
+    "suppliedCount": 1426,
+    "totalCapacityKV": 315753,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 7893835,
+    "registeredGasOilActual": 7987475,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 906,
+    "suppliedCount": 603,
+    "totalCapacityKV": 164388,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 4109709,
+    "registeredGasOilActual": 6367675,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 971,
+    "suppliedCount": 940,
+    "totalCapacityKV": 259443,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 6486067,
+    "registeredGasOilActual": 6857025,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2386,
+    "suppliedCount": 1418,
+    "totalCapacityKV": 466681,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4666810,
+    "registeredGasOilActual": 7150680,
+    "month": "2024-10"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 12259,
+    "suppliedCount": 12048,
+    "totalCapacityKV": 3444575,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 85524210,
+    "registeredGasOilActual": 86114375,
+    "month": "2024-10"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3345,
+    "suppliedCount": 1779,
+    "totalCapacityKV": 770697,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 9571830,
+    "registeredGasOilActual": 18683975,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1854,
+    "suppliedCount": 1836,
+    "totalCapacityKV": 642044,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 10508610,
+    "registeredGasOilActual": 10647075,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2539,
+    "suppliedCount": 2376,
+    "totalCapacityKV": 704941,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 16743150,
+    "registeredGasOilActual": 17623525,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1421,
+    "suppliedCount": 1125,
+    "totalCapacityKV": 278260,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 6940605,
+    "registeredGasOilActual": 7783625,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1257,
+    "suppliedCount": 1072,
+    "totalCapacityKV": 253276,
+    "allocatedQuantity": 0,
+    "totalSuppliedActualLiters": 4188816,
+    "registeredGasOilActual": 6331900,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2103,
+    "suppliedCount": 2062,
+    "totalCapacityKV": 480000,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 11986393,
+    "registeredGasOilActual": 12000000,
+    "month": "2024-11"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1435,
+    "suppliedCount": 1330,
+    "totalCapacityKV": 315674,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 6884810,
+    "registeredGasOilActual": 7561335,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 666,
+    "suppliedCount": 654,
+    "totalCapacityKV": 165750,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 4084890,
+    "registeredGasOilActual": 4143750,
+    "month": "2024-11"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1260,
+    "suppliedCount": 1250,
+    "totalCapacityKV": 358428,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 8960700,
+    "registeredGasOilActual": 8987050,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 386,
+    "suppliedCount": 362,
+    "totalCapacityKV": 1091329,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 2728320,
+    "registeredGasOilActual": 2914700,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1466,
+    "suppliedCount": 1436,
+    "totalCapacityKV": 319420,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 7985499,
+    "registeredGasOilActual": 8089100,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 913,
+    "suppliedCount": 652,
+    "totalCapacityKV": 182267,
+    "allocatedQuantity": 28,
+    "totalSuppliedActualLiters": 4556663,
+    "registeredGasOilActual": 6412675,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 954,
+    "suppliedCount": 904,
+    "totalCapacityKV": 252191,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 6304770,
+    "registeredGasOilActual": 6847660,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2395,
+    "suppliedCount": 1540,
+    "totalCapacityKV": 503971,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 2519855,
+    "registeredGasOilActual": 3589840,
+    "month": "2024-11"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 12319,
+    "suppliedCount": 12049,
+    "totalCapacityKV": 3476710,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 85903808,
+    "registeredGasOilActual": 86917750,
+    "month": "2024-11"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 2962,
+    "suppliedCount": 2868,
+    "totalCapacityKV": 683767,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 12344445,
+    "registeredGasOilActual": 12705725,
+    "month": "2024-05"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1731,
+    "suppliedCount": 1703,
+    "totalCapacityKV": 389840,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 7796782,
+    "registeredGasOilActual": 8027255,
+    "month": "2024-05"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2492,
+    "suppliedCount": 2295,
+    "totalCapacityKV": 691705,
+    "allocatedQuantity": 0,
+    "totalSuppliedActualLiters": 12786810,
+    "registeredGasOilActual": 13679040,
+    "month": "2024-05"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1390,
+    "suppliedCount": 1107,
+    "totalCapacityKV": 260744,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 5215200,
+    "registeredGasOilActual": 6226900,
+    "month": "2024-05"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1135,
+    "suppliedCount": 885,
+    "totalCapacityKV": 191853,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 3837055,
+    "registeredGasOilActual": 4726800,
+    "month": "2024-05"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 1920,
+    "suppliedCount": 1860,
+    "totalCapacityKV": 427221,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 7251290,
+    "registeredGasOilActual": 8544420,
+    "month": "2024-05"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1419,
+    "suppliedCount": 1213,
+    "totalCapacityKV": 312594,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 5602742,
+    "registeredGasOilActual": 6251880,
+    "month": "2024-05"
+  },
+  {
+    "province": "الديوانية",
+    "registeredCount": 668,
+    "suppliedCount": 641,
+    "totalCapacityKV": 159768,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 3195360,
+    "registeredGasOilActual": 3315100,
+    "month": "2024-05"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1240,
+    "suppliedCount": 1195,
+    "totalCapacityKV": 332328,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6646560,
+    "registeredGasOilActual": 6821200,
+    "month": "2024-05"
+  },
+  {
+    "province": "المثنى",
+    "registeredCount": 341,
+    "suppliedCount": 268,
+    "totalCapacityKV": 794905,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 1589810,
+    "registeredGasOilActual": 2036540,
+    "month": "2024-05"
+  },
+  {
+    "province": "بابل",
+    "registeredCount": 1429,
+    "suppliedCount": 1154,
+    "totalCapacityKV": 261916,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 5238325,
+    "registeredGasOilActual": 6289280,
+    "month": "2024-05"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 812,
+    "suppliedCount": 338,
+    "totalCapacityKV": 9204275,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 1840855,
+    "registeredGasOilActual": 4519080,
+    "month": "2024-05"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 799,
+    "suppliedCount": 751,
+    "totalCapacityKV": 232739,
+    "allocatedQuantity": 15,
+    "totalSuppliedActualLiters": 3491080,
+    "registeredGasOilActual": 3674145,
+    "month": "2024-05"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2297,
+    "suppliedCount": 922,
+    "totalCapacityKV": 306082,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 1530410,
+    "registeredGasOilActual": 3491100,
+    "month": "2024-05"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 10516,
+    "suppliedCount": 9257,
+    "totalCapacityKV": 2815985,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 53204770,
+    "registeredGasOilActual": 56319700,
+    "month": "2024-05"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3303,
+    "suppliedCount": 3275,
+    "totalCapacityKV": 766182,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 29666750,
+    "registeredGasOilActual": 29722750,
+    "month": "2024-09"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1828,
+    "suppliedCount": 1569,
+    "totalCapacityKV": 343322,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 13732835,
+    "registeredGasOilActual": 16766460,
+    "month": "2024-09"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2534,
+    "suppliedCount": 2456,
+    "totalCapacityKV": 704613,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 27111195,
+    "registeredGasOilActual": 28184520,
+    "month": "2024-09"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1415,
+    "suppliedCount": 1133,
+    "totalCapacityKV": 277164,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 11048430,
+    "registeredGasOilActual": 12453800,
+    "month": "2024-09"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1241,
+    "suppliedCount": 1129,
+    "totalCapacityKV": 222833,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 8913326,
+    "registeredGasOilActual": 10074200,
+    "month": "2024-09"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 1988,
+    "suppliedCount": 1955,
+    "totalCapacityKV": 467422,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 16877720,
+    "registeredGasOilActual": 1869880,
+    "month": "2024-09"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1429,
+    "suppliedCount": 1333,
+    "totalCapacityKV": 313834,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 12084160,
+    "registeredGasOilActual": 12553360,
+    "month": "2024-09"
+  },
+  {
+    "province": "الديوانية",
+    "registeredCount": 668,
+    "suppliedCount": 655,
+    "totalCapacityKV": 163409,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 6536335,
+    "registeredGasOilActual": 6630000,
+    "month": "2024-09"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1260,
+    "suppliedCount": 1249,
+    "totalCapacityKV": 356646,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 14265840,
+    "registeredGasOilActual": 14363680,
+    "month": "2024-09"
+  },
+  {
+    "province": "المثنى",
+    "registeredCount": 380,
+    "suppliedCount": 367,
+    "totalCapacityKV": 111332,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 4453270,
+    "registeredGasOilActual": 4556280,
+    "month": "2024-09"
+  },
+  {
+    "province": "بابل",
+    "registeredCount": 1462,
+    "suppliedCount": 1431,
+    "totalCapacityKV": 320379,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 12617016,
+    "registeredGasOilActual": 12815160,
+    "month": "2024-09"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 902,
+    "suppliedCount": 878,
+    "totalCapacityKV": 215763,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 8630510,
+    "registeredGasOilActual": 10082680,
+    "month": "2024-09"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1129,
+    "suppliedCount": 1129,
+    "totalCapacityKV": 340183,
+    "allocatedQuantity": 40,
+    "totalSuppliedActualLiters": 13607337,
+    "registeredGasOilActual": 13612777,
+    "month": "2024-09"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2386,
+    "suppliedCount": 1515,
+    "totalCapacityKV": 495931,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4959310,
+    "registeredGasOilActual": 7143830,
+    "month": "2024-09"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 0,
+    "suppliedCount": 0,
+    "totalCapacityKV": 0,
+    "allocatedQuantity": 0,
+    "totalSuppliedActualLiters": 0,
+    "registeredGasOilActual": 0,
+    "month": "2024-09"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 2982,
+    "suppliedCount": 2926,
+    "totalCapacityKV": 689892,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 16140035,
+    "registeredGasOilActual": 16842160,
+    "month": "2024-06"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1746,
+    "suppliedCount": 1717,
+    "totalCapacityKV": 396149,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 9874255,
+    "registeredGasOilActual": 10040350,
+    "month": "2024-06"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2522,
+    "suppliedCount": 2349,
+    "totalCapacityKV": 701608,
+    "allocatedQuantity": 0,
+    "totalSuppliedActualLiters": 17309920,
+    "registeredGasOilActual": 16591335,
+    "month": "2024-06"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1390,
+    "suppliedCount": 1109,
+    "totalCapacityKV": 267926,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 6678695,
+    "registeredGasOilActual": 7783625,
+    "month": "2024-06"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1166,
+    "suppliedCount": 999,
+    "totalCapacityKV": 239731,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 213558,
+    "registeredGasOilActual": 5993275,
+    "month": "2024-06"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 1920,
+    "suppliedCount": 1875,
+    "totalCapacityKV": 427221,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 10542817,
+    "registeredGasOilActual": 10680525,
+    "month": "2024-06"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1422,
+    "suppliedCount": 1271,
+    "totalCapacityKV": 312509,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 7275250,
+    "registeredGasOilActual": 7812725,
+    "month": "2024-06"
+  },
+  {
+    "province": "الديوانية",
+    "registeredCount": 668,
+    "suppliedCount": 650,
+    "totalCapacityKV": 163523,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 4069750,
+    "registeredGasOilActual": 4143875,
+    "month": "2024-06"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1240,
+    "suppliedCount": 1213,
+    "totalCapacityKV": 337122,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 8428050,
+    "registeredGasOilActual": 8543600,
+    "month": "2024-06"
+  },
+  {
+    "province": "المثنى",
+    "registeredCount": 343,
+    "suppliedCount": 318,
+    "totalCapacityKV": 95158,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 2378955,
+    "registeredGasOilActual": 2558325,
+    "month": "2024-06"
+  },
+  {
+    "province": "بابل",
+    "registeredCount": 1428,
+    "suppliedCount": 1357,
+    "totalCapacityKV": 303877,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 7596945,
+    "registeredGasOilActual": 7870975,
+    "month": "2024-06"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 842,
+    "suppliedCount": 517,
+    "totalCapacityKV": 138976,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 3474408,
+    "registeredGasOilActual": 5961350,
+    "month": "2024-06"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 942,
+    "suppliedCount": 942,
+    "totalCapacityKV": 283615,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 7090365,
+    "registeredGasOilActual": 7094430,
+    "month": "2024-06"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2307,
+    "suppliedCount": 1065,
+    "totalCapacityKV": 352912,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 1764560,
+    "registeredGasOilActual": 3498350,
+    "month": "2024-06"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 10839,
+    "suppliedCount": 10079,
+    "totalCapacityKV": 2984050,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 72103715,
+    "registeredGasOilActual": 74601250,
+    "month": "2024-06"
+  },
+  {
+    "province": "المحرر/ طارق ناجي",
+    "registeredCount": 0,
+    "suppliedCount": 0,
+    "totalCapacityKV": 0,
+    "allocatedQuantity": 0,
+    "totalSuppliedActualLiters": 0,
+    "registeredGasOilActual": 0,
+    "month": "2024-06"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3269,
+    "suppliedCount": 3242,
+    "totalCapacityKV": 757584,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 7273790,
+    "registeredGasOilActual": 7456040,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1862,
+    "suppliedCount": 1836,
+    "totalCapacityKV": 423039,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4228181,
+    "registeredGasOilActual": 4271580,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2586,
+    "suppliedCount": 2412,
+    "totalCapacityKV": 716027,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 7160270,
+    "registeredGasOilActual": 6771280,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1424,
+    "suppliedCount": 1136,
+    "totalCapacityKV": 281431,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2798305,
+    "registeredGasOilActual": 3113450,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1263,
+    "suppliedCount": 1016,
+    "totalCapacityKV": 213499,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2134986,
+    "registeredGasOilActual": 2531270,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2089,
+    "suppliedCount": 2061,
+    "totalCapacityKV": 480000,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4674295,
+    "registeredGasOilActual": 4800000,
+    "month": "2024-12"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1435,
+    "suppliedCount": 1302,
+    "totalCapacityKV": 315884,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2977915,
+    "registeredGasOilActual": 3158840,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 664,
+    "suppliedCount": 635,
+    "totalCapacityKV": 159591,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 1595917,
+    "registeredGasOilActual": 1657500,
+    "month": "2024-12"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1260,
+    "suppliedCount": 1232,
+    "totalCapacityKV": 354385,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3543850,
+    "registeredGasOilActual": 3594820,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 386,
+    "suppliedCount": 298,
+    "totalCapacityKV": 88930,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 889300,
+    "registeredGasOilActual": 1178360,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1472,
+    "suppliedCount": 1245,
+    "totalCapacityKV": 282282,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2822822,
+    "registeredGasOilActual": 3354570,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 897,
+    "suppliedCount": 594,
+    "totalCapacityKV": 166582,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 832910,
+    "registeredGasOilActual": 1250260,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 875,
+    "suppliedCount": 869,
+    "totalCapacityKV": 260559,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 1302796,
+    "registeredGasOilActual": 1310156,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2496,
+    "suppliedCount": 1488,
+    "totalCapacityKV": 489276,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 2446380,
+    "registeredGasOilActual": 3553230,
+    "month": "2024-12"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 12653,
+    "suppliedCount": 11969,
+    "totalCapacityKV": 3538968,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 34221247,
+    "registeredGasOilActual": 35389680,
+    "month": "2024-12"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3309,
+    "suppliedCount": 3268,
+    "totalCapacityKV": 752982,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 14623446,
+    "registeredGasOilActual": 14729400,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1975,
+    "suppliedCount": 1953,
+    "totalCapacityKV": 42667,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4250590,
+    "registeredGasOilActual": 4297780,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2621,
+    "suppliedCount": 2395,
+    "totalCapacityKV": 693534,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 13422138,
+    "registeredGasOilActual": 13870680,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1425,
+    "suppliedCount": 1138,
+    "totalCapacityKV": 284266,
+    "allocatedQuantity": 30,
+    "totalSuppliedActualLiters": 8322320,
+    "registeredGasOilActual": 9340350,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1271,
+    "suppliedCount": 1050,
+    "totalCapacityKV": 209132,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 4182629,
+    "registeredGasOilActual": 4953100,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2109,
+    "suppliedCount": 2091,
+    "totalCapacityKV": 488428,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 9125050,
+    "registeredGasOilActual": 9768560,
+    "month": "2024-01"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1440,
+    "suppliedCount": 1352,
+    "totalCapacityKV": 320669,
+    "allocatedQuantity": 30,
+    "totalSuppliedActualLiters": 9258519,
+    "registeredGasOilActual": 9620070,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 665,
+    "suppliedCount": 656,
+    "totalCapacityKV": 163855,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 3277100,
+    "registeredGasOilActual": 3315000,
+    "month": "2024-01"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1297,
+    "suppliedCount": 1281,
+    "totalCapacityKV": 372639,
+    "allocatedQuantity": 30,
+    "totalSuppliedActualLiters": 11163170,
+    "registeredGasOilActual": 11380920,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 407,
+    "suppliedCount": 361,
+    "totalCapacityKV": 105653,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 2113054,
+    "registeredGasOilActual": 2418260,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1483,
+    "suppliedCount": 724,
+    "totalCapacityKV": 682436,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6824356,
+    "registeredGasOilActual": 6937540,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 897,
+    "suppliedCount": 820,
+    "totalCapacityKV": 407612,
+    "allocatedQuantity": 15,
+    "totalSuppliedActualLiters": 3180436,
+    "registeredGasOilActual": 3751905,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 914,
+    "suppliedCount": 914,
+    "totalCapacityKV": 516003,
+    "allocatedQuantity": 15,
+    "totalSuppliedActualLiters": 3840955,
+    "registeredGasOilActual": 3840955,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2516,
+    "suppliedCount": 1468,
+    "totalCapacityKV": 478881,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 2394405,
+    "registeredGasOilActual": 3599230,
+    "month": "2024-01"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 13040,
+    "suppliedCount": 12851,
+    "totalCapacityKV": 3728020,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 73728641,
+    "registeredGasOilActual": 74560400,
+    "month": "2024-01"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3571,
+    "suppliedCount": 3547,
+    "totalCapacityKV": 824716,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 36715695,
+    "registeredGasOilActual": 37112220,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1975,
+    "suppliedCount": 1971,
+    "totalCapacityKV": 453095,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 20389220,
+    "registeredGasOilActual": 20401650,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2673,
+    "suppliedCount": 2513,
+    "totalCapacityKV": 751905,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 32246595,
+    "registeredGasOilActual": 33835725,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1155,
+    "suppliedCount": 1155,
+    "totalCapacityKV": 311267,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 14006725,
+    "registeredGasOilActual": 15900525,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1381,
+    "suppliedCount": 1194,
+    "totalCapacityKV": 246244,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 11080985,
+    "registeredGasOilActual": 11345940,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2125,
+    "suppliedCount": 1967,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 24021460,
+    "registeredGasOilActual": 24255000,
+    "month": "2025-08"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1479,
+    "suppliedCount": 1379,
+    "totalCapacityKV": 330929,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 14368005,
+    "registeredGasOilActual": 14891805,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 782,
+    "suppliedCount": 706,
+    "totalCapacityKV": 215260,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 9707175,
+    "registeredGasOilActual": 9686721,
+    "month": "2025-08"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1593,
+    "suppliedCount": 1584,
+    "totalCapacityKV": 527854,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 23753430,
+    "registeredGasOilActual": 23779935,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 578,
+    "suppliedCount": 552,
+    "totalCapacityKV": 139957,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 6298065,
+    "registeredGasOilActual": 6300540,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1558,
+    "suppliedCount": 1550,
+    "totalCapacityKV": 377513,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 16988110,
+    "registeredGasOilActual": 17130735,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 936,
+    "suppliedCount": 923,
+    "totalCapacityKV": 255854,
+    "allocatedQuantity": 30,
+    "totalSuppliedActualLiters": 7675627,
+    "registeredGasOilActual": 7977810,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1337,
+    "suppliedCount": 1165,
+    "totalCapacityKV": 351255,
+    "allocatedQuantity": 0,
+    "totalSuppliedActualLiters": 15961140,
+    "registeredGasOilActual": 17391615,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2486,
+    "suppliedCount": 1929,
+    "totalCapacityKV": 629261,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 12585215,
+    "registeredGasOilActual": 14338680,
+    "month": "2025-08"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 14057,
+    "suppliedCount": 13903,
+    "totalCapacityKV": 4017400,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 179099965,
+    "registeredGasOilActual": 180783000,
+    "month": "2025-08"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3487,
+    "suppliedCount": 3414,
+    "totalCapacityKV": 803972,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 7727980,
+    "registeredGasOilActual": 8039720,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1938,
+    "suppliedCount": 1898,
+    "totalCapacityKV": 436165,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4361650,
+    "registeredGasOilActual": 4411040,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2656,
+    "suppliedCount": 2452,
+    "totalCapacityKV": 747982,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 7024850,
+    "registeredGasOilActual": 7479820,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1150,
+    "suppliedCount": 1141,
+    "totalCapacityKV": 303897,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3025910,
+    "registeredGasOilActual": 3233450,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1310,
+    "suppliedCount": 1111,
+    "totalCapacityKV": 232762,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2327622,
+    "registeredGasOilActual": 2515260,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2118,
+    "suppliedCount": 2055,
+    "totalCapacityKV": 490000,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4842380,
+    "registeredGasOilActual": 4900000,
+    "month": "2025-05"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1450,
+    "suppliedCount": 1324,
+    "totalCapacityKV": 324944,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3047659,
+    "registeredGasOilActual": 3249440,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 662,
+    "suppliedCount": 647,
+    "totalCapacityKV": 163359,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 1633592,
+    "registeredGasOilActual": 1657500,
+    "month": "2025-05"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1335,
+    "suppliedCount": 1293,
+    "totalCapacityKV": 407797,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4077970,
+    "registeredGasOilActual": 4165690,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 465,
+    "suppliedCount": 399,
+    "totalCapacityKV": 109323,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 1093232,
+    "registeredGasOilActual": 1142580,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1515,
+    "suppliedCount": 1404,
+    "totalCapacityKV": 44749,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3447491,
+    "registeredGasOilActual": 3662270,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 912,
+    "suppliedCount": 618,
+    "totalCapacityKV": 171454,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 1714535,
+    "registeredGasOilActual": 2537120,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1049,
+    "suppliedCount": 1038,
+    "totalCapacityKV": 312643,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3126434,
+    "registeredGasOilActual": 3165834,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2567,
+    "suppliedCount": 1539,
+    "totalCapacityKV": 511816,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 2559178,
+    "registeredGasOilActual": 3684890,
+    "month": "2025-05"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 13671,
+    "suppliedCount": 13226,
+    "totalCapacityKV": 3902084,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 38410163,
+    "registeredGasOilActual": 39020840,
+    "month": "2025-05"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3571,
+    "suppliedCount": 3549,
+    "totalCapacityKV": 824716,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 36765925,
+    "registeredGasOilActual": 37112220,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1966,
+    "suppliedCount": 1962,
+    "totalCapacityKV": 448931,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 20201895,
+    "registeredGasOilActual": 20272545,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2675,
+    "suppliedCount": 2515,
+    "totalCapacityKV": 752453,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 32294250,
+    "registeredGasOilActual": 33860385,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1152,
+    "suppliedCount": 1152,
+    "totalCapacityKV": 310767,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 13984496,
+    "registeredGasOilActual": 15900525,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1381,
+    "suppliedCount": 1091,
+    "totalCapacityKV": 199921,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 8996450,
+    "registeredGasOilActual": 11345940,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2132,
+    "suppliedCount": 1977,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 20129510,
+    "registeredGasOilActual": 24255000,
+    "month": "2025-09"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1479,
+    "suppliedCount": 1382,
+    "totalCapacityKV": 330929,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 14403064,
+    "registeredGasOilActual": 14891805,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 784,
+    "suppliedCount": 725,
+    "totalCapacityKV": 215715,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 9660266,
+    "registeredGasOilActual": 9709425,
+    "month": "2025-09"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1601,
+    "suppliedCount": 1592,
+    "totalCapacityKV": 531239,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 23905770,
+    "registeredGasOilActual": 23965740,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 578,
+    "suppliedCount": 549,
+    "totalCapacityKV": 137215,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 6174675,
+    "registeredGasOilActual": 6201225,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1556,
+    "suppliedCount": 1549,
+    "totalCapacityKV": 376586,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 16946410,
+    "registeredGasOilActual": 16968960,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 930,
+    "suppliedCount": 916,
+    "totalCapacityKV": 254553,
+    "allocatedQuantity": 30,
+    "totalSuppliedActualLiters": 7636585,
+    "registeredGasOilActual": 7959810,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1337,
+    "suppliedCount": 1170,
+    "totalCapacityKV": 352829,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 15762005,
+    "registeredGasOilActual": 17391615,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2544,
+    "suppliedCount": 1947,
+    "totalCapacityKV": 634318,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 12686364,
+    "registeredGasOilActual": 14744340,
+    "month": "2025-09"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 14062,
+    "suppliedCount": 13902,
+    "totalCapacityKV": 3996908,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 178487940,
+    "registeredGasOilActual": 179860860,
+    "month": "2025-09"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3571,
+    "suppliedCount": 3214,
+    "totalCapacityKV": 824716,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 18353200,
+    "registeredGasOilActual": 20617900,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1976,
+    "suppliedCount": 1972,
+    "totalCapacityKV": 448088,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 11176568,
+    "registeredGasOilActual": 11208175,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2676,
+    "suppliedCount": 2508,
+    "totalCapacityKV": 752700,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 17890175,
+    "registeredGasOilActual": 18817500,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1144,
+    "suppliedCount": 1144,
+    "totalCapacityKV": 309422,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 7734710,
+    "registeredGasOilActual": 8833625,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1381,
+    "suppliedCount": 1178,
+    "totalCapacityKV": 234299,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 5857475,
+    "registeredGasOilActual": 6303300,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2132,
+    "suppliedCount": 1955,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 12293770,
+    "registeredGasOilActual": 13475000,
+    "month": "2025-10"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1479,
+    "suppliedCount": 1375,
+    "totalCapacityKV": 330929,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 7973930,
+    "registeredGasOilActual": 8273225,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 784,
+    "suppliedCount": 728,
+    "totalCapacityKV": 213469,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 5346736,
+    "registeredGasOilActual": 5394125,
+    "month": "2025-10"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1604,
+    "suppliedCount": 1512,
+    "totalCapacityKV": 509748,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 12743700,
+    "registeredGasOilActual": 13352250,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 578,
+    "suppliedCount": 546,
+    "totalCapacityKV": 136782,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 3419532,
+    "registeredGasOilActual": 3433900,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1556,
+    "suppliedCount": 1543,
+    "totalCapacityKV": 374377,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 9359437,
+    "registeredGasOilActual": 9429200,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 929,
+    "suppliedCount": 688,
+    "totalCapacityKV": 191133,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 4778313,
+    "registeredGasOilActual": 6625675,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1340,
+    "suppliedCount": 1151,
+    "totalCapacityKV": 343281,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 8526224,
+    "registeredGasOilActual": 9739665,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2527,
+    "suppliedCount": 1730,
+    "totalCapacityKV": 573423,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 2867116,
+    "registeredGasOilActual": 3662960,
+    "month": "2025-10"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 14063,
+    "suppliedCount": 13712,
+    "totalCapacityKV": 3984918,
+    "allocatedQuantity": 25,
+    "totalSuppliedActualLiters": 96889820,
+    "registeredGasOilActual": 99622950,
+    "month": "2025-10"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3571,
+    "suppliedCount": 3516,
+    "totalCapacityKV": 824716,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 7943640,
+    "registeredGasOilActual": 8247160,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1982,
+    "suppliedCount": 1969,
+    "totalCapacityKV": 442834,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2428334,
+    "registeredGasOilActual": 4453820,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2677,
+    "suppliedCount": 2494,
+    "totalCapacityKV": 752725,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 7136450,
+    "registeredGasOilActual": 7527250,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1133,
+    "suppliedCount": 1133,
+    "totalCapacityKV": 308026,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3077210,
+    "registeredGasOilActual": 3433450,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1381,
+    "suppliedCount": 1111,
+    "totalCapacityKV": 223849,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2238490,
+    "registeredGasOilActual": 2521320,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2132,
+    "suppliedCount": 1958,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4896670,
+    "registeredGasOilActual": 5390000,
+    "month": "2025-11"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1479,
+    "suppliedCount": 1311,
+    "totalCapacityKV": 330929,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3065610,
+    "registeredGasOilActual": 3309290,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 784,
+    "suppliedCount": 692,
+    "totalCapacityKV": 208082,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2080823,
+    "registeredGasOilActual": 2157650,
+    "month": "2025-11"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1607,
+    "suppliedCount": 1488,
+    "totalCapacityKV": 502489,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 5024890,
+    "registeredGasOilActual": 5348640,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 578,
+    "suppliedCount": 164,
+    "totalCapacityKV": 129601,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 1290601,
+    "registeredGasOilActual": 2596230,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1556,
+    "suppliedCount": 1458,
+    "totalCapacityKV": 358282,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3582820,
+    "registeredGasOilActual": 3771680,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 929,
+    "suppliedCount": 543,
+    "totalCapacityKV": 151962,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 159617,
+    "registeredGasOilActual": 2650270,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1174,
+    "suppliedCount": 995,
+    "totalCapacityKV": 283584,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2827713,
+    "registeredGasOilActual": 3498530,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2418,
+    "suppliedCount": 485,
+    "totalCapacityKV": 169522,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 847608,
+    "registeredGasOilActual": 3473960,
+    "month": "2025-11"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 14062,
+    "suppliedCount": 13479,
+    "totalCapacityKV": 3923173,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 382558398,
+    "registeredGasOilActual": 39231730,
+    "month": "2025-11"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3571,
+    "suppliedCount": 3535,
+    "totalCapacityKV": 824236,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 36550115,
+    "registeredGasOilActual": 37090620,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1971,
+    "suppliedCount": 1966,
+    "totalCapacityKV": 451137,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 20301145,
+    "registeredGasOilActual": 20344955,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2670,
+    "suppliedCount": 2510,
+    "totalCapacityKV": 751504,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 32246595,
+    "registeredGasOilActual": 33817680,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1155,
+    "suppliedCount": 1155,
+    "totalCapacityKV": 353345,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 13995485,
+    "registeredGasOilActual": 15900525,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1381,
+    "suppliedCount": 1190,
+    "totalCapacityKV": 245591,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 11051610,
+    "registeredGasOilActual": 11345940,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2125,
+    "suppliedCount": 1964,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 19011005,
+    "registeredGasOilActual": 24255000,
+    "month": "2025-07"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1475,
+    "suppliedCount": 1372,
+    "totalCapacityKV": 330259,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 14309804,
+    "registeredGasOilActual": 14861655,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 775,
+    "suppliedCount": 606,
+    "totalCapacityKV": 215715,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 9637607,
+    "registeredGasOilActual": 9707175,
+    "month": "2025-07"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1522,
+    "suppliedCount": 1505,
+    "totalCapacityKV": 500288,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 22512960,
+    "registeredGasOilActual": 22796010,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 572,
+    "suppliedCount": 546,
+    "totalCapacityKV": 139233,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 6265485,
+    "registeredGasOilActual": 6300540,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1563,
+    "suppliedCount": 1548,
+    "totalCapacityKV": 377288,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 16977960,
+    "registeredGasOilActual": 17088075,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 935,
+    "suppliedCount": 921,
+    "totalCapacityKV": 257073,
+    "allocatedQuantity": 30,
+    "totalSuppliedActualLiters": 7712180,
+    "registeredGasOilActual": 7948110,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1321,
+    "suppliedCount": 1201,
+    "totalCapacityKV": 350904,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 15790660,
+    "registeredGasOilActual": 17292375,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2530,
+    "suppliedCount": 1900,
+    "totalCapacityKV": 622341,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 12446820,
+    "registeredGasOilActual": 14622840,
+    "month": "2025-07"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 13950,
+    "suppliedCount": 13862,
+    "totalCapacityKV": 4070312,
+    "allocatedQuantity": 45,
+    "totalSuppliedActualLiters": 179858690,
+    "registeredGasOilActual": 183164040,
+    "month": "2025-07"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3518,
+    "suppliedCount": 3082,
+    "totalCapacityKV": 810727,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 14981935,
+    "registeredGasOilActual": 16214540,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1925,
+    "suppliedCount": 1910,
+    "totalCapacityKV": 439929,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 8798562,
+    "registeredGasOilActual": 8852220,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2656,
+    "suppliedCount": 2471,
+    "totalCapacityKV": 749137,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 14180920,
+    "registeredGasOilActual": 14982740,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1150,
+    "suppliedCount": 1149,
+    "totalCapacityKV": 309178,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6181699,
+    "registeredGasOilActual": 6466900,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1368,
+    "suppliedCount": 1154,
+    "totalCapacityKV": 240051,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 4801020,
+    "registeredGasOilActual": 4882480,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2121,
+    "suppliedCount": 1963,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 0,
+    "totalSuppliedActualLiters": 12252668,
+    "registeredGasOilActual": 35035000,
+    "month": "2025-06"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1453,
+    "suppliedCount": 1353,
+    "totalCapacityKV": 329159,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6262955,
+    "registeredGasOilActual": 6583180,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 0,
+    "suppliedCount": 670,
+    "totalCapacityKV": 181564,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 3363944,
+    "registeredGasOilActual": 3631288,
+    "month": "2025-06"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1369,
+    "suppliedCount": 1354,
+    "totalCapacityKV": 436194,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 8723880,
+    "registeredGasOilActual": 8750380,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 525,
+    "suppliedCount": 486,
+    "totalCapacityKV": 128285,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 2565687,
+    "registeredGasOilActual": 2609060,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1552,
+    "suppliedCount": 1537,
+    "totalCapacityKV": 372877,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 7457545,
+    "registeredGasOilActual": 7607300,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 782,
+    "suppliedCount": 926,
+    "totalCapacityKV": 215107,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 4302141,
+    "registeredGasOilActual": 5160240,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1111,
+    "suppliedCount": 1108,
+    "totalCapacityKV": 329208,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6584152,
+    "registeredGasOilActual": 6637542,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2611,
+    "suppliedCount": 1705,
+    "totalCapacityKV": 561255,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 2806273,
+    "registeredGasOilActual": 3758865,
+    "month": "2025-06"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 13690,
+    "suppliedCount": 13416,
+    "totalCapacityKV": 3912305,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 77724086,
+    "registeredGasOilActual": 78246100,
+    "month": "2025-06"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3350,
+    "suppliedCount": 3273,
+    "totalCapacityKV": 773642,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 14675470,
+    "registeredGasOilActual": 14778980,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1886,
+    "suppliedCount": 1879,
+    "totalCapacityKV": 429910,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 8585771,
+    "registeredGasOilActual": 8632520,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2622,
+    "suppliedCount": 2443,
+    "totalCapacityKV": 724315,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 13681247,
+    "registeredGasOilActual": 14486300,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1429,
+    "suppliedCount": 1141,
+    "totalCapacityKV": 280333,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 5606660,
+    "registeredGasOilActual": 6226900,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1235,
+    "suppliedCount": 1079,
+    "totalCapacityKV": 229947,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 4598945,
+    "registeredGasOilActual": 5049660,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2112,
+    "suppliedCount": 2100,
+    "totalCapacityKV": 488856,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 9343393,
+    "registeredGasOilActual": 9777120,
+    "month": "2025-02"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1442,
+    "suppliedCount": 1350,
+    "totalCapacityKV": 322069,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6167359,
+    "registeredGasOilActual": 6441380,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 665,
+    "suppliedCount": 653,
+    "totalCapacityKV": 164223,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 3284452,
+    "registeredGasOilActual": 3315000,
+    "month": "2025-02"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1310,
+    "suppliedCount": 1295,
+    "totalCapacityKV": 392670,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 7853400,
+    "registeredGasOilActual": 7843560,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 409,
+    "suppliedCount": 369,
+    "totalCapacityKV": 107390,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 2147790,
+    "registeredGasOilActual": 2413380,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1474,
+    "suppliedCount": 1458,
+    "totalCapacityKV": 343809,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6876176,
+    "registeredGasOilActual": 6920340,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 900,
+    "suppliedCount": 467,
+    "totalCapacityKV": 128557,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 642786,
+    "registeredGasOilActual": 1253885,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 909,
+    "suppliedCount": 906,
+    "totalCapacityKV": 2700984,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2700984,
+    "registeredGasOilActual": 2710084,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2517,
+    "suppliedCount": 1193,
+    "totalCapacityKV": 402936,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 2014679,
+    "registeredGasOilActual": 3596955,
+    "month": "2025-02"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 13144,
+    "suppliedCount": 12888,
+    "totalCapacityKV": 3755642,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 73992079,
+    "registeredGasOilActual": 75112840,
+    "month": "2025-02"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3571,
+    "suppliedCount": 3460,
+    "totalCapacityKV": 824706,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 7957260,
+    "registeredGasOilActual": 8247160,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1990,
+    "suppliedCount": 1949,
+    "totalCapacityKV": 442018,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4419632,
+    "registeredGasOilActual": 4473560,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2677,
+    "suppliedCount": 2503,
+    "totalCapacityKV": 752675,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 7148100,
+    "registeredGasOilActual": 7526750,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1048,
+    "suppliedCount": 1048,
+    "totalCapacityKV": 289608,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2892090,
+    "registeredGasOilActual": 3533450,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1381,
+    "suppliedCount": 1055,
+    "totalCapacityKV": 252132,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2142000,
+    "registeredGasOilActual": 2521320,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2132,
+    "suppliedCount": 1959,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4883270,
+    "registeredGasOilActual": 5390000,
+    "month": "2025-12"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1479,
+    "suppliedCount": 1316,
+    "totalCapacityKV": 330929,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3096090,
+    "registeredGasOilActual": 3309290,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 784,
+    "suppliedCount": 653,
+    "totalCapacityKV": 204898,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2048980,
+    "registeredGasOilActual": 2157650,
+    "month": "2025-12"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1607,
+    "suppliedCount": 1458,
+    "totalCapacityKV": 491765,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4917650,
+    "registeredGasOilActual": 5349140,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 576,
+    "suppliedCount": 460,
+    "totalCapacityKV": 117006,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 1170062,
+    "registeredGasOilActual": 1316720,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1556,
+    "suppliedCount": 1416,
+    "totalCapacityKV": 326166,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3261665,
+    "registeredGasOilActual": 3771680,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 929,
+    "suppliedCount": 400,
+    "totalCapacityKV": 111201,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 1112013,
+    "registeredGasOilActual": 2650270,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1158,
+    "suppliedCount": 934,
+    "totalCapacityKV": 266032,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 0,
+    "registeredGasOilActual": 3473660,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2397,
+    "suppliedCount": 705,
+    "totalCapacityKV": 243691,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 1218455,
+    "registeredGasOilActual": 3439110,
+    "month": "2025-12"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 14062,
+    "suppliedCount": 13416,
+    "totalCapacityKV": 3912792,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 38080640,
+    "registeredGasOilActual": 39127920,
+    "month": "2025-12"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3556,
+    "suppliedCount": 3458,
+    "totalCapacityKV": 821681,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 7955480,
+    "registeredGasOilActual": 8216810,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1998,
+    "suppliedCount": 1975,
+    "totalCapacityKV": 443830,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4436220,
+    "registeredGasOilActual": 4493910,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2677,
+    "suppliedCount": 2502,
+    "totalCapacityKV": 752476,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 7146560,
+    "registeredGasOilActual": 7524760,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1097,
+    "suppliedCount": 1097,
+    "totalCapacityKV": 301299,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3010770,
+    "registeredGasOilActual": 3533450,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1381,
+    "suppliedCount": 1111,
+    "totalCapacityKV": 224956,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2249560,
+    "registeredGasOilActual": 2521320,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2132,
+    "suppliedCount": 1954,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 4897390,
+    "registeredGasOilActual": 5390000,
+    "month": "2025-01"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1479,
+    "suppliedCount": 1335,
+    "totalCapacityKV": 330929,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3130530,
+    "registeredGasOilActual": 3309290,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 784,
+    "suppliedCount": 665,
+    "totalCapacityKV": 208959,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 2089597,
+    "registeredGasOilActual": 2157650,
+    "month": "2025-01"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1610,
+    "suppliedCount": 1490,
+    "totalCapacityKV": 502504,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 5025040,
+    "registeredGasOilActual": 5354440,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 576,
+    "suppliedCount": 499,
+    "totalCapacityKV": 126166,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 1261666,
+    "registeredGasOilActual": 1321090,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1556,
+    "suppliedCount": 1416,
+    "totalCapacityKV": 364376,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3643765,
+    "registeredGasOilActual": 3771680,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 929,
+    "suppliedCount": 543,
+    "totalCapacityKV": 151814,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 1518136,
+    "registeredGasOilActual": 2650270,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1176,
+    "suppliedCount": 1125,
+    "totalCapacityKV": 338383,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 3381830,
+    "registeredGasOilActual": 3507850,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2397,
+    "suppliedCount": 858,
+    "totalCapacityKV": 295975,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 1479875,
+    "registeredGasOilActual": 3446660,
+    "month": "2025-01"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 14068,
+    "suppliedCount": 13611,
+    "totalCapacityKV": 3924656,
+    "allocatedQuantity": 10,
+    "totalSuppliedActualLiters": 38693558,
+    "registeredGasOilActual": 39246560,
+    "month": "2025-01"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3556,
+    "suppliedCount": 3447,
+    "totalCapacityKV": 821681,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 15751980,
+    "registeredGasOilActual": 16433620,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1965,
+    "suppliedCount": 1960,
+    "totalCapacityKV": 442428,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 8848555,
+    "registeredGasOilActual": 8874240,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2677,
+    "suppliedCount": 2470,
+    "totalCapacityKV": 741884,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 13944750,
+    "registeredGasOilActual": 14837680,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1100,
+    "suppliedCount": 1100,
+    "totalCapacityKV": 302451,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6047930,
+    "registeredGasOilActual": 7066900,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1381,
+    "suppliedCount": 1138,
+    "totalCapacityKV": 229037,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 4580740,
+    "registeredGasOilActual": 5042640,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2132,
+    "suppliedCount": 1964,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 9789520,
+    "registeredGasOilActual": 10780000,
+    "month": "2026-03"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1418,
+    "suppliedCount": 1363,
+    "totalCapacityKV": 335972,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6403235,
+    "registeredGasOilActual": 6719440,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 783,
+    "suppliedCount": 547,
+    "totalCapacityKV": 204839,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 4069787,
+    "registeredGasOilActual": 4315300,
+    "month": "2026-03"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1610,
+    "suppliedCount": 1515,
+    "totalCapacityKV": 511118,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 10222360,
+    "registeredGasOilActual": 10707280,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 575,
+    "suppliedCount": 480,
+    "totalCapacityKV": 119273,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 2385456,
+    "registeredGasOilActual": 2668940,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1555,
+    "suppliedCount": 1534,
+    "totalCapacityKV": 371900,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 7438010,
+    "registeredGasOilActual": 7547360,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 927,
+    "suppliedCount": 572,
+    "totalCapacityKV": 156325,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 3126299,
+    "registeredGasOilActual": 5165100,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1161,
+    "suppliedCount": 888,
+    "totalCapacityKV": 257540,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 5150795,
+    "registeredGasOilActual": 6971820,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2324,
+    "suppliedCount": 1064,
+    "totalCapacityKV": 363020,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 1815100,
+    "registeredGasOilActual": 3342535,
+    "month": "2026-03"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 14117,
+    "suppliedCount": 13431,
+    "totalCapacityKV": 3874335,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 75729931,
+    "registeredGasOilActual": 77486700,
+    "month": "2026-03"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3556,
+    "suppliedCount": 3412,
+    "totalCapacityKV": 821681,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 15627450,
+    "registeredGasOilActual": 16433620,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1975,
+    "suppliedCount": 1948,
+    "totalCapacityKV": 438485,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 8756412,
+    "registeredGasOilActual": 8900820,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2677,
+    "suppliedCount": 2500,
+    "totalCapacityKV": 750351,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 14288460,
+    "registeredGasOilActual": 15070020,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1101,
+    "suppliedCount": 1101,
+    "totalCapacityKV": 302651,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6051680,
+    "registeredGasOilActual": 7066900,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1381,
+    "suppliedCount": 1131,
+    "totalCapacityKV": 228632,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 4572640,
+    "registeredGasOilActual": 5042640,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2132,
+    "suppliedCount": 1957,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 9774765,
+    "registeredGasOilActual": 10780000,
+    "month": "2026-02"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1479,
+    "suppliedCount": 1343,
+    "totalCapacityKV": 330929,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6297495,
+    "registeredGasOilActual": 6618580,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 783,
+    "suppliedCount": 542,
+    "totalCapacityKV": 152088,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 3051763,
+    "registeredGasOilActual": 4315300,
+    "month": "2026-02"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1610,
+    "suppliedCount": 1516,
+    "totalCapacityKV": 510956,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 10219120,
+    "registeredGasOilActual": 10707280,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 574,
+    "suppliedCount": 478,
+    "totalCapacityKV": 119215,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 2384290,
+    "registeredGasOilActual": 2667520,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1556,
+    "suppliedCount": 1529,
+    "totalCapacityKV": 371612,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 7432240,
+    "registeredGasOilActual": 7547660,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 927,
+    "suppliedCount": 350,
+    "totalCapacityKV": 97146,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 1942910,
+    "registeredGasOilActual": 5165100,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1176,
+    "suppliedCount": 786,
+    "totalCapacityKV": 215010,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 4300200,
+    "registeredGasOilActual": 6993760,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2343,
+    "suppliedCount": 959,
+    "totalCapacityKV": 329761,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 1648804,
+    "registeredGasOilActual": 3368135,
+    "month": "2026-02"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 14097,
+    "suppliedCount": 13280,
+    "totalCapacityKV": 3896870,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 75057185,
+    "registeredGasOilActual": 77937400,
+    "month": "2026-02"
+  },
+  {
+    "province": "فرع نينوى",
+    "registeredCount": 3556,
+    "suppliedCount": 3454,
+    "totalCapacityKV": 821681,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 15884470,
+    "registeredGasOilActual": 16433620,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع صلاح الدين",
+    "registeredCount": 1978,
+    "suppliedCount": 1956,
+    "totalCapacityKV": 441304,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 8794775,
+    "registeredGasOilActual": 8906840,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع الانبار",
+    "registeredCount": 2677,
+    "suppliedCount": 2497,
+    "totalCapacityKV": 752521,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 14258160,
+    "registeredGasOilActual": 15050420,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع كركوك",
+    "registeredCount": 1105,
+    "suppliedCount": 1105,
+    "totalCapacityKV": 303090,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6060720,
+    "registeredGasOilActual": 7066900,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع واسط",
+    "registeredCount": 1381,
+    "suppliedCount": 1148,
+    "totalCapacityKV": 229950,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 2521320,
+    "registeredGasOilActual": 4598990,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع ديالى",
+    "registeredCount": 2132,
+    "suppliedCount": 1954,
+    "totalCapacityKV": 539000,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 9771110,
+    "registeredGasOilActual": 10780000,
+    "month": "2026-01"
+  },
+  {
+    "province": "كربلاء المقدسة",
+    "registeredCount": 1479,
+    "suppliedCount": 1357,
+    "totalCapacityKV": 330929,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 6338360,
+    "registeredGasOilActual": 6618580,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع الديوانية",
+    "registeredCount": 783,
+    "suppliedCount": 705,
+    "totalCapacityKV": 211547,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 4230359,
+    "registeredGasOilActual": 4315300,
+    "month": "2026-01"
+  },
+  {
+    "province": "النجف الاشرف",
+    "registeredCount": 1610,
+    "suppliedCount": 1523,
+    "totalCapacityKV": 511738,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 10234750,
+    "registeredGasOilActual": 10707280,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع المثنى",
+    "registeredCount": 574,
+    "suppliedCount": 538,
+    "totalCapacityKV": 132604,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 2652084,
+    "registeredGasOilActual": 2691985,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع بابل",
+    "registeredCount": 1556,
+    "suppliedCount": 1537,
+    "totalCapacityKV": 373686,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 7473720,
+    "registeredGasOilActual": 7546160,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع ميسان",
+    "registeredCount": 927,
+    "suppliedCount": 691,
+    "totalCapacityKV": 187260,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 3745195,
+    "registeredGasOilActual": 5165100,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع ذي قار",
+    "registeredCount": 1176,
+    "suppliedCount": 854,
+    "totalCapacityKV": 251550,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 5030989,
+    "registeredGasOilActual": 7015700,
+    "month": "2026-01"
+  },
+  {
+    "province": "فرع البصرة",
+    "registeredCount": 2371,
+    "suppliedCount": 872,
+    "totalCapacityKV": 301990,
+    "allocatedQuantity": 5,
+    "totalSuppliedActualLiters": 1509950,
+    "registeredGasOilActual": 3402685,
+    "month": "2026-01"
+  },
+  {
+    "province": "هيأة توزيع بغداد",
+    "registeredCount": 14081,
+    "suppliedCount": 13695,
+    "totalCapacityKV": 3918586,
+    "allocatedQuantity": 20,
+    "totalSuppliedActualLiters": 76967917,
+    "registeredGasOilActual": 78371720,
+    "month": "2026-01"
+  }
+]

@@ -2,23 +2,25 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { logActivityEvent } from '@/lib/activityLog';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc, query, where, getDocs, writeBatch } from 'firebase/firestore';
-import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown, ArrowRight, Building2, Fuel, Gauge, CheckCircle2 } from 'lucide-react';
+import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown, ArrowRight, Building2, Fuel, Gauge, CheckCircle2, Sparkles, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 import { PROVINCIAL_BRANCHES, extractBranchFromWorkplace, isCoordinationDepartment } from '@/lib/departments';
 import TableControlToolbar from '@/components/TableControlToolbar';
+import GeneratorsInfographicModal from './GeneratorsInfographicModal';
+import seedGenerators from '@/data/generators_seed.json';
 
 const GENERATORS_FIELDS: XlsxField[] = [
-  { name: 'province', label: 'الفروع / المحافظة', aliases: ['الفرع', 'المحافظة', 'الفروع'] },
-  { name: 'registeredCount', label: 'عدد المولدات المسجلة', type: 'number', total: true, aliases: ['المسجلة'] },
-  { name: 'suppliedCount', label: 'عدد المولدات المجهزة', type: 'number', total: true, aliases: ['المجهزة'] },
-  { name: 'totalCapacityKV', label: 'القدرة الكلية للمولدات KV', type: 'number', total: true, aliases: ['سعاتها', 'القدرة'] },
-  { name: 'allocatedQuantity', label: 'الكمية المخصصة باللتر', type: 'number', aliases: ['المخصصة'] },
-  { name: 'totalSuppliedActualLiters', label: 'الكمية الكلية المجهزة الفعلي / لتر', type: 'number', total: true, aliases: ['المجهزة الفعلي'] },
-  { name: 'registeredGasOilActual', label: 'كمية زيت الغاز المسجل الفعلي', type: 'number', total: true, aliases: ['زيت الغاز الفعلي', 'زيت الغاز المسجل'] },
-  { name: 'notes', label: 'الملاحظات', aliases: ['ملاحظات'] },
+  { name: 'province', label: 'الفروع / المحافظة', aliases: ['الفرع', 'المحافظة', 'الفروع', 'اسم الفرع', 'المحافظه'] },
+  { name: 'registeredCount', label: 'عدد المولدات المسجلة', type: 'number', total: true, aliases: ['المسجلة', 'عدد المولدات المسجلة', 'المسجله', 'عدد المولدات المسجله'] },
+  { name: 'suppliedCount', label: 'عدد المولدات المجهزة', type: 'number', total: true, aliases: ['المجهزة', 'عدد المولدات المجهزة', 'المجهزه', 'عدد المولدات المجهزه'] },
+  { name: 'totalCapacityKV', label: 'القدرة الكلية للمولدات KV', type: 'number', total: true, aliases: ['سعاتها', 'القدرة', 'القدرة الكلية', 'القدره الكليه للمولدات kv', 'القدرة الكلية للمولدات kv', 'kv'] },
+  { name: 'allocatedQuantity', label: 'الكمية المخصصة باللتر', type: 'number', aliases: ['المخصصة', 'الكمية المخصصة بالتر', 'الكمية المخصصة باللتر', 'المخصصه'] },
+  { name: 'totalSuppliedActualLiters', label: 'الكمية الكلية المجهزة الفعلي / لتر', type: 'number', total: true, aliases: ['المجهزة الفعلي', 'الكمية الكلية المجهزة الفعلي / لتر', 'المجهزه الفعلي', 'الكمية الكلية المجهزة الفعلي / لتر '] },
+  { name: 'registeredGasOilActual', label: 'كمية زيت الغاز المسجل الفعلي', type: 'number', total: true, aliases: ['زيت الغاز الفعلي', 'زيت الغاز المسجل', 'كمية زيت الغاز المسجل الفعلي', 'زيت الغاز المسجل الفعلي'] },
+  { name: 'notes', label: 'الملاحظات', aliases: ['ملاحظات', 'الملاحظات'] },
 ];
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
@@ -162,8 +164,42 @@ export default function GeneratorsTab({ dbUser }: any) {
     w.document.close();
   };
 
+  const [showInfographic, setShowInfographic] = useState(false);
+  const [isSyncingSeed, setIsSyncingSeed] = useState(false);
+
+  const prevMonthKey = useMemo(() => {
+    if (!genMonthFilter) return '';
+    const [y, m] = genMonthFilter.split('-').map(Number);
+    if (!y || !m) return '';
+    const d = new Date(y, m - 2, 1);
+    const prevY = d.getFullYear();
+    const prevM = String(d.getMonth() + 1).padStart(2, '0');
+    return `${prevY}-${prevM}`;
+  }, [genMonthFilter]);
+
+  const prevMonthGens = useMemo(() => {
+    if (!prevMonthKey) return [];
+    return safeArray(generatorReports).filter(g => g.month === prevMonthKey);
+  }, [generatorReports, prevMonthKey]);
+
+  // دمج بذور الإكسل المعتمدة مع سجلات قاعدة البيانات الحية
+  const allMergedReports = useMemo(() => {
+    const map = new Map<string, any>();
+    // أولاً: بذور ملفات الإكسل المعتمدة لسنوات 2024 و 2025 و 2026
+    (seedGenerators as any[]).forEach((item) => {
+      const key = `${item.month}___${String(item.province || '').trim().toLowerCase()}`;
+      map.set(key, { ...item, id: `seed_${key}` });
+    });
+    // ثانياً: تعديلات وسجلات Firestore الحية (تطغى على البذور بالأولوية)
+    generatorReports.forEach((item) => {
+      const key = `${item.month}___${String(item.province || '').trim().toLowerCase()}`;
+      map.set(key, { ...(map.get(key) || {}), ...item });
+    });
+    return Array.from(map.values());
+  }, [generatorReports]);
+
   const currentMonthGens = useMemo(() => {
-    return safeArray(generatorReports).filter(g => {
+    return allMergedReports.filter(g => {
       if (g.month !== genMonthFilter) return false;
       if (isExternal && userBranch && !isAdmin && !isAllScopes) {
         const prov = String(g.province || '').trim();
@@ -171,7 +207,51 @@ export default function GeneratorsTab({ dbUser }: any) {
       }
       return true;
     });
-  }, [generatorReports, genMonthFilter, isExternal, userBranch, isAdmin, isAllScopes]);
+  }, [allMergedReports, genMonthFilter, isExternal, userBranch, isAdmin, isAllScopes]);
+
+  const handleSyncAllFromSeed = async () => {
+    try {
+      setIsSyncingSeed(true);
+      const res = await fetch('/api/admin/seed-generators', {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.ok) {
+        globalShowAlert(`تمت المزامنة وتثبيت كافة مواقف المولدات السكنية الرسمية (${data.count || seedGenerators.length} سجلاً) في قاعدة البيانات بنجاح!`, 'success');
+      } else {
+        throw new Error(data.error);
+      }
+    } catch (err: any) {
+      console.warn('Direct client fallback seed sync:', err);
+      // Fallback: batch write client-side
+      try {
+        const batchSize = 400;
+        let batch = writeBatch(db);
+        let count = 0;
+        for (const item of seedGenerators as any[]) {
+          const docId = `gen_${item.month}_${String(item.province).replace(/[\s/\\.]+/g, '_')}`;
+          batch.set(doc(db, 'generator_reports', docId), {
+            ...item,
+            id: docId,
+            updatedAt: serverTimestamp(),
+          }, { merge: true });
+          count++;
+          if (count % batchSize === 0) {
+            await batch.commit();
+            batch = writeBatch(db);
+          }
+        }
+        if (count % batchSize !== 0) {
+          await batch.commit();
+        }
+        globalShowAlert(`تمت مزامنة وحفظ مواقف المولدات الرسمية (${count}) في قاعدة البيانات بنجاح!`, 'success');
+      } catch (clientErr: any) {
+        globalShowAlert(`تعذر إتمام المزامنة: ${clientErr?.message || 'خطأ غير متوقع'}`, 'error');
+      }
+    } finally {
+      setIsSyncingSeed(false);
+    }
+  };
 
   const generatorsFileRef = useRef<HTMLInputElement>(null);
 
@@ -340,6 +420,15 @@ export default function GeneratorsTab({ dbUser }: any) {
             />
             <button
               type="button"
+              onClick={() => setShowInfographic(true)}
+              className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/25 transition-all"
+              title="عرض وطباعة الإنفوجرافيك التحليلي المميز وتصدير PDF"
+            >
+              <Sparkles className="w-4 h-4 text-slate-950 animate-bounce" />
+              <span>إنفوجرافيك الموقف (PDF)</span>
+            </button>
+            <button
+              type="button"
               onClick={handleDownloadBlankTemplate}
               className="px-3.5 py-2 bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 hover:bg-blue-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
               title="تنزيل نموذج إكسل فارغ"
@@ -353,7 +442,19 @@ export default function GeneratorsTab({ dbUser }: any) {
                 className="px-3.5 py-2 bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
                 title="استيراد إحصائيات من إكسل"
               >
-                <Upload className="w-4 h-4"/> استيراد
+                <Upload className="w-4 h-4"/> استيراد إكسل
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleSyncAllFromSeed}
+                disabled={isSyncingSeed}
+                className="px-3.5 py-2 bg-cyan-600/20 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 hover:bg-cyan-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
+                title="مزامنة وتثبيت كافة سجلات المولدات الرسمية (2024 - 2026) في قاعدة البيانات السحابية"
+              >
+                <RefreshCw className={`w-4 h-4 ${isSyncingSeed ? 'animate-spin' : ''}`}/>
+                <span>{isSyncingSeed ? 'جاري التثبيت...' : 'تثبيت السجلات بـ Firebase'}</span>
               </button>
             )}
             <button
@@ -500,6 +601,15 @@ export default function GeneratorsTab({ dbUser }: any) {
                   <div className="sm:col-span-2"><label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">الملاحظات</label><textarea name="notes" defaultValue={editingItem?.notes||''} className="w-full h-24 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-slate-800 dark:text-white font-bold outline-none focus:border-emerald-500 custom-scrollbar resize-none" placeholder="اكتب ملاحظات إن وجدت..."></textarea></div>
                </div>
             </BasicModal>
+         )}
+
+         {showInfographic && (
+            <GeneratorsInfographicModal
+               month={genMonthFilter}
+               data={currentMonthGens}
+               previousMonthData={prevMonthGens}
+               onClose={() => setShowInfographic(false)}
+            />
          )}
       </AnimatePresence>
     </div>
