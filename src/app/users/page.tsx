@@ -268,23 +268,23 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
     if (isActuallyExternal) {
       sanitized.accountType = 'external';
       sanitized.isExternalEntity = true;
-      // الأولوية المطلقة لحقل externalEntity على assignedBranch: إذا كان externalEntity موجوداً لا يستبدل بـ assignedBranch القديم إطلاقاً
+      // الأولوية المطلقة لحقل externalEntity والتعديل الإداري الأحدث في savedCustom
       const dynamicEntity = 
+        (savedCustom?.externalEntity && typeof savedCustom.externalEntity === 'string' && savedCustom.externalEntity.trim()) ||
         rawDoc.externalEntity || 
-        savedCustom?.externalEntity || 
-        (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) ||
         (Array.isArray(savedCustom?.externalEntities) && savedCustom?.externalEntities[0]) ||
+        (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) ||
+        savedCustom?.department ||
         rawDoc.department || 
         rawDoc.workplace || 
-        (rawDoc.externalType === 'branch' ? (rawDoc.assignedBranch || savedCustom?.assignedBranch) : '') ||
         '';
+      const isBranchEnt = dynamicEntity.startsWith('فرع ') || dynamicEntity === 'هيأة توزيع بغداد';
       sanitized.externalEntity = dynamicEntity;
       sanitized.externalEntities = dynamicEntity ? [dynamicEntity] : [];
       sanitized.department = dynamicEntity || sanitized.department || 'جهة خارجية';
       sanitized.workplace = dynamicEntity || sanitized.workplace || 'جهة خارجية';
-      if (rawDoc.externalType !== 'branch' && savedCustom?.externalType !== 'branch') {
-        sanitized.assignedBranch = '';
-      }
+      sanitized.externalType = isBranchEnt ? 'branch' : 'commission';
+      sanitized.assignedBranch = isBranchEnt ? dynamicEntity : '';
     }
 
     const canonicalKey =
@@ -2182,6 +2182,13 @@ function UsersContent() {
           });
           try {
             localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(updatedList));
+            // تطهير كاش الجلسة للمستخدم المعدل لضمان انعكاس جهته الجديدة فوراً عند دخوله
+            candidateDocIds.forEach((id) => {
+              try { localStorage.removeItem(`opdc_profile_${id}`); } catch (_) {}
+            });
+            if (editingUser?.uid) try { localStorage.removeItem(`opdc_profile_${editingUser.uid}`); } catch (_) {}
+            if (editingUser?.id) try { localStorage.removeItem(`opdc_profile_${editingUser.id}`); } catch (_) {}
+            if (username) try { localStorage.removeItem(`opdc_profile_${username}`); } catch (_) {}
           } catch (_) {}
           return updatedList;
         });

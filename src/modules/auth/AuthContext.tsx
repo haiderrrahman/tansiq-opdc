@@ -103,26 +103,28 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
         lastAppliedHash = currentDataHash;
         const isExt = Boolean(rawProfileData?.accountType === 'external' || rawProfileData?.isExternalEntity || rawProfileData?.externalEntity || rawProfileData?.externalType);
-        const isBranch = rawProfileData?.externalType === 'branch';
         const activeExt = rawProfileData?.externalEntity || '';
+        const isBranch = isExt && (activeExt.startsWith('فرع ') || activeExt === 'هيأة توزيع بغداد' || (rawProfileData?.externalType === 'branch' && !activeExt));
+        const effectiveBranch = (isExt && isBranch) ? (activeExt.startsWith('فرع ') || activeExt === 'هيأة توزيع بغداد' ? activeExt : (rawProfileData?.assignedBranch || '')) : '';
         const rawResolved = {
           ...baseUser,
           ...rawProfileData,
           ...(isExt ? {
             accountType: 'external',
             isExternalEntity: true,
+            externalType: isBranch ? 'branch' : 'commission',
             externalEntity: activeExt,
             externalEntities: activeExt ? [activeExt] : (rawProfileData?.externalEntities || []),
             workplace: activeExt || rawProfileData?.workplace || '',
             department: activeExt || rawProfileData?.department || '',
-            assignedBranch: isBranch ? (rawProfileData?.assignedBranch || '') : '',
+            assignedBranch: effectiveBranch,
           } : {})
         };
         const sanitized = sanitizeUserRoleAndPermissions(rawResolved);
         const fullUser = {
           ...baseUser,
           ...sanitized,
-          ...(isExt && !isBranch ? { assignedBranch: '' } : {}),
+          assignedBranch: effectiveBranch,
           isActive: sanitized.isActive !== false,
           getIdToken: getTokenHelper,
         };
@@ -216,10 +218,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
               (data?.officialId ? sysData[String(data.officialId).toLowerCase()] : undefined);
 
             if (saved && typeof saved === 'object') {
-              const savedTime = saved._localUpdated || (saved.updatedAt?.seconds ? saved.updatedAt.seconds * 1000 : (saved.updatedAt ? new Date(saved.updatedAt).getTime() : 0));
-              const dataTime = data?._localUpdated || (data?.updatedAt?.seconds ? data.updatedAt.seconds * 1000 : (data?.updatedAt ? new Date(data.updatedAt).getTime() : 0));
-              const isSavedNewer = savedTime >= dataTime || !data;
-
               const isExt = Boolean(
                 saved.accountType === 'external' || 
                 data?.accountType === 'external' ||
@@ -229,16 +227,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 data?.externalEntity
               );
 
-              const extType = isSavedNewer 
-                ? (saved.externalType || data?.externalType || '') 
-                : (data?.externalType || saved.externalType || '');
-              const isCommOrCustom = extType === 'commission' || extType === 'custom';
-
-              const activeExtEntity = (isSavedNewer && saved.externalEntity) 
-                ? saved.externalEntity 
+              // الأولوية المطلقة للجهة الخارجية المعتمدة في السجل المركزي الموثوق saved لمنع طغيان الكاش القديم
+              const activeExtEntity = (saved?.externalEntity && typeof saved.externalEntity === 'string' && saved.externalEntity.trim())
+                ? saved.externalEntity.trim()
                 : (data?.externalEntity || saved?.externalEntity || saved?.workplace || data?.workplace || '');
 
-              const baseObj = isSavedNewer ? { ...(data || {}), ...(saved || {}) } : { ...(saved || {}), ...(data || {}) };
+              const isBranchEnt = isExt && (activeExtEntity.startsWith('فرع ') || activeExtEntity === 'هيأة توزيع بغداد');
+              const extType = isExt ? (saved.externalType || (isBranchEnt ? 'branch' : 'commission')) : '';
+
+              const baseObj = { ...(data || {}), ...(saved || {}) };
 
               data = {
                 ...baseObj,
@@ -251,7 +248,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 externalEntities: isExt ? (activeExtEntity ? [activeExtEntity] : (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 ? saved.externalEntities : [])) : [],
                 workplace: (isExt && activeExtEntity) ? activeExtEntity : baseObj.workplace,
                 department: (isExt && activeExtEntity) ? activeExtEntity : baseObj.department,
-                assignedBranch: (isExt && extType === 'branch') ? (activeExtEntity || saved.assignedBranch || data?.assignedBranch || '') : '',
+                assignedBranch: isBranchEnt ? activeExtEntity : '',
                 permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized || (saved.permissions && Object.keys(saved.permissions).length > 0)),
                 preservePermissions: true,
               };

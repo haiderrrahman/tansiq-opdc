@@ -430,7 +430,11 @@ export async function POST(req: NextRequest) {
         Boolean(body.externalEntity && !String(body.externalEntity).includes('التنسيق والمتابعة'));
 
       const accurateWorkplace = String(body.externalEntity || body.department || body.workplace || '').trim() || (isExternal ? 'جهة خارجية' : '');
-      const isBranchType = isExternal && body.externalType === 'branch';
+      const isBranchType = isExternal && (
+        accurateWorkplace.startsWith('فرع ') || 
+        accurateWorkplace === 'هيأة توزيع بغداد' || 
+        (body.externalType === 'branch' && !accurateWorkplace)
+      );
       const branchVal = isBranchType ? String(body.assignedBranch || accurateWorkplace || '').trim() : '';
 
       const updateData: Record<string, any> = {
@@ -442,6 +446,16 @@ export async function POST(req: NextRequest) {
         ...(body.department !== undefined ? { department: body.department } : {}),
         ...(body.workplace !== undefined ? { workplace: body.workplace } : {}),
         ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
+        ...(isExternal ? {
+          accountType: 'external',
+          isExternalEntity: true,
+          externalType: isBranchType ? 'branch' : 'commission',
+          assignedBranch: branchVal,
+          workplace: accurateWorkplace,
+          department: accurateWorkplace,
+          externalEntity: accurateWorkplace,
+          externalEntities: accurateWorkplace ? [accurateWorkplace] : [],
+        } : {}),
         ...(body.permissions ? { permissions: body.permissions } : {}),
         ...(body.notifications ? { notifications: body.notifications } : {}),
         permissionsCustomized: true,

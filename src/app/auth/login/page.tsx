@@ -58,33 +58,38 @@ export default function LoginPage() {
             const sysData = sysPermsSnap.data();
             const saved = sysData[cleanUser] || sysData[cred.user.uid] || sysData[underscoreUser];
             if (saved && typeof saved === 'object') {
-              const savedTime = saved._localUpdated || (saved.updatedAt?.seconds ? saved.updatedAt.seconds * 1000 : (saved.updatedAt ? new Date(saved.updatedAt).getTime() : 0));
-              const dataTime = profileData?._localUpdated || (profileData?.updatedAt?.seconds ? profileData.updatedAt.seconds * 1000 : (profileData?.updatedAt ? new Date(profileData.updatedAt).getTime() : 0));
-              const isSavedNewer = savedTime >= dataTime || !profileData;
+              const isExt = Boolean(
+                saved.accountType === 'external' || 
+                profileData?.accountType === 'external' || 
+                saved.isExternalEntity || 
+                profileData?.isExternalEntity ||
+                saved.externalEntity ||
+                profileData?.externalEntity
+              );
 
-              const isExt = isSavedNewer 
-                ? (saved.accountType === 'external') 
-                : (profileData?.accountType === 'external' || saved.accountType === 'external');
-              const extType = isSavedNewer 
-                ? (saved.externalType || profileData?.externalType || '') 
-                : (profileData?.externalType || saved.externalType || '');
-              const isCommOrCustom = extType === 'commission' || extType === 'custom';
+              // الأولوية المطلقة للجهة الخارجية المعتمدة في السجل المركزي الموثوق saved لمنع طغيان الكاش القديم
+              const activeExt = (saved?.externalEntity && typeof saved.externalEntity === 'string' && saved.externalEntity.trim())
+                ? saved.externalEntity.trim()
+                : (profileData?.externalEntity || saved?.externalEntity || saved?.workplace || profileData?.workplace || '');
 
-              const baseObj = isSavedNewer ? { ...(profileData || {}), ...(saved || {}) } : { ...(saved || {}), ...(profileData || {}) };
+              const isBranchEnt = isExt && (activeExt.startsWith('فرع ') || activeExt === 'هيأة توزيع بغداد');
+              const extType = isExt ? (saved.externalType || (isBranchEnt ? 'branch' : 'commission')) : '';
 
-              const activeExt = (isSavedNewer && saved.externalEntity) ? saved.externalEntity : (profileData?.externalEntity || saved?.externalEntity || saved?.workplace || profileData?.workplace || '');
+              const baseObj = { ...(profileData || {}), ...(saved || {}) };
+
               profileData = {
                 ...baseObj,
                 accountType: isExt ? 'external' : (baseObj.accountType || 'internal'),
+                isExternalEntity: isExt,
                 externalType: extType,
-                permissions: (isSavedNewer && saved.permissions) ? saved.permissions : (profileData?.permissions || saved.permissions || {}),
-                notifications: (isSavedNewer && saved.notifications) ? saved.notifications : (profileData?.notifications || saved.notifications || {}),
+                permissions: (saved.permissions && Object.keys(saved.permissions).length > 0) ? saved.permissions : (profileData?.permissions || {}),
+                notifications: (saved.notifications && Object.keys(saved.notifications).length > 0) ? saved.notifications : (profileData?.notifications || {}),
                 externalEntity: isExt ? activeExt : '',
                 externalEntities: isExt ? (activeExt ? [activeExt] : (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 ? saved.externalEntities : [])) : [],
                 workplace: (isExt && activeExt) ? activeExt : (baseObj.workplace || ''),
                 department: (isExt && activeExt) ? activeExt : (baseObj.department || ''),
-                assignedBranch: (isExt && extType === 'branch') ? (activeExt || saved.assignedBranch || profileData?.assignedBranch || '') : '',
-                permissionsCustomized: Boolean(profileData?.permissionsCustomized || saved?.permissionsCustomized),
+                assignedBranch: isBranchEnt ? activeExt : '',
+                permissionsCustomized: Boolean(profileData?.permissionsCustomized || saved?.permissionsCustomized || (saved.permissions && Object.keys(saved.permissions).length > 0)),
               };
             }
           }
