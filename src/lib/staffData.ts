@@ -56,7 +56,7 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "ban_waleed", name: "بان وليد غني", jobTitle: "رئيس فيزياويين", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة المستودعات", education: "بكالوريوس", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "وحدة متابعة المستودعات", role: "deputy_branch_manager" },
   { id: "luay_shayie", name: "لؤي شايع شبرم", jobTitle: "رئيس مهندسين", position: "مسؤول وحدة المتابعة الفنية للمنطقة الجنوبية وفرع واسط", education: "بكالوريوس", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "وحدة المتابعة الفنية", role: "unit_manager" },
   { id: "hameed_obaid", name: "حميد عبيد حمود", jobTitle: "مدير اقدم", position: "", education: "دبلوم", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "", role: "employee" },
-  { id: "murtadha_niema", name: "مرتضى نعمه ناصر", jobTitle: "رئيس فيزياويين اقدم", position: "منقول خارج ملاك الشعبة", education: "بكالوريوس", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", statusNotes: "منقول خارج ملاك الشعبة" },
+  { id: "murtadha_niema", name: "مرتضى نعمه ناصر", jobTitle: "رئيس فيزياويين اقدم", position: "منقول خارج ملاك الشعبة", education: "بكالوريوس", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "", role: "employee", isActive: true, employmentStatus: "منقول", statusNotes: "منقول خارج ملاك الشعبة" },
   { id: "ahmed_sami", name: "احمد سامي دويج", jobTitle: "مهندس اقدم", position: "", education: "بكالوريوس", department: "شعبة متابعة المنطقة الجنوبية وفرع واسط", unit: "", role: "employee" },
 
   // 4. شعبة متابعة فروع الفرات الاوسط
@@ -72,7 +72,7 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "ahmed_abdulrazzaq", name: "احمد عبدالرزاق عجيل", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة متابعة الحوضيات / المنطقة الغربية", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الغربية", role: "unit_manager" },
   { id: "zainab_hassan", name: "زينب حسن مجيد", jobTitle: "معاون مهندس", position: "مسؤول وحدة متابعة الحوضيات / الفرات الاوسط", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الفرات الاوسط", role: "unit_manager" },
   { id: "mukhallad_adnan", name: "مخلد عدنان سبع", jobTitle: "معاون قانوني", position: "مسؤول وحدة متابعة الحوضيات / المنطقة الجنوبية", education: "بكالوريوس", department: "شعبة متابعة الحوضيات", unit: "وحدة متابعة الحوضيات الجنوبية", role: "unit_manager" },
-  { id: "ahmed_salah", name: "احمد صلاح احمد", jobTitle: "رئيس حرفيين اقدم", position: "منقول خارج ملاك الشعبة", education: "متوسطة", department: "شعبة متابعة الحوضيات", unit: "وحدة إدارة الأرشفة", role: "employee", isActive: false, employmentStatus: "منقول", isTransferred: true, statusNotes: "منقول خارج ملاك الشعبة" },
+  { id: "ahmed_salah", name: "احمد صلاح احمد", jobTitle: "رئيس حرفيين اقدم", position: "منقول خارج ملاك الشعبة", education: "متوسطة", department: "شعبة متابعة الحوضيات", unit: "وحدة إدارة الأرشفة", role: "employee", isActive: true, employmentStatus: "منقول", isTransferred: true, statusNotes: "منقول خارج ملاك الشعبة" },
 
   // 6. شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد
   { id: "hazim_aamir", name: "حازم عامر جعفر", jobTitle: "معاون رئيس مبرمجين انظمة", position: "وكيل مدير قسم ثاني / مسؤول شعبة المتابعة المركزية", education: "بكالوريوس", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "", role: "deputy_manager_2" },
@@ -113,7 +113,7 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "omar_qahtan", name: "عمر قحطان رشيد", jobTitle: "معاون رئيس حرفيين", position: "", education: "ابتدائية", department: "شعبة المتابعة اللوجستية", unit: "", role: "employee" },
 
   // 10. وحدة الجودة وتقييم الأداء المؤسسي
-  { id: "mohammed_khalid", name: "محمد خالد هلال", jobTitle: "مهندس اقدم", position: "مسؤول وحدة سابق (منقول)", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "employee", isActive: false, employmentStatus: "منقول", isTransferred: true, status: "transferred", notes: "منقول خارج القسم" },
+  { id: "mohammed_khalid", name: "محمد خالد هلال", jobTitle: "مهندس اقدم", position: "مسؤول وحدة سابق (منقول)", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "employee", isActive: true, employmentStatus: "منقول", isTransferred: true, status: "transferred", notes: "منقول خارج القسم" },
   { id: "bushra_tahir", name: "بشرى طاهر عبدالله", jobTitle: "مدير", position: "", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "employee" },
   { id: "mohammed_rasim", name: "محمد راسم", jobTitle: "موظف", position: "", education: "بكالوريوس", department: "وحدة الجودة وتقييم الأداء المؤسسي", unit: "", role: "employee", employmentType: "ملاك", isActive: true, employmentStatus: "مستمر" },
   { 

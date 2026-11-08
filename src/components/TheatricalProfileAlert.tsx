@@ -117,6 +117,15 @@ export default function TheatricalProfileAlert() {
   const { user, profile } = useAuth() as any;
   const router = useRouter();
   const [activeAlert, setActiveAlert] = useState<ProfileAlertItem | null>(null);
+  // auto_mark_alert_seen: تسجيل دائم فور أول ظهور حتى لو لم يضغط الموظف
+  useEffect(() => {
+    if (activeAlert?.id && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('theatrical_alert_auto_' + activeAlert.id, 'true');
+        localStorage.setItem('theatrical_attendance_dismissed_permanent', 'true');
+      } catch (e) {}
+    }
+  }, [activeAlert?.id]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [seenKeys, setSeenKeys] = useState<Set<string>>(new Set());
 

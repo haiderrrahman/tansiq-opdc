@@ -785,6 +785,13 @@ export default function Home() {
   if (isExternal) {
     const externalCards = getExternalUserCards(effectiveUser);
     const isSingleCard = externalCards.length === 1;
+    const targetEntityName = (
+      effectiveUser?.externalEntity || 
+      effectiveUser?.assignedBranch || 
+      effectiveUser?.workplace || 
+      (Array.isArray(effectiveUser?.externalEntities) && effectiveUser.externalEntities[0]) || 
+      'هيأة التفتيش'
+    );
 
     let portalSubtitle = 'بوابة المواقف والمتابعة المخصصة';
     if (isSingleCard && externalCards[0].id === 'inquiries') {
