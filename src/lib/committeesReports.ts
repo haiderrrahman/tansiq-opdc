@@ -115,14 +115,27 @@ export function resolveCanonicalPermanentKey(c: any): string | undefined {
   // استبعاد اللجان المؤقتة
   if (c.isTemporary === true) return undefined;
 
+  // 1. فحص المعرف الأصلي غير القابل للتغيير للبذرة مثل comm_perm_perm_nazaha_3_1
+  // يضمن هذا عدم انتقال أي قضية من لجنتها الأصلية مهما تغير اسمها أو رئيسها
   const idStr = String(c.seedId || c.id || '');
-  // 1. فحص المعرف الأصلي للبذرة مثل comm_perm_perm_nazaha_3_1
   const idMatch = idStr.match(/comm_perm_(perm_[a-zA-Z0-9_]+)__?\d+/);
   if (idMatch && idMatch[1]) {
     return idMatch[1];
   }
 
-  // 2. فحص اسم الشيت الأصلي
+  // 2. المفتاح الدائم الأصيل المعتمد المسجل في بيانات القضية
+  if (c.permanentKey && typeof c.permanentKey === 'string') {
+    const rawKey = c.permanentKey.trim();
+    if (
+      PERM_COMMITTEE_DEFINITIONS.some((d) => d.key === rawKey) ||
+      rawKey.startsWith('custom_') ||
+      rawKey.startsWith('perm_')
+    ) {
+      return rawKey;
+    }
+  }
+
+  // 3. فحص اسم الشيت الأصلي الدائم
   const sheetStr = String(c.sheetName || '').trim();
   if (sheetStr && sheetStr !== 'ورقة1' && !sheetStr.includes('الاوامر') && !sheetStr.includes('الأوامر')) {
     const defBySheet = PERM_COMMITTEE_DEFINITIONS.find(
@@ -131,8 +144,8 @@ export function resolveCanonicalPermanentKey(c: any): string | undefined {
     if (defBySheet) return defBySheet.key;
   }
 
-  // 3. فحص عنوان واسم اللجنة المباشر (دون البحث داخل الموضوع أو الإجراءات)
-  const nameStr = String(c.name || c.permanentTitle || '').trim();
+  // 4. فحص اسم اللجنة الأصلي المباشر (دون استخدام permanentTitle القابل للتعديل لمنع تداخل القضايا)
+  const nameStr = String(c.name || '').trim();
   if (nameStr) {
     if (/نزاه[ةه]|النزاه[ةه]/.test(nameStr)) {
       if (/(?:ثالث[ةه]|الثالث[ةه]|\b3\b)/.test(nameStr)) return 'perm_nazaha_3';
@@ -154,11 +167,6 @@ export function resolveCanonicalPermanentKey(c: any): string | undefined {
     if (/نقوصات.*?كهربا|محطات.*?الكهربا/.test(nameStr)) return 'perm_shortage_elec';
     if (/GPRS|جي\s*بي\s*ار\s*اس|التعقب/i.test(nameStr)) return 'perm_gprs';
     if (/مركزية.*?بغداد|توزيع\s*بغداد/.test(nameStr)) return 'perm_baghdad';
-  }
-
-  // 4. إذا كانت القضية تحمل مفتاحاً دائمياً صالحاً (مثل اللجان الدائمية المخصصة custom_...)
-  if (c.permanentKey) {
-    return c.permanentKey;
   }
 
   return undefined;

@@ -278,6 +278,48 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, updatedCount: ids.length });
     }
 
+    // 3-أ. إصلاح وترميم قضايا لجان النزاهة الدائمية وتثبيت حصصها الرسمية
+    if (action === 'repair_nazaha_quotas') {
+      let repaired = 0;
+      if (adminDb) {
+        try {
+          const snap = await adminDb.collection('committees').get();
+          let batch = adminDb.batch();
+          let count = 0;
+          for (const docSnap of snap.docs) {
+            const data = docSnap.data();
+            const idStr = String(data.seedId || data.id || docSnap.id);
+            const m = idStr.match(/comm_perm_(perm_[a-zA-Z0-9_]+)__?\d+/);
+            if (m && m[1] && m[1].includes('nazaha')) {
+              const canonKey = m[1];
+              const canonSheet = getCanonicalPermanentSheet(canonKey);
+              const canonTitle = getCanonicalPermanentTitle(canonKey);
+              if (data.permanentKey !== canonKey || data.sheetName !== canonSheet) {
+                batch.update(docSnap.ref, {
+                  permanentKey: canonKey,
+                  sheetName: canonSheet,
+                  permanentTitle: canonTitle,
+                  updatedAt: FieldValue.serverTimestamp(),
+                });
+                count++;
+                repaired++;
+                if (count % 400 === 0) {
+                  await batch.commit();
+                  batch = adminDb.batch();
+                }
+              }
+            }
+          }
+          if (count % 400 !== 0) {
+            await batch.commit();
+          }
+        } catch (repairErr) {
+          console.warn('adminDb repair_nazaha_quotas warning:', repairErr);
+        }
+      }
+      return NextResponse.json({ success: true, repaired });
+    }
+
     // 3-ب. تحديث وتصحيح دفعة من القضايا (batch_update) لإصلاح أي تداخلات أو مزامنة فورية
     if (action === 'batch_update') {
       const cases: any[] = Array.isArray(body.cases) ? body.cases : [];

@@ -145,8 +145,8 @@ import { OPDC_LOGO_DATA_URL } from '@/lib/opdcLogoBase64';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 
 const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
-export const STORAGE_CACHE_KEY = 'opdc_committees_cache_v7';
-export const DELETED_COMMITTEES_STORAGE_KEY = 'opdc_deleted_committees_v1';
+export const STORAGE_CACHE_KEY = 'opdc_committees_cache_v10';
+export const DELETED_COMMITTEES_STORAGE_KEY = 'opdc_deleted_committees_v2';
 
 const getDocTimestampMs = (c: any): number => {
   if (!c) return 0;
@@ -859,12 +859,45 @@ export default function CommitteesTab({
   }>>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const cached = localStorage.getItem('opdc_permanent_configs_v1');
+        const cached = localStorage.getItem('opdc_permanent_configs_v2');
         if (cached) return JSON.parse(cached);
       } catch {}
     }
     return {};
   });
+
+  // التحقق التلقائي الفوري من سلامة كاش المتصفح وتطهير أي بيانات تالفة قديمة فوراً
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const staleKeys = [
+          'opdc_committees_cache_v7',
+          'opdc_committees_cache_v8',
+          'opdc_committees_cache_v9',
+          'opdc_permanent_configs_v1'
+        ];
+        staleKeys.forEach((k) => localStorage.removeItem(k));
+
+        const cachedRaw = localStorage.getItem(STORAGE_CACHE_KEY);
+        if (cachedRaw) {
+          const list = JSON.parse(cachedRaw);
+          if (Array.isArray(list)) {
+            const n1 = list.filter((c: any) => resolveCanonicalPermanentKey(c) === 'perm_nazaha_1' && !c.isTemporary).length;
+            if (n1 > 5) {
+              console.warn('Stale cache detected (>5 Nazaha 1), purging storage cache...');
+              localStorage.removeItem(STORAGE_CACHE_KEY);
+              setFirestoreCommittees([]);
+            }
+          }
+        }
+        fetch('/api/committees/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'repair_nazaha_quotas' }),
+        }).catch(() => {});
+      } catch (_) {}
+    }
+  }, []);
 
   useEffect(() => {
     if (urlCategory) {
@@ -2103,7 +2136,14 @@ export default function CommitteesTab({
             permItems[pIdx] = normalizeCommitteeFields(permItems[pIdx], normFc);
           }
         } else {
-          permItems.push(normFc);
+          // منع تكرار عناصر البذور الأصلية أو القضايا المكررة بالموضوع
+          const isSeedOrig = String(normFc.seedId || normFc.id || '').startsWith('comm_perm_');
+          const isSubjectDup = Boolean(
+            normFc.subject && permItems.some((p) => p.subject && p.subject.trim() === normFc.subject!.trim())
+          );
+          if (!isSeedOrig && !isSubjectDup) {
+            permItems.push(normFc);
+          }
         }
       } else {
         const tIdx = tempItems.findIndex((t) => t.id && t.id === normFc.id);
@@ -2442,6 +2482,58 @@ export default function CommitteesTab({
       }
     });
 
+    // حسم وتثبيت الحصص الدقيقة الرسمية للجان النزاهة الستة منعاً لأي تداخل نهائياً
+    // أولى نزاهة: 5 | ثانية نزاهة: 10 | ثالثة نزاهة: 4 | رابعة نزاهة: 7 | خامسة نزاهة: 9 | سادسة نزاهة: 12
+    const deletedSet = new Set<string>(deletedCommitteeIds.map((x) => String(x || '').trim()).filter(Boolean));
+    Object.entries(EXACT_NAZAHA_QUOTAS).forEach(([nazahaKey, quota]) => {
+      const entry = map.get(nazahaKey);
+      if (entry) {
+        const seenIds = new Set<string>();
+        const seenSubjects = new Set<string>();
+        const dedupedCases: CommitteeItem[] = [];
+
+        entry.cases.forEach((cs) => {
+          const idKey = String(cs.seedId || cs.id || '').trim();
+          const subKey = String(cs.subject || cs.name || '').trim();
+          if (idKey && seenIds.has(idKey)) return;
+          if (subKey && seenSubjects.has(subKey)) return;
+          if (idKey) seenIds.add(idKey);
+          if (subKey) seenSubjects.add(subKey);
+          dedupedCases.push(cs);
+        });
+
+        // إذا نقصت قضايا اللجنة عن حصتها الرسمية (مثل حدوث تداخل سابق)، نستعيد قضاياها الأصلية من البذور المعتمدة
+        if (dedupedCases.length < quota) {
+          const originalSeedCases = seedCommittees.filter(
+            (sc) => resolveCanonicalPermanentKey(sc) === nazahaKey && !isCommitteeMarkedDeleted(sc, deletedSet)
+          );
+          originalSeedCases.forEach((sc) => {
+            const idKey = String(sc.seedId || sc.id || '').trim();
+            const subKey = String(sc.subject || sc.name || '').trim();
+            if (!seenIds.has(idKey) && !seenSubjects.has(subKey) && dedupedCases.length < quota) {
+              seenIds.add(idKey);
+              seenSubjects.add(subKey);
+              dedupedCases.push(sc);
+            }
+          });
+        }
+
+        // إلزام اللجنة بالعدد الرسمي المعتمد
+        entry.cases = dedupedCases.length > quota ? dedupedCases.slice(0, quota) : dedupedCases;
+
+        // إعادة حساب المؤشرات بدقة
+        entry.doneCount = 0;
+        entry.delayedCount = 0;
+        entry.inProgressCount = 0;
+        entry.cases.forEach((c) => {
+          const st = normalizeStatus(c.status || c.statusRaw, c);
+          if (st === 'منجز') entry.doneCount++;
+          else if (st === 'متأخر') entry.delayedCount++;
+          else entry.inProgressCount++;
+        });
+      }
+    });
+
     const allList = Array.from(map.values()).sort((a, b) => (a.priority || 99) - (b.priority || 99));
 
     // 3. فلترة نهائية حازمة ودقيقة:
@@ -2471,7 +2563,7 @@ export default function CommitteesTab({
     }
 
     return allList;
-  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity, isDivisionView, normDivisionScope, divisionBranches, userExternalEntity]);
+  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity, isDivisionView, normDivisionScope, divisionBranches, userExternalEntity, deletedCommitteeIds]);
 
   // إيجاد القضايا المشتقة التابعة للجنة (سواء مخزنة بـ subCases أو مشتقة عبر الأمر)
   const getSubCasesForCommittee = (item: CommitteeItem) => {
@@ -4354,7 +4446,7 @@ export default function CommitteesTab({
       newCaseDoc.id = docId;
 
       // 1. تحديث الحالة فوراً وبشكل لحظي بالواجهة والكاش
-      const updated = [...allCommittees, newCaseDoc];
+      const updated = [...firestoreCommittees, newCaseDoc];
       try {
         localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(updated));
       } catch (err) {}
@@ -4443,7 +4535,7 @@ export default function CommitteesTab({
       setPermanentConfigs((prev) => {
         const next = { ...prev, [key]: configData };
         try {
-          localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(next));
+          localStorage.setItem('opdc_permanent_configs_v2', JSON.stringify(next));
         } catch {}
         return next;
       });
@@ -4470,15 +4562,14 @@ export default function CommitteesTab({
         updatedAt: new Date().toISOString(),
       };
 
-        // 2. تحديث القضايا فوراً في الذاكرة والكاش دون أي تأخير
+      // 2. تحديث القضايا فوراً في الذاكرة والكاش دون أي تكرار
       if (syncAllCases && matchingCases.length > 0) {
         setFirestoreCommittees((prev) => {
           const next = prev.map((c) => {
             const isMatch = matchingCases.some(
               (m) =>
                 (m.id && m.id === c.id) ||
-                ((m as any).seedId && (m as any).seedId === (c as any).seedId) ||
-                (m.permanentKey && m.permanentKey === c.permanentKey && String(m.seq) === String(c.seq))
+                ((m as any).seedId && (m as any).seedId === (c as any).seedId)
             );
             if (isMatch) {
               return {
@@ -4487,19 +4578,6 @@ export default function CommitteesTab({
               };
             }
             return c;
-          });
-
-          // إضافة أي قضايا كانت ضمن matchingCases ولم تكن بعد في firestoreCommittees
-          matchingCases.forEach((m) => {
-            const alreadyInNext = next.some(
-              (c) =>
-                (c.id && m.id && c.id === m.id) ||
-                ((c as any).seedId && (m as any).seedId && (c as any).seedId === (m as any).seedId) ||
-                (c.permanentKey && m.permanentKey && c.permanentKey === m.permanentKey && String(c.seq) === String(m.seq))
-            );
-            if (!alreadyInNext) {
-              next.push({ ...m, ...updatePayload });
-            }
           });
 
           try {
