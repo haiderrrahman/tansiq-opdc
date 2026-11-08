@@ -1014,14 +1014,11 @@ export function getActiveStaffByDivisionMap(
   activeList: any[];
 } {
   const rawActiveList = getActiveQualityStaffList(firestoreUsers);
-  // استبعاد قطعي لأي موظف منقول خارج القسم أو محال للتقاعد أو منفصل
+  // اعتماد الكادر المستمر الفعلي وفق فحص الكادر المعتمد لوحدة الجودة
   const activeList = rawActiveList.filter(s => {
-    if (!s) return false;
-    if (s.isDeleted === true || s.isTransferred === true) return false;
-    const st = String(s.employmentStatus || '');
+    if (!s || s.isDeleted === true) return false;
+    const st = String(s.employmentStatus || '').trim();
     if (st === 'منقول' || st === 'متقاعد' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') return false;
-    const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '') + ' ' + String(s.position || '');
-    if (notes.includes('منقول خارج ملاك') || notes.includes('انفكاك')) return false;
     return isStaffInTotalCadre(s);
   });
 

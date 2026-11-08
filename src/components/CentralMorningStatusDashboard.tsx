@@ -328,9 +328,12 @@ export default function CentralMorningStatusDashboard({
   // 1. الاستماع المباشر لمستخدمي النظام وجدول الملاك في وحدة الجودة لحظياً 100%
   useEffect(() => {
     let isMounted = true;
-    const unsub = listenQualityStaffRoster((_canonical, mergedRawUsers) => {
-      if (isMounted && mergedRawUsers && mergedRawUsers.length > 0) {
-        setFirestoreUsers(mergedRawUsers);
+    const unsub = listenQualityStaffRoster((canonical, mergedRawUsers) => {
+      if (isMounted) {
+        const roster = (canonical && canonical.length > 0) ? canonical : mergedRawUsers;
+        if (roster && roster.length > 0) {
+          setFirestoreUsers(roster);
+        }
       }
     });
     return () => {

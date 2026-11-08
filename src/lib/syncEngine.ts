@@ -1836,8 +1836,9 @@ export async function runFullSystemSync(actor?: any): Promise<{
     const portalSnap = await getDoc(mainPortalDocRef);
     const portalOverrides = portalSnap.exists() ? (portalSnap.data() as Record<string, any>) : {};
 
-    // B. Reconcile STAFF_DATA with users_login
-    for (const official of STAFF_DATA) {
+    // B. Reconcile Canonical Quality Staff Roster with users_login
+    const canonicalRoster = buildQualityStaffRoster(firestoreUsers);
+    for (const official of canonicalRoster) {
       const existingUser = firestoreUsers.find((u: any) => {
         if (u.username === official.id || u.id === official.id || u.officialId === official.id) return true;
         if (u.username && String(u.username).toLowerCase().replace(/\./g, '_') === official.id.toLowerCase()) return true;
@@ -1858,19 +1859,21 @@ export async function runFullSystemSync(actor?: any): Promise<{
         await setDoc(doc(db, 'users_login', existingUser.id), {
           name: official.name,
           username: existingUser.username || official.id,
-          officialId: official.id,
-          jobTitle: existingUser.jobTitle || official.jobTitle,
-          position: existingUser.position || official.position || '',
-          education: existingUser.education || official.education,
-          department: existingUser.department || officialDept,
-          unit: existingUser.unit || official.unit || '',
-          employmentType: existingUser.employmentType || 'ملاك',
-          isActive: existingUser.isActive !== false && official.isActive !== false,
-          employmentStatus: existingUser.employmentStatus || official.employmentStatus || (existingUser.isActive === false ? 'منقول' : 'مستمر'),
-          statusReason: existingUser.statusReason || '',
-          statusOrderNumber: existingUser.statusOrderNumber || '',
-          statusDate: existingUser.statusDate || '',
-          statusNotes: existingUser.statusNotes || official.statusNotes || '',
+          officialId: official.officialId || official.id,
+          jobTitle: official.jobTitle || existingUser.jobTitle,
+          position: official.position !== undefined ? official.position : (existingUser.position || ''),
+          education: official.education || existingUser.education,
+          department: official.department || existingUser.department || officialDept,
+          workplace: official.department || existingUser.workplace || officialDept,
+          unit: official.unit !== undefined ? official.unit : (existingUser.unit || ''),
+          employmentType: official.employmentType || existingUser.employmentType || 'ملاك',
+          isActive: official.isActive !== false,
+          employmentStatus: official.employmentStatus || 'مستمر',
+          statusReason: official.statusReason || existingUser.statusReason || '',
+          statusOrderNumber: official.statusOrderNumber || existingUser.statusOrderNumber || '',
+          statusDate: official.statusDate || existingUser.statusDate || '',
+          statusNotes: official.statusNotes || existingUser.statusNotes || '',
+          fingerprintNumber: official.fingerprintNumber || existingUser.fingerprintNumber || '',
           role: sanitized.role,
           permissions: sanitized.permissions,
           notifications: sanitized.notifications,
@@ -1881,19 +1884,22 @@ export async function runFullSystemSync(actor?: any): Promise<{
         updatedRoster++;
       } else {
         // Create user with deterministic ID
-        await setDoc(doc(db, 'users_login', official.id), {
+        const newDocId = official.firestoreDocId || official.id || `staff_${cleanPersonName(official.name).replace(/\s+/g, '_')}`;
+        await setDoc(doc(db, 'users_login', newDocId), {
           name: official.name,
-          username: official.id,
-          officialId: official.id,
-          jobTitle: official.jobTitle,
+          username: official.id || newDocId,
+          officialId: official.officialId || official.id || newDocId,
+          jobTitle: official.jobTitle || '',
           position: official.position || '',
-          education: official.education,
-          department: officialDept,
-          workplace: officialDept,
+          education: official.education || '',
+          department: official.department || officialDept,
+          workplace: official.department || officialDept,
           unit: official.unit || '',
           role: isProgrammerRole(official) ? 'admin' : (official.role || 'employee'),
-          employmentType: 'ملاك',
+          employmentType: official.employmentType || 'ملاك',
           isActive: official.isActive !== false,
+          employmentStatus: official.employmentStatus || 'مستمر',
+          fingerprintNumber: official.fingerprintNumber || '',
           permissions: permsObj,
           accountType: 'internal',
           isExternalEntity: false,

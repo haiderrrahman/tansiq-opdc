@@ -16,7 +16,18 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { isSupervisoryRole, DIVISION_HEADS } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
-import { readStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, isStaffInDivision, enrichOrgChartFromRoster, getDivisionManagerFromRoster, getUnitManagerFromRoster } from '@/lib/qualityRoster';
+import { 
+  readStaffCache, 
+  buildQualityStaffRoster, 
+  isStaffActive, 
+  getActiveStaffByDivisionMap, 
+  isStaffInDivision, 
+  enrichOrgChartFromRoster, 
+  getDivisionManagerFromRoster, 
+  getUnitManagerFromRoster,
+  listenQualityStaffRoster,
+  isStaffContract
+} from '@/lib/qualityRoster';
 import { syncOrgChartChange } from '@/lib/syncEngine';
 import { writeCachedOrgChart } from '@/lib/orgChartUnits';
 
@@ -48,17 +59,18 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [isExporting, setIsExporting] = useState(false);
 
+  const [cachedStaff, setCachedStaff] = useState<any[]>(() => readStaffCache());
+
   const unifiedStaffList = useMemo(() => {
-    const cached = readStaffCache();
-    if (cached && cached.length > 0) {
-      const canonical = buildQualityStaffRoster(cached);
+    if (cachedStaff && cachedStaff.length > 0) {
+      const canonical = buildQualityStaffRoster(cachedStaff);
       const filtered = canonical.filter(s => isStaffActive(s) && s.employmentStatus === 'مستمر');
       if (filtered.length > 0) {
         return [...filtered].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
       }
     }
     return [...STAFF_DATA].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  }, []);
+  }, [cachedStaff]);
 
   // Dynamic Chart Data state (stored in Firestore)
   const [chartData, setChartData] = useState<OrgChartData>(() => enrichOrgChartFromRoster(OFFICIAL_CHART_DATA, readStaffCache()));
@@ -79,14 +91,25 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
   const [newVerticalUnitDesc, setNewVerticalUnitDesc] = useState('');
 
   const [savingChanges, setSavingChanges] = useState(false);
-  const [cachedStaff, setCachedStaff] = useState<any[]>(() => readStaffCache());
 
+  // الاستماع اللحظي التلقائي لجدول الملاك المعتمد في وحدة الجودة (المصدر الرئيسي الموحد)
   useEffect(() => {
+    const unsub = listenQualityStaffRoster((canonicalRoster) => {
+      if (canonicalRoster && canonicalRoster.length > 0) {
+        setCachedStaff(canonicalRoster);
+      }
+    });
+
     const handleStaffUpdate = () => {
-      setCachedStaff(readStaffCache());
+      const fresh = readStaffCache();
+      if (fresh && fresh.length > 0) setCachedStaff(fresh);
     };
     window.addEventListener('opdc_staff_cache_updated', handleStaffUpdate);
-    return () => window.removeEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+
+    return () => {
+      unsub();
+      window.removeEventListener('opdc_staff_cache_updated', handleStaffUpdate);
+    };
   }, []);
 
   const staffCadreMap = useMemo(() => {
@@ -1143,6 +1166,55 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
                   </div>
                 </div>
               )}
+
+              {/* Staff Cadre for this formation linked directly to Quality Roster */}
+              {(() => {
+                const bId = detailsModal.branchId || '';
+                const assignedStaff = detailsModal.type === 'branch'
+                  ? (staffCadreMap.byDivision[bId] || staffCadreMap.byDivision[bId.replace('branch_', '')] || staffCadreMap.activeList.filter(s => isStaffInDivision(s.department || '', bId) || isStaffInDivision(s.department || '', detailsModal.name)))
+                  : (detailsModal.type === 'verticalUnit'
+                    ? (bId === 'indep_quality' || detailsModal.name.includes('جودة') ? (staffCadreMap.byDivision['performance'] || []) : (staffCadreMap.byDivision['office-unit'] || []))
+                    : []);
+
+                if (!assignedStaff || assignedStaff.length === 0) return null;
+
+                return (
+                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>كادر التشكيل المعتمد وفق جدول الملاك ({assignedStaff.length}):</span>
+                      </span>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto custom-scrollbar space-y-1.5 pr-1">
+                      {assignedStaff.map((staff: any, idx: number) => {
+                        const contract = isStaffContract(staff);
+                        return (
+                          <div 
+                            key={staff.id || staff.name || idx}
+                            className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex items-center justify-between text-xs"
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="w-5 h-5 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-mono flex items-center justify-center font-bold">
+                                {idx + 1}
+                              </span>
+                              <div>
+                                <span className="font-bold text-slate-800 dark:text-slate-200 block">{staff.name}</span>
+                                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                  {staff.jobTitle || 'موظف'}{staff.position ? ` • ${staff.position}` : ''}{staff.unit ? ` • ${staff.unit}` : ''}
+                                </span>
+                              </div>
+                            </div>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${contract ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'}`}>
+                              {contract ? 'عقد' : 'ملاك'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Footer */}
