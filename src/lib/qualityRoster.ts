@@ -1219,7 +1219,7 @@ export const CANONICAL_UNIT_DEFAULTS: Record<string, string> = {
   u_tech_hq: 'علي جاسم محمد',
   u_elec_stations: 'وسام حمدي هارون',
   u_depots_private_trans: 'علاء شبوط كاظم',
-  u_transport_cabling: 'علي جاسم محمد',
+  u_transport_cabling: 'علي مؤيد كاظم',
 
   // الغربية وكركوك وديالى
   u_depots_western: 'صادق كاظم حسن',

@@ -98,13 +98,13 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "jaafar_adil", name: "جعفر عادل فرمان", jobTitle: "موظف عقد", position: "", education: "ماجستير", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
   { id: "zainab_taha", name: "زينب طه جبر", jobTitle: "موظفة عقد", position: "", education: "دبلوم", department: "شعبة متابعة النقل الأهلي", unit: "", role: "employee" },
 
-  // 8. شعبة متابعة المنطقة الغربية وفرع كركوك وديالى
-  { id: "ali_jabbar", name: "علي جبار سلمان", jobTitle: "رئيس مهندسين", position: "مسؤول شعبة متابعة المنطقة الغربية وفرع كركوك وديالى", education: "بكالوريوس", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "", role: "branch_manager" },
-  { id: "sadiq_kadhim", name: "صادق كاظم حسن", jobTitle: "مدير اقدم", position: "وكيل مسؤول الشعبة / مسؤول وحدة متابعة المستودعات في المنطقة الغربية", education: "دبلوم", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "وحدة المستردات", role: "deputy_branch_manager" },
-  { id: "haider_hadi", name: "حيدر هادي طعمه", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة المتابعة الفنية", education: "بكالوريوس", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "وحدة المتابعة الفنية", role: "unit_manager" },
-  { id: "salah_ejbari", name: "صلاح اجباري صافي", jobTitle: "رئيس مهندسين", position: "", education: "بكالوريوس", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "", role: "employee" },
-  { id: "mohammed_sharif", name: "محمد شريف نعاس", jobTitle: "معاون مدير", position: "", education: "اعدادية", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "", role: "employee" },
-  { id: "wisam_salih", name: "وسام صالح محسن", jobTitle: "مدير", position: "", education: "دبلوم", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "", role: "employee" },
+  // 8. شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى (مطابقة 100% مع جدول ومخطط الهيكلية الرسمي)
+  { id: "ali_jabbar", name: "علي جبار سلمان", jobTitle: "رئيس مهندسين", position: "مسؤول شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", education: "بكالوريوس", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "مقر الشعبة", role: "branch_manager" },
+  { id: "sadiq_kadhim", name: "صادق كاظم حسن", jobTitle: "مدير اقدم", position: "وكيل مسؤول الشعبة / مسؤول وحدة المستودعات والشركات الناقلة الاهلية", education: "دبلوم", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "وحدة المستودعات والشركات الناقلة الاهلية", role: "deputy_branch_manager" },
+  { id: "haider_hadi", name: "حيدر هادي طعمه", jobTitle: "معاون رئيس مهندسين", position: "مسؤول وحدة المتابعة الفنية لهيأة توزيع المنطقة الغربيه وفرعي كركوك وديالى", education: "بكالوريوس", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "وحدة المتابعة الفنية لهيأة توزيع المنطقة الغربيه وفرعي كركوك وديالى", role: "unit_manager" },
+  { id: "salah_ejbari", name: "صلاح اجباري صافي", jobTitle: "رئيس مهندسين", position: "", education: "بكالوريوس", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "مقر الشعبة", role: "employee" },
+  { id: "mohammed_sharif", name: "محمد شريف نعاس", jobTitle: "معاون مدير", position: "", education: "اعدادية", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "مقر الشعبة", role: "employee" },
+  { id: "wisam_salih", name: "وسام صالح محسن", jobTitle: "مدير", position: "", education: "دبلوم", department: "شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى", unit: "مقر الشعبة", role: "employee" },
 
   // 9. شعبة المتابعة اللوجستية
   { id: "haider_rahman", name: "حيدر رحمن خليف", jobTitle: "معاون رئيس مهندسين", position: "مسؤول شعبة المتابعة اللوجستية", education: "بكالوريوس", department: "شعبة المتابعة اللوجستية", unit: "", role: "branch_manager" },
