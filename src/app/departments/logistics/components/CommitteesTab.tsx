@@ -5434,82 +5434,8 @@ export default function CommitteesTab({
           </div>
         </div>
 
-        {/* 📑 شريط تبويبات الشيتات التفاعلي المستوردة من ملفات الإكسل (Sheet Tabs Bar) */}
-        <div className="mb-6 bg-slate-50/90 dark:bg-slate-900/70 p-3 sm:p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm print:hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5 px-1">
-            <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-cyan-500" />
-              <span className="text-xs font-black text-slate-800 dark:text-white">
-                تبويبات الشيتات المعتمدة ({uniqueSheets.length} شيت):
-              </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold">
-                انقر على أي شيت لعرض سجله الخاص فوراً
-              </span>
-            </div>
-            {activeSheetFilter !== 'all' && (
-              <button
-                onClick={() => setActiveSheetFilter('all')}
-                className="text-[11px] font-bold text-rose-500 hover:text-rose-600 flex items-center gap-1 self-end sm:self-auto"
-              >
-                <span>إلغاء تصفية الشيت (عرض الكل)</span>
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+        
 
-          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1.5 pt-0.5">
-            <button
-              onClick={() => setActiveSheetFilter('all')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
-                activeSheetFilter === 'all'
-                  ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-500/25 ring-2 ring-cyan-400/50'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-              }`}
-            >
-              <span>كافة الشيتات</span>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
-                activeSheetFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-              }`}>
-                {stats.total}
-              </span>
-            </button>
-
-            {uniqueSheets.map((sh, idx) => {
-              const isActive = activeSheetFilter === sh.sheetName;
-              return (
-                <button
-                  key={idx}
-                  onClick={() => setActiveSheetFilter(isActive ? 'all' : sh.sheetName)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
-                    isActive
-                      ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-500/25 ring-2 ring-cyan-400/50 scale-[1.02]'
-                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${
-                    sh.sheetName.includes('نزاهة')
-                      ? 'bg-purple-500'
-                      : sh.sheetName.includes('نقوص')
-                      ? 'bg-amber-500'
-                      : sh.sheetName.includes('نقل')
-                      ? 'bg-sky-500'
-                      : sh.sheetName.includes('GPRS')
-                      ? 'bg-rose-500'
-                      : sh.sheetName.includes('بغداد')
-                      ? 'bg-emerald-500'
-                      : 'bg-cyan-500'
-                  }`} />
-                  <span>{sh.sheetName}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                  }`}>
-                    {sh.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
 
         {/* المخططات البيانية الاحترافية المطورة */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-4 border-t border-slate-200/60 dark:border-slate-800/60">
