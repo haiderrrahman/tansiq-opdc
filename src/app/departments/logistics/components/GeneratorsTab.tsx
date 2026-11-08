@@ -6,10 +6,11 @@ import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown, ArrowR
 import Link from 'next/link';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
+import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, parseExcelReportWithMonth, type XlsxField, type DetectedMonthInfo, formatArabicMonthYear } from '@/lib/xlsxReports';
 import { PROVINCIAL_BRANCHES, extractBranchFromWorkplace, isCoordinationDepartment } from '@/lib/departments';
 import TableControlToolbar from '@/components/TableControlToolbar';
 import GeneratorsInfographicModal from './GeneratorsInfographicModal';
+import ExcelImportMonthModal from '@/components/ExcelImportMonthModal';
 import seedGenerators from '@/data/generators_seed.json';
 
 const GENERATORS_FIELDS: XlsxField[] = [
@@ -165,7 +166,35 @@ export default function GeneratorsTab({ dbUser }: any) {
   };
 
   const [showInfographic, setShowInfographic] = useState(false);
-  const [isSyncingSeed, setIsSyncingSeed] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [pendingImportData, setPendingImportData] = useState<{
+    items: any[];
+    detectedMonthInfo: DetectedMonthInfo | null;
+    fileName: string;
+  } | null>(null);
+
+  const generatorSummaryMetrics = useMemo(() => {
+    if (!pendingImportData?.items) return [];
+    const items = pendingImportData.items;
+    const count = items.length;
+    const sumSupplied = items.reduce((acc, g) => acc + (Number(g.suppliedCount) || 0), 0);
+    const sumCapacity = items.reduce((acc, g) => acc + (Number(g.totalCapacityKV) || 0), 0);
+    const sumActual = items.reduce((acc, g) => acc + (Number(g.totalSuppliedActualLiters) || 0), 0);
+    return [
+      { label: 'عدد المحافظات', value: `${count} محافظة` },
+      { label: 'المولدات المجهزة', value: sumSupplied.toLocaleString('ar-IQ') },
+      { label: 'إجمالي السعة KV', value: sumCapacity.toLocaleString('ar-IQ') },
+      { label: 'الكمية المجهزة (لتر)', value: sumActual.toLocaleString('ar-IQ') },
+    ];
+  }, [pendingImportData]);
+
+  const generatorPreviewColumns = [
+    { key: 'province', label: 'الفرع / المحافظة' },
+    { key: 'registeredCount', label: 'المسجلة' },
+    { key: 'suppliedCount', label: 'المجهزة' },
+    { key: 'totalCapacityKV', label: 'القدرة KV' },
+    { key: 'totalSuppliedActualLiters', label: 'الكمية المجهزة / لتر' },
+  ];
 
   const prevMonthKey = useMemo(() => {
     if (!genMonthFilter) return '';
@@ -209,50 +238,6 @@ export default function GeneratorsTab({ dbUser }: any) {
     });
   }, [allMergedReports, genMonthFilter, isExternal, userBranch, isAdmin, isAllScopes]);
 
-  const handleSyncAllFromSeed = async () => {
-    try {
-      setIsSyncingSeed(true);
-      const res = await fetch('/api/admin/seed-generators', {
-        method: 'POST',
-      });
-      const data = await res.json();
-      if (data.ok) {
-        globalShowAlert(`تمت المزامنة وتثبيت كافة مواقف المولدات السكنية الرسمية (${data.count || seedGenerators.length} سجلاً) في قاعدة البيانات بنجاح!`, 'success');
-      } else {
-        throw new Error(data.error);
-      }
-    } catch (err: any) {
-      console.warn('Direct client fallback seed sync:', err);
-      // Fallback: batch write client-side
-      try {
-        const batchSize = 400;
-        let batch = writeBatch(db);
-        let count = 0;
-        for (const item of seedGenerators as any[]) {
-          const docId = `gen_${item.month}_${String(item.province).replace(/[\s/\\.]+/g, '_')}`;
-          batch.set(doc(db, 'generator_reports', docId), {
-            ...item,
-            id: docId,
-            updatedAt: serverTimestamp(),
-          }, { merge: true });
-          count++;
-          if (count % batchSize === 0) {
-            await batch.commit();
-            batch = writeBatch(db);
-          }
-        }
-        if (count % batchSize !== 0) {
-          await batch.commit();
-        }
-        globalShowAlert(`تمت مزامنة وحفظ مواقف المولدات الرسمية (${count}) في قاعدة البيانات بنجاح!`, 'success');
-      } catch (clientErr: any) {
-        globalShowAlert(`تعذر إتمام المزامنة: ${clientErr?.message || 'خطأ غير متوقع'}`, 'error');
-      }
-    } finally {
-      setIsSyncingSeed(false);
-    }
-  };
-
   const generatorsFileRef = useRef<HTMLInputElement>(null);
 
   const handleDownloadBlankTemplate = async () => {
@@ -272,13 +257,30 @@ export default function GeneratorsTab({ dbUser }: any) {
 
   const handleImportExcel = async (file: File) => {
     try {
-      const items = await parseExcelFileForFields(file, GENERATORS_FIELDS);
-      if (!items.length) return globalShowAlert('لم يتم العثور على سجلات مطابقة في الملف', 'error');
+      const fallbackYear = (genMonthFilter || '').slice(0, 4) || '2026';
+      const parsed = await parseExcelReportWithMonth(file, GENERATORS_FIELDS, fallbackYear);
+      if (!parsed.items || !parsed.items.length) {
+        return globalShowAlert('لم يتم العثور على أي سجلات مطابقة في ملف الإكسل', 'error');
+      }
 
-      // جلب سجلات المولدات للشهر الحالي لمنع التكرار وتحديث البيانات القائمة
+      setPendingImportData({
+        items: parsed.items,
+        detectedMonthInfo: parsed.detectedMonthInfo,
+        fileName: file.name
+      });
+      setShowImportModal(true);
+    } catch (e: any) {
+      console.error(e);
+      globalShowAlert('تعذر قراءة ملف الإكسل: ' + (e?.message || ''), 'error');
+    }
+  };
+
+  const handleConfirmImportMonth = async (targetMonthKey: string, items: any[]) => {
+    try {
+      // جلب سجلات المولدات للشهر المختار لمنع التكرار وتحديث البيانات القائمة
       const qGens = query(
         collection(db, 'generator_reports'),
-        where('month', '==', genMonthFilter)
+        where('month', '==', targetMonthKey)
       );
       const snap = await getDocs(qGens);
       const existingList = snap.docs.map(d => ({ id: d.id, ref: d.ref, data: d.data() }));
@@ -287,7 +289,6 @@ export default function GeneratorsTab({ dbUser }: any) {
 
       let updatedCount = 0;
       let addedCount = 0;
-      let unchangedCount = 0;
 
       const batchList: any[] = [];
       let batch = writeBatch(db);
@@ -308,7 +309,7 @@ export default function GeneratorsTab({ dbUser }: any) {
           totalSuppliedActualLiters: Number(item.totalSuppliedActualLiters) || 0,
           registeredGasOilActual: Number(item.registeredGasOilActual) || 0,
           notes: item.notes || '',
-          month: genMonthFilter,
+          month: targetMonthKey,
           updatedAt: serverTimestamp(),
         };
 
@@ -339,10 +340,15 @@ export default function GeneratorsTab({ dbUser }: any) {
       }
 
       await Promise.all(batchList);
-      globalShowAlert(`اكتملت المزامنة الذكية للمولدات بنجاح:\n• تم تحديث (${updatedCount}) محافظة بالتعديلات\n• تم إضافة (${addedCount}) محافظة جديدة فقط`, 'success');
-    } catch (e) {
+
+      // تحويل شهر الفلتر المعروض فوراً للشهر الجديد المغذى
+      setGenMonthFilter(targetMonthKey);
+
+      globalShowAlert(`تمت تغذية وحفظ موقف المولدات لشهر ${formatArabicMonthYear(targetMonthKey)} بنجاح:\n• تم تحديث (${updatedCount}) محافظة\n• تم إضافة (${addedCount}) محافظة جديدة`, 'success');
+    } catch (e: any) {
       console.error(e);
-      globalShowAlert('تعذر استيراد وتحديث البيانات من ملف Excel', 'error');
+      globalShowAlert('تعذر حفظ البيانات في قاعدة البيانات: ' + (e?.message || ''), 'error');
+      throw e;
     }
   };
 
@@ -443,18 +449,6 @@ export default function GeneratorsTab({ dbUser }: any) {
                 title="استيراد إحصائيات من إكسل"
               >
                 <Upload className="w-4 h-4"/> استيراد إكسل
-              </button>
-            )}
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={handleSyncAllFromSeed}
-                disabled={isSyncingSeed}
-                className="px-3.5 py-2 bg-cyan-600/20 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 hover:bg-cyan-600/30 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
-                title="مزامنة وتثبيت كافة سجلات المولدات الرسمية (2024 - 2026) في قاعدة البيانات السحابية"
-              >
-                <RefreshCw className={`w-4 h-4 ${isSyncingSeed ? 'animate-spin' : ''}`}/>
-                <span>{isSyncingSeed ? 'جاري التثبيت...' : 'تثبيت السجلات بـ Firebase'}</span>
               </button>
             )}
             <button
@@ -609,6 +603,24 @@ export default function GeneratorsTab({ dbUser }: any) {
                data={currentMonthGens}
                previousMonthData={prevMonthGens}
                onClose={() => setShowInfographic(false)}
+            />
+         )}
+
+         {pendingImportData && (
+            <ExcelImportMonthModal
+               isOpen={showImportModal}
+               onClose={() => {
+                  setShowImportModal(false);
+                  setPendingImportData(null);
+               }}
+               reportTitle="مواقف وتجهيز المولدات السكنية"
+               fileName={pendingImportData.fileName}
+               initialMonthKey={genMonthFilter}
+               detectedMonthInfo={pendingImportData.detectedMonthInfo}
+               items={pendingImportData.items}
+               summaryMetrics={generatorSummaryMetrics}
+               previewColumns={generatorPreviewColumns}
+               onConfirm={handleConfirmImportMonth}
             />
          )}
       </AnimatePresence>

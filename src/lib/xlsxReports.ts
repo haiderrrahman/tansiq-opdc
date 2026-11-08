@@ -7,6 +7,115 @@ import { logActivity } from '@/lib/activityLog';
 
 export type XlsxField = { name: string; label: string; type?: string; total?: boolean; aliases?: string[] };
 
+export interface DetectedMonthInfo {
+  monthKey: string;     // e.g. "2026-07"
+  year: string;         // e.g. "2026"
+  monthNum: string;     // e.g. "07"
+  arabicName: string;   // e.g. "تموز"
+  monthLabel: string;   // e.g. "تموز 2026"
+  source: 'filename' | 'sheet_name' | 'content_text' | 'cell_date' | 'fallback';
+}
+
+export const ARABIC_MONTHS = [
+  { names: ['كانون الثاني', 'يناير'], num: '01', label: 'كانون الثاني' },
+  { names: ['شباط', 'فبراير'], num: '02', label: 'شباط' },
+  { names: ['آذار', 'اذار', 'مارس'], num: '03', label: 'آذار' },
+  { names: ['نيسان', 'ابريل', 'أبريل'], num: '04', label: 'نيسان' },
+  { names: ['أيار', 'ايار', 'مايس', 'مايو'], num: '05', label: 'أيار / مايس' },
+  { names: ['حزيران', 'يونيو'], num: '06', label: 'حزيران' },
+  { names: ['تموز', 'يوليو'], num: '07', label: 'تموز' },
+  { names: ['آب', 'اب', 'اغسطس', 'أغسطس'], num: '08', label: 'آب' },
+  { names: ['أيلول', 'ايلول', 'سبتمبر'], num: '09', label: 'أيلول' },
+  { names: ['تشرين الأول', 'تشرين الاول', 'اكتوبر', 'أكتوبر'], num: '10', label: 'تشرين الأول' },
+  { names: ['تشرين الثاني', 'نوفمبر'], num: '11', label: 'تشرين الثاني' },
+  { names: ['كانون الأول', 'كانون الاول', 'ديسمبر'], num: '12', label: 'كانون الأول' }
+];
+
+export function formatArabicMonthYear(monthKey: string): string {
+  if (!monthKey) return '';
+  const [y, m] = monthKey.split('-');
+  if (!y || !m) return monthKey;
+  const match = ARABIC_MONTHS.find(x => x.num === m);
+  return `${match ? match.label : `شهر ${m}`} ${y}`;
+}
+
+export function extractMonthInfoFromText(text: any, fallbackYear?: string): DetectedMonthInfo | null {
+  if (!text) return null;
+  const str = String(text).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).trim();
+  if (!str) return null;
+
+  const yrMatch = str.match(/20[2-3][0-9]/);
+  const year = yrMatch ? yrMatch[0] : (fallbackYear || new Date().getFullYear().toString());
+
+  // 1. فحص أسماء الأشهر العربية
+  for (const m of ARABIC_MONTHS) {
+    for (const name of m.names) {
+      if (str.includes(name)) {
+        return {
+          monthKey: `${year}-${m.num}`,
+          year,
+          monthNum: m.num,
+          arabicName: m.label,
+          monthLabel: `${m.label} ${year}`,
+          source: 'content_text'
+        };
+      }
+    }
+  }
+
+  // 2. فحص "شهر X" بالأرقام (مثل: شهر 7، شهر 07)
+  const monthWordMatch = str.match(/(?:شهر|ش)\s*(\d{1,2})/);
+  if (monthWordMatch) {
+    const rawNum = parseInt(monthWordMatch[1], 10);
+    if (rawNum >= 1 && rawNum <= 12) {
+      const mNum = String(rawNum).padStart(2, '0');
+      const m = ARABIC_MONTHS.find(x => x.num === mNum);
+      return {
+        monthKey: `${year}-${mNum}`,
+        year,
+        monthNum: mNum,
+        arabicName: m ? m.label : `شهر ${mNum}`,
+        monthLabel: `${m ? m.label : `شهر ${mNum}`} ${year}`,
+        source: 'content_text'
+      };
+    }
+  }
+
+  // 3. صيغة YYYY-MM أو YYYY/MM
+  const iso1 = str.match(/(20[2-3][0-9])[-/.](0?[1-9]|1[0-2])(?![0-9])/);
+  if (iso1) {
+    const y = iso1[1];
+    const mNum = iso1[2].padStart(2, '0');
+    const m = ARABIC_MONTHS.find(x => x.num === mNum);
+    return {
+      monthKey: `${y}-${mNum}`,
+      year: y,
+      monthNum: mNum,
+      arabicName: m ? m.label : `شهر ${mNum}`,
+      monthLabel: `${m ? m.label : `شهر ${mNum}`} ${y}`,
+      source: 'content_text'
+    };
+  }
+
+  // 4. صيغة MM-YYYY أو MM/YYYY
+  const iso2 = str.match(/(^|[^0-9])(0?[1-9]|1[0-2])[-/.](20[2-3][0-9])(?![0-9])/);
+  if (iso2) {
+    const y = iso2[3];
+    const mNum = iso2[2].padStart(2, '0');
+    const m = ARABIC_MONTHS.find(x => x.num === mNum);
+    return {
+      monthKey: `${y}-${mNum}`,
+      year: y,
+      monthNum: mNum,
+      arabicName: m ? m.label : `شهر ${mNum}`,
+      monthLabel: `${m ? m.label : `شهر ${mNum}`} ${y}`,
+      source: 'content_text'
+    };
+  }
+
+  return null;
+}
+
 export const cleanArabicHeader = (s: any) => String(s || '')
   .replace(/\s+/g, ' ')
   .replace(/[إأآا]/g, 'ا')
@@ -321,7 +430,7 @@ const readText = async (file: File) => {
   return text.replace(/^\ufeff/, '');
 };
 
-export async function readReportWorkbook(file: File | any, fields: XlsxField[]): Promise<{ header: string[]; rows: any[][]; detectedMonth?: string | null; isTransposed?: boolean }> {
+export async function readReportWorkbook(file: File | any, fields: XlsxField[]): Promise<{ header: string[]; rows: any[][]; detectedMonth?: string | null; isTransposed?: boolean; sheetNames?: string[] }> {
   const lower = String(file?.name || '').toLowerCase();
   const labels = fields.map((f) => cleanArabicHeader(f.label));
 
@@ -338,8 +447,10 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
   ];
 
   const detectMonth = (allRows: any[][]): string | null => {
-    for (let r = 0; r < Math.min(5, allRows.length); r++) {
+    for (let r = 0; r < Math.min(10, allRows.length); r++) {
       const text = (allRows[r] || []).map(safeText).join(' ');
+      const info = extractMonthInfoFromText(text);
+      if (info) return info.monthKey;
       const norm = normalizeMonthKey(text);
       if (norm && norm !== 'all') return norm;
       const m = text.match(/(?:شهر\s*)?(\d{4})[-/](0?[1-9]|1[0-2])/);
@@ -470,7 +581,7 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
           }
 
           const rows = rawRows.slice(dataStartIndex).filter(r => r && r.some((c: any) => c !== '' && c !== null && c !== undefined && c !== 'لا توجد بيانات'));
-          return { header, rows, detectedMonth, isTransposed: false };
+          return { header, rows, detectedMonth, isTransposed: false, sheetNames: wb.SheetNames };
         }
       }
     }
@@ -515,7 +626,7 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
         if (headerIndex < 0) headerIndex = 0;
         const header = (tableRows[headerIndex] || []).map(cleanArabicHeader);
         const rows = tableRows.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && cell !== 'لا توجد بيانات'));
-        return { header, rows, detectedMonth, isTransposed: false };
+        return { header, rows, detectedMonth, isTransposed: false, sheetNames: workbook.worksheets.map(w => w.name) };
       }
     } catch (err) {
       console.warn('ExcelJS read fallback:', err);
@@ -592,6 +703,95 @@ export async function parseExcelFileForFields(file: File, fields: XlsxField[]): 
   }
 
   return parsedItems;
+}
+
+/**
+ * دالة ذكية تقرأ ملف الإكسل وتستخرج السجلات والشهر المكتشف تلقائياً
+ * تبحث في: اسم الملف، أسماء الشيتات، ترويسات ومحتوى الخلايا
+ */
+export async function parseExcelReportWithMonth(
+  file: File,
+  fields: XlsxField[],
+  fallbackYear?: string
+): Promise<{
+  items: any[];
+  detectedMonthInfo: DetectedMonthInfo | null;
+  fileName: string;
+  sheetNames: string[];
+}> {
+  const result = await readReportWorkbook(file, fields);
+  const normalizedHeaders = (result.header || []).map(cleanArabicHeader);
+
+  // 1. محاولة كشف الشهر من محتوى الترويسة والصفوف العليا أولاً (أعلى دقة)
+  let detectedInfo: DetectedMonthInfo | null = null;
+
+  if (result.detectedMonth) {
+    detectedInfo = extractMonthInfoFromText(result.detectedMonth, fallbackYear);
+  }
+
+  // فحص أول 10 صفوف من محتوى الجدول
+  if (!detectedInfo && Array.isArray(result.rows)) {
+    for (let r = 0; r < Math.min(10, result.rows.length); r++) {
+      const rowText = (result.rows[r] || []).map(safeText).join(' ');
+      const found = extractMonthInfoFromText(rowText, fallbackYear);
+      if (found) {
+        detectedInfo = found;
+        break;
+      }
+    }
+  }
+
+  // 2. إذا لم يُكتشف من المحتوى، فحص أسماء أوراق العمل (SheetNames)
+  if (!detectedInfo && result.sheetNames && result.sheetNames.length > 0) {
+    for (const sName of result.sheetNames) {
+      const found = extractMonthInfoFromText(sName, fallbackYear);
+      if (found) {
+        detectedInfo = { ...found, source: 'sheet_name' };
+        break;
+      }
+    }
+  }
+
+  // 3. إذا لم يُكتشف بعد، فحص اسم الملف المرفوع (file.name)
+  if (!detectedInfo && file?.name) {
+    const found = extractMonthInfoFromText(file.name, fallbackYear);
+    if (found) {
+      detectedInfo = { ...found, source: 'filename' };
+    }
+  }
+
+  const parsedItems: any[] = [];
+  for (const row of result.rows || []) {
+    const item: Record<string, any> = {};
+    let hasData = false;
+
+    fields.forEach((field) => {
+      let idx = normalizedHeaders.indexOf(cleanArabicHeader(field.label));
+      if (idx === -1 && field.aliases) {
+        idx = normalizedHeaders.findIndex(h => field.aliases!.some(a => cleanArabicHeader(a) === h));
+      }
+      let val = idx >= 0 ? row[idx] : '';
+      if (val && typeof val === 'object' && 'richText' in val) {
+        val = (val as any).richText.map((t: any) => t.text).join('');
+      }
+      const finalVal = cellToFieldValue(val, field.type);
+      item[field.name] = finalVal;
+      if (finalVal !== '' && finalVal !== null && finalVal !== undefined && finalVal !== 0 && finalVal !== '0') {
+        hasData = true;
+      }
+    });
+
+    if (hasData) {
+      parsedItems.push(item);
+    }
+  }
+
+  return {
+    items: parsedItems,
+    detectedMonthInfo: detectedInfo,
+    fileName: file?.name || '',
+    sheetNames: result.sheetNames || []
+  };
 }
 
 /**
