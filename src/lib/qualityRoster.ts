@@ -1,3 +1,16 @@
+
+  // STRICT_INTERNAL_CADRE_ONLY: جدول الملاك حصري للقسم والتشكيلات الـ 10
+  const isExternalEntity = (user: any) => {
+    if (!user) return false;
+    if (user.role === 'external' || user.isExternal) return true;
+    if (user.externalEntity && user.externalEntity !== 'قسم التنسيق والمتابعة المركزي') return true;
+    const dept = (user.department || user.workplace || '').trim();
+    if (dept.includes('هيأة') || dept.includes('هياة') || dept.includes('النزاهة') || dept.includes('خارجي')) {
+      if (!dept.includes('قسم التنسيق') && !dept.includes('المقر')) return true;
+    }
+    return false;
+  };
+
 /**
  * المصدر الموحد الشامل لكادر وملاك قسم التنسيق والمتابعة المركزي
  * يضمن التطابق التام (100%) بين:
