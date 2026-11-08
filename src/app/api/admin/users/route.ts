@@ -452,6 +452,15 @@ export async function POST(req: NextRequest) {
       const branchVal = isBranchType ? String(body.assignedBranch || accurateWorkplace || '').trim() : '';
 
       const updateData: Record<string, any> = {
+        // SYNC_ALL_EXTERNAL_FIELDS
+        ...(body.accountType !== undefined ? { accountType: body.accountType } : {}),
+        ...(body.isExternalEntity !== undefined ? { isExternalEntity: body.isExternalEntity } : {}),
+        ...(body.externalType !== undefined ? { externalType: body.externalType } : {}),
+        ...(body.externalEntity !== undefined ? { externalEntity: body.externalEntity } : {}),
+        ...(body.externalEntities !== undefined ? { externalEntities: body.externalEntities } : {}),
+        ...(body.department !== undefined ? { department: body.department } : {}),
+        ...(body.workplace !== undefined ? { workplace: body.workplace } : {}),
+        ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
         username: username,
         role: body.role || 'employee',
         accountType: isExternal ? 'external' : (body.accountType || 'internal'),

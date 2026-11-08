@@ -2006,6 +2006,15 @@ function UsersContent() {
 
         // تحديث كافة مستندات المستخدم المتطابقة في users_login فوراً لمنع التضارب
         const candidateDocIds = new Set<string>();
+        // TARGET_REAL_DOC_IDS
+        const rawCurrentId = String(editingUser?.id || editingUser?.uid || '').trim();
+        const cleanCurrentId = rawCurrentId.replace(/^ext_/, '');
+        if (cleanCurrentId) candidateDocIds.add(cleanCurrentId);
+        if (rawCurrentId) candidateDocIds.add(rawCurrentId);
+        if (editingUser?.username) {
+          candidateDocIds.add(String(editingUser.username).trim());
+          candidateDocIds.add(String(editingUser.username).trim().toLowerCase());
+        }
         if (editingUser.id) candidateDocIds.add(editingUser.id);
         if (editingUser.uid) candidateDocIds.add(editingUser.uid);
         if (username) candidateDocIds.add(username);
