@@ -67,7 +67,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         displayName: firebaseUser.displayName,
         getIdToken: getTokenHelper,
       };
-      const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem(`opdc_profile_${firebaseUser.uid}`) : null;
+      const cachedRaw = typeof window !== 'undefined' ? (
+        localStorage.getItem(`opdc_profile_${firebaseUser.uid}`) ||
+        localStorage.getItem(`opdc_profile_${cleanUsername}`) ||
+        localStorage.getItem('opdc_last_user')
+      ) : null;
+      let hasImmediateCache = false;
       if (cachedRaw) {
         try {
           const cached = sanitizeUserRoleAndPermissions(JSON.parse(cachedRaw));
@@ -76,6 +81,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setProfile(cachedUser);
           setAuthStatus('authenticated');
           setLoading(false);
+          hasImmediateCache = true;
         } catch { 
           setUser(baseUser); setProfile(baseUser); 
         }
@@ -165,15 +171,32 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
       try {
         const candidateIds = Array.from(new Set([firebaseUser.uid, cleanUsername, underscoreUsername].filter(Boolean)));
-        const candidateDocs: Array<{ id: string; data: any }> = [];
+        
+        const fetchWithTimeout = async <T,>(p: Promise<T>, ms: number): Promise<T | null> => {
+          let timer: any;
+          const timeoutPromise = new Promise<null>((res) => { timer = setTimeout(() => res(null), ms); });
+          return Promise.race([p, timeoutPromise]).finally(() => clearTimeout(timer));
+        };
 
-        for (const cid of candidateIds) {
-          try {
-            const s = await getDoc(doc(db, 'users_login', cid));
-            if (s.exists()) {
-              candidateDocs.push({ id: cid, data: s.data() });
+        // استعلام متوازي وسريع لبيانات المستخدم مع مهلة 2 ثانية لعدم تعطيل النظام عند ضعف الإنترنت
+        const [candidateSnaps, sysPermsSnap] = await Promise.all([
+          fetchWithTimeout(
+            Promise.all(candidateIds.map(cid => getDoc(doc(db, 'users_login', cid)).catch(() => null))),
+            2000
+          ),
+          fetchWithTimeout(
+            getDoc(doc(db, 'system_settings', 'custom_user_perms')).catch(() => null),
+            2000
+          )
+        ]);
+
+        const candidateDocs: Array<{ id: string; data: any }> = [];
+        if (Array.isArray(candidateSnaps)) {
+          candidateSnaps.forEach((s, idx) => {
+            if (s && s.exists()) {
+              candidateDocs.push({ id: candidateIds[idx], data: s.data() });
             }
-          } catch {}
+          });
         }
 
         let data: any = null;
@@ -188,7 +211,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           if (candidateDocs[0].id !== firebaseUser.uid) {
             try {
               const sanitizedForSync = sanitizeUserRoleAndPermissions(data);
-              await setDoc(doc(db, 'users_login', firebaseUser.uid), { 
+              setDoc(doc(db, 'users_login', firebaseUser.uid), { 
                 ...sanitizedForSync, 
                 uid: firebaseUser.uid,
                 department: data.department || data.workplace || '',
@@ -198,15 +221,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 externalType: data.externalType || '',
                 assignedBranch: data.assignedBranch || '',
                 updatedAt: new Date().toISOString() 
-              }, { merge: true });
+              }, { merge: true }).catch(() => null);
             } catch {}
           }
         }
 
         // فحص سجل التعديلات المخصصة المركزي system_settings/custom_user_perms لضمان عدم ضياع التحديثات
         try {
-          const sysPermsSnap = await getDoc(doc(db, 'system_settings', 'custom_user_perms'));
-          if (sysPermsSnap.exists()) {
+          if (sysPermsSnap && sysPermsSnap.exists()) {
             const sysData = sysPermsSnap.data();
             const dotUsername = cleanUsername.replace(/_/g, '.');
             const saved = 

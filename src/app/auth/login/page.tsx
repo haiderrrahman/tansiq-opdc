@@ -33,12 +33,32 @@ export default function LoginPage() {
     try {
       const cred = await signInWithEmailAndPassword(auth, finalEmail, password);
       const candidateIds = Array.from(new Set([cred.user.uid, cleanUser, underscoreUser].filter(Boolean)));
+      
+      const fetchWithTimeout = async <T,>(p: Promise<T>, ms: number): Promise<T | null> => {
+        let timer: any;
+        const timeoutPromise = new Promise<null>((res) => { timer = setTimeout(() => res(null), ms); });
+        return Promise.race([p, timeoutPromise]).finally(() => clearTimeout(timer));
+      };
+
+      // استعلام متوازي وسريع لجميع المعرفات والسجل المركزي مع مهلة 2 ثانية لضمان السرعة عند ضعف الإنترنت
+      const [candidateSnaps, sysPermsSnap] = await Promise.all([
+        fetchWithTimeout(
+          Promise.all(candidateIds.map(cid => getDoc(doc(db, 'users_login', cid)).catch(() => null))),
+          2000
+        ),
+        fetchWithTimeout(
+          getDoc(doc(db, 'system_settings', 'custom_user_perms')).catch(() => null),
+          2000
+        )
+      ]);
+
       const candidateDocs: Array<{ id: string; data: any }> = [];
-      for (const cid of candidateIds) {
-        try {
-          const s = await getDoc(doc(db, 'users_login', cid));
-          if (s.exists()) candidateDocs.push({ id: cid, data: s.data() });
-        } catch {}
+      if (Array.isArray(candidateSnaps)) {
+        candidateSnaps.forEach((s, idx) => {
+          if (s && s.exists()) {
+            candidateDocs.push({ id: candidateIds[idx], data: s.data() });
+          }
+        });
       }
 
       let profileData: any = null;
@@ -53,8 +73,7 @@ export default function LoginPage() {
 
         // فحص السجل الدائم المركزي system_settings/custom_user_perms لضمان عدم ضياع التحديثات
         try {
-          const sysPermsSnap = await getDoc(doc(db, 'system_settings', 'custom_user_perms'));
-          if (sysPermsSnap.exists()) {
+          if (sysPermsSnap && sysPermsSnap.exists()) {
             const sysData = sysPermsSnap.data();
             const saved = sysData[cleanUser] || sysData[cred.user.uid] || sysData[underscoreUser];
             if (saved && typeof saved === 'object') {
@@ -212,35 +231,39 @@ export default function LoginPage() {
         email: finalEmail,
         isActive: true,
       });
-      try {
-        await setDoc(doc(db, 'users_login', cred.user.uid), {
-          isActive: true,
-          role: profileData.role,
-          permissions: profileData.permissions,
-          workplace: profileData.workplace || profileData.department || '',
-          department: profileData.department || profileData.workplace || '',
-          externalEntity: profileData.externalEntity || '',
-          externalEntities: profileData.externalEntities || [],
-          externalType: profileData.externalType || '',
-          assignedBranch: profileData.assignedBranch || '',
-        }, { merge: true });
-      } catch {}
-
       localStorage.setItem(`opdc_profile_${cred.user.uid}`, JSON.stringify(profileData));
       localStorage.setItem('opdc_last_user', JSON.stringify(profileData));
       localStorage.setItem('currentRole', profileData.role || 'employee');
       if (profileData.name) localStorage.setItem('opdc_cached_name', profileData.name);
       if (profileData.photoURL) localStorage.setItem('opdc_cached_photo', profileData.photoURL);
-      try { 
-        const actorName = profileData.name || profileData.displayName || cred.user.email || 'المستخدم';
-        await logActivity({ uid: cred.user.uid, userId: cred.user.uid, email: cred.user.email, ...profileData }, 'تسجيل دخول', `قام ${actorName} بتسجيل الدخول إلى النظام`, { type: 'login', uid: cred.user.uid, userId: cred.user.uid }); 
-      } catch {}
       try {
         sessionStorage.setItem('opdc_just_logged_in', 'true');
         sessionStorage.removeItem('opdc_help_banner_dismissed');
         sessionStorage.removeItem('opdc_login_welcome_shown');
       } catch {}
+
+      // التحويل الفوري للوحة الرئيسية لتسريع الدخول دون أي انتظار
       router.replace('/');
+
+      // المزامنة وتسجيل النشاط في الخلفية لحماية المستخدم من بطء الإنترنت وعدم تعطيله
+      (async () => {
+        try {
+          await setDoc(doc(db, 'users_login', cred.user.uid), {
+            isActive: true,
+            role: profileData.role,
+            permissions: profileData.permissions,
+            workplace: profileData.workplace || profileData.department || '',
+            department: profileData.department || profileData.workplace || '',
+            externalEntity: profileData.externalEntity || '',
+            externalEntities: profileData.externalEntities || [],
+            externalType: profileData.externalType || '',
+            assignedBranch: profileData.assignedBranch || '',
+          }, { merge: true }).catch(() => null);
+
+          const actorName = profileData.name || profileData.displayName || cred.user.email || 'المستخدم';
+          await logActivity({ uid: cred.user.uid, userId: cred.user.uid, email: cred.user.email, ...profileData }, 'تسجيل دخول', `قام ${actorName} بتسجيل الدخول إلى النظام`, { type: 'login', uid: cred.user.uid, userId: cred.user.uid }).catch(() => null);
+        } catch (_) {}
+      })();
     } catch (err: any) {
       console.error(err);
       setError(err?.code === 'auth/network-request-failed' ? 'تأكد من اتصالك بالإنترنت.' : 'اسم المستخدم أو كلمة المرور غير صحيحة.');

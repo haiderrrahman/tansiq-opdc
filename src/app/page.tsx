@@ -235,7 +235,18 @@ export default function Home() {
   }, [user, profile, loading, router]);
 
   useEffect(() => {
-    ['/departments/southern','/departments/central','/departments/middle-euphrates','/departments/western','/departments/fuel-reports','/departments/private-transport'].forEach((href) => {
+    [
+      '/departments/logistics',
+      '/departments/southern',
+      '/departments/central',
+      '/departments/middle-euphrates',
+      '/departments/western',
+      '/departments/fuel-reports',
+      '/departments/private-transport',
+      '/departments/performance',
+      '/departments/admin',
+      '/employee-profile'
+    ].forEach((href) => {
       try { router.prefetch(href); } catch {}
     });
   }, [router]);

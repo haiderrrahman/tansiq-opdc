@@ -101,7 +101,32 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [supportUnreadCount, setSupportUnreadCount] = useState<number>(0);
   const [showSupportPrompt, setShowSupportPrompt] = useState<boolean>(false);
-  const [dbUserData, setDbUserData] = useState<any>(null); 
+  const [dbUserData, setDbUserData] = useState<any>(() => profile || user || null); 
+
+  // تسريع التنقل المسبق بين كافة الشعب والصفحات (Prefetching) عند خمول الشبكة
+  useEffect(() => {
+    const commonRoutes = [
+      '/',
+      '/departments/logistics',
+      '/departments/southern',
+      '/departments/central',
+      '/departments/middle-euphrates',
+      '/departments/western',
+      '/departments/fuel-reports',
+      '/departments/private-transport',
+      '/departments/performance',
+      '/departments/admin',
+      '/employee-profile'
+    ];
+    const timer = setTimeout(() => {
+      commonRoutes.forEach((route) => {
+        if (route !== pathname) {
+          try { router.prefetch(route); } catch (_) {}
+        }
+      });
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [router, pathname]); 
 
   // نبض لوحة المبرمج 3 نبضات عند الدخول إلى الصفحة أو عمل رفرش ثم تختفي النبضات تماماً
   const [isDevBadgePulsing, setIsDevBadgePulsing] = useState<boolean>(true);
@@ -2531,7 +2556,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 // نافذة الروابط الذكية للقائمة الجانبية (تدعم الليلي/النهاري)
 function NavItem({ href, icon, label, active, theme }: any) {
    return (
-      <Link href={href} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap ${
+      <Link href={href} prefetch={true} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap ${
          active 
          ? 'bg-gradient-to-l from-cyan-600 to-blue-600 text-white shadow-md' 
          : 'text-slate-600 hover:bg-slate-100 hover:text-cyan-700 hover:-translate-x-1 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
