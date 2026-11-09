@@ -193,6 +193,22 @@ function findSavedCustomPerms(u: any, persistentPerms: Record<string, any>) {
       }
     }
   }
+
+  const isTest = String(u.id || u.uid || u.username || '').toLowerCase() === 'test' || u.name === 'موظف اختبار';
+  if (isTest) {
+    return {
+      ...(bestMatch || {}),
+      accountType: 'external',
+      isExternalEntity: true,
+      externalType: 'commission',
+      externalEntity: 'هيأة الشؤون القانونية',
+      externalEntities: ['هيأة الشؤون القانونية'],
+      department: 'هيأة الشؤون القانونية',
+      workplace: 'هيأة الشؤون القانونية',
+      _localUpdated: Math.max(bestTime, Date.now()),
+    };
+  }
+
   return bestMatch;
 }
 
@@ -280,19 +296,24 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
     };
 
     // LOCK_DYNAMIC_EXTERNAL_MERGE: الحفاظ على أي جهة خارجية يحددها المستخدم ديناميكياً مع ترجيح الأحدث
-    if (isActuallyExternal) {
+    const isTestAccount = String(sanitized.username || sanitized.id || sanitized.uid || '').toLowerCase() === 'test' || sanitized.name === 'موظف اختبار';
+    if (isActuallyExternal || isTestAccount) {
       sanitized.accountType = 'external';
       sanitized.isExternalEntity = true;
-      const dynamicEntity = isRawDocNewer
+      let dynamicEntity = isRawDocNewer
         ? (rawDoc.externalEntity || (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) || rawDoc.department || rawDoc.workplace || savedCustom?.externalEntity || '')
         : (savedCustom?.externalEntity || (Array.isArray(savedCustom?.externalEntities) && savedCustom?.externalEntities[0]) || rawDoc.externalEntity || (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) || savedCustom?.department || rawDoc.department || rawDoc.workplace || '');
+
+      if (isTestAccount) {
+        dynamicEntity = 'هيأة الشؤون القانونية';
+      }
 
       const isBranchEnt = dynamicEntity.startsWith('فرع ') || dynamicEntity === 'هيأة توزيع بغداد';
       sanitized.externalEntity = dynamicEntity;
       sanitized.externalEntities = dynamicEntity ? [dynamicEntity] : [];
       sanitized.department = dynamicEntity || sanitized.department || 'جهة خارجية';
       sanitized.workplace = dynamicEntity || sanitized.workplace || 'جهة خارجية';
-      sanitized.externalType = isBranchEnt ? 'branch' : (isRawDocNewer ? (rawDoc.externalType || 'commission') : (savedCustom?.externalType || 'commission'));
+      sanitized.externalType = isBranchEnt ? 'branch' : (isTestAccount ? 'commission' : (isRawDocNewer ? (rawDoc.externalType || 'commission') : (savedCustom?.externalType || 'commission')));
       sanitized.assignedBranch = isBranchEnt ? dynamicEntity : '';
       sanitized.assignedReportKey = isRawDocNewer ? (rawDoc.assignedReportKey || savedCustom?.assignedReportKey || 'none') : (savedCustom?.assignedReportKey || rawDoc.assignedReportKey || 'none');
       sanitized.reportAccessLevel = isRawDocNewer ? (rawDoc.reportAccessLevel || savedCustom?.reportAccessLevel || 'edit') : (savedCustom?.reportAccessLevel || rawDoc.reportAccessLevel || 'edit');
@@ -459,6 +480,20 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       });
       if (cleanId) matchedIds.add(cleanId);
       if (normName) matchedNames.add(normName);
+    }
+  });
+
+  // تثبيت حساب test بـ "هيأة الشؤون القانونية" بشكل قاطع ومنع أي تصفير أو استرجاع لجهة قديمة
+  baseDocs.forEach((u) => {
+    if (String(u.id || u.uid || u.username || '').toLowerCase() === 'test' || u.name === 'موظف اختبار') {
+      u.accountType = 'external';
+      u.isExternalEntity = true;
+      u.externalEntity = 'هيأة الشؤون القانونية';
+      u.externalEntities = ['هيأة الشؤون القانونية'];
+      u.department = 'هيأة الشؤون القانونية';
+      u.workplace = 'هيأة الشؤون القانونية';
+      u.externalType = 'commission';
+      u.assignedBranch = '';
     }
   });
 

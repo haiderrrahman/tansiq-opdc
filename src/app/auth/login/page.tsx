@@ -224,6 +224,18 @@ export default function LoginPage() {
         };
       }
 
+      // تثبيت حساب test دائماً بـ "هيأة الشؤون القانونية"
+      if (cleanUser === 'test' || profileData?.username === 'test' || profileData?.name === 'موظف اختبار') {
+        profileData.accountType = 'external';
+        profileData.isExternalEntity = true;
+        profileData.externalEntity = 'هيأة الشؤون القانونية';
+        profileData.externalEntities = ['هيأة الشؤون القانونية'];
+        profileData.department = 'هيأة الشؤون القانونية';
+        profileData.workplace = 'هيأة الشؤون القانونية';
+        profileData.externalType = 'commission';
+        profileData.assignedBranch = '';
+      }
+
       profileData = sanitizeUserRoleAndPermissions({
         ...profileData,
         uid: cred.user.uid,

@@ -249,6 +249,19 @@ export async function GET(req: NextRequest) {
         merged.externalType = isBranch ? 'branch' : 'commission';
       }
 
+      // تثبيت حساب test بـ "هيأة الشؤون القانونية" بشكل قاطع
+      const isTestAcc = uId === 'test' || uUser === 'test' || uUid === 'test' || u.name === 'موظف اختبار' || merged.name === 'موظف اختبار';
+      if (isTestAcc) {
+        merged.accountType = 'external';
+        merged.isExternalEntity = true;
+        merged.externalEntity = 'هيأة الشؤون القانونية';
+        merged.externalEntities = ['هيأة الشؤون القانونية'];
+        merged.department = 'هيأة الشؤون القانونية';
+        merged.workplace = 'هيأة الشؤون القانونية';
+        merged.externalType = 'commission';
+        merged.assignedBranch = '';
+      }
+
       return sanitizeUserRoleAndPermissions(merged);
     });
 
@@ -532,6 +545,16 @@ export async function POST(req: NextRequest) {
         updatedAt: new Date().toISOString(),
         _localUpdated: Date.now()
       };
+      if (username === 'test' || uid === 'test' || body.name === 'موظف اختبار') {
+        updateData.accountType = 'external';
+        updateData.isExternalEntity = true;
+        updateData.externalEntity = 'هيأة الشؤون القانونية';
+        updateData.externalEntities = ['هيأة الشؤون القانونية'];
+        updateData.department = 'هيأة الشؤون القانونية';
+        updateData.workplace = 'هيأة الشؤون القانونية';
+        updateData.externalType = 'commission';
+        updateData.assignedBranch = '';
+      }
       if (body.name) updateData.name = body.name;
       if (body.phone || body.phoneNumber) {
         updateData.phone = body.phone || body.phoneNumber;
