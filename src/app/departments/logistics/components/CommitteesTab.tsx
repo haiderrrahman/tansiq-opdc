@@ -134,6 +134,7 @@ import {
   isTemporaryCommitteeDelayed,
   PERM_COMMITTEE_DEFINITIONS,
   resolveCanonicalPermanentKey,
+  resolveCommitteeWorkplace,
   getCanonicalPermanentTitle,
   getCanonicalPermanentSheet,
   type PermCommitteeDefinition,
@@ -2268,57 +2269,150 @@ export default function CommitteesTab({
     return map;
   }, [scopedCommittees]);
 
+  // قائمة الهيئات والأقسام التابعة لمقر الشركة في بغداد
+  const HQ_CENTRAL_ENTITIES = [
+    'مقر الشركة / بغداد',
+    'مقر الشركة',
+    'مقر الشركة / هيأة النزاهة',
+    'قسم التنسيق والمتابعة المركزي',
+    'قسم الرقابة والتدقيق الداخلي',
+    'قسم الإعلام المركزي',
+    'قسم الاعلام المركزي',
+    'هيأة الشؤون القانونية',
+    'الهيأة القانونية',
+    'هيأة الشؤون المالية',
+    'الهيأة المالية',
+    'الهيأة الهندسية',
+    'هيأة التجهيز',
+    'هيأة التفتيش',
+    'هيأة المواد',
+    'هيأة النقل',
+    'هيأة الدراسات والتخطيط والمتابعة',
+    'هيأة الدراسات',
+    'هيأة توزيع بغداد',
+    'محطات حكومية',
+    'محطات كهربائية',
+    'شعبة تعقب المركبات GPRS',
+  ];
+
+  const REGIONAL_DIVISIONS_MAP: Record<string, string[]> = {
+    'هيأة توزيع الفرات الأوسط': ['النجف', 'كربلاء', 'بابل', 'الديوانية', 'المثنى'],
+    'هيأة توزيع الجنوب': ['البصرة', 'ميسان', 'ذي قار', 'واسط'],
+    'هيأة توزيع الشمال والغربية': ['الأنبار', 'صلاح الدين', 'نينوى', 'كركوك', 'ديالى'],
+  };
+
+  const isHQEntityName = (entityName?: string): boolean => {
+    if (!entityName) return true;
+    const norm = normalizeEntityString(entityName);
+    if (
+      norm.includes('مقر الشركه') ||
+      norm.includes('مقر الشرك') ||
+      norm.includes('القانوني') ||
+      norm.includes('المالي') ||
+      norm.includes('الهندسي') ||
+      norm.includes('التفتيش') ||
+      norm.includes('التجهيز') ||
+      norm.includes('المواد') ||
+      norm.includes('النقل') ||
+      norm.includes('الدراسات') ||
+      norm.includes('توزيع بغداد') ||
+      norm.includes('التنسيق') ||
+      norm.includes('الرقابه') ||
+      norm.includes('الاعلام') ||
+      norm.includes('محطات حكومي') ||
+      norm.includes('محطات كهربا') ||
+      norm.includes('gprs') ||
+      norm.includes('تعقب')
+    ) {
+      if (
+        norm.includes('فرع') ||
+        norm.includes('الفرات') ||
+        norm.includes('الجنوب') ||
+        norm.includes('الشمال') ||
+        norm.includes('الغربي')
+      ) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  };
+
   // دالة فحص مطابقة جهة اللجنة مع الفلتر المختار بدقة وتوافق ذكي
   const matchesEntityFilter = useCallback((c: Partial<CommitteeItem> | null | undefined, filter: string): boolean => {
     if (!filter || filter === 'all') return true;
     if (!c) return false;
 
-    const wp = getSafeWorkplace(c as CommitteeItem);
+    const wp = resolveCommitteeWorkplace(c);
     const normWp = normalizeEntityString(wp);
-    const normEnt = normalizeEntityString(filter);
 
-    if (wp === filter || normWp === normEnt || normWp.includes(normEnt) || normEnt.includes(normWp)) {
+    // 1. خيار: مقر الشركة (كافة الهيئات والأقسام في بغداد)
+    if (filter === 'hq_all' || filter === 'مقر الشركة (كافة الهيئات في بغداد)') {
+      if (isHQEntityName(wp)) return true;
+      if (
+        c.sheetName &&
+        (c.sheetName.includes('دائمية') ||
+          c.sheetName.includes('نزاهة') ||
+          c.sheetName.includes('GPRS') ||
+          c.sheetName.includes('نقل') ||
+          c.sheetName.includes('مركزية بغداد'))
+      ) {
+        if (!wp.startsWith('فرع ') && !wp.includes('فرع البصرة') && !wp.includes('فرع واسط') && !wp.includes('فرع النجف')) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // 2. خيار: هيأة توزيعية إقليمية (مثل: هيأة توزيع الفرات الأوسط)
+    const regionalBranches = REGIONAL_DIVISIONS_MAP[filter];
+    if (regionalBranches) {
+      if (normWp.includes(normalizeEntityString(filter))) return true;
+      return regionalBranches.some((b) => {
+        const normB = normalizeEntityString(b);
+        return (
+          normWp.includes(normB) ||
+          normalizeEntityString(c.referralEntity || '').includes(normB) ||
+          normalizeEntityString((c as any).branch || '').includes(normB) ||
+          normalizeEntityString(c.subject || '').includes(`فرع ${normB}`) ||
+          normalizeEntityString(c.subject || '').includes(`مستودع ${normB}`)
+        );
+      });
+    }
+
+    // 3. فلترة لجهة أو هيأة أو فرع محدد (مثل: "فرع النجف الأشرف" أو "الهيأة القانونية" أو "هيأة النقل")
+    const cleanFilter = filter.trim();
+    const normFilter = normalizeEntityString(cleanFilter);
+    const filterKeyword = cleanFilter.replace(/^(هيأة|فرع|قسم|شعبة|مقر الشركة\s*\/?)\s+/, '').trim();
+    const normKeyword = normalizeEntityString(filterKeyword);
+
+    // مطابقة تامة مع جهة العمل
+    if (normWp === normFilter || normWp === normKeyword) {
       return true;
     }
 
-    const matchWp = getMatchedExternalEntity(wp);
-    const matchEnt = getMatchedExternalEntity(filter);
-    if (matchWp.matched && matchEnt.matched && matchWp.entityName === matchEnt.entityName) {
-      return true;
+    // فحص ما إذا كان الفلتر فرعاً توزيعياً بالمحافظات (يبدأ بـ فرع)
+    const isBranchFilter = cleanFilter.startsWith('فرع ');
+    if (isBranchFilter) {
+      if (normKeyword.length >= 3) {
+        if (normWp.includes(normKeyword)) return true;
+        if (normalizeEntityString(c.referralEntity || '').includes(normKeyword)) return true;
+        if (normalizeEntityString((c as any).branch || '').includes(normKeyword)) return true;
+        if (normalizeEntityString(c.department || '').includes(normKeyword)) return true;
+        const normSubj = normalizeEntityString(c.subject || '');
+        if (normSubj.includes(`فرع ${normKeyword}`) || normSubj.includes(`مستودع ${normKeyword}`)) {
+          return true;
+        }
+      }
+      // حظر قاطع: فروع المحافظات لا تتطابق أبداً مع هيئات مقر الشركة المركزية في بغداد
+      return false;
     }
 
-    const checkFields = [
-      c.workplace,
-      c.department,
-      c.permanentTitle,
-      c.name,
-      c.referralEntity,
-      (c as any).entity,
-      (c as any).branch,
-      c.sheetName,
-    ];
-
-    for (const f of checkFields) {
-      if (!f) continue;
-      const str = String(f).trim();
-      const normStr = normalizeEntityString(str);
-      if (str === filter || normStr === normEnt || normStr.includes(normEnt) || normEnt.includes(normStr)) {
-        return true;
-      }
-      const mf = getMatchedExternalEntity(str);
-      if (mf.matched && matchEnt.matched && mf.entityName === matchEnt.entityName) {
-        return true;
-      }
-    }
-
-    const cleanFilter = filter.replace(/^(هيأة|فرع|قسم|مقر|شعبة)\s+/, '').trim();
-    if (cleanFilter && cleanFilter.length >= 3) {
-      const normClean = normalizeEntityString(cleanFilter);
-      if (normWp.includes(normClean)) return true;
-      for (const f of checkFields) {
-        if (!f) continue;
-        if (normalizeEntityString(String(f)).includes(normClean)) return true;
-      }
+    // إذا كان الفلتر هيأة مركزية أو قسماً (مثل: "الهيأة القانونية" أو "هيأة النقل"):
+    if (normKeyword.length >= 3) {
+      if (normWp.includes(normKeyword)) return true;
+      if (normalizeEntityString(c.department || '').includes(normKeyword)) return true;
+      if (normalizeEntityString(c.name || '').includes(normKeyword)) return true;
     }
 
     return false;
@@ -2614,16 +2708,12 @@ export default function CommitteesTab({
 
     const allList = Array.from(map.values()).sort((a, b) => (a.priority || 99) - (b.priority || 99));
 
-    // 2-ب. تصفية اللجان الدائمية وقضاياها ومؤشراتها فوراً حسب الجهة المعنية المختارة
+    // 2-ب. تصفية اللجان الدائمية وقضاياها ومؤشراتها فوراً وبذكاء حسب الجهة المعنية المختارة
     let filteredList = allList;
     if (entityFilter !== 'all') {
       filteredList = filteredList
         .map((perm) => {
-          const matchedCases = perm.cases.filter(
-            (cs) =>
-              matchesEntityFilter(cs, entityFilter) ||
-              matchesEntityFilter({ workplace: perm.entity, name: perm.title }, entityFilter)
-          );
+          const matchedCases = perm.cases.filter((cs) => matchesEntityFilter(cs, entityFilter));
           let done = 0;
           let delayed = 0;
           let inProg = 0;
@@ -2642,9 +2732,12 @@ export default function CommitteesTab({
           };
         })
         .filter((perm) => {
-          if (perm.cases.length > 0) return true;
-          if (matchesEntityFilter({ workplace: perm.entity, name: perm.title }, entityFilter)) return true;
-          return false;
+          // إذا كان الفلتر مقر الشركة، نظهر اللجان الدائمية الخاصة بمقر الشركة
+          if (entityFilter === 'hq_all' || entityFilter === 'مقر الشركة (كافة الهيئات في بغداد)') {
+            return isHQEntityName(perm.entity);
+          }
+          // إذا كان الفلتر فرعاً أو جهة محددة، تظهر فقط اللجنة الدائمية التي تحوي قضايا تخص تلك الجهة
+          return perm.cases.length > 0;
         });
     }
 
@@ -3636,12 +3729,13 @@ export default function CommitteesTab({
     ].filter((x) => x.value > 0);
   }, [stats.completed, stats.inProgress, stats.delayed, stats.pendingApproval, stats.cancelled]);
 
-  // بيانات الهيئات والأفرع الأكثر نشاطاً
+  // بيانات الهيئات والأفرع الأكثر نشاطاً (تتحدث فوراً وفق الفلتر المختار)
   const topEntitiesList = useMemo(() => {
     const map: Record<string, { total: number; inProgress: number; completed: number; delayed: number }> = {};
+    const listToScan = entityScopedCommittees;
 
-    scopedCommittees.forEach((c) => {
-      const entity = String(c.workplace || 'مقر الشركة').trim();
+    listToScan.forEach((c) => {
+      const entity = String(resolveCommitteeWorkplace(c) || 'مقر الشركة').trim();
       const cleanEntity = entity.replace('قسم التنسيق والمتابعة المركزي - ', '').replace('هيأة توزيع ', '');
       if (!map[cleanEntity]) {
         map[cleanEntity] = { total: 0, inProgress: 0, completed: 0, delayed: 0 };
@@ -3664,7 +3758,7 @@ export default function CommitteesTab({
       }))
       .sort((a, b) => b.total - a.total)
       .slice(0, 8);
-  }, [scopedCommittees]);
+  }, [entityScopedCommittees]);
 
   const topEntitiesBarData = useMemo(() => {
     return topEntitiesList.map((e) => ({
@@ -4907,7 +5001,7 @@ export default function CommitteesTab({
               >
                 <button
                   type="button"
-                  onClick={() => exportMultiSheetCommitteesXlsx(entityScopedCommittees, entityFilter !== 'all' ? entityFilter : isUserRestrictedToEntity ? userExternalEntity : undefined)}
+                  onClick={() => exportMultiSheetCommitteesXlsx(entityScopedCommittees, entityFilter !== 'all' ? (entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter) : isUserRestrictedToEntity ? userExternalEntity : undefined)}
                   className="w-full text-right p-2.5 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
                 >
                   <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -4935,7 +5029,7 @@ export default function CommitteesTab({
 
                 <button
                   type="button"
-                  onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, entityFilter !== 'all' ? entityFilter : isUserRestrictedToEntity ? userExternalEntity : undefined)}
+                  onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, entityFilter !== 'all' ? (entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter) : isUserRestrictedToEntity ? userExternalEntity : undefined)}
                   className="w-full text-right p-2.5 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
                 >
                   <span className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -5125,7 +5219,7 @@ export default function CommitteesTab({
             )}
             <button
               type="button"
-              onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, entityFilter !== 'all' ? entityFilter : userExternalEntity)}
+              onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, entityFilter !== 'all' ? (entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter) : userExternalEntity)}
               className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition-all"
               title="سحب وتصدير كافة بيانات اللجان الخاصة بفرعكم إلى إكسل"
             >
@@ -5961,18 +6055,55 @@ export default function CommitteesTab({
           <select
             value={entityFilter}
             onChange={(e) => setEntityFilter(e.target.value)}
-            className={`rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold focus:outline-none max-w-[220px] transition-all ${
+            className={`rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold focus:outline-none max-w-[240px] transition-all ${
               entityFilter !== 'all'
                 ? 'bg-cyan-500/20 border-2 border-cyan-500 text-cyan-800 dark:text-cyan-200 ring-2 ring-cyan-500/40 shadow-lg shadow-cyan-500/20'
                 : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white focus:border-cyan-500'
             }`}
           >
-            <option value="all">كافة الهيئات والأفرع ({uniqueEntities.length})</option>
-            {uniqueEntities.map((ent, idx) => (
-              <option key={idx} value={ent}>
-                {ent}
-              </option>
-            ))}
+            <option value="all">كافة الهيئات والأفرع (عرض شامل)</option>
+
+            <optgroup label="🏢 مقر الشركة والهيئات المركزية في بغداد">
+              <option value="hq_all">🏢 مقر الشركة (كافة الهيئات في بغداد) - رئيسي</option>
+              <option value="مقر الشركة / بغداد">مقر الشركة / بغداد</option>
+              <option value="مقر الشركة / هيأة النزاهة">مقر الشركة / هيأة النزاهة</option>
+              <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
+              <option value="قسم الرقابة والتدقيق الداخلي">قسم الرقابة والتدقيق الداخلي</option>
+              <option value="قسم الإعلام المركزي">قسم الإعلام المركزي</option>
+              <option value="الهيأة القانونية">هيأة الشؤون القانونية</option>
+              <option value="الهيأة المالية">هيأة الشؤون المالية</option>
+              <option value="الهيأة الهندسية">الهيأة الهندسية</option>
+              <option value="هيأة التجهيز">هيأة التجهيز</option>
+              <option value="هيأة التفتيش">هيأة التفتيش</option>
+              <option value="هيأة المواد">هيأة المواد</option>
+              <option value="هيأة النقل">هيأة النقل</option>
+              <option value="هيأة الدراسات والتخطيط والمتابعة">هيأة الدراسات والتخطيط والمتابعة</option>
+              <option value="هيأة توزيع بغداد">هيأة توزيع بغداد</option>
+              <option value="محطات حكومية">محطات حكومية وكهربائية</option>
+            </optgroup>
+
+            <optgroup label="🌐 الهيئات التوزيعية الإقليمية">
+              <option value="هيأة توزيع الفرات الأوسط">هيأة توزيع الفرات الأوسط</option>
+              <option value="هيأة توزيع الجنوب">هيأة توزيع الجنوب (الهيأة الجنوبية)</option>
+              <option value="هيأة توزيع الشمال والغربية">هيأة توزيع الشمال والغربية (الهيأة الغربية)</option>
+            </optgroup>
+
+            <optgroup label="📍 فروع المحافظات التوزيعية">
+              <option value="فرع النجف الأشرف">فرع النجف الأشرف</option>
+              <option value="فرع كربلاء المقدسة">فرع كربلاء المقدسة</option>
+              <option value="فرع بابل">فرع بابل</option>
+              <option value="فرع الديوانية">فرع الديوانية</option>
+              <option value="فرع واسط">فرع واسط</option>
+              <option value="فرع البصرة">فرع البصرة</option>
+              <option value="فرع ميسان">فرع ميسان</option>
+              <option value="فرع ذي قار">فرع ذي قار</option>
+              <option value="فرع المثنى">فرع المثنى</option>
+              <option value="فرع الأنبار">فرع الأنبار</option>
+              <option value="فرع صلاح الدين">فرع صلاح الدين</option>
+              <option value="فرع نينوى">فرع نينوى</option>
+              <option value="فرع كركوك">فرع كركوك</option>
+              <option value="فرع ديالى">فرع ديالى</option>
+            </optgroup>
           </select>
 
           <select
@@ -6085,7 +6216,7 @@ export default function CommitteesTab({
               title="إلغاء فلترة الجهة والعودة لعرض كافة جهات الشركة"
             >
               <Building className="w-3.5 h-3.5 text-cyan-200" />
-              <span>الجهة: {entityFilter}</span>
+              <span>الجهة: {entityFilter === 'hq_all' ? 'مقر الشركة (كافة هيئات بغداد)' : entityFilter}</span>
               <X className="w-3.5 h-3.5 hover:rotate-90 transition-transform" />
             </button>
           )}
@@ -6129,7 +6260,7 @@ export default function CommitteesTab({
           <Clock className="w-4 h-4 text-cyan-300" />
           <span>
             {entityFilter !== 'all'
-              ? `اللجان التحقيقية المؤقتة (${entityFilter})`
+              ? `اللجان التحقيقية المؤقتة (${entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter})`
               : isUserRestrictedToEntity
               ? `اللجان التحقيقية المؤقتة (${userExternalEntity})`
               : isDivisionView && normDivisionScope !== 'logistics'
@@ -6157,7 +6288,7 @@ export default function CommitteesTab({
           <Scale className="w-4 h-4 text-amber-300" />
           <span>
             {entityFilter !== 'all'
-              ? `اللجان التحقيقية الدائمية (${entityFilter})`
+              ? `اللجان التحقيقية الدائمية (${entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter})`
               : isUserRestrictedToEntity
               ? `اللجان التحقيقية الدائمية (${userExternalEntity})`
               : isDivisionView && normDivisionScope !== 'logistics'
@@ -6182,7 +6313,7 @@ export default function CommitteesTab({
           <Layers className="w-4 h-4 text-indigo-300" />
           <span>
             {entityFilter !== 'all'
-              ? `السجل المركزي الموحد (${entityFilter})`
+              ? `السجل المركزي الموحد (${entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter})`
               : isUserRestrictedToEntity
               ? `السجل المركزي الموحد (${userExternalEntity})`
               : isDivisionView && normDivisionScope !== 'logistics'
@@ -7065,7 +7196,9 @@ export default function CommitteesTab({
                   <Scale className="w-5 h-5" />
                 </span>
                 <h3 className="text-xl font-black text-slate-800 dark:text-white">
-                  {isUserRestrictedToEntity
+                  {entityFilter !== 'all'
+                    ? `منظومة اللجان التحقيقية الدائمية وقضاياها (${entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter})`
+                    : isUserRestrictedToEntity
                     ? `منظومة اللجان التحقيقية الدائمية وقضاياها - ${userExternalEntity}`
                     : isDivisionView && normDivisionScope !== 'logistics'
                     ? `منظومة اللجان التحقيقية الدائمية وقضاياها - ${divisionName || 'فروع الشعبة'}`
@@ -7073,7 +7206,9 @@ export default function CommitteesTab({
                 </h3>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
-                {isUserRestrictedToEntity
+                {entityFilter !== 'all'
+                  ? `تبويب مخصص للجان وقضايا (${entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter}) المحالة إليها أصولياً`
+                  : isUserRestrictedToEntity
                   ? `تبويب مخصص لكل لجنة دائمية خاصة بـ (${userExternalEntity}) يحوي كافة القضايا المحالة إليها أصولياً`
                   : isDivisionView && normDivisionScope !== 'logistics'
                   ? `تبويب مخصص لكل لجنة دائمية خاصة بفروع (${divisionName || 'الشعبة'}) يحوي كافة القضايا المحالة إليها`
@@ -7158,7 +7293,9 @@ export default function CommitteesTab({
                 <div className="text-center py-12 px-4 rounded-3xl border border-dashed border-amber-500/30 bg-amber-500/5 my-4 space-y-3">
                   <Scale className="w-10 h-10 text-amber-500 mx-auto opacity-70" />
                   <h4 className="text-sm font-black text-slate-800 dark:text-white">
-                    {isUserRestrictedToEntity
+                    {entityFilter !== 'all'
+                      ? `لا توجد لجان تحقيقية دائمية مسجلة لـ (${entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter})`
+                      : isUserRestrictedToEntity
                       ? `لا توجد لجان تحقيقية دائمية مسجلة لـ (${userExternalEntity}) حتى الآن`
                       : isDivisionView && normDivisionScope !== 'logistics'
                       ? `لا توجد لجان تحقيقية دائمية مسجلة لفروع (${divisionName || 'الشعبة'}) حتى الآن`

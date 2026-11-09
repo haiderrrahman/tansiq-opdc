@@ -194,7 +194,9 @@ export default function CommitteesChartsModule({
               <BarChart3 className="w-4 h-4 text-cyan-500" />
               <span>توزيع اللجان حسب الهيئات والأفرع الأكثر نشاطاً</span>
             </h4>
-            <span className="text-[11px] text-cyan-500 font-bold">أعلى تشكيلات الشركة مسجلة</span>
+            <span className="text-[11px] text-cyan-500 font-bold">
+              {entityFilter !== 'all' ? `مفلتر: ${entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter}` : 'أعلى تشكيلات الشركة مسجلة'}
+            </span>
           </div>
 
           {/* المخطط الشريطي */}
