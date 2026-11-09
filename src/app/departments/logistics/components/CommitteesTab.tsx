@@ -2269,10 +2269,74 @@ export default function CommitteesTab({
     return map;
   }, [scopedCommittees]);
 
-  // اللجان التحقيقية المؤقتة (الأوامر الإدارية لكافة السنوات - مستبعداً اللجان الدائمية كلياً)
+  // دالة فحص مطابقة جهة اللجنة مع الفلتر المختار بدقة وتوافق ذكي
+  const matchesEntityFilter = useCallback((c: Partial<CommitteeItem> | null | undefined, filter: string): boolean => {
+    if (!filter || filter === 'all') return true;
+    if (!c) return false;
+
+    const wp = getSafeWorkplace(c as CommitteeItem);
+    const normWp = normalizeEntityString(wp);
+    const normEnt = normalizeEntityString(filter);
+
+    if (wp === filter || normWp === normEnt || normWp.includes(normEnt) || normEnt.includes(normWp)) {
+      return true;
+    }
+
+    const matchWp = getMatchedExternalEntity(wp);
+    const matchEnt = getMatchedExternalEntity(filter);
+    if (matchWp.matched && matchEnt.matched && matchWp.entityName === matchEnt.entityName) {
+      return true;
+    }
+
+    const checkFields = [
+      c.workplace,
+      c.department,
+      c.permanentTitle,
+      c.name,
+      c.referralEntity,
+      (c as any).entity,
+      (c as any).branch,
+      c.sheetName,
+    ];
+
+    for (const f of checkFields) {
+      if (!f) continue;
+      const str = String(f).trim();
+      const normStr = normalizeEntityString(str);
+      if (str === filter || normStr === normEnt || normStr.includes(normEnt) || normEnt.includes(normStr)) {
+        return true;
+      }
+      const mf = getMatchedExternalEntity(str);
+      if (mf.matched && matchEnt.matched && mf.entityName === matchEnt.entityName) {
+        return true;
+      }
+    }
+
+    const cleanFilter = filter.replace(/^(هيأة|فرع|قسم|مقر|شعبة)\s+/, '').trim();
+    if (cleanFilter && cleanFilter.length >= 3) {
+      const normClean = normalizeEntityString(cleanFilter);
+      if (normWp.includes(normClean)) return true;
+      for (const f of checkFields) {
+        if (!f) continue;
+        if (normalizeEntityString(String(f)).includes(normClean)) return true;
+      }
+    }
+
+    return false;
+  }, []);
+
+  // اللجان المقيدة بنطاق الجهة المعنية المختارة لتحديث كامل الصفحة والمخططات والتبويبات
+  const entityScopedCommittees = useMemo(() => {
+    if (entityFilter === 'all') return scopedCommittees;
+    return scopedCommittees.filter((c) => matchesEntityFilter(c, entityFilter));
+  }, [scopedCommittees, entityFilter, matchesEntityFilter]);
+
+  // اللجان التحقيقية المؤقتة (الأوامر الإدارية لكافة السنوات - مستبعداً اللجان الدائمية وتتفلتر فوراً حسب الجهة المعنية المختارة)
   const investigativeCommittees = useMemo(() => {
-    return scopedCommittees.filter((c) => !isPermanentCommitteeItem(c));
-  }, [scopedCommittees, isPermanentCommitteeItem]);
+    const list = scopedCommittees.filter((c) => !isPermanentCommitteeItem(c));
+    if (entityFilter === 'all') return list;
+    return list.filter((c) => matchesEntityFilter(c, entityFilter));
+  }, [scopedCommittees, isPermanentCommitteeItem, entityFilter, matchesEntityFilter]);
 
   // قائمة السنوات المتاحة المستخرجة ديناميكياً من الأوامر واللجان + السنوات الحالية والمستقبلية
   const availableYears = useMemo(() => {
@@ -2551,10 +2615,44 @@ export default function CommitteesTab({
 
     const allList = Array.from(map.values()).sort((a, b) => (a.priority || 99) - (b.priority || 99));
 
+    // 2-ب. تصفية اللجان الدائمية وقضاياها ومؤشراتها فوراً حسب الجهة المعنية المختارة
+    let filteredList = allList;
+    if (entityFilter !== 'all') {
+      filteredList = filteredList
+        .map((perm) => {
+          const matchedCases = perm.cases.filter(
+            (cs) =>
+              matchesEntityFilter(cs, entityFilter) ||
+              matchesEntityFilter({ workplace: perm.entity, name: perm.title }, entityFilter)
+          );
+          let done = 0;
+          let delayed = 0;
+          let inProg = 0;
+          matchedCases.forEach((c) => {
+            const st = normalizeStatus(c.status || c.statusRaw, c);
+            if (st === 'منجز') done++;
+            else if (st === 'متأخر') delayed++;
+            else inProg++;
+          });
+          return {
+            ...perm,
+            cases: matchedCases,
+            doneCount: done,
+            delayedCount: delayed,
+            inProgressCount: inProg,
+          };
+        })
+        .filter((perm) => {
+          if (perm.cases.length > 0) return true;
+          if (matchesEntityFilter({ workplace: perm.entity, name: perm.title }, entityFilter)) return true;
+          return false;
+        });
+    }
+
     // 3. فلترة نهائية حازمة ودقيقة:
     // أ) إذا كان المستخدم محصوراً بفرع خارجي (مثل فرع واسط)، تظهر له لجان فرعه فقط
     if (isUserRestrictedToEntity) {
-      return allList.filter((perm) => {
+      return filteredList.filter((perm) => {
         if (matchesUserEntity(perm.entity)) return true;
         if (matchesUserEntity(perm.title)) return true;
         if (perm.cases.some((cs) => matchesUserEntity(getSafeWorkplace(cs)) || matchesUserEntity(cs.name))) return true;
@@ -2564,7 +2662,7 @@ export default function CommitteesTab({
 
     // ب) إذا كان العرض داخل شعبة معينة (مثل شعبة الجنوبية)، تظهر فقط اللجان الخاصة بفروع تلك الشعبة
     if (isDivisionView && normDivisionScope !== 'logistics') {
-      return allList.filter((perm) => {
+      return filteredList.filter((perm) => {
         // فحص مكان عمل اللجنة أو عنوانها مع فروع الشعبة
         const isBranchMatch = divisionBranches.some((b) => {
           const cleanB = b.replace(/^فرع\s+/, '').trim();
@@ -2577,8 +2675,8 @@ export default function CommitteesTab({
       });
     }
 
-    return allList;
-  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity, isDivisionView, normDivisionScope, divisionBranches, userExternalEntity, deletedCommitteeIds]);
+    return filteredList;
+  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity, isDivisionView, normDivisionScope, divisionBranches, userExternalEntity, deletedCommitteeIds, entityFilter, matchesEntityFilter]);
 
   // إيجاد القضايا المشتقة التابعة للجنة (سواء مخزنة بـ subCases أو مشتقة عبر الأمر)
   const getSubCasesForCommittee = (item: CommitteeItem) => {
@@ -3429,12 +3527,9 @@ export default function CommitteesTab({
         return false;
       }
 
-      // 4. فلتر الجهة / الفرع
+      // 4. فلتر الجهة / الفرع (المطابقة الذكية الشاملة)
       if (entityFilter !== 'all') {
-        const wp = getSafeWorkplace(c);
-        const normWp = normalizeEntityString(wp);
-        const normEnt = normalizeEntityString(entityFilter);
-        if (wp !== entityFilter && normWp !== normEnt && !normWp.includes(normEnt) && !normEnt.includes(normWp)) {
+        if (!matchesEntityFilter(c, entityFilter)) {
           return false;
         }
       }
@@ -3456,11 +3551,11 @@ export default function CommitteesTab({
 
       return true;
     });
-  }, [scopedCommittees, committeesViewMode, selectedYear, selectedMonthSection, selectedPermanentKey, searchQuery, activeSheetFilter, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed, isPermanentCommitteeItem]);
+  }, [scopedCommittees, committeesViewMode, selectedYear, selectedMonthSection, selectedPermanentKey, searchQuery, activeSheetFilter, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed, isPermanentCommitteeItem, matchesEntityFilter]);
 
-  // إحصائيات عامة ذكية تطابق الأقسام والشيتات المطلوبة
+  // إحصائيات عامة ذكية تتحدث فوراً عند اختيار الجهة المعنية لتحديث المخططات والبطاقات
   const stats = useMemo(() => {
-    let total = scopedCommittees.length;
+    let total = entityScopedCommittees.length;
     let permanent = 0;       // دائمية
     let investigative = 0;   // تحقيقية
     let integrity = 0;       // نزاهة
@@ -3475,7 +3570,7 @@ export default function CommitteesTab({
     let delayed = 0;         // متأخرة
     let inProgress = 0;      // مستمرة
 
-    scopedCommittees.forEach((c) => {
+    entityScopedCommittees.forEach((c) => {
       const s = normalizeStatus(c.status || c.statusRaw, c);
       const cat = c.category || '';
       const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '') + ' ' + (c.sheetName || '')).toLowerCase();
@@ -3523,7 +3618,7 @@ export default function CommitteesTab({
       delayed,
       inProgress,
     };
-  }, [scopedCommittees]);
+  }, [entityScopedCommittees, isPermanentCommitteeItem]);
 
   const completedPct = useMemo(() => (stats.total ? Math.round((stats.completed / stats.total) * 100) : 0), [stats.total, stats.completed]);
   const uncompletedPct = useMemo(() => (stats.total ? Math.round((stats.uncompleted / stats.total) * 100) : 0), [stats.total, stats.uncompleted]);
@@ -3776,7 +3871,9 @@ export default function CommitteesTab({
       tabTitle = 'السجل المركزي الموحد';
     }
 
-    if (isUserRestrictedToEntity && userExternalEntity) {
+    if (entityFilter !== 'all') {
+      tabTitle = `${tabTitle} (${entityFilter})`;
+    } else if (isUserRestrictedToEntity && userExternalEntity) {
       tabTitle = `${tabTitle} (${userExternalEntity})`;
     }
 
@@ -4811,15 +4908,15 @@ export default function CommitteesTab({
               >
                 <button
                   type="button"
-                  onClick={() => exportMultiSheetCommitteesXlsx(scopedCommittees, isUserRestrictedToEntity ? userExternalEntity : undefined)}
+                  onClick={() => exportMultiSheetCommitteesXlsx(entityScopedCommittees, entityFilter !== 'all' ? entityFilter : isUserRestrictedToEntity ? userExternalEntity : undefined)}
                   className="w-full text-right p-2.5 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
                 >
                   <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                     <Layers className="w-4 h-4" />
                   </span>
                   <div>
-                    <div className="font-black">مصنف Excel كامل بجميع الشيتات</div>
-                    <div className="text-[10px] text-slate-400">شيت للأوامر المؤقتة + 16 شيت للجان الدائمية</div>
+                    <div className="font-black">مصنف Excel كامل بجميع الشيتات (معزول حسب الجهات)</div>
+                    <div className="text-[10px] text-slate-400">شيت للأوامر المؤقتة + شيت موحد + 16 شيت للجان الدائمية</div>
                   </div>
                 </button>
 
@@ -4839,15 +4936,15 @@ export default function CommitteesTab({
 
                 <button
                   type="button"
-                  onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, isUserRestrictedToEntity ? userExternalEntity : undefined)}
+                  onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, entityFilter !== 'all' ? entityFilter : isUserRestrictedToEntity ? userExternalEntity : undefined)}
                   className="w-full text-right p-2.5 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
                 >
                   <span className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
                     <Download className="w-4 h-4" />
                   </span>
                   <div>
-                    <div className="font-black">تصدير جدول الـ 14 حقل الشامل</div>
-                    <div className="text-[10px] text-slate-400">كافة الحقول والملاحظات والقضايا المشتقة</div>
+                    <div className="font-black">تصدير جدول الـ 15 حقل الشامل (مرتب ومعزول حسب الجهات)</div>
+                    <div className="text-[10px] text-slate-400">كافة الحقول والملاحظات والقضايا مبوبة في جداول مستقلة لكل جهة</div>
                   </div>
                 </button>
 
@@ -5029,7 +5126,7 @@ export default function CommitteesTab({
             )}
             <button
               type="button"
-              onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, userExternalEntity)}
+              onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, entityFilter !== 'all' ? entityFilter : userExternalEntity)}
               className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition-all"
               title="سحب وتصدير كافة بيانات اللجان الخاصة بفرعكم إلى إكسل"
             >
@@ -6034,7 +6131,11 @@ export default function CommitteesTab({
           <select
             value={entityFilter}
             onChange={(e) => setEntityFilter(e.target.value)}
-            className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 max-w-[220px]"
+            className={`rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold focus:outline-none max-w-[220px] transition-all ${
+              entityFilter !== 'all'
+                ? 'bg-cyan-500/20 border-2 border-cyan-500 text-cyan-800 dark:text-cyan-200 ring-2 ring-cyan-500/40 shadow-lg shadow-cyan-500/20'
+                : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white focus:border-cyan-500'
+            }`}
           >
             <option value="all">كافة الهيئات والأفرع ({uniqueEntities.length})</option>
             {uniqueEntities.map((ent, idx) => (
@@ -6147,6 +6248,18 @@ export default function CommitteesTab({
             المتأخرة فقط ({stats.delayed})
           </button>
 
+          {entityFilter !== 'all' && (
+            <button
+              onClick={() => setEntityFilter('all')}
+              className="px-3 py-1 rounded-xl text-xs font-black bg-cyan-600 hover:bg-cyan-500 text-white shadow-md shadow-cyan-600/30 flex items-center gap-1.5 transition-all"
+              title="إلغاء فلترة الجهة والعودة لعرض كافة جهات الشركة"
+            >
+              <Building className="w-3.5 h-3.5 text-cyan-200" />
+              <span>الجهة: {entityFilter}</span>
+              <X className="w-3.5 h-3.5 hover:rotate-90 transition-transform" />
+            </button>
+          )}
+
           {(searchQuery || smartCategory !== 'all' || activeSheetFilter !== 'all' || statusFilter !== 'all' || entityFilter !== 'all' || typeFilter !== 'all' || onlyIntegrity || onlyDelayed) && (
             <button
               onClick={() => {
@@ -6185,7 +6298,9 @@ export default function CommitteesTab({
         >
           <Clock className="w-4 h-4 text-cyan-300" />
           <span>
-            {isUserRestrictedToEntity
+            {entityFilter !== 'all'
+              ? `اللجان التحقيقية المؤقتة (${entityFilter})`
+              : isUserRestrictedToEntity
               ? `اللجان التحقيقية المؤقتة (${userExternalEntity})`
               : isDivisionView && normDivisionScope !== 'logistics'
               ? `اللجان التحقيقية المؤقتة (${divisionName || 'فروع الشعبة'})`
@@ -6211,7 +6326,9 @@ export default function CommitteesTab({
         >
           <Scale className="w-4 h-4 text-amber-300" />
           <span>
-            {isUserRestrictedToEntity
+            {entityFilter !== 'all'
+              ? `اللجان التحقيقية الدائمية (${entityFilter})`
+              : isUserRestrictedToEntity
               ? `اللجان التحقيقية الدائمية (${userExternalEntity})`
               : isDivisionView && normDivisionScope !== 'logistics'
               ? `اللجان التحقيقية الدائمية (${divisionName || 'فروع الشعبة'})`
@@ -6234,14 +6351,16 @@ export default function CommitteesTab({
         >
           <Layers className="w-4 h-4 text-indigo-300" />
           <span>
-            {isUserRestrictedToEntity
+            {entityFilter !== 'all'
+              ? `السجل المركزي الموحد (${entityFilter})`
+              : isUserRestrictedToEntity
               ? `السجل المركزي الموحد (${userExternalEntity})`
               : isDivisionView && normDivisionScope !== 'logistics'
               ? `السجل المركزي الموحد (${divisionName || 'فروع الشعبة'})`
               : 'السجل المركزي الموحد (كافة اللجان)'}
           </span>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/20 text-white font-mono font-bold">
-            {scopedCommittees.length} سجل
+            {entityScopedCommittees.length} سجل
           </span>
         </button>
       </div>
