@@ -24,6 +24,7 @@ import {
   DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, 
   getReportRowValue, isMatchingBranch, isPercentageField, extractRowMonth,
   getCandidateCollectionNames, getDivisionReportRows,
+  getDefaultReportMonth, getDefaultWeeklyPeriod, getDefaultWeeklyWeekNumber, getDefaultWeeklyMonth,
   type BranchReportConfig, type ReportField 
 } from '@/lib/branchReports';
 import { getBaselineDocsForCollection, isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
@@ -40,11 +41,7 @@ import SmartReportDirectory from './components/SmartReportDirectory';
 import CrossDivisionMatrix from './components/CrossDivisionMatrix';
 import TableControlToolbar from '@/components/TableControlToolbar';
 
-const todayMonth = () => {
-  const d = new Date();
-  if (d.getDate() <= 7) d.setMonth(d.getMonth() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
+const todayMonth = () => getDefaultReportMonth();
 
 const toNumber = (v: any) => Number(String(v ?? 0).replace(/,/g, '').trim()) || 0;
 
@@ -63,8 +60,7 @@ const getWeekRange = (monthValue: string, weekNumber: number) => {
 };
 
 const getCurrentWeek = () => {
-  const d = new Date().getDate();
-  return d <= 7 ? 4 : d <= 14 ? 1 : d <= 21 ? 2 : 3;
+  return getDefaultWeeklyWeekNumber();
 };
 
 const makeWeekId = (monthValue: string, weekNumber: number | string) => `${monthValue}-W${weekNumber === 'all' ? '1' : weekNumber}`;

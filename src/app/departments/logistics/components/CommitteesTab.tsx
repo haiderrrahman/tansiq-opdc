@@ -2345,6 +2345,7 @@ export default function CommitteesTab({
 
     const wp = resolveCommitteeWorkplace(c);
     const normWp = normalizeEntityString(wp);
+    const isPermItem = isPermanentCommitteeItem(c as any);
 
     // 1. خيار: مقر الشركة (كافة الهيئات والأقسام في بغداد)
     if (filter === 'hq_all' || filter === 'مقر الشركة (كافة الهيئات في بغداد)') {
@@ -2368,14 +2369,15 @@ export default function CommitteesTab({
     const regionalBranches = REGIONAL_DIVISIONS_MAP[filter];
     if (regionalBranches) {
       if (normWp.includes(normalizeEntityString(filter))) return true;
+      // اللجان الدائمية المركزية لمقر الشركة في بغداد لا تتبع الهيئات الإقليمية
+      if (isPermItem) return false;
       return regionalBranches.some((b) => {
         const normB = normalizeEntityString(b);
         return (
           normWp.includes(normB) ||
           normalizeEntityString(c.referralEntity || '').includes(normB) ||
           normalizeEntityString((c as any).branch || '').includes(normB) ||
-          normalizeEntityString(c.subject || '').includes(`فرع ${normB}`) ||
-          normalizeEntityString(c.subject || '').includes(`مستودع ${normB}`)
+          normalizeEntityString(c.department || '').includes(normB)
         );
       });
     }
@@ -2386,16 +2388,24 @@ export default function CommitteesTab({
     const filterKeyword = cleanFilter.replace(/^(هيأة|فرع|قسم|شعبة|مقر الشركة\s*\/?)\s+/, '').trim();
     const normKeyword = normalizeEntityString(filterKeyword);
 
-    // مطابقة تامة مع جهة العمل
-    if (normWp === normFilter || normWp === normKeyword) {
-      return true;
-    }
+    // فحص ما إذا كان الفلتر فرعاً توزيعياً بالمحافظات (يبدأ بـ فرع أو يطابق اسم محافظة خارج بغداد)
+    const isBranchFilter =
+      cleanFilter.startsWith('فرع ') ||
+      ['النجف', 'كربلاء', 'بابل', 'الديوانية', 'واسط', 'البصرة', 'ميسان', 'ذي قار', 'المثنى', 'الأنبار', 'نينوى', 'كركوك', 'صلاح الدين', 'ديالى'].some((b) => cleanFilter.includes(b));
 
-    // فحص ما إذا كان الفلتر فرعاً توزيعياً بالمحافظات (يبدأ بـ فرع)
-    const isBranchFilter = cleanFilter.startsWith('فرع ');
     if (isBranchFilter) {
+      // قاعدة حاسمة مطلقة: اللجان التحقيقية الدائمية الـ 16 لمقر الشركة وهيئات بغداد لا تتبع فروع المحافظات أبداً
+      // حتى لو كانت القضية تحقق في حدث وقع بمستودع أو محطة تابعة للمحافظة، فاللجنة المحققة هي لجنة مقر الشركة في بغداد
+      if (isPermItem) {
+        // لا تظهر إلا إذا كانت اللجنة الدائمية مشكلة خصيصاً في ذلك الفرع نفسه
+        return normWp.includes(normKeyword) && !isHQEntityName(wp);
+      }
+
+      // مطابقة الأوامر الإدارية واللجان التحقيقية المؤقتة الخاصة بالفرع
+      if (normWp === normFilter || normWp === normKeyword || normWp.includes(normKeyword)) {
+        return true;
+      }
       if (normKeyword.length >= 3) {
-        if (normWp.includes(normKeyword)) return true;
         if (normalizeEntityString(c.referralEntity || '').includes(normKeyword)) return true;
         if (normalizeEntityString((c as any).branch || '').includes(normKeyword)) return true;
         if (normalizeEntityString(c.department || '').includes(normKeyword)) return true;
@@ -2404,11 +2414,13 @@ export default function CommitteesTab({
           return true;
         }
       }
-      // حظر قاطع: فروع المحافظات لا تتطابق أبداً مع هيئات مقر الشركة المركزية في بغداد
       return false;
     }
 
-    // إذا كان الفلتر هيأة مركزية أو قسماً (مثل: "الهيأة القانونية" أو "هيأة النقل"):
+    // إذا كان الفلتر هيأة مركزية أو قسماً في مقر الشركة (مثل: "الهيأة القانونية" أو "هيأة النقل" أو "قسم الرقابة"):
+    if (normWp === normFilter || normWp === normKeyword) {
+      return true;
+    }
     if (normKeyword.length >= 3) {
       if (normWp.includes(normKeyword)) return true;
       if (normalizeEntityString(c.department || '').includes(normKeyword)) return true;
@@ -2416,7 +2428,7 @@ export default function CommitteesTab({
     }
 
     return false;
-  }, []);
+  }, [isPermanentCommitteeItem]);
 
   // اللجان المقيدة بنطاق الجهة المعنية المختارة لتحديث كامل الصفحة والمخططات والتبويبات
   const entityScopedCommittees = useMemo(() => {
@@ -2732,12 +2744,20 @@ export default function CommitteesTab({
           };
         })
         .filter((perm) => {
-          // إذا كان الفلتر مقر الشركة، نظهر اللجان الدائمية الخاصة بمقر الشركة
+          // إذا كان الفلتر مقر الشركة (كافة الهيئات في بغداد)
           if (entityFilter === 'hq_all' || entityFilter === 'مقر الشركة (كافة الهيئات في بغداد)') {
             return isHQEntityName(perm.entity);
           }
-          // إذا كان الفلتر فرعاً أو جهة محددة، تظهر فقط اللجنة الدائمية التي تحوي قضايا تخص تلك الجهة
-          return perm.cases.length > 0;
+          // إذا كان الفلتر فرعاً توزيعياً بالمحافظات (خارج مقر الشركة في بغداد)
+          const isBranchFilter =
+            entityFilter.startsWith('فرع ') ||
+            ['النجف', 'كربلاء', 'بابل', 'الديوانية', 'واسط', 'البصرة', 'ميسان', 'ذي قار', 'المثنى', 'الأنبار', 'نينوى', 'كركوك', 'صلاح الدين', 'ديالى'].some((b) => entityFilter.includes(b));
+          if (isBranchFilter) {
+            // لا تظهر إلا إذا كانت اللجنة الدائمية مشكلة خصيصاً ومقرها الفعلي هذا الفرع
+            return matchesEntityFilter({ workplace: perm.entity, name: perm.title }, entityFilter);
+          }
+          // إذا كان الفلتر هيأة أو قسماً مركزياً في بغداد
+          return perm.cases.length > 0 || matchesEntityFilter({ workplace: perm.entity, name: perm.title }, entityFilter);
         });
     }
 
@@ -6055,49 +6075,50 @@ export default function CommitteesTab({
           <select
             value={entityFilter}
             onChange={(e) => setEntityFilter(e.target.value)}
-            className={`rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold focus:outline-none max-w-[240px] transition-all ${
+            className={`rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold focus:outline-none max-w-[260px] transition-all ${
               entityFilter !== 'all'
                 ? 'bg-cyan-500/20 border-2 border-cyan-500 text-cyan-800 dark:text-cyan-200 ring-2 ring-cyan-500/40 shadow-lg shadow-cyan-500/20'
                 : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white focus:border-cyan-500'
             }`}
           >
-            <option value="all">كافة الهيئات والأفرع (عرض شامل)</option>
+            <option value="all">كافة التشكيلات والهيئات والأفرع (عرض شامل)</option>
 
             <optgroup label="🏢 مقر الشركة والهيئات المركزية في بغداد">
-              <option value="hq_all">🏢 مقر الشركة (كافة الهيئات في بغداد) - رئيسي</option>
-              <option value="مقر الشركة / بغداد">مقر الشركة / بغداد</option>
-              <option value="مقر الشركة / هيأة النزاهة">مقر الشركة / هيأة النزاهة</option>
-              <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
-              <option value="قسم الرقابة والتدقيق الداخلي">قسم الرقابة والتدقيق الداخلي</option>
-              <option value="قسم الإعلام المركزي">قسم الإعلام المركزي</option>
+              <option value="hq_all">🏢 مقر الشركة في بغداد (كافة الهيئات والأقسام المركزية) - رئيسي</option>
               <option value="الهيأة القانونية">هيأة الشؤون القانونية</option>
               <option value="الهيأة المالية">هيأة الشؤون المالية</option>
               <option value="الهيأة الهندسية">الهيأة الهندسية</option>
               <option value="هيأة التجهيز">هيأة التجهيز</option>
               <option value="هيأة التفتيش">هيأة التفتيش</option>
+              <option value="هيأة الدراسات والتخطيط والمتابعة">هيأة الدراسات والتخطيط والمتابعة</option>
               <option value="هيأة المواد">هيأة المواد</option>
               <option value="هيأة النقل">هيأة النقل</option>
-              <option value="هيأة الدراسات والتخطيط والمتابعة">هيأة الدراسات والتخطيط والمتابعة</option>
               <option value="هيأة توزيع بغداد">هيأة توزيع بغداد</option>
+              <option value="قسم التنسيق والمتابعة المركزي">قسم التنسيق والمتابعة المركزي</option>
+              <option value="قسم الرقابة والتدقيق الداخلي">قسم الرقابة والتدقيق الداخلي</option>
+              <option value="قسم الإعلام المركزي">قسم الإعلام المركزي</option>
+              <option value="مقر الشركة / هيأة النزاهة">مقر الشركة / هيأة النزاهة</option>
+              <option value="مقر الشركة / بغداد">مقر الشركة / بغداد</option>
               <option value="محطات حكومية">محطات حكومية وكهربائية</option>
+              <option value="شعبة تعقب المركبات GPRS">شعبة تعقب المركبات GPRS</option>
             </optgroup>
 
-            <optgroup label="🌐 الهيئات التوزيعية الإقليمية">
+            <optgroup label="🌐 الهيئات التوزيعية الإقليمية (خارج مقر الشركة)">
               <option value="هيأة توزيع الفرات الأوسط">هيأة توزيع الفرات الأوسط</option>
-              <option value="هيأة توزيع الجنوب">هيأة توزيع الجنوب (الهيأة الجنوبية)</option>
-              <option value="هيأة توزيع الشمال والغربية">هيأة توزيع الشمال والغربية (الهيأة الغربية)</option>
+              <option value="هيأة توزيع الجنوب">هيأة توزيع المنطقة الجنوبية</option>
+              <option value="هيأة توزيع الشمال والغربية">هيأة توزيع المنطقة الغربية والشمالية</option>
             </optgroup>
 
-            <optgroup label="📍 فروع المحافظات التوزيعية">
+            <optgroup label="📍 فروع المحافظات التوزيعية (خارج مقر الشركة)">
               <option value="فرع النجف الأشرف">فرع النجف الأشرف</option>
               <option value="فرع كربلاء المقدسة">فرع كربلاء المقدسة</option>
               <option value="فرع بابل">فرع بابل</option>
-              <option value="فرع الديوانية">فرع الديوانية</option>
-              <option value="فرع واسط">فرع واسط</option>
+              <option value="فرع الديوانية">فرع الديوانية (القادسية)</option>
+              <option value="فرع المثنى">فرع المثنى</option>
               <option value="فرع البصرة">فرع البصرة</option>
+              <option value="فرع واسط">فرع واسط</option>
               <option value="فرع ميسان">فرع ميسان</option>
               <option value="فرع ذي قار">فرع ذي قار</option>
-              <option value="فرع المثنى">فرع المثنى</option>
               <option value="فرع الأنبار">فرع الأنبار</option>
               <option value="فرع صلاح الدين">فرع صلاح الدين</option>
               <option value="فرع نينوى">فرع نينوى</option>

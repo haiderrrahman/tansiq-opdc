@@ -14,16 +14,17 @@ import { db } from '@/lib/firebase';
 import { collection, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
 import SharedReportViewer from './SharedReportViewer';
 import CommitteesTab from '../../logistics/components/CommitteesTab';
-import { getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, extractRowMonth, extractRowWeek, getCandidateCollectionNames, type BranchReportConfig } from '@/lib/branchReports';
+import { 
+  getReportsByCategory, isUserAllowedReport, getBimonthlyPeriod, matchesReportPeriod, 
+  extractRowMonth, extractRowWeek, getCandidateCollectionNames, 
+  getDefaultReportMonth, getDefaultWeeklyPeriod, getDefaultWeeklyWeekNumber, getDefaultWeeklyMonth,
+  type BranchReportConfig 
+} from '@/lib/branchReports';
 import { getBaselineDocsForReport, getPermanentStoredDocs, syncBaselineToFirestoreBackground, isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
 import { isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership, isSupervisoryRole, isCommitteeInDivision } from '@/lib/departments';
 
-// دالة مساعدة لحساب الشهر الافتراضي (إذا كنا قبل اليوم 7، يعود للشهر السابق)
-const todayMonth = () => {
-  const d = new Date();
-  if (d.getDate() <= 7) d.setMonth(d.getMonth() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
+// دالة مساعدة لحساب الشهر الافتراضي (قانون التوقيت الافتراضي: الشهر السابق المكتمل)
+const todayMonth = () => getDefaultReportMonth();
 
 // دالة مساعدة لحساب اليوم الافتراضي
 const todayDateStr = () => {

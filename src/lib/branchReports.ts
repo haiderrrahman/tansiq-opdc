@@ -40,6 +40,81 @@ export const DIVISION_PROVINCES: Record<string, string[]> = {
   western: ['الانبار', 'صلاح الدين', 'نينوى', 'ديالى', 'كركوك'],
 };
 
+/**
+ * قانون التوقيت الافتراضي للمواقف الشهرية والسنوية (يُعمم على المنصة الموحدة والشعب الأربع):
+ * عند فتح أي موقف شهري، يكون الاختيار الافتراضي تلقائياً على "الشهر السابق"
+ * (الشهر المكتمل المطلوب تقييمه وجمع مواقفه).
+ * مثال: بما أن التاريخ الحالي في شهر 11 (2026-11)، يفتح النظام افتراضياً على شهر 10 (2026-10).
+ */
+export function getDefaultReportMonth(): string {
+  const d = new Date();
+  let m = d.getMonth(); // 0-indexed: 0 = Jan (شهر 1), 10 = Nov (شهر 11)
+  let y = d.getFullYear();
+  if (m === 0) {
+    m = 12;
+    y -= 1;
+  }
+  return `${y}-${String(m).padStart(2, '0')}`;
+}
+
+/**
+ * قانون التوقيت الافتراضي للمواقف الأسبوعية (يُعمم على المنصة الموحدة والشعب الأربع):
+ * يعتمد تحديد الأسبوع الافتراضي على اليوم الحالي في الشهر بحيث يشير دائماً إلى "الأسبوع المنتهي للتو":
+ * - الأسبوع الأول (ينتهي يوم 7): ابتداءً من يوم 8 ولغاية يوم 14 -> (الأسبوع الأول).
+ * - الأسبوع الثاني (ينتهي يوم 14): ابتداءً من يوم 15 ولغاية يوم 21 -> (الأسبوع الثاني).
+ * - الأسبوع الثالث (ينتهي يوم 21): ابتداءً من يوم 22 وحتى نهاية الشهر -> (الأسبوع الثالث).
+ * - الأسبوع الرابع (ينتهي نهاية الشهر السابق): ابتداءً من يوم 1 ولغاية يوم 7 -> (الأسبوع الرابع) التابع للشهر السابق.
+ */
+export function getDefaultWeeklyPeriod(): {
+  targetMonth: string;
+  targetWeek: number;
+  weekId: string;
+  weekLabel: string;
+} {
+  const now = new Date();
+  const day = now.getDate();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1; // 1-indexed
+
+  if (day >= 1 && day <= 7) {
+    return {
+      targetMonth: getDefaultReportMonth(),
+      targetWeek: 4,
+      weekId: 'week4',
+      weekLabel: 'الأسبوع الرابع',
+    };
+  } else if (day >= 8 && day <= 14) {
+    return {
+      targetMonth: `${year}-${String(month).padStart(2, '0')}`,
+      targetWeek: 1,
+      weekId: 'week1',
+      weekLabel: 'الأسبوع الأول',
+    };
+  } else if (day >= 15 && day <= 21) {
+    return {
+      targetMonth: `${year}-${String(month).padStart(2, '0')}`,
+      targetWeek: 2,
+      weekId: 'week2',
+      weekLabel: 'الأسبوع الثاني',
+    };
+  } else {
+    return {
+      targetMonth: `${year}-${String(month).padStart(2, '0')}`,
+      targetWeek: 3,
+      weekId: 'week3',
+      weekLabel: 'الأسبوع الثالث',
+    };
+  }
+}
+
+export function getDefaultWeeklyWeekNumber(): number {
+  return getDefaultWeeklyPeriod().targetWeek;
+}
+
+export function getDefaultWeeklyMonth(): string {
+  return getDefaultWeeklyPeriod().targetMonth;
+}
+
 const branchField: ReportField = { 
   name: 'branch', 
   label: 'الفرع', 

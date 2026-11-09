@@ -9,7 +9,8 @@ import {
   DIVISION_LABELS, type BranchReportConfig, type ReportField,
   getBimonthlyPeriod, getPrevBimonthly, getNextBimonthly, getBimonthlyOptionsForYear,
   normalizeMonthKey, extractRowMonth, extractRowWeek, matchesReportPeriod,
-  getReportRowValue, isPercentageField, getCandidateCollectionNames
+  getReportRowValue, isPercentageField, getCandidateCollectionNames,
+  getDefaultReportMonth, getDefaultWeeklyPeriod, getDefaultWeeklyWeekNumber, getDefaultWeeklyMonth
 } from '@/lib/branchReports';
 import {
   getBaselineDocsForReport,
@@ -94,11 +95,8 @@ export const makeDeterministicDocId = (
 
 type Toast = { message: string; type: 'success' | 'error' } | null;
 
-const todayMonth = () => {
-  const d = new Date();
-  if (d.getDate() <= 7) d.setMonth(d.getMonth() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
+const todayMonth = () => getDefaultReportMonth();
+const getCurrentWeek = () => getDefaultWeeklyWeekNumber();
 const toNumber = (v: any) => Number(String(v ?? 0).replace(/,/g, '').trim()) || 0;
 const getDaysInMonth = (monthValue: string) => {
   const [year, month] = String(monthValue || todayMonth()).split('-').map(Number);
@@ -213,8 +211,6 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
   }
 };
 
-const getCurrentWeek = () => { const d = new Date().getDate(); return d <= 7 ? 1 : d <= 14 ? 2 : d <= 21 ? 3 : 4; };
-
 export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS, permissionKey = 'southern_follow_up', collectionPrefix = 'south', initialMonth, initialDate }: any) {
   const { user, profile } = useAuth();
   const effectiveUser = dbUser || profile || user;
@@ -250,13 +246,17 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         if (saved && /^\d{4}-\d{2}$/.test(saved)) initial = saved;
       } catch { }
     }
-    if (!initial) initial = todayMonth();
+    if (!initial) {
+      initial = isWeekly ? getDefaultWeeklyMonth() : getDefaultReportMonth();
+    }
     if (isBimonthly) {
       return getBimonthlyPeriod(initial).periodMonth;
     }
     return initial;
   });
-  const [selectedWeek, setSelectedWeek] = useState<number | 'all'>(getCurrentWeek());
+  const [selectedWeek, setSelectedWeek] = useState<number | 'all'>(() => {
+    return isWeekly ? getDefaultWeeklyWeekNumber() : 'all';
+  });
   const hasUserChangedMonthRef = useRef(false);
   const hasUserChangedWeekRef = useRef(false);
   const [selectedDate, setSelectedDate] = useState<string>(() => {

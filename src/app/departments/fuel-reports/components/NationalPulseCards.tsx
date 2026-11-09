@@ -3,9 +3,11 @@
 import React, { useMemo } from 'react';
 import { 
   Fuel, Building, CreditCard, Droplet, Factory, 
-  ShieldCheck, TrendingUp, TrendingDown, ArrowUpRight, CheckCircle2 
+  ShieldCheck, TrendingUp, TrendingDown, ArrowUpRight, CheckCircle2,
+  Activity, Award
 } from 'lucide-react';
 import { DIVISION_PREFIXES, getCollectionName, REPORTS_BY_KEY, matchesReportPeriod, getDivisionReportRows } from '@/lib/branchReports';
+import { computeDivisionCompliance } from './DivisionComplianceMatrix';
 
 interface NationalPulseProps {
   records: Record<string, any[]>;
@@ -170,8 +172,41 @@ export default function NationalPulseCards({
     [records, selectedMonth, selectedWeek]
   );
 
+  const complianceStats = useMemo(
+    () => computeDivisionCompliance(records, selectedMonth, selectedWeek),
+    [records, selectedMonth, selectedWeek]
+  );
+  const totalDivisions = complianceStats.length || 4;
+  const completedDivisions = complianceStats.filter((d) => d.percent === 100).length;
+  const nationalReadinessPct = Math.round(
+    complianceStats.reduce((sum, d) => sum + d.percent, 0) / totalDivisions
+  );
+
   return (
-    <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+      {/* 0. مؤشر الجاهزية الوطنية */}
+      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-1 ${
+        theme === 'dark'
+          ? 'bg-gradient-to-br from-emerald-950/40 via-slate-900/60 to-slate-900/80 border-emerald-500/30 hover:border-emerald-500/60 shadow-lg'
+          : 'bg-gradient-to-br from-emerald-50/80 to-white border-emerald-200 hover:border-emerald-400 shadow-md'
+      }`}>
+        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity text-emerald-400 pointer-events-none">
+          <Award className="w-24 h-24" />
+        </div>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs font-black text-slate-500 dark:text-slate-400">الجاهزية الوطنية</span>
+          <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400"><Award className="w-5 h-5"/></span>
+        </div>
+        <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-emerald-600 dark:text-emerald-400">
+          {nationalReadinessPct}%
+        </div>
+        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2 border-t border-emerald-500/20">
+          <span className="text-slate-400">الشعب المكتملة:</span>
+          <span className="text-emerald-400 font-black">
+            {completedDivisions} / {totalDivisions} شعب
+          </span>
+        </div>
+      </div>
       {/* 1. National Fuel Volume */}
       <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-1 ${
         theme === 'dark'
