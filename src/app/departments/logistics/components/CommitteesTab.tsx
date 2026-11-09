@@ -1739,6 +1739,7 @@ export default function CommitteesTab({
 
     const repaired = firestoreCommittees.map((c) => {
       if (!isPermanentCommitteeItem(c)) return c;
+      if (c.isManuallyTransferred === true) return c;
       const canonicalKey = resolveCanonicalPermanentKey(c);
       if (canonicalKey && c.permanentKey !== canonicalKey) {
         hasMisaligned = true;
@@ -2746,7 +2747,11 @@ export default function CommitteesTab({
           originalSeedCases.forEach((sc) => {
             const idKey = String(sc.seedId || sc.id || '').trim();
             const subKey = String(sc.subject || sc.name || '').trim();
-            if (!seenIds.has(idKey) && !seenSubjects.has(subKey) && dedupedCases.length < quota) {
+            const wasTransferred = scopedCommittees.some((existing) =>
+              existing.isManuallyTransferred &&
+              (String(existing.seedId || existing.id || '').trim() === idKey || String(existing.subject || '').trim() === subKey)
+            );
+            if (!wasTransferred && !seenIds.has(idKey) && !seenSubjects.has(subKey) && dedupedCases.length < quota) {
               seenIds.add(idKey);
               seenSubjects.add(subKey);
               dedupedCases.push(sc);
@@ -8580,11 +8585,43 @@ export default function CommitteesTab({
                     payload.adminOrderNumber = orderNum;
                     payload.adminOrderDate = orderDt;
                     payload.adminOrderNumberAndDate = combo;
-                    if (editingItem?.permanentKey) payload.permanentKey = editingItem.permanentKey;
-                    if (editingItem?.permanentTitle) payload.permanentTitle = editingItem.permanentTitle;
+
+                    const targetKey = form.targetPermanentKey?.value?.trim();
+                    if (targetKey) {
+                      const def = PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === targetKey);
+                      const cfg = permanentConfigs[targetKey];
+                      const newTitle = cfg?.title || def?.title || editingItem?.permanentTitle || 'لجنة دائمية';
+                      const newSheet = (cfg as any)?.sheetName || def?.sheetName || newTitle;
+
+                      payload.permanentKey = targetKey;
+                      payload.permanentTitle = newTitle;
+                      payload.sheetName = newSheet;
+                      payload.isManuallyTransferred = true;
+                      payload._manuallyAssignedPermKey = targetKey;
+                      payload.isPermanent = true;
+                      payload.category = 'permanent';
+                      payload.type = 'دائمية';
+
+                      // عند نقل القضية إلى لجنة دائمية أخرى، نقوم بتحديث اسم اللجنة وتلقائياً أعضاء ورئيس اللجنة المستهدفة
+                      if (editingItem?.permanentKey && editingItem.permanentKey !== targetKey) {
+                        payload.name = newTitle;
+                        if (cfg?.headName && cfg.headName !== '-') {
+                          payload.headName = cfg.headName;
+                        }
+                        if (cfg?.members && cfg.members !== '-') {
+                          payload.headAndMembers = cfg.members;
+                        }
+                        if (cfg?.entity && cfg.entity !== '-') {
+                          payload.workplace = cfg.entity;
+                        }
+                      }
+                    } else {
+                      if (editingItem?.permanentKey) payload.permanentKey = editingItem.permanentKey;
+                      if (editingItem?.permanentTitle) payload.permanentTitle = editingItem.permanentTitle;
+                    }
                   }
 
-                  if (editingItem?.sheetName) payload.sheetName = editingItem.sheetName;
+                  if (editingItem?.sheetName && !payload.sheetName) payload.sheetName = editingItem.sheetName;
                   if (editingItem?.permanentKey && !payload.permanentKey) payload.permanentKey = editingItem.permanentKey;
                   if (editingItem?.permanentTitle && !payload.permanentTitle) payload.permanentTitle = editingItem.permanentTitle;
                   if (editingItem?.isPermanent !== undefined) payload.isPermanent = editingItem.isPermanent;
@@ -8598,11 +8635,13 @@ export default function CommitteesTab({
                       ? (editingItem as any)._mergedGroupIds
                       : [];
 
+                    const isTransfer = Boolean(isPermItem && form.targetPermanentKey?.value && editingItem?.permanentKey && editingItem.permanentKey !== form.targetPermanentKey.value.trim());
+
                     const fullItem: CommitteeItem = {
                       ...(editingItem || {}),
                       ...payload,
                       id: docId,
-                      seedId,
+                      seedId: isPermItem && payload.permanentKey ? `comm_perm_${payload.permanentKey}_${docId}` : seedId,
                       firestoreDocId: docId,
                     };
 
@@ -8643,7 +8682,14 @@ export default function CommitteesTab({
                     setTrainCommittee((prev) => (prev && (prev.id === docId || prev.seq === fullItem.seq) ? { ...prev, ...fullItem } : prev));
                     setShowCommitteeForm(false);
                     setEditingItem(null);
-                    showToast(editingItem ? 'تم حفظ وتحديث بيانات اللجنة فوراً' : 'تمت إضافة اللجنة وحفظها فوراً', 'success');
+                    showToast(
+                      editingItem
+                        ? isTransfer
+                          ? `تم نقل القضية وتحديث بياناتها بنجاح إلى (${payload.permanentTitle || 'اللجنة الدائمية المختارة'})`
+                          : 'تم حفظ وتحديث بيانات اللجنة فوراً'
+                        : 'تمت إضافة اللجنة وحفظها فوراً',
+                      'success'
+                    );
 
                     // إشعار فوري للشعبة المشرفة واللوجستية والإدارة
                     notifyCommitteeAction({
@@ -8732,6 +8778,51 @@ export default function CommitteesTab({
                 }}
                 className="p-6 overflow-y-auto custom-scrollbar space-y-4"
               >
+                {/* قسم نقل القضية بين اللجان الدائمية (يظهر عند تعديل أي قضية تابعة للجان الدائمية) */}
+                {isPermItem && (
+                  <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/5 border-2 border-amber-500/40 shadow-md space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-black text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                        <span className="p-1.5 rounded-xl bg-amber-500/20 text-amber-500 border border-amber-500/30">
+                          <Scale className="w-4 h-4" />
+                        </span>
+                        <span>اللجنة التحقيقية الدائمية التابعة لها (إمكانية نقل القضية إلى لجنة أخرى)</span>
+                      </label>
+                      <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30 flex items-center gap-1">
+                        <span>🔄</span>
+                        <span>إمكانية الترحيل والنقل المباشر</span>
+                      </span>
+                    </div>
+
+                    <select
+                      name="targetPermanentKey"
+                      defaultValue={editingItem?.permanentKey || resolveCanonicalPermanentKey(editingItem) || 'perm_hq_1'}
+                      className="w-full h-11 bg-white dark:bg-slate-900 border-2 border-amber-500/50 rounded-xl px-3 text-xs sm:text-sm font-black text-slate-800 dark:text-amber-200 outline-none focus:border-amber-500 ring-2 ring-amber-500/20 shadow-inner"
+                    >
+                      {PERM_COMMITTEE_DEFINITIONS.map((def) => {
+                        const cfg = permanentConfigs[def.key];
+                        return (
+                          <option key={def.key} value={def.key}>
+                            {cfg?.title || def.title} {def.sheetName ? `(${def.sheetName})` : ''}
+                          </option>
+                        );
+                      })}
+                      {Object.entries(permanentConfigs).map(([k, cfg]) => {
+                        if (PERM_COMMITTEE_DEFINITIONS.some((d) => d.key === k) || !cfg?.title) return null;
+                        return (
+                          <option key={k} value={k}>
+                            {cfg.title}
+                          </option>
+                        );
+                      })}
+                    </select>
+
+                    <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                      💡 عند تغيير اللجنة الدائمية المختارة، سيتم ترحيل القضية فوراً إلى اللجنة الجديدة وتحديث تبويبها وأسماء رئيس وأعضاء اللجنة تلقائياً بعد الحفظ.
+                    </p>
+                  </div>
+                )}
+
                 {/* الصف الأول: ت، اسم اللجنة، نوع اللجنة */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div className="md:col-span-1">

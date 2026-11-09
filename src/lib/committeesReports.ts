@@ -115,6 +115,16 @@ export function resolveCanonicalPermanentKey(c: any): string | undefined {
   // استبعاد اللجان المؤقتة
   if (c.isTemporary === true) return undefined;
 
+  // إذا تم نقل القضية يدوياً من قِبل المستخدم عبر نافذة التعديل
+  if (c.isManuallyTransferred === true && c.permanentKey) {
+    const manualKey = String(c.permanentKey).trim();
+    if (manualKey) return manualKey;
+  }
+  if (c._manuallyAssignedPermKey) {
+    const manualKey = String(c._manuallyAssignedPermKey).trim();
+    if (manualKey) return manualKey;
+  }
+
   // 1. فحص المعرف الأصلي غير القابل للتغيير للبذرة مثل comm_perm_perm_nazaha_3_1
   // يضمن هذا عدم انتقال أي قضية من لجنتها الأصلية مهما تغير اسمها أو رئيسها
   const idStr = String(c.seedId || c.id || '');
