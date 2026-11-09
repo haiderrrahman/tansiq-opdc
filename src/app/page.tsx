@@ -351,35 +351,43 @@ export default function Home() {
   }, [user]);
 
   const effectiveUser = useMemo(() => {
-    const profileTime = profile?._localUpdated || (profile?.updatedAt?.seconds ? profile.updatedAt.seconds * 1000 : (profile?.updatedAt ? new Date(profile.updatedAt).getTime() : 0));
-    const dbTime = dbUserData?._localUpdated || (dbUserData?.updatedAt?.seconds ? dbUserData.updatedAt.seconds * 1000 : (dbUserData?.updatedAt ? new Date(dbUserData.updatedAt).getTime() : 0));
+    const profileTime = profile?._localUpdated || (profile?.updatedAt?.seconds ? profile.updatedAt.seconds * 1000 : (profile?.updatedAt ? new Date(profile.updatedAt).getTime() : 0)) || 0;
+    const dbTime = dbUserData?._localUpdated || (dbUserData?.updatedAt?.seconds ? dbUserData.updatedAt.seconds * 1000 : (dbUserData?.updatedAt ? new Date(dbUserData.updatedAt).getTime() : 0)) || 0;
 
-    const primarySource = (profileTime >= dbTime && profile) ? profile : (dbUserData || profile || user || {});
-    const secondarySource = (primarySource === profile) ? (dbUserData || {}) : (profile || {});
+    const primarySource = (dbTime > profileTime && dbUserData) ? dbUserData : (profile || dbUserData || user || {});
+    const secondarySource = (primarySource === dbUserData) ? (profile || {}) : (dbUserData || {});
 
     const isBranch = primarySource?.externalType === 'branch' || secondarySource?.externalType === 'branch';
     const isExt = Boolean(primarySource?.accountType === 'external' || secondarySource?.accountType === 'external' || primarySource?.isExternalEntity || secondarySource?.isExternalEntity || primarySource?.externalEntity || secondarySource?.externalEntity || primarySource?.externalType || secondarySource?.externalType);
     const activeExternalEntity = primarySource?.externalEntity || secondarySource?.externalEntity || primarySource?.workplace || secondarySource?.workplace || primarySource?.department || secondarySource?.department || '';
 
+    const effectiveBranch = (isExt && isBranch)
+      ? (activeExternalEntity.startsWith('فرع ') || activeExternalEntity === 'هيأة توزيع بغداد' ? activeExternalEntity : (primarySource?.assignedBranch || secondarySource?.assignedBranch || ''))
+      : '';
+
+    const resolvedPerms = (primarySource?.permissions && Object.keys(primarySource.permissions).length > 0)
+      ? primarySource.permissions
+      : ((secondarySource?.permissions && Object.keys(secondarySource.permissions).length > 0) ? secondarySource.permissions : (profile?.permissions || {}));
+
+    const resolvedNotifs = (primarySource?.notifications && Object.keys(primarySource.notifications).length > 0)
+      ? primarySource.notifications
+      : ((secondarySource?.notifications && Object.keys(secondarySource.notifications).length > 0) ? secondarySource.notifications : (profile?.notifications || {}));
+
     const raw = {
-      ...secondarySource,
-      ...primarySource,
-      ...(isExt ? {
-        accountType: 'external',
-        isExternalEntity: true,
-        externalEntity: activeExternalEntity,
-        externalEntities: activeExternalEntity ? [activeExternalEntity] : (primarySource.externalEntities || secondarySource.externalEntities || []),
-        workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
-        department: activeExternalEntity || primarySource.department || secondarySource.department || '',
-        assignedBranch: isBranch ? (primarySource.assignedBranch || secondarySource.assignedBranch || '') : '',
-      } : {}),
-      permissions: (profile?.permissions && Object.keys(profile.permissions).length > 0)
-        ? profile.permissions
-        : (primarySource.permissions || secondarySource.permissions || {}),
-      notifications: (profile?.notifications && Object.keys(profile.notifications).length > 0)
-        ? profile.notifications
-        : (primarySource.notifications || secondarySource.notifications || {}),
-      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized || (profile?.permissions && Object.keys(profile.permissions).length > 0)),
+      ...(user || {}),
+      ...(secondarySource || {}),
+      ...(primarySource || {}),
+      accountType: isExt ? 'external' : (primarySource.accountType || 'internal'),
+      isExternalEntity: isExt,
+      externalType: isExt ? (isBranch ? 'branch' : 'commission') : '',
+      externalEntity: isExt ? activeExternalEntity : '',
+      externalEntities: isExt ? (activeExternalEntity ? [activeExternalEntity] : (primarySource.externalEntities || secondarySource.externalEntities || [])) : [],
+      workplace: isExt ? activeExternalEntity : (primarySource.workplace || primarySource.department || ''),
+      department: isExt ? activeExternalEntity : (primarySource.department || primarySource.workplace || ''),
+      assignedBranch: effectiveBranch,
+      permissions: resolvedPerms,
+      notifications: resolvedNotifs,
+      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized || Object.keys(resolvedPerms || {}).length > 0),
     };
     return sanitizeUserRoleAndPermissions(raw);
   }, [dbUserData, profile, user]);
@@ -787,17 +795,12 @@ export default function Home() {
     const isSingleCard = externalCards.length === 1;
 
     const currentExternalEntity = (
+      getUserExternalEntity(effectiveUser) ||
       effectiveUser?.externalEntity || 
       effectiveUser?.workplace || 
       effectiveUser?.assignedBranch || 
       (Array.isArray(effectiveUser?.externalEntities) && effectiveUser.externalEntities[0]) || 
-      'هيأة الشؤون القانونية'
-    );
-  
-    const targetEntityName = (
-      effectiveUser?.username?.toLowerCase() === 'test' || effectiveUser?.id?.toLowerCase() === 'test'
-        ? 'هيأة الشؤون القانونية'
-        : (effectiveUser?.externalEntity || effectiveUser?.workplace || effectiveUser?.assignedBranch || 'هيأة الشؤون القانونية')
+      ''
     );
 
     let portalSubtitle = 'بوابة المواقف والمتابعة المخصصة';

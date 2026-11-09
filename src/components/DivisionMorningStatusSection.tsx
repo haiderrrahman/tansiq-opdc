@@ -469,47 +469,54 @@ export default function DivisionMorningStatusSection({
     });
   }, [records, searchQuery, statusFilter, cadreFilter, selectedUnit]);
 
-  // دالة مزامنة صامتة فورية لرفع أي تعديل أولاً بأول إلى وحدة البصمة المركزية
-  const syncRecordsToFingerprintSilently = async (nextRecords: MorningStaffRecord[], nextGeneralNotes?: string) => {
-    if (!canEdit || nextRecords.length === 0) return;
-    try {
-      const total = nextRecords.length;
-      const present = nextRecords.filter(r => r.status === 'حضور').length;
-      const leaves = nextRecords.filter(r => r.status === 'إجازة').length;
-      const sick = nextRecords.filter(r => r.status === 'مرضية').length;
-      const timeOff = nextRecords.filter(r => r.status === 'زمنية').length;
-      const rest = nextRecords.filter(r => r.status === 'استراحة').length;
-      const maternity = nextRecords.filter(r => r.status === 'أمومة').length;
-      const fiveYearLeave = nextRecords.filter(r => r.status === 'إجازة 5 سنوات').length;
-      const medicalDisability = nextRecords.filter(r => r.status === 'عجز طبي').length;
-      const absence = nextRecords.filter(r => r.status === 'غياب').length;
-      const missions = nextRecords.filter(r => r.status === 'إيفاد').length;
+  const silentSyncTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-      await saveDivisionMorningStatus({
-        date: selectedDate,
-        departmentId,
-        departmentName,
-        totalStaff: total,
-        presentCount: present,
-        leaveCount: leaves,
-        sickLeaveCount: sick,
-        timeOffCount: timeOff,
-        restCount: rest,
-        maternityCount: maternity,
-        fiveYearLeaveCount: fiveYearLeave,
-        medicalDisabilityCount: medicalDisability,
-        absenceCount: absence,
-        missionsCount: missions,
-        records: nextRecords,
-        generalNotes: nextGeneralNotes !== undefined ? nextGeneralNotes : (generalNotes || ''),
-        submittedBy: officialDivisionHead,
-        submittedByUid: '',
-        dataEntryBy: dataEntryName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مدخل البيانات',
-        dataEntryByUid: effectiveUser?.uid || '',
-      }, effectiveUser);
-    } catch (e) {
-      console.warn('Auto silent sync notice:', e);
+  // دالة مزامنة صامتة مجدولة لرفع أي تعديل أولاً بأول إلى وحدة البصمة المركزية دون إغراق الخادم
+  const syncRecordsToFingerprintSilently = (nextRecords: MorningStaffRecord[], nextGeneralNotes?: string) => {
+    if (!canEdit || nextRecords.length === 0) return;
+    if (silentSyncTimerRef.current) {
+      clearTimeout(silentSyncTimerRef.current);
     }
+    silentSyncTimerRef.current = setTimeout(async () => {
+      try {
+        const total = nextRecords.length;
+        const present = nextRecords.filter(r => r.status === 'حضور').length;
+        const leaves = nextRecords.filter(r => r.status === 'إجازة').length;
+        const sick = nextRecords.filter(r => r.status === 'مرضية').length;
+        const timeOff = nextRecords.filter(r => r.status === 'زمنية').length;
+        const rest = nextRecords.filter(r => r.status === 'استراحة').length;
+        const maternity = nextRecords.filter(r => r.status === 'أمومة').length;
+        const fiveYearLeave = nextRecords.filter(r => r.status === 'إجازة 5 سنوات').length;
+        const medicalDisability = nextRecords.filter(r => r.status === 'عجز طبي').length;
+        const absence = nextRecords.filter(r => r.status === 'غياب').length;
+        const missions = nextRecords.filter(r => r.status === 'إيفاد').length;
+
+        await saveDivisionMorningStatus({
+          date: selectedDate,
+          departmentId,
+          departmentName,
+          totalStaff: total,
+          presentCount: present,
+          leaveCount: leaves,
+          sickLeaveCount: sick,
+          timeOffCount: timeOff,
+          restCount: rest,
+          maternityCount: maternity,
+          fiveYearLeaveCount: fiveYearLeave,
+          medicalDisabilityCount: medicalDisability,
+          absenceCount: absence,
+          missionsCount: missions,
+          records: nextRecords,
+          generalNotes: nextGeneralNotes !== undefined ? nextGeneralNotes : (generalNotes || ''),
+          submittedBy: officialDivisionHead,
+          submittedByUid: '',
+          dataEntryBy: dataEntryName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مدخل البيانات',
+          dataEntryByUid: effectiveUser?.uid || '',
+        }, effectiveUser);
+      } catch (e) {
+        console.warn('Auto silent sync notice:', e);
+      }
+    }, 1200);
   };
 
   // تحديث حالة موظف فردي (مع رفع لحظي تلقائي لوحدة البصمة إذا كان الموقف معتمداً)
@@ -561,6 +568,10 @@ export default function DivisionMorningStatusSection({
 
   // حفظ واعتماد الموقف الصباحي أو تعديله
   const handleSaveAndSubmit = async () => {
+    if (silentSyncTimerRef.current) {
+      clearTimeout(silentSyncTimerRef.current);
+      silentSyncTimerRef.current = null;
+    }
     if (records.length === 0) {
       globalShowAlert('لا يوجد موظفون لحفظ الموقف الصباحي', 'warning');
       return;

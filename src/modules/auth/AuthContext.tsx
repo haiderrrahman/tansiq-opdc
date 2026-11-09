@@ -218,53 +218,77 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
               (data?.officialId ? sysData[String(data.officialId).toLowerCase()] : undefined);
 
             if (saved && typeof saved === 'object') {
+              const dataTime = data?._localUpdated || (data?.updatedAt?.seconds ? data.updatedAt.seconds * 1000 : (data?.updatedAt ? new Date(data.updatedAt).getTime() : 0)) || 0;
+              const savedTime = saved?._localUpdated || (saved?.updatedAt?.seconds ? saved.updatedAt.seconds * 1000 : (saved?.updatedAt ? new Date(saved.updatedAt).getTime() : 0)) || 0;
+
+              // إذا كانت بيانات users_login أحدث من سجل system_settings، نعتمد الأحدث لمنع طغيان السجل القديم
+              const isDataNewer = dataTime > savedTime;
+              const effectiveSource = isDataNewer ? data : saved;
+              const secondarySource = isDataNewer ? saved : data;
+
               const isExt = Boolean(
-                saved.accountType === 'external' || 
-                data?.accountType === 'external' ||
-                saved.isExternalEntity ||
-                data?.isExternalEntity ||
-                saved.externalEntity ||
-                data?.externalEntity
+                effectiveSource.accountType === 'external' || 
+                secondarySource?.accountType === 'external' ||
+                effectiveSource.isExternalEntity ||
+                secondarySource?.isExternalEntity ||
+                effectiveSource.externalEntity ||
+                secondarySource?.externalEntity
               );
 
-              // الأولوية المطلقة للجهة الخارجية المعتمدة في السجل المركزي الموثوق saved لمنع طغيان الكاش القديم
-              const activeExtEntity = (saved?.externalEntity && typeof saved.externalEntity === 'string' && saved.externalEntity.trim())
-                ? saved.externalEntity.trim()
-                : (data?.externalEntity || saved?.externalEntity || saved?.workplace || data?.workplace || '');
+              // الأولوية للجهة الخارجية من المصدر الأحدث زمنياً
+              const activeExtEntity = (effectiveSource?.externalEntity && typeof effectiveSource.externalEntity === 'string' && effectiveSource.externalEntity.trim())
+                ? effectiveSource.externalEntity.trim()
+                : (secondarySource?.externalEntity && typeof secondarySource.externalEntity === 'string' && secondarySource.externalEntity.trim())
+                ? secondarySource.externalEntity.trim()
+                : (effectiveSource?.workplace || secondarySource?.workplace || effectiveSource?.department || secondarySource?.department || '');
 
               const isBranchEnt = isExt && (activeExtEntity.startsWith('فرع ') || activeExtEntity === 'هيأة توزيع بغداد');
-              const extType = isExt ? (saved.externalType || (isBranchEnt ? 'branch' : 'commission')) : '';
+              const extType = isExt ? (effectiveSource.externalType || secondarySource?.externalType || (isBranchEnt ? 'branch' : 'commission')) : '';
 
-              const baseObj = { ...(data || {}), ...(saved || {}) };
+              const baseObj = { ...(secondarySource || {}), ...(effectiveSource || {}) };
 
               data = {
                 ...baseObj,
                 accountType: isExt ? 'external' : (baseObj.accountType || 'internal'),
                 externalType: extType,
                 isExternalEntity: isExt,
-                permissions: (saved.permissions && Object.keys(saved.permissions).length > 0) ? saved.permissions : (data?.permissions || {}),
-                notifications: (saved.notifications && Object.keys(saved.notifications).length > 0) ? saved.notifications : (data?.notifications || {}),
+                permissions: (effectiveSource.permissions && Object.keys(effectiveSource.permissions).length > 0)
+                  ? effectiveSource.permissions
+                  : (secondarySource?.permissions || {}),
+                notifications: (effectiveSource.notifications && Object.keys(effectiveSource.notifications).length > 0)
+                  ? effectiveSource.notifications
+                  : (secondarySource?.notifications || {}),
                 externalEntity: isExt ? activeExtEntity : '',
-                externalEntities: isExt ? (activeExtEntity ? [activeExtEntity] : (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 ? saved.externalEntities : [])) : [],
-                workplace: (isExt && activeExtEntity) ? activeExtEntity : baseObj.workplace,
-                department: (isExt && activeExtEntity) ? activeExtEntity : baseObj.department,
+                externalEntities: isExt ? (activeExtEntity ? [activeExtEntity] : (Array.isArray(effectiveSource?.externalEntities) && effectiveSource.externalEntities.length > 0 ? effectiveSource.externalEntities : [])) : [],
+                workplace: (isExt && activeExtEntity) ? activeExtEntity : (baseObj.workplace || ''),
+                department: (isExt && activeExtEntity) ? activeExtEntity : (baseObj.department || ''),
                 assignedBranch: isBranchEnt ? activeExtEntity : '',
-                permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized || (saved.permissions && Object.keys(saved.permissions).length > 0)),
+                assignedReportKey: effectiveSource.assignedReportKey || secondarySource?.assignedReportKey || data?.assignedReportKey || 'none',
+                reportAccessLevel: effectiveSource.reportAccessLevel || secondarySource?.reportAccessLevel || data?.reportAccessLevel || 'edit',
+                permissionsCustomized: Boolean(data?.permissionsCustomized || saved?.permissionsCustomized || (effectiveSource.permissions && Object.keys(effectiveSource.permissions).length > 0)),
                 preservePermissions: true,
+                _localUpdated: Math.max(dataTime, savedTime, Date.now()),
+                updatedAt: new Date().toISOString()
               };
 
-              // مزامنة فورية للمستندين (UID واسم المستخدم) لضمان اتساق البيانات اللحظي
+              // مزامنة فورية فقط إذا كان التحديث ضرورياً
               try {
                 const syncDoc = {
                   ...data,
                   uid: firebaseUser.uid,
                   username: cleanUsername,
-                  _localUpdated: Date.now(),
-                  updatedAt: new Date().toISOString()
+                  _localUpdated: data._localUpdated,
+                  updatedAt: data.updatedAt
                 };
                 await setDoc(doc(db, 'users_login', firebaseUser.uid), syncDoc, { merge: true });
                 if (cleanUsername && cleanUsername !== firebaseUser.uid) {
                   await setDoc(doc(db, 'users_login', cleanUsername), syncDoc, { merge: true }).catch(() => null);
+                }
+                if (isDataNewer) {
+                  await setDoc(doc(db, 'system_settings', 'custom_user_perms'), {
+                    [cleanUsername]: data,
+                    [firebaseUser.uid]: data,
+                  }, { merge: true }).catch(() => null);
                 }
               } catch (_) {}
             }
@@ -382,6 +406,22 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           );
           unsubs.push(u2);
         }
+
+        const u3 = onSnapshot(
+          doc(db, 'system_settings', 'custom_user_perms'),
+          (liveSnap) => {
+            if (liveSnap.exists()) {
+              const sys = liveSnap.data() || {};
+              const dotUsername = cleanUsername.replace(/_/g, '.');
+              const saved = sys[cleanUsername] || sys[firebaseUser.uid] || sys[underscoreUsername] || sys[dotUsername];
+              if (saved && typeof saved === 'object') {
+                applyResolvedProfile(saved);
+              }
+            }
+          },
+          () => {}
+        );
+        unsubs.push(u3);
 
         profileListenerUnsub = () => {
           unsubs.forEach(u => u());

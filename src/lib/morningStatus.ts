@@ -711,7 +711,7 @@ export async function saveDivisionMorningStatus(
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 25000) : null;
 
       try {
         const res = await fetch('/api/morning-status/save', {
@@ -741,7 +741,11 @@ export async function saveDivisionMorningStatus(
         return { ok: true, data };
       } catch (fetchErr: any) {
         if (timeoutId) clearTimeout(timeoutId);
-        return { ok: false, error: fetchErr?.message || 'تعذر الاتصال بمسار الخادم' };
+        const isAbort = fetchErr?.name === 'AbortError' || String(fetchErr?.message || '').includes('aborted');
+        return { 
+          ok: false, 
+          error: isAbort ? 'استغرق مسار الخادم وقتاً أطول من المعتاد' : (fetchErr?.message || 'تعذر الاتصال بمسار الخادم') 
+        };
       }
     } catch (e: any) {
       return { ok: false, error: e?.message || 'خطأ غير متوقع' };
@@ -758,7 +762,7 @@ export async function saveDivisionMorningStatus(
   ]);
 
   // ننتظر استجابة الخادم كمرجع أساسي، أو نجاح الكتابة المباشرة
-  const [serverResult, clientResults] = await Promise.all([
+  const [serverResult] = await Promise.all([
     sendToServerApi(),
     Promise.race([
       clientWrites,
@@ -768,15 +772,15 @@ export async function saveDivisionMorningStatus(
 
   // التحقق: إذا نجح الخادم (مسار Admin SDK المضمون)، نعتبر الحفظ ناجحاً 100% ولا نتأثر بأي قيود للمتصفح
   if (!serverResult.ok) {
+    const settledClient = await clientWrites;
     const clientSuccess =
-      Array.isArray(clientResults) &&
-      clientResults.length > 0 &&
-      clientResults[0].status === 'fulfilled';
+      Array.isArray(settledClient) &&
+      settledClient.some(r => r.status === 'fulfilled');
 
     if (!clientSuccess) {
       const clientErrMsg =
-        Array.isArray(clientResults) && clientResults[0]?.status === 'rejected'
-          ? (clientResults[0] as any).reason?.message
+        Array.isArray(settledClient) && settledClient[0]?.status === 'rejected'
+          ? (settledClient[0] as any).reason?.message
           : '';
       throw new Error(
         'تعذر حفظ الموقف الصباحي في السحابة: ' +

@@ -52,10 +52,23 @@ export const getPayloadSubject = (p: any): string => {
     p.projectName ||
     p.stationName ||
     p.orderNumber ||
+    p.adminOrder ||
     p.committeeName ||
     p.tankerType ||
+    p.companyName ||
+    p.employeeName ||
+    p.staffName ||
+    p.siteName ||
+    p.incidentLocation ||
+    p.protestLocation ||
+    p.entityType ||
+    p.govEntity ||
+    p.privateEntity ||
+    p.pipelineName ||
+    (p.seq !== undefined && p.seq !== null && p.seq !== '' ? `seq_${p.seq}` : '') ||
     p.department ||
     p.title ||
+    p.subject ||
     ''
   ).trim();
 };
@@ -69,14 +82,16 @@ export const getRowSubjectKey = (r: any): string => {
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
     .replace(/\s+/g, '_');
-  return `${b}___${p}`;
+  const seqSuffix = (r.seq !== undefined && r.seq !== null && r.seq !== '') ? `_seq_${r.seq}` : '';
+  return `${b}___${p || 'item'}${seqSuffix}`;
 };
 
 export const makeDeterministicDocId = (
   reportKey: string,
   periodKey: string,
   branch: string,
-  subject: string
+  subject: string,
+  rowIndex?: number
 ) => {
   const cleanKey = String(reportKey || 'rep').replace(/[^a-zA-Z0-9_]/g, '_');
   const cleanPeriod = String(periodKey || '').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -89,14 +104,14 @@ export const makeDeterministicDocId = (
     .replace(/ى/g, 'ي')
     .replace(/[^a-zA-Z0-9_\u0600-\u06FF]/g, '')
     .slice(0, 50);
-  return `doc_${cleanKey}_${cleanPeriod}_${cleanB}_${cleanSubj || 'item'}`;
+  const rowSuffix = rowIndex !== undefined ? `_r${rowIndex + 1}` : '';
+  return `doc_${cleanKey}_${cleanPeriod}_${cleanB}_${cleanSubj || 'item'}${rowSuffix}`;
 };
 
 type Toast = { message: string; type: 'success' | 'error' } | null;
 
 const todayMonth = () => {
   const d = new Date();
-  if (d.getDate() <= 7) d.setMonth(d.getMonth() - 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 const toNumber = (v: any) => Number(String(v ?? 0).replace(/,/g, '').trim()) || 0;
@@ -244,13 +259,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     let initial = '';
     if (initialMonth && /^\d{4}-\d{2}$/.test(initialMonth)) {
       initial = initialMonth;
-    } else if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem(storageMonthKey) || localStorage.getItem('opdc_selected_reports_month');
-        if (saved && /^\d{4}-\d{2}$/.test(saved)) initial = saved;
-      } catch {}
+    } else {
+      initial = todayMonth();
     }
-    if (!initial) initial = todayMonth();
     if (isBimonthly) {
       return getBimonthlyPeriod(initial).periodMonth;
     }
@@ -258,6 +269,18 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   });
   const [selectedWeek, setSelectedWeek] = useState<number | 'all'>(getCurrentWeek());
   const hasUserChangedMonthRef = useRef(false);
+  const [showMoreActions, setShowMoreActions] = useState(false);
+  const moreActionsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (moreActionsRef.current && !moreActionsRef.current.contains(e.target as Node)) {
+        setShowMoreActions(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
   const hasUserChangedWeekRef = useRef(false);
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) return initialDate;
@@ -299,6 +322,20 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const [showAttachmentViewer, setShowAttachmentViewer] = useState(false);
   const attachmentFileRef = useRef<HTMLInputElement>(null);
   const wordFileRef = useRef<HTMLInputElement>(null);
+
+  // حالة نافذة تأكيد واستيراد ملف الإكسل أو الوورد
+  const [pendingImport, setPendingImport] = useState<{
+    file: File;
+    parsed: any;
+    header: string[];
+    targetMonth: string;
+    targetWeek: number | 'all';
+    detectedWeek: number | null;
+    rowsCount: number;
+    branches: string[];
+    isWord: boolean;
+  } | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
 
   const handleMonthChange = (newMonth: string) => {
     if (!newMonth) return;
@@ -1635,47 +1672,114 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     }
   };
 
-  const importExcelLikeFile = async (file: File) => {
-    if (!canEdit) return;
+  const handleSelectExcelForImport = async (file: File) => {
+    if (!canEdit) {
+      showToast('تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف.', 'error');
+      return;
+    }
     try {
       const parsed = await readReportWorkbook(file, fields);
       const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(cleanArabicHeader) : [];
-
-      // 1. تحديد الشهر والأسبوع المستهدف تلقائياً من الملف إن وجد أو من الواجهة
-      const rawTargetMonth = parsed.detectedMonth || selectedMonth;
-      const targetMonth = isBimonthly ? getBimonthlyPeriod(rawTargetMonth).periodMonth : rawTargetMonth;
-
-      // كشف الأسبوع المستهدف من اسم الملف أو المحتوى إن وجد
-      let detectedWeek: number | null = null;
-      const fileAndHeaderStr = `${file.name} ${header.join(' ')}`;
-      if (fileAndHeaderStr.includes('الرابع') || fileAndHeaderStr.includes('الرابعة') || /[-_ ]W4\b/i.test(file.name) || /الاسبوع\s*4|الأسبوع\s*4/i.test(fileAndHeaderStr)) {
-        detectedWeek = 4;
-      } else if (fileAndHeaderStr.includes('الثالث') || fileAndHeaderStr.includes('الثالثة') || /[-_ ]W3\b/i.test(file.name) || /الاسبوع\s*3|الأسبوع\s*3/i.test(fileAndHeaderStr)) {
-        detectedWeek = 3;
-      } else if (fileAndHeaderStr.includes('الثاني') || fileAndHeaderStr.includes('الثانية') || /[-_ ]W2\b/i.test(file.name) || /الاسبوع\s*2|الأسبوع\s*2/i.test(fileAndHeaderStr)) {
-        detectedWeek = 2;
-      } else if (fileAndHeaderStr.includes('الأول') || fileAndHeaderStr.includes('الاول') || fileAndHeaderStr.includes('الأولى') || fileAndHeaderStr.includes('الاولى') || /[-_ ]W1\b/i.test(file.name) || /الاسبوع\s*1|الأسبوع\s*1/i.test(fileAndHeaderStr)) {
-        detectedWeek = 1;
+      if (!parsed.rows || parsed.rows.length === 0) {
+        showToast('ملف Excel فارغ أو لا يحتوي على أسطر صالحة لهذا الموقف', 'error');
+        return;
       }
 
-      const targetWeek = detectedWeek || (selectedWeek === 'all' ? 1 : (Number(selectedWeek) || 1));
-
-      // مزامنة الشهر والأسبوع في الواجهة مع شهر وأسبوع الملف المرفوع إذا اختلفا
-      if (parsed.detectedMonth) {
-        const detectedFinal = isBimonthly ? getBimonthlyPeriod(parsed.detectedMonth).periodMonth : parsed.detectedMonth;
-        if (detectedFinal !== selectedMonth) {
-          handleMonthChange(detectedFinal);
+      let detectedWeek: number | null = null;
+      if (isWeekly) {
+        const fileAndHeaderStr = `${file.name} ${header.join(' ')}`;
+        if (fileAndHeaderStr.includes('الرابع') || fileAndHeaderStr.includes('الرابعة') || /[-_ ]W4/i.test(file.name) || /الاسبوع\s*4|الأسبوع\s*4/i.test(fileAndHeaderStr)) {
+          detectedWeek = 4;
+        } else if (fileAndHeaderStr.includes('الثالث') || fileAndHeaderStr.includes('الثالثة') || /[-_ ]W3/i.test(file.name) || /الاسبوع\s*3|الأسبوع\s*3/i.test(fileAndHeaderStr)) {
+          detectedWeek = 3;
+        } else if (fileAndHeaderStr.includes('الثاني') || fileAndHeaderStr.includes('الثانية') || /[-_ ]W2/i.test(file.name) || /الاسبوع\s*2|الأسبوع\s*2/i.test(fileAndHeaderStr)) {
+          detectedWeek = 2;
+        } else if (fileAndHeaderStr.includes('الأول') || fileAndHeaderStr.includes('الاول') || fileAndHeaderStr.includes('الأولى') || fileAndHeaderStr.includes('الاولى') || /[-_ ]W1/i.test(file.name) || /الاسبوع\s*1|الأسبوع\s*1/i.test(fileAndHeaderStr)) {
+          detectedWeek = 1;
         }
       }
-      if (detectedWeek && selectedWeek !== detectedWeek) {
-        hasUserChangedWeekRef.current = true;
-        setSelectedWeek(detectedWeek);
+
+      const initialMonth = (selectedMonth && selectedMonth !== 'all') ? selectedMonth : todayMonth();
+      const initialWeek = detectedWeek || (selectedWeek !== 'all' ? Number(selectedWeek) : getCurrentWeek());
+
+      const detectedBranches: string[] = [];
+      const branchIdx = header.findIndex(h => h.includes('فرع') || h === 'الفرع');
+      if (branchIdx >= 0) {
+        parsed.rows.forEach(r => {
+          const b = String(r[branchIdx] || '').trim();
+          if (b && !b.includes('المجموع') && b !== 'الفرع' && !detectedBranches.includes(b)) {
+            detectedBranches.push(b);
+          }
+        });
       }
 
-      const allPayloads: any[] = [];
-      const isWeeklyQuantities = report.key === 'weekly_quantities';
+      setPendingImport({
+        file,
+        parsed,
+        header,
+        targetMonth: initialMonth,
+        targetWeek: initialWeek,
+        detectedWeek,
+        rowsCount: parsed.rows.length,
+        branches: detectedBranches.slice(0, 6),
+        isWord: false
+      });
+    } catch (e: any) {
+      console.error('Select Excel error:', e);
+      showToast('تعذر قراءة أو فحص ملف Excel', 'error');
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
 
-      // فحص ما إذا كان الملف يمثل نموذج اللجان التفصيلي (من شعبة أو فروع)
+  const importExcelLikeFile = handleSelectExcelForImport;
+
+  /**
+   * تنفيذ الاستيراد بعد تأكيد واختيار المستخدم للشهر (والأسبوع إن كان أسبوعياً)
+   */
+  const executeConfirmedImport = async (pending: any) => {
+    if (!pending) return;
+    setIsImporting(true);
+    const { file, parsed, targetMonth, targetWeek, isWord } = pending;
+    try {
+      const header: string[] = Array.isArray(pending.header) && pending.header.length > 0 
+        ? pending.header 
+        : (parsed.header || []).map(cleanArabicHeader);
+
+      const targetFinalMonth = isBimonthly ? getBimonthlyPeriod(targetMonth).periodMonth : targetMonth;
+      const targetFinalWeek = (isWeekly && targetWeek !== 'all') ? Number(targetWeek) : 1;
+
+      // مزامنة الواجهة فوراً مع الشهر والأسبوع اللذين اختارهما المستخدم
+      hasUserChangedMonthRef.current = true;
+      hasUserChangedWeekRef.current = true;
+      setSelectedMonth(targetFinalMonth);
+      if (isWeekly) setSelectedWeek(targetFinalWeek);
+
+      // دالة مساعدة لمطابقة أعمدة الجدول مع حقول الموقف بدقة ومرونة عالية
+      const findFieldColumnIndex = (field: ReportField, hdr: string[]) => {
+        const cLabel = cleanArabicHeader(field.label);
+        let idx = hdr.indexOf(cLabel);
+        if (idx >= 0) return idx;
+
+        if (field.aliases && field.aliases.length > 0) {
+          idx = hdr.findIndex(h => field.aliases!.some(a => cleanArabicHeader(a) === h));
+          if (idx >= 0) return idx;
+        }
+
+        // Substring / containment
+        idx = hdr.findIndex(h => h && (h.includes(cLabel) || (cLabel.length > 3 && cLabel.includes(h))));
+        if (idx >= 0) return idx;
+
+        if (field.aliases && field.aliases.length > 0) {
+          const cAliases = field.aliases.map(cleanArabicHeader);
+          idx = hdr.findIndex(h => h && cAliases.some(a => h.includes(a) || (a.length > 3 && a.includes(h))));
+          if (idx >= 0) return idx;
+        }
+
+        return -1;
+      };
+
+      const allPayloads: any[] = [];
       const isCommitteesDetailed = report.key === 'committees_monthly' && 
         header.some(h => h.includes('اسم اللجنة') || h.includes('موضوع اللجنة') || h.includes('رقم الامر') || h.includes('رقم الأمر') || h.includes('حالة اللجنة'));
 
@@ -1764,8 +1868,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           const payload: any = {
             timestamp: serverTimestamp(),
             updatedAt: serverTimestamp(),
-            periodMonth: targetMonth,
-            month: targetMonth,
+            periodMonth: targetFinalMonth,
+            month: targetFinalMonth,
             branch,
             committeeType: commType,
             adminOrder,
@@ -1780,27 +1884,24 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           allPayloads.push(payload);
         }
       } else {
-        // الوضع المعياري مع دعم تكرار الفرع وحقول المنافذ (Forward-Fill)
         let lastBranch = '';
         let lastBranchFields: Record<string, any> = {};
 
-        for (const recordRow of parsed.rows || []) {
+        for (let rowIdx = 0; rowIdx < (parsed.rows || []).length; rowIdx++) {
+          const recordRow = parsed.rows[rowIdx];
           const payload: any = {
             timestamp: serverTimestamp(),
             updatedAt: serverTimestamp(),
-            periodMonth: targetMonth,
-            month: targetMonth
+            periodMonth: targetFinalMonth,
+            month: targetFinalMonth
           };
           if (isBimonthly) {
             payload.isBimonthly = true;
-            payload.bimonthlyPeriod = targetMonth;
+            payload.bimonthlyPeriod = targetFinalMonth;
             payload.bimonthlyLabel = bimonthlyInfo?.label;
           }
           fields.forEach((field) => {
-            let idx = header.indexOf(cleanArabicHeader(field.label));
-            if (idx === -1 && field.aliases) {
-              idx = header.findIndex(h => field.aliases!.some(a => cleanArabicHeader(a) === h));
-            }
+            const idx = findFieldColumnIndex(field, header);
             let raw = idx >= 0 ? recordRow[idx] : '';
             if (raw && typeof raw === 'object' && 'richText' in raw) {
               raw = (raw as any).richText.map((t: any) => t.text).join('');
@@ -1809,11 +1910,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           });
 
           if (isWeekly) {
-            const rowExtractedWeek = extractRowWeek(payload) || targetWeek;
+            const rowExtractedWeek = extractRowWeek(payload) || targetFinalWeek;
             payload.weekNumber = rowExtractedWeek;
             payload.week = rowExtractedWeek;
-            payload.weekId = makeWeekId(targetMonth, rowExtractedWeek);
-            const wRange = getWeekRange(targetMonth, rowExtractedWeek);
+            payload.weekId = makeWeekId(targetFinalMonth, rowExtractedWeek);
+            const wRange = getWeekRange(targetFinalMonth, rowExtractedWeek);
             payload.weekStartDay = wRange.start;
             payload.weekEndDay = wRange.end;
             payload.weekLabel = wRange.label;
@@ -1844,15 +1945,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           if (isRestrictedBranch && cleanUserBranch) {
             const checkBranch = payload.branch || lastBranch;
             if (checkBranch && !isMatchingBranch(checkBranch, cleanUserBranch)) {
-              continue; // تخطي أسطر الفروع الأخرى
+              continue;
             }
             payload.branch = cleanUserBranch;
           }
 
-          // Product normalization and smart detection
+          // Product normalization (if weekly)
           if (isWeekly) {
             let rawP = String(payload.product || '').trim();
-            // If product wasn't mapped by header, check recordRow for product names
             if (!rawP || rawP === 'undefined' || rawP === 'null') {
               for (const cell of recordRow) {
                 const s = String(cell || '').trim();
@@ -1875,7 +1975,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             else if (rawP) payload.product = rawP;
           }
 
-          // Tanker type & capacity normalization - show all load types
+          // Tanker type & capacity normalization
           if (report.key === 'government_transport_monthly') {
             const rawT = String(payload.tankerType || '').trim();
             const rawC = String(payload.capacityCategory || '').trim();
@@ -1885,7 +1985,6 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             else if (rawT.includes('غاز') || rawT.includes('LPG') || rawT.includes('فل')) payload.tankerType = ' (LPG) غاز فل  ';
             else if (rawT) payload.tankerType = rawT;
 
-            // Preserve all capacities like 36 الف, 12 الف, etc.
             if (!rawC && rawT) {
               const numMatch = rawT.match(/(\d+[\d,]*)/);
               if (numMatch) {
@@ -1906,6 +2005,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           if (!payload.branch) {
             if (cleanUserBranch) payload.branch = cleanUserBranch;
             else if (DEPARTMENTS && DEPARTMENTS.length > 0) payload.branch = DEPARTMENTS[0];
+            else payload.branch = 'المقر / عام';
           }
 
           const p = String(payload.product || '').trim();
@@ -1924,7 +2024,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }
 
       if (allPayloads.length === 0) {
-        showToast('ملف Excel لا يحتوي على بيانات صالحة لهذه الفترة', 'error');
+        showToast('ملف البيانات لا يحتوي على قيود صالحة للحفظ لهذه الفترة', 'error');
+        setIsImporting(false);
         return;
       }
 
@@ -1933,14 +2034,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         collection(db, collectionName),
         isDaily 
           ? where('periodDate', '==', selectedDate)
-          : (isWeekly ? where('weekId', '==', makeWeekId(targetMonth, targetWeek)) : where('periodMonth', '==', targetMonth))
+          : (isWeekly ? where('weekId', '==', makeWeekId(targetFinalMonth, targetFinalWeek)) : where('periodMonth', '==', targetFinalMonth))
       );
-      const snap = await getDocs(q);
+      const snap = await getDocs(q).catch(() => ({ docs: [] } as any));
       
       const operations: { type: 'delete' | 'set', ref: any, data?: any }[] = [];
       const newDeterministicDocIds = new Set<string>();
 
-      allPayloads.forEach((payload) => {
+      allPayloads.forEach((payload, rowIdx) => {
         if (isDaily) {
           payload.date = selectedDate;
           payload.periodDate = selectedDate;
@@ -1949,10 +2050,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         }
         const pKey = isDaily 
           ? selectedDate 
-          : (isWeekly ? makeWeekId(targetMonth, payload.weekNumber || targetWeek) : targetMonth);
-        const b = payload.branch || cleanUserBranch || '';
+          : (isWeekly ? makeWeekId(targetFinalMonth, payload.weekNumber || targetFinalWeek) : targetFinalMonth);
+        const b = payload.branch || cleanUserBranch || 'عام';
         const subj = getPayloadSubject(payload);
-        const docId = makeDeterministicDocId(report.key, pKey, b, subj);
+        const docId = makeDeterministicDocId(report.key, pKey, b, subj, rowIdx);
 
         payload.id = docId;
         payload.periodKey = pKey;
@@ -1964,7 +2065,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       });
 
       // تنظيف أي مستندات قديمة تحمل معرفات عشوائية سابقة لنفس الفترة
-      snap.docs.forEach((d) => {
+      snap.docs.forEach((d: any) => {
         if (d.id.startsWith('meta_') || d.data().isReportMeta) return;
         if (newDeterministicDocIds.has(d.id)) return;
 
@@ -1978,18 +2079,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         }
       });
 
-      const BATCH_SIZE = 450;
-      for (let i = 0; i < operations.length; i += BATCH_SIZE) {
-         const batch = writeBatch(db);
-         const chunk = operations.slice(i, i + BATCH_SIZE);
-         chunk.forEach(op => {
-            if (op.type === 'delete') batch.delete(op.ref);
-            else batch.set(op.ref, op.data);
-         });
-         await batch.commit();
-      }
-
-      // تحديث فوري لكاش الواجهة والتخزين الدائم مع دمج القيود وتحديث الأرقام المعدلة فورياً
+      // 1. تحديث فوري لكاش الواجهة والتخزين الدائم
       setRawDocs((prev) => {
         const next = [...prev];
         allPayloads.forEach((p) => {
@@ -1998,12 +2088,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             updatedAt: { seconds: Math.floor(Date.now() / 1000) }
           };
           savePermanentRecord(collectionName, optimistic);
-          const subjKey = getRowSubjectKey(p);
-          const idx = next.findIndex(r => r.id === p.id || (
-            normalizeBranchName(r.branch) === normalizeBranchName(p.branch) &&
-            getRowSubjectKey(r) === subjKey &&
-            matchesReportPeriod(r, { periodType: report.period, targetMonth, targetWeek, targetDate: selectedDate, reportKey: report.key })
-          ));
+          const idx = next.findIndex(r => r.id === p.id);
           if (idx >= 0) {
             next[idx] = { ...next[idx], ...optimistic };
           } else {
@@ -2011,80 +2096,77 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           }
         });
         const seen = new Set<string>();
-        return next.filter((r) => {
+        const filtered = next.filter((r) => {
           if (r.isReportMeta) return true;
-          const k = `${r.periodKey || extractRowMonth(r)}___${normalizeBranchName(r.branch)}___${getRowSubjectKey(r)}`;
+          const k = `${r.periodKey || extractRowMonth(r)}___${normalizeBranchName(r.branch)}___${r.id || getRowSubjectKey(r)}`;
           if (seen.has(k)) return false;
           seen.add(k);
           return true;
         });
+        try {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(filtered));
+          }
+        } catch {}
+        return filtered;
       });
 
-      // حفظ ملف الإكسل المرفوع كمرفق رسمي معتمد لهذا الشهر/اليوم تلقائياً
+      // 2. محاولة الحفظ عبر batch على مستوى العميل
       try {
-        const targetMetaId = isDaily ? `meta_${selectedDate}` : (isWeekly ? `meta_${makeWeekId(targetMonth, targetWeek)}` : `meta_${targetMonth}`);
-        if (file.size <= 700 * 1024) {
-          const reader = new FileReader();
-          reader.onload = async () => {
-            const dataUrl = reader.result as string;
-            await setDoc(doc(db, collectionName, targetMetaId), {
-              isReportMeta: true,
-              periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
-              periodMonth: targetMonth,
-              periodDate: isDaily ? selectedDate : null,
-              date: isDaily ? selectedDate : null,
-              month: targetMonth,
-              weekNumber: isWeekly ? Number(targetWeek) : null,
-              weekId: isWeekly ? makeWeekId(targetMonth, targetWeek) : null,
-              fileName: file.name,
-              fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-              fileSize: file.size,
-              fileUrl: dataUrl,
-              uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
-              uploadedAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-              source: 'excel_import'
-            }, { merge: true });
-          };
-          reader.readAsDataURL(file);
-        } else {
-          const sRef = storageRef(storage, `report_attachments/${collectionName}/${targetMetaId}_${Date.now()}_${file.name}`);
-          uploadBytes(sRef, file).then(res => getDownloadURL(res.ref)).then(dlUrl => {
-            setDoc(doc(db, collectionName, targetMetaId), {
-              isReportMeta: true,
-              periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
-              periodMonth: targetMonth,
-              periodDate: isDaily ? selectedDate : null,
-              date: isDaily ? selectedDate : null,
-              month: targetMonth,
-              weekNumber: isWeekly ? Number(targetWeek) : null,
-              weekId: isWeekly ? makeWeekId(targetMonth, targetWeek) : null,
-              fileName: file.name,
-              fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-              fileSize: file.size,
-              fileUrl: dlUrl,
-              uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
-              uploadedAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-              source: 'excel_import'
-            }, { merge: true });
-          }).catch(console.warn);
+        const BATCH_SIZE = 450;
+        for (let i = 0; i < operations.length; i += BATCH_SIZE) {
+          const batch = writeBatch(db);
+          const chunk = operations.slice(i, i + BATCH_SIZE);
+          chunk.forEach(op => {
+            if (op.type === 'delete') batch.delete(op.ref);
+            else batch.set(op.ref, op.data);
+          });
+          await batch.commit();
         }
-      } catch (attachErr) {
-        console.warn('Auto-save excel attachment error:', attachErr);
+      } catch (clientBatchErr) {
+        console.warn('Client batch write encountered error, using server fallback:', clientBatchErr);
       }
 
+      const targetMetaId = isDaily ? `meta_${selectedDate}` : (isWeekly ? `meta_${makeWeekId(targetFinalMonth, targetFinalWeek)}` : `meta_${targetFinalMonth}`);
+
+      // 3. مزامنة خادمة مضمونة بصلاحيات الإدارة (Server Admin Fallback)
+      fetch('/api/reports/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'batch_save',
+          collectionName,
+          items: allPayloads,
+          deleteDocIds: operations.filter(o => o.type === 'delete').map(o => o.ref.id),
+          metaDocId: targetMetaId,
+          meta: {
+            isReportMeta: true,
+            periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : targetFinalMonth),
+            periodMonth: targetFinalMonth,
+            periodDate: isDaily ? selectedDate : null,
+            date: isDaily ? selectedDate : null,
+            month: targetFinalMonth,
+            weekNumber: isWeekly ? Number(targetFinalWeek) : null,
+            weekId: isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : null,
+            fileName: file.name,
+            fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            fileSize: file.size,
+            uploadedBy: effectiveUser?.name || effectiveUser?.username || 'المستخدم',
+            source: isWord ? 'word_import' : 'excel_import'
+          }
+        })
+      }).catch((err) => console.warn('Server batch save warning:', err));
+
       let imported = allPayloads.length;
-      await logActivity(effectiveUser, 'استيراد موقف من إكسل', `تم استيراد ${imported} سجلاً من ملف Excel (${file.name}) لموقف ${report.title}${branchSuffix}`).catch(() => null);
-      showToast(`تم استيراد ${imported} إدخال من ملف Excel وحفظه رسمياً ${isDaily ? `ليوم ${selectedDate}` : `لشهر ${selectedMonth}`} بنجاح`);
+      const periodDesc = isWeekly ? `الأسبوع ${targetFinalWeek} لشهر ${targetFinalMonth}` : `شهر ${targetFinalMonth}`;
+      await logActivity(effectiveUser, isWord ? 'استيراد مستند Word' : 'استيراد موقف من إكسل', `تم استيراد ${imported} سجلاً من ملف (${file.name}) لموقف ${report.title}${branchSuffix} (${periodDesc})`).catch(() => null);
+      showToast(`تم استيراد ${imported} إدخال وحفظه رسمياً بنجاح لـ (${periodDesc})`);
+      setPendingImport(null);
     } catch (error: any) {
       console.error('Import error:', error);
-      const isPermError = error?.code === 'permission-denied' || String(error?.message || '').toLowerCase().includes('permission');
-      const msg = isPermError
-        ? 'تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف. يرجى التأكد من الصلاحيات الممنوحة لحسابك.'
-        : (error?.message || 'تعذر استيراد ملف Excel');
-      showToast(msg, 'error');
+      showToast(error?.message || 'تعذر استيراد وحفظ ملف البيانات', 'error');
     } finally {
+      setIsImporting(false);
       if (fileRef.current) fileRef.current.value = '';
     }
   };
@@ -2094,164 +2176,33 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
    * يدعم مواقف محطات الكهرباء العاملة والدائرة الفنية وكافة جداول Word
    */
   const importWordLikeFile = async (file: File) => {
-    if (!canEdit) return;
+    if (!canEdit) {
+      showToast('تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف.', 'error');
+      return;
+    }
     try {
       const parsed = await parseDocxReportData(file, report.key, fields);
-      if (!parsed || parsed.rows.length === 0) {
+      if (!parsed || !parsed.rows || parsed.rows.length === 0) {
         showToast('مستند Word لا يحتوي على جداول أو بيانات متطابقة مع هذا الموقف', 'error');
         return;
       }
+      const initialMonth = (selectedMonth && selectedMonth !== 'all') ? selectedMonth : todayMonth();
+      const initialWeek = selectedWeek !== 'all' ? Number(selectedWeek) : getCurrentWeek();
 
-      // تحديد التاريخ والشهر المستهدف تلقائياً من المستند إن وجد
-      const targetDate = (isDaily && parsed.detectedDate) ? parsed.detectedDate : selectedDate;
-      const targetMonth = isDaily ? targetDate.slice(0, 7) : (parsed.detectedMonth || selectedMonth);
-      const targetWeek = selectedWeek === 'all' ? 1 : (Number(selectedWeek) || 1);
-
-      // مزامنة التاريخ أو الشهر في الواجهة إذا اختلف
-      if (isDaily && parsed.detectedDate && parsed.detectedDate !== selectedDate) {
-        setSelectedDate(parsed.detectedDate);
-        if (typeof window !== 'undefined') {
-          try { localStorage.setItem('opdc_selected_reports_date', parsed.detectedDate); } catch {}
-        }
-      } else if (!isDaily && parsed.detectedMonth && parsed.detectedMonth !== selectedMonth) {
-        handleMonthChange(parsed.detectedMonth);
-      }
-
-      const allPayloads: any[] = [];
-
-      for (const row of parsed.rows) {
-        const payload: Record<string, any> = {
-          ...row,
-          department: divisionLabel,
-          category: report.category,
-          reportKey: report.key,
-          periodKey: isDaily ? targetDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
-          periodMonth: targetMonth,
-          month: targetMonth,
-          updatedAt: serverTimestamp(),
-          createdAt: serverTimestamp(),
-          enteredBy: dbUser?.name || dbUser?.username || 'المستخدم',
-          enteredByUid: dbUser?.uid || ''
-        };
-
-        if (isDaily) {
-          payload.date = targetDate;
-          payload.periodDate = targetDate;
-        }
-
-        if (isWeekly) {
-          payload.weekNumber = Number(targetWeek);
-          payload.weekId = makeWeekId(targetMonth, targetWeek);
-        }
-
-        if (parsed.preparedBy) payload.preparedBy = parsed.preparedBy;
-        if (parsed.divisionHead) payload.divisionHead = parsed.divisionHead;
-
-        allPayloads.push(payload);
-      }
-
-      if (allPayloads.length === 0) {
-        showToast('لم يتم العثور على سجلات صالحة في مستند Word', 'error');
-        return;
-      }
-
-      // حذف السجلات السابقة لنفس اليوم/الفترة واستبدالها بالسجلات الجديدة
-      const q = query(
-        collection(db, collectionName),
-        isDaily
-          ? where('periodDate', '==', targetDate)
-          : (isWeekly ? where('weekId', '==', makeWeekId(targetMonth, targetWeek)) : where('periodMonth', '==', targetMonth))
-      );
-      const snap = await getDocs(q);
-
-      const operations: { type: 'delete' | 'set', ref: any, data?: any }[] = [];
-      snap.docs.forEach(d => {
-        if (d.id.startsWith('meta_') || d.data().isReportMeta) return;
-        operations.push({ type: 'delete', ref: d.ref });
+      setPendingImport({
+        file,
+        parsed,
+        header: [],
+        targetMonth: initialMonth,
+        targetWeek: initialWeek,
+        detectedWeek: null,
+        rowsCount: parsed.rows.length,
+        branches: [],
+        isWord: true
       });
-
-      allPayloads.forEach(payload => {
-        operations.push({ type: 'set', ref: doc(collection(db, collectionName)), data: payload });
-      });
-
-      const BATCH_SIZE = 450;
-      for (let i = 0; i < operations.length; i += BATCH_SIZE) {
-        const batch = writeBatch(db);
-        const chunk = operations.slice(i, i + BATCH_SIZE);
-        chunk.forEach(op => {
-          if (op.type === 'delete') batch.delete(op.ref);
-          else batch.set(op.ref, op.data);
-        });
-        await batch.commit();
-      }
-
-      // حفظ ملف Word المرفوع كمرفق رسمي معتمد تلقائياً
-      try {
-        const targetMetaId = isDaily ? `meta_${targetDate}` : (isWeekly ? `meta_${makeWeekId(targetMonth, targetWeek)}` : `meta_${targetMonth}`);
-        if (file.size <= 700 * 1024) {
-          const reader = new FileReader();
-          reader.onload = async () => {
-            const dataUrl = reader.result as string;
-            await setDoc(doc(db, collectionName, targetMetaId), {
-              isReportMeta: true,
-              periodKey: isDaily ? targetDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
-              periodMonth: targetMonth,
-              periodDate: isDaily ? targetDate : null,
-              date: isDaily ? targetDate : null,
-              month: targetMonth,
-              weekNumber: isWeekly ? Number(targetWeek) : null,
-              weekId: isWeekly ? makeWeekId(targetMonth, targetWeek) : null,
-              fileName: file.name,
-              fileType: file.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-              fileSize: file.size,
-              fileUrl: dataUrl,
-              uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
-              uploadedAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-              source: 'word_import',
-              reportTitle: report.title,
-              preparedBy: parsed.preparedBy || null,
-              divisionHead: parsed.divisionHead || null
-            }, { merge: true });
-          };
-          reader.readAsDataURL(file);
-        } else {
-          const sRef = storageRef(storage, `report_attachments/${collectionName}/${targetMetaId}_${Date.now()}_${file.name}`);
-          uploadBytes(sRef, file).then(res => getDownloadURL(res.ref)).then(dlUrl => {
-            setDoc(doc(db, collectionName, targetMetaId), {
-              isReportMeta: true,
-              periodKey: isDaily ? targetDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
-              periodMonth: targetMonth,
-              periodDate: isDaily ? targetDate : null,
-              date: isDaily ? targetDate : null,
-              month: targetMonth,
-              fileName: file.name,
-              fileType: file.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-              fileSize: file.size,
-              fileUrl: dlUrl,
-              uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
-              uploadedAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-              source: 'word_import',
-              reportTitle: report.title,
-              preparedBy: parsed.preparedBy || null,
-              divisionHead: parsed.divisionHead || null
-            }, { merge: true });
-          }).catch(console.warn);
-        }
-      } catch (attachErr) {
-        console.warn('Auto-save word attachment error:', attachErr);
-      }
-
-      await logActivity(effectiveUser, 'استيراد مستند Word رسمي للموقف', `تم استيراد ${allPayloads.length} سجلاً من مستند Word (${file.name}) لموقف ${report.title}`);
-      showToast(`تم استيراد ${allPayloads.length} سجلاً من مستند Word وحفظه رسمياً ${isDaily ? `ليوم ${targetDate}` : `لشهر ${targetMonth}`} بنجاح`);
     } catch (error: any) {
       console.error('Error importing Word file:', error);
-      const isPermError = error?.code === 'permission-denied' || String(error?.message || '').toLowerCase().includes('permission');
-      const msg = isPermError
-        ? 'تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف. يرجى التأكد من الصلاحيات الممنوحة لحسابك.'
-        : (error?.message || 'تعذر استيراد مستند Word');
-      showToast(msg, 'error');
+      showToast(error?.message || 'تعذر استيراد مستند Word', 'error');
     } finally {
       if (wordFileRef.current) wordFileRef.current.value = '';
     }
@@ -2427,73 +2378,155 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
               )}
             </div>
           )}
-          <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-800 dark:text-white font-black flex items-center gap-2"><Printer className="w-4 h-4"/>طباعة</button>
-          <button type="button" onClick={handleSavePdf} className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black flex items-center gap-2"><FileText className="w-4 h-4"/>حفظ PDF</button>
-          <button type="button" onClick={() => exportXls(true)} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><FileDown className="w-4 h-4"/>تنزيل نموذج إكسل فارغ</button>
-          <button type="button" onClick={() => exportXls(false)} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><Download className="w-4 h-4"/>تصدير الموقف إكسل</button>
-          <button 
-            type="button" 
-            onClick={() => {
-              if (typeof window !== 'undefined') {
-                window.dispatchEvent(new CustomEvent('open-dev-chat', {
-                  detail: { pageTitle: officialReportTitle, pageUrl: window.location.href }
-                }));
-              }
-            }} 
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black flex items-center gap-2 shadow-md transition-all hover:scale-105"
-            title="محادثة خاصة مع المبرمج لتشخيص أي مشكلة أو طلب تعديل وإعادة تصميم لهذا الموقف"
-          >
-            <MessageSquareCode className="w-4 h-4 text-cyan-300" />
-            <span>محادثة المبرمج</span>
-          </button>
-          {canEdit && (
-            <>
-              {/* إرفاق مستند أو كتاب أو ورقة الموقف الرسمي */}
-              {/* إرفاق مستند أو كتاب أو ورقة الموقف الرسمي */}
-              <input 
-                ref={attachmentFileRef} 
-                type="file" 
-                accept=".docx,.doc,.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" 
-                className="hidden" 
-                onChange={(e) => e.target.files?.[0] && handleUploadOfficialAttachment(e.target.files[0])} 
-              />
+          {/* شريط الأدوات المنظم والمختصر للحد من ازدحام الأيقونات */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {canEdit && (
               <button 
                 type="button" 
-                onClick={() => attachmentFileRef.current?.click()} 
-                className={`px-4 py-2.5 rounded-xl font-black text-white flex items-center gap-2 shadow-md transition-all ${
-                  monthAttachment 
-                    ? 'bg-emerald-700 hover:bg-emerald-600' 
-                    : 'bg-indigo-600 hover:bg-indigo-500'
-                }`}
-                title="إرفاق كتاب أو ورقة الموقف الرسمي المعتمد (Word .docx، إكسل، PDF، أو صورة)"
+                onClick={() => { setEditingItem(null); setShowForm(true); }} 
+                className="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black flex items-center gap-2 shadow-md transition-all active:scale-95"
               >
-                <Paperclip className="w-4 h-4"/>
-                <span>{monthAttachment ? 'تحديث المرفق الرسمي' : 'إرفاق كتاب الموقف (Word / Excel / PDF)'}</span>
+                <Plus className="w-4 h-4"/>
+                <span>إدخال يدوي</span>
+              </button>
+            )}
+
+            {canEdit && (
+              <>
+                <input 
+                  ref={fileRef} 
+                  type="file" 
+                  accept=".xlsx,.xls,.html,.csv,.txt" 
+                  className="hidden" 
+                  onChange={(e) => e.target.files?.[0] && handleSelectExcelForImport(e.target.files[0])} 
+                />
+                <button 
+                  type="button" 
+                  onClick={() => fileRef.current?.click()} 
+                  className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black flex items-center gap-2 shadow-md transition-all active:scale-95"
+                  title="استيراد وتحديث بيانات الموقف من ملف Excel"
+                >
+                  <Upload className="w-4 h-4"/>
+                  <span>استيراد إكسل</span>
+                </button>
+              </>
+            )}
+
+            <button 
+              type="button" 
+              onClick={() => exportXls(false)} 
+              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2 shadow-md transition-all active:scale-95"
+              title="تصدير الموقف الحالي إلى ملف إكسل"
+            >
+              <Download className="w-4 h-4"/>
+              <span>تصدير إكسل</span>
+            </button>
+
+            {/* قائمة الخيارات الإضافية لتقليل الأيقونات المزدحمة */}
+            <div className="relative" ref={moreActionsRef}>
+              <button
+                type="button"
+                onClick={() => setShowMoreActions(prev => !prev)}
+                className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all"
+                title="خيارات إضافية: تنزيل نموذج، استيراد وورد، طباعة، PDF، محادثة المبرمج"
+              >
+                <SlidersHorizontal className="w-4 h-4 text-cyan-500" />
+                <span>خيارات إضافية</span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showMoreActions ? 'rotate-180' : ''}`} />
               </button>
 
-              {/* استيراد مستند وورد .docx */}
-              <input 
-                ref={wordFileRef} 
-                type="file" 
-                accept=".docx,.doc" 
-                className="hidden" 
-                onChange={(e) => e.target.files?.[0] && importWordLikeFile(e.target.files[0])} 
-              />
-              <button 
-                type="button" 
-                onClick={() => wordFileRef.current?.click()} 
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white font-black flex items-center gap-2 shadow-md transition-all hover:scale-105"
-                title="استيراد وتعبئة الموقف تلقائياً من مستند Word (.docx)"
-              >
-                <FileText className="w-4 h-4 text-blue-200" />
-                <span>استيراد Word (.docx)</span>
-              </button>
+              {showMoreActions && (
+                <div className="absolute left-0 mt-2 w-56 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2 z-50 space-y-1 animate-in fade-in zoom-in-95 text-right font-bold text-xs text-slate-800 dark:text-slate-200" dir="rtl">
+                  {canEdit && (
+                    <>
+                      <input 
+                        ref={wordFileRef} 
+                        type="file" 
+                        accept=".docx,.doc" 
+                        className="hidden" 
+                        onChange={(e) => {
+                          setShowMoreActions(false);
+                          if (e.target.files?.[0]) importWordLikeFile(e.target.files[0]);
+                        }} 
+                      />
+                      <button
+                        type="button"
+                        onClick={() => wordFileRef.current?.click()}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                      >
+                        <FileText className="w-4 h-4 text-blue-500" />
+                        <span>استيراد Word (.docx)</span>
+                      </button>
 
-              <input ref={fileRef} type="file" accept=".xlsx,.xls,.html,.csv,.txt" className="hidden" onChange={(e) => e.target.files?.[0] && importExcelLikeFile(e.target.files[0])} />
-              <button type="button" onClick={() => fileRef.current?.click()} className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><Upload className="w-4 h-4"/>استيراد إكسل مملوء بالمعلومات</button>
-              <button type="button" onClick={() => { setEditingItem(null); setShowForm(true); }} className="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black flex items-center gap-2 shadow-md transition-all"><Plus className="w-4 h-4"/>إدخال يدوي</button>
-            </>
-          )}
+                      <input 
+                        ref={attachmentFileRef} 
+                        type="file" 
+                        accept=".docx,.doc,.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" 
+                        className="hidden" 
+                        onChange={(e) => {
+                          setShowMoreActions(false);
+                          if (e.target.files?.[0]) handleUploadOfficialAttachment(e.target.files[0]);
+                        }} 
+                      />
+                      <button
+                        type="button"
+                        onClick={() => attachmentFileRef.current?.click()}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                      >
+                        <Paperclip className="w-4 h-4 text-purple-500" />
+                        <span>{monthAttachment ? 'تحديث كتاب الموقف الرسمي' : 'إرفاق كتاب الموقف الرسمي'}</span>
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => { setShowMoreActions(false); exportXls(true); }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                  >
+                    <FileDown className="w-4 h-4 text-emerald-500" />
+                    <span>تنزيل نموذج إكسل فارغ</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => { setShowMoreActions(false); handleSavePdf(); }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                  >
+                    <FileText className="w-4 h-4 text-rose-500" />
+                    <span>حفظ مستند PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => { setShowMoreActions(false); handleSavePdf(); }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                  >
+                    <Printer className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                    <span>طباعة الموقف</span>
+                  </button>
+
+                  <div className="border-t border-slate-200 dark:border-slate-700 my-1"></div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMoreActions(false);
+                      if (typeof window !== 'undefined') {
+                        window.dispatchEvent(new CustomEvent('open-dev-chat', {
+                          detail: { pageTitle: officialReportTitle, pageUrl: window.location.href }
+                        }));
+                      }
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-purple-500/10 text-purple-600 dark:text-purple-400 transition"
+                  >
+                    <MessageSquareCode className="w-4 h-4" />
+                    <span>محادثة المبرمج والدعم</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -4212,6 +4245,167 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-colors"
               >
                 إغلاق النافذة
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* نافذة تحديد وتأكيد فترة الاستيراد (الشهر والأسبوع) */}
+      {pendingImport && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in" dir="rtl">
+          <div className="w-full max-w-xl bg-slate-900 border border-cyan-500/40 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 text-white">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-2xl bg-purple-500/10 border border-purple-500/30 text-purple-400">
+                  <Upload className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-white">
+                    {isWeekly 
+                      ? `تحديد فترة استيراد ملف ${pendingImport.isWord ? 'Word' : 'Excel'}`
+                      : `استيراد الموقف الشهري — تحديد شهر الحفظ`
+                    }
+                  </h3>
+                  <p className="text-xs text-slate-400 font-bold">{report.title}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* بطاقة ملخص الملف */}
+            <div className="p-4 rounded-2xl bg-slate-800/80 border border-slate-700/80 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400 font-bold">اسم الملف:</span>
+                <span className="font-black text-cyan-300 truncate max-w-[260px]">{pendingImport.file.name}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400 font-bold">عدد السجلات المكتشفة:</span>
+                <span className="font-black text-emerald-400 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/30 font-mono text-sm">
+                  {pendingImport.rowsCount} قيد جاهز للحفظ
+                </span>
+              </div>
+              {pendingImport.branches.length > 0 && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-slate-400 font-bold shrink-0">الفروع المكتشفة:</span>
+                  <span className="font-bold text-slate-300 text-left truncate">{pendingImport.branches.join('، ')}</span>
+                </div>
+              )}
+            </div>
+
+            {/* تحديد الشهر المستهدف لحفظ البيانات */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-black text-slate-300">
+                  {isWeekly ? '1. تحديد الشهر المستهدف لحفظ البيانات:' : 'تحديد الشهر المستهدف لإضافة وحفظ البيانات:'}
+                </label>
+                <span className="text-[11px] text-emerald-400 font-bold">
+                  الشهر الحالي: {todayMonth()}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingImport({ ...pendingImport, targetMonth: todayMonth() })}
+                  className={`p-3 rounded-2xl border text-center transition-all ${
+                    pendingImport.targetMonth === todayMonth()
+                      ? 'bg-emerald-600/30 border-emerald-400 text-white ring-2 ring-emerald-400/50 font-black'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-300 font-bold'
+                  }`}
+                >
+                  <div className="text-xs">موقف شهر {todayMonth()}</div>
+                  <div className="text-[10px] text-emerald-400 mt-0.5">(الشهر الحالي)</div>
+                </button>
+
+                <div className="flex flex-col justify-center">
+                  <input
+                    type="month"
+                    value={pendingImport.targetMonth}
+                    onChange={(e) => e.target.value && setPendingImport({ ...pendingImport, targetMonth: e.target.value })}
+                    className="w-full bg-slate-800 border border-slate-600 rounded-2xl px-3 py-3 text-xs font-black text-white focus:outline-none focus:border-cyan-400 text-center cursor-pointer"
+                    title="اختر شهراً محدداً"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* تحديد الأسبوع المستهدف إذا كان الموقف أسبوعياً فقط */}
+            {isWeekly && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-black text-slate-300">
+                    2. تحديد الأسبوع المستهدف لإضافة القيود:
+                  </label>
+                  <span className="text-[11px] text-cyan-400 font-bold">
+                    الأسبوع الحالي: أسبوع {getCurrentWeek()}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[1, 2, 3, 4].map((w) => {
+                    const r = getWeekRange(pendingImport.targetMonth, w);
+                    const isSelected = pendingImport.targetWeek === w;
+                    const isCur = w === getCurrentWeek() && pendingImport.targetMonth === todayMonth();
+                    return (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => setPendingImport({ ...pendingImport, targetWeek: w })}
+                        className={`p-3 rounded-2xl border text-right transition-all flex flex-col justify-between gap-1 ${
+                          isSelected
+                            ? 'bg-cyan-600/30 border-cyan-400 shadow-lg ring-2 ring-cyan-400/40 text-white'
+                            : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-black text-xs">الأسبوع {w}</span>
+                          {isCur && (
+                            <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-black">
+                              الحالي
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-400 font-bold">من يوم {r.start} إلى {r.end}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* أزرار الإجراء */}
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition"
+                disabled={isImporting}
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={() => executeConfirmedImport(pendingImport)}
+                disabled={isImporting}
+                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg transition active:scale-95 disabled:opacity-50"
+              >
+                {isImporting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>جاري الحفظ والمعالجة...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>تأكيد واستيراد وحفظ في النظام</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

@@ -418,9 +418,11 @@ export async function POST(req: NextRequest) {
       payload.lastModifiedAt = nowIso;
     }
 
-    // 0. حفظ فوري في ذاكرة الخادم + Firebase Storage
+    // 0. حفظ فوري في ذاكرة الخادم + جدولة سحابة Firebase Storage في الخلفية دون تعطيل الاستجابة
     memStore.byDocId.set(docId, payload);
-    await persistStatusToStorage(statusData.date, canonicalDeptId, payload);
+    persistStatusToStorage(statusData.date, canonicalDeptId, payload).catch((e: any) => {
+      console.warn('Storage persist background notice:', e?.message);
+    });
 
     const branchPrefix = getDepartmentCollectionPrefix(canonicalDeptId);
     const branchColName = `${branchPrefix}_morning_status`;
@@ -572,8 +574,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2.5 توثيق الحدث في سجل النشاطات activity_logs عبر مسار الخادم (Admin SDK و Client SDK)
-    try {
+    // 2.5 توثيق الحدث في سجل النشاطات ومزامنة الإجازات الفردية بالخلفية دون تعطيل استجابة الخادم إطلاقاً
+    (async () => {
+      try {
       const isNew = !exists;
       const modCount = Number(payload.modificationCount) || (isNew ? 0 : 1);
       const actionTitle = isNew ? 'إرسال الموقف الصباحي للشعبة' : 'تعديل الموقف الصباحي للشعبة';
@@ -850,6 +853,7 @@ export async function POST(req: NextRequest) {
     } catch (serverLeaveErr) {
       console.warn('Server sync morning status records notice:', serverLeaveErr);
     }
+  })();
 
     return NextResponse.json(
       {

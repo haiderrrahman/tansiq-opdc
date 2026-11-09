@@ -173,14 +173,9 @@ function FuelReportsContent() {
       .sort((a, b) => b.month.localeCompare(a.month));
   }, [records]);
 
-  // اكتشاف تلقائي وانتقال لأحدث شهر يحتوي على بيانات مسجلة إذا كان الشهر الحالي فارغاً
+  // الالتزام بالشهر الحالي الافتراضي وعدم القفز للأشهر السابقة تلقائياً
   useEffect(() => {
-    if (recordedMonths.length > 0 && !hasUserSelectedMonthRef.current) {
-      const currentMonthHasRecords = recordedMonths.some(m => m.month === selectedMonth);
-      if (!currentMonthHasRecords) {
-        setSelectedMonth(recordedMonths[0].month);
-      }
-    }
+    // يبقى الاختيار ثابتاً على الشهر الحالي ما لم يطلب المستخدم شهراً آخر يدوياً
   }, [recordedMonths, selectedMonth]);
 
   const weekRange = useMemo(() => {

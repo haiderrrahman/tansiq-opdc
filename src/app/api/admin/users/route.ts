@@ -12,6 +12,7 @@ import {
   sanitizeUserRoleAndPermissions,
   isNameMatch,
   cleanPersonName,
+  normalizeArabic,
 } from '@/lib/syncEngine';
 
 export const runtime = 'nodejs';
@@ -160,6 +161,22 @@ export async function GET(req: NextRequest) {
       users = buildSeededUsersFromStaff();
     }
 
+    const getDocTime = (d: any): number => {
+      if (!d) return 0;
+      if (typeof d._localUpdated === 'number') return d._localUpdated;
+      if (d.updatedAt?.seconds) return d.updatedAt.seconds * 1000;
+      if (d.updatedAt) {
+        const t = new Date(d.updatedAt).getTime();
+        if (!isNaN(t)) return t;
+      }
+      if (d.createdAt?.seconds) return d.createdAt.seconds * 1000;
+      if (d.createdAt) {
+        const t = new Date(d.createdAt).getTime();
+        if (!isNaN(t)) return t;
+      }
+      return 0;
+    };
+
     users = users.map((u: any) => {
       const uId = String(u.id || '').trim().toLowerCase();
       const uUid = String(u.uid || '').trim().toLowerCase();
@@ -177,25 +194,61 @@ export async function GET(req: NextRequest) {
         (uCleanName ? customUserPerms[uCleanName] : undefined);
 
       let merged = { ...u };
+      const uTime = getDocTime(u);
+      const savedTime = getDocTime(savedCustom);
+      const isCustomNewer = savedTime > uTime;
+      const isUNewer = uTime >= savedTime && uTime > 0;
+
+      const isActuallyExternal = 
+        u.accountType === 'external' || 
+        u.isExternalEntity === true || 
+        Boolean(u.externalEntity) ||
+        savedCustom?.accountType === 'external' ||
+        savedCustom?.isExternalEntity === true ||
+        Boolean(savedCustom?.externalEntity);
+
       if (savedCustom && typeof savedCustom === 'object') {
+        const sourceForPerms = isUNewer && u.permissions && Object.keys(u.permissions).length > 0 ? u : savedCustom;
+        const sourceForEntity = isUNewer ? u : savedCustom;
+
         merged = {
           ...merged,
-          permissions: (savedCustom.permissions && Object.keys(savedCustom.permissions).length > 0) ? savedCustom.permissions : merged.permissions,
-          notifications: (savedCustom.notifications && Object.keys(savedCustom.notifications).length > 0) ? savedCustom.notifications : (merged.notifications || {}),
+          permissions: (sourceForPerms.permissions && Object.keys(sourceForPerms.permissions).length > 0) ? sourceForPerms.permissions : (merged.permissions || {}),
+          notifications: (sourceForPerms.notifications && Object.keys(sourceForPerms.notifications).length > 0) ? sourceForPerms.notifications : (merged.notifications || {}),
           permissionsCustomized: true,
           preservePermissions: true,
-          accountType: savedCustom.accountType || merged.accountType,
-          externalType: savedCustom.externalType || merged.externalType,
-          externalEntity: savedCustom.externalEntity || merged.externalEntity,
-          externalEntities: savedCustom.externalEntities || merged.externalEntities,
-          assignedBranch: savedCustom.assignedBranch !== undefined ? savedCustom.assignedBranch : merged.assignedBranch,
-          department: savedCustom.department || merged.department,
-          workplace: savedCustom.workplace || merged.workplace,
-          assignedReportKey: savedCustom.assignedReportKey || merged.assignedReportKey,
-          reportAccessLevel: savedCustom.reportAccessLevel || merged.reportAccessLevel,
-          isExternalEntity: savedCustom.isExternalEntity !== undefined ? savedCustom.isExternalEntity : merged.isExternalEntity,
+          accountType: sourceForEntity.accountType || merged.accountType,
+          externalType: sourceForEntity.externalType || merged.externalType,
+          externalEntity: sourceForEntity.externalEntity || merged.externalEntity,
+          externalEntities: sourceForEntity.externalEntities || merged.externalEntities,
+          assignedBranch: sourceForEntity.assignedBranch !== undefined ? sourceForEntity.assignedBranch : merged.assignedBranch,
+          department: sourceForEntity.department || merged.department,
+          workplace: sourceForEntity.workplace || merged.workplace,
+          assignedReportKey: sourceForEntity.assignedReportKey || merged.assignedReportKey,
+          reportAccessLevel: sourceForEntity.reportAccessLevel || merged.reportAccessLevel,
+          isExternalEntity: sourceForEntity.isExternalEntity !== undefined ? sourceForEntity.isExternalEntity : merged.isExternalEntity,
         };
       }
+
+      if (isActuallyExternal) {
+        const activeEntity = String(
+          merged.externalEntity || 
+          (Array.isArray(merged.externalEntities) && merged.externalEntities[0]) || 
+          merged.department || 
+          merged.workplace || 
+          ''
+        ).trim();
+        const isBranch = activeEntity.startsWith('فرع ') || activeEntity === 'هيأة توزيع بغداد';
+        merged.accountType = 'external';
+        merged.isExternalEntity = true;
+        merged.externalEntity = activeEntity;
+        merged.externalEntities = activeEntity ? [activeEntity] : [];
+        merged.department = activeEntity || 'جهة خارجية';
+        merged.workplace = activeEntity || 'جهة خارجية';
+        merged.assignedBranch = isBranch ? activeEntity : '';
+        merged.externalType = isBranch ? 'branch' : 'commission';
+      }
+
       return sanitizeUserRoleAndPermissions(merged);
     });
 
@@ -416,11 +469,24 @@ export async function POST(req: NextRequest) {
         authUpdatePayload.password = String(body.password).trim();
       }
 
-      if (adminAuth && Object.keys(authUpdatePayload).length > 0) {
-        try {
-          await adminAuth.updateUser(uid, authUpdatePayload);
-        } catch (authErr: any) {
-          console.warn('Auth update non-fatal warning:', authErr?.message);
+      let resolvedAuthUid = uid;
+      if (adminAuth) {
+        // البحث عن المعرف الحقيقي في التوثيق إن كان uid هو اسم المستخدم
+        if (email) {
+          try {
+            const authUser = await adminAuth.getUserByEmail(email);
+            if (authUser?.uid) {
+              resolvedAuthUid = authUser.uid;
+            }
+          } catch (_) {}
+        }
+
+        if (Object.keys(authUpdatePayload).length > 0) {
+          try {
+            await adminAuth.updateUser(resolvedAuthUid, authUpdatePayload);
+          } catch (authErr: any) {
+            console.warn('Auth update non-fatal warning:', authErr?.message);
+          }
         }
       }
 
@@ -445,7 +511,10 @@ export async function POST(req: NextRequest) {
         ...(body.externalEntities !== undefined ? { externalEntities: body.externalEntities } : {}),
         ...(body.department !== undefined ? { department: body.department } : {}),
         ...(body.workplace !== undefined ? { workplace: body.workplace } : {}),
-        ...(body.assignedBranch !== undefined ? { assignedBranch: body.assignedBranch } : {}),
+        assignedBranch: branchVal,
+        ...(body.assignedReportKey !== undefined ? { assignedReportKey: body.assignedReportKey } : {}),
+        ...(body.reportAccessLevel !== undefined ? { reportAccessLevel: body.reportAccessLevel } : {}),
+        ...(body.assignedReports !== undefined ? { assignedReports: body.assignedReports } : {}),
         ...(isExternal ? {
           accountType: 'external',
           isExternalEntity: true,
@@ -472,42 +541,55 @@ export async function POST(req: NextRequest) {
 
       const docIdsToUpdate = new Set<string>();
       if (uid) docIdsToUpdate.add(uid);
+      if (resolvedAuthUid) docIdsToUpdate.add(resolvedAuthUid);
       if (username) docIdsToUpdate.add(username);
       if (body.id) docIdsToUpdate.add(String(body.id));
       if (Array.isArray(body.candidateDocIds)) {
         body.candidateDocIds.forEach((id: any) => id && docIdsToUpdate.add(String(id)));
       }
 
-      for (const dId of Array.from(docIdsToUpdate)) {
-        await saveUserDoc(dId, updateData);
-      }
-
       if (adminDb && username) {
         try {
           const qSnap = await adminDb.collection('users_login').where('username', '==', username).get();
           for (const d of qSnap.docs) {
-            await saveUserDoc(d.id, updateData);
+            docIdsToUpdate.add(d.id);
+          }
+          if (email) {
+            const qEmail = await adminDb.collection('users_login').where('email', '==', email).get();
+            for (const d of qEmail.docs) {
+              docIdsToUpdate.add(d.id);
+            }
           }
         } catch (_) {}
+      }
+
+      for (const dId of Array.from(docIdsToUpdate)) {
+        await saveUserDoc(dId, updateData);
+      }
+
+      const keysPayload: Record<string, any> = {};
+      docIdsToUpdate.forEach((k) => {
+        const lower = String(k).trim().toLowerCase();
+        keysPayload[lower] = updateData;
+        if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = updateData;
+        if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = updateData;
+      });
+      if (body.name) {
+        const cleanN = cleanPersonName(body.name);
+        if (cleanN) keysPayload[cleanN] = updateData;
+        const normN = normalizeArabic(cleanN);
+        if (normN) keysPayload[normN] = updateData;
       }
 
       if (adminDb) {
         try {
           const sysRef = adminDb.collection('system_settings').doc('custom_user_perms');
-          const keysPayload: Record<string, any> = {};
-          docIdsToUpdate.forEach((k) => {
-            const lower = String(k).trim().toLowerCase();
-            keysPayload[lower] = updateData;
-            if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = updateData;
-            if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = updateData;
-          });
-          if (body.name) {
-            const cleanN = cleanPersonName(body.name);
-            if (cleanN) keysPayload[cleanN] = updateData;
-          }
           await sysRef.set(keysPayload, { merge: true });
         } catch (_) {}
       }
+      try {
+        await clientSetDoc(clientDoc(clientDb, 'system_settings', 'custom_user_perms'), keysPayload, { merge: true });
+      } catch (_) {}
 
       return NextResponse.json({ success: true, user: updateData });
     }

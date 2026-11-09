@@ -238,14 +238,9 @@ export default function BranchCategoryReportsDirectory({
       .sort((a, b) => b.month.localeCompare(a.month));
   }, [categoryDocsMap]);
 
-  // اكتشاف تلقائي وانتقال لأحدث شهر به بيانات إذا كان الشهر الحالي فارغاً
+  // التزام كامل بالشهر الحالي الافتراضي وعدم القفز للأشهر السابقة تلقائياً
   useEffect(() => {
-    if (recordedCategoryMonths.length > 0 && !hasUserSelectedMonthRef.current && !isDailyCategory) {
-      const currentMonthHasRecords = recordedCategoryMonths.some(m => m.month === selectedMonth);
-      if (!currentMonthHasRecords) {
-        setSelectedMonth(recordedCategoryMonths[0].month);
-      }
-    }
+    // يبقى الشهر ثابتاً على الشهر الحالي حتى يطلب المستخدم الانتقال يدوياً
   }, [recordedCategoryMonths, selectedMonth, isDailyCategory]);
 
   // الاشتراك اللحظي بمجموع السجلات لكل موقف للفترة المحددة مع التحميل الفوري من السجلات الأساسية والكاش الدائم
@@ -791,8 +786,8 @@ export default function BranchCategoryReportsDirectory({
         </div>
       </div>
 
-      {/* تنبيه ذكي وتوجيه فوري في حال كان الشهر المختار فارغاً بينما توجد بيانات مسجلة */}
-      {totalEntriesSum === 0 && selectedMonth !== 'all' && (
+      {/* تنبيه ذكي وتوجيه في حال كان الشهر المختار غير الحالي فارغاً بينما توجد بيانات مسجلة */}
+      {totalEntriesSum === 0 && selectedMonth !== 'all' && selectedMonth !== todayMonth() && (
         <div className="no-print rounded-2xl p-4 bg-gradient-to-r from-blue-950/70 via-slate-900/90 to-indigo-950/70 border border-cyan-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-cyan-200 font-bold text-xs sm:text-sm shadow-xl animate-in fade-in duration-200">
           <div className="flex items-center gap-2.5">
             <Clock className="w-5 h-5 text-cyan-400 shrink-0 animate-pulse" />

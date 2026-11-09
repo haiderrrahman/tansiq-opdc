@@ -559,6 +559,26 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
           return (matchCount + aliasMatchCount) >= Math.max(1, Math.min(2, labels.length));
         });
 
+        // فحص مرن إضافي في حال كانت العناوين تحتوي على كلمات مركبة أو أسماء فرعية
+        if (headerIndex < 0) {
+          let bestScore = 0;
+          let bestIdx = -1;
+          rawRows.slice(0, 15).forEach((row, rIdx) => {
+            const rowCleaned = (row || []).map(cleanArabicHeader);
+            const score = fields.filter(f => {
+              const cL = cleanArabicHeader(f.label);
+              return rowCleaned.some(c => c && (c === cL || c.includes(cL) || (cL.length > 3 && cL.includes(c)) || (f.aliases && f.aliases.some(a => c.includes(cleanArabicHeader(a))))));
+            }).length;
+            if (score > bestScore) {
+              bestScore = score;
+              bestIdx = rIdx;
+            }
+          });
+          if (bestIdx >= 0 && bestScore >= 1) {
+            headerIndex = bestIdx;
+          }
+        }
+
         if (headerIndex >= 0) {
           let header = (rawRows[headerIndex] || []).map(cleanArabicHeader);
           let dataStartIndex = headerIndex + 1;

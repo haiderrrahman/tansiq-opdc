@@ -169,22 +169,31 @@ function findSavedCustomPerms(u: any, persistentPerms: Record<string, any>) {
     normalizeArabic(cleanPersonName(u.name || u.displayName || '')),
   ];
 
+  let bestMatch: any = null;
+  let bestTime = 0;
+
   for (const c of candidates) {
     if (!c) continue;
     const lower = String(c).trim().toLowerCase();
-    if (persistentPerms[lower]) return persistentPerms[lower];
-    if (lower.includes('.')) {
-      const und = lower.replace(/\./g, '_');
-      if (persistentPerms[und]) return persistentPerms[und];
+    const checkKeys = [
+      lower,
+      lower.includes('.') ? lower.replace(/\./g, '_') : null,
+      lower.includes('_') ? lower.replace(/_/g, '.') : null,
+      normalizeArabic(cleanPersonName(c)),
+    ].filter(Boolean) as string[];
+
+    for (const k of checkKeys) {
+      const match = persistentPerms[k];
+      if (match && typeof match === 'object') {
+        const t = match._localUpdated || (match.updatedAt?.seconds ? match.updatedAt.seconds * 1000 : (match.updatedAt ? new Date(match.updatedAt).getTime() : 0)) || 1;
+        if (t > bestTime) {
+          bestTime = t;
+          bestMatch = match;
+        }
+      }
     }
-    if (lower.includes('_')) {
-      const dot = lower.replace(/_/g, '.');
-      if (persistentPerms[dot]) return persistentPerms[dot];
-    }
-    const norm = normalizeArabic(cleanPersonName(c));
-    if (norm && persistentPerms[norm]) return persistentPerms[norm];
   }
-  return null;
+  return bestMatch;
 }
 
 function buildMergedUsersList(remoteDocs: any[] = []): any[] {
@@ -224,6 +233,10 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
 
   rawDocs.forEach((rawDoc) => {
     const savedCustom = findSavedCustomPerms(rawDoc, persistentPerms);
+    const rawTimestamp = getDocTimestamp(rawDoc);
+    const savedTimestamp = getDocTimestamp(savedCustom);
+    const isRawDocNewer = rawTimestamp >= savedTimestamp && rawTimestamp > 0;
+
     const isActuallyExternal = 
       rawDoc.accountType === 'external' || 
       rawDoc.isExternalEntity === true || 
@@ -232,9 +245,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       savedCustom?.accountType === 'external' ||
       savedCustom?.isExternalEntity === true ||
       Boolean(savedCustom?.externalEntity) ||
-      (rawDoc.assignedBranch && !isCoordinationDepartment(rawDoc.department)) ||
-      String(rawDoc.username || '').toLowerCase() === 'test' ||
-      String(rawDoc.id || '').toLowerCase() === 'test';
+      (rawDoc.assignedBranch && !isCoordinationDepartment(rawDoc.department));
 
     const isCustomizedDoc = rawDoc.permissionsCustomized === true || rawDoc.preservePermissions === true;
     const rawHasPerms = rawDoc.permissions && typeof rawDoc.permissions === 'object' && Object.keys(rawDoc.permissions).length > 0;
@@ -243,7 +254,11 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
     let effectiveNotifs = rawDoc.notifications || {};
     let isCustom = isCustomizedDoc;
 
-    if (savedCustom?.permissions && Object.keys(savedCustom.permissions).length > 0) {
+    if (isRawDocNewer && rawHasPerms) {
+      effectivePerms = rawDoc.permissions;
+      effectiveNotifs = rawDoc.notifications || (savedCustom?.notifications || {});
+      isCustom = true;
+    } else if (savedCustom?.permissions && Object.keys(savedCustom.permissions).length > 0) {
       effectivePerms = savedCustom.permissions;
       effectiveNotifs = savedCustom.notifications || effectiveNotifs;
       isCustom = true;
@@ -264,27 +279,23 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       preservePermissions: isCustom,
     };
 
-    // LOCK_DYNAMIC_EXTERNAL_MERGE: الحفاظ على أي جهة خارجية يحددها المستخدم ديناميكياً
+    // LOCK_DYNAMIC_EXTERNAL_MERGE: الحفاظ على أي جهة خارجية يحددها المستخدم ديناميكياً مع ترجيح الأحدث
     if (isActuallyExternal) {
       sanitized.accountType = 'external';
       sanitized.isExternalEntity = true;
-      // الأولوية المطلقة لحقل externalEntity والتعديل الإداري الأحدث في savedCustom
-      const dynamicEntity = 
-        (savedCustom?.externalEntity && typeof savedCustom.externalEntity === 'string' && savedCustom.externalEntity.trim()) ||
-        rawDoc.externalEntity || 
-        (Array.isArray(savedCustom?.externalEntities) && savedCustom?.externalEntities[0]) ||
-        (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) ||
-        savedCustom?.department ||
-        rawDoc.department || 
-        rawDoc.workplace || 
-        '';
+      const dynamicEntity = isRawDocNewer
+        ? (rawDoc.externalEntity || (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) || rawDoc.department || rawDoc.workplace || savedCustom?.externalEntity || '')
+        : (savedCustom?.externalEntity || (Array.isArray(savedCustom?.externalEntities) && savedCustom?.externalEntities[0]) || rawDoc.externalEntity || (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) || savedCustom?.department || rawDoc.department || rawDoc.workplace || '');
+
       const isBranchEnt = dynamicEntity.startsWith('فرع ') || dynamicEntity === 'هيأة توزيع بغداد';
       sanitized.externalEntity = dynamicEntity;
       sanitized.externalEntities = dynamicEntity ? [dynamicEntity] : [];
       sanitized.department = dynamicEntity || sanitized.department || 'جهة خارجية';
       sanitized.workplace = dynamicEntity || sanitized.workplace || 'جهة خارجية';
-      sanitized.externalType = isBranchEnt ? 'branch' : 'commission';
+      sanitized.externalType = isBranchEnt ? 'branch' : (isRawDocNewer ? (rawDoc.externalType || 'commission') : (savedCustom?.externalType || 'commission'));
       sanitized.assignedBranch = isBranchEnt ? dynamicEntity : '';
+      sanitized.assignedReportKey = isRawDocNewer ? (rawDoc.assignedReportKey || savedCustom?.assignedReportKey || 'none') : (savedCustom?.assignedReportKey || rawDoc.assignedReportKey || 'none');
+      sanitized.reportAccessLevel = isRawDocNewer ? (rawDoc.reportAccessLevel || savedCustom?.reportAccessLevel || 'edit') : (savedCustom?.reportAccessLevel || rawDoc.reportAccessLevel || 'edit');
     }
 
     const canonicalKey =
@@ -877,8 +888,9 @@ function UsersContent() {
     u && (
       u.accountType === 'external' || 
       u.isExternalEntity === true || 
-      (u.externalEntity && typeof u.externalEntity === 'string' && !u.externalEntity.includes('التنسيق والمتابعة')) ||
-      String(u.username || '').toLowerCase() === 'test'
+      Boolean(u.externalEntity && typeof u.externalEntity === 'string' && !u.externalEntity.includes('التنسيق والمتابعة')) ||
+      (Array.isArray(u.externalEntities) && u.externalEntities.length > 0) ||
+      (u.assignedBranch && !isCoordinationDepartment(u.department || u.workplace))
     )
   );
 
@@ -1126,12 +1138,22 @@ function UsersContent() {
             setSelectedExternalType('commission');
             const targetName = entityTarget || '';
             const normalizedTarget = (targetName === 'فرع بغداد' || targetName === 'فرع توزيع بغداد') ? 'هيأة توزيع بغداد' : targetName;
-            const matchedC = headquartersCommissions.find(c => 
-              c === normalizedTarget || 
-              normalizedTarget.includes(c) || 
-              c.includes(normalizedTarget) ||
-              (normalizedTarget.startsWith('فرع ') && c.includes(normalizedTarget.replace(/^فرع\s+/, '')))
-            );
+            
+            // مطابقة تامة أولاً لمنع التشويش أو اختيار قسم خاطئ
+            let matchedC = headquartersCommissions.find(c => c === normalizedTarget);
+            if (!matchedC) {
+              matchedC = headquartersCommissions.find(c => normalizeArabic(c) === normalizeArabic(normalizedTarget));
+            }
+            if (!matchedC && normalizedTarget.startsWith('فرع ')) {
+              const stripped = normalizedTarget.replace(/^فرع\s+/, '').trim();
+              matchedC = headquartersCommissions.find(c => c.replace(/^فرع\s+/, '').trim() === stripped);
+            }
+            if (!matchedC) {
+              matchedC = headquartersCommissions.find(c => 
+                (c.length > 5 && normalizedTarget.includes(c)) || 
+                (normalizedTarget.length > 5 && c.includes(normalizedTarget))
+              );
+            }
             const finalExtName = (matchedC || normalizedTarget || '').trim();
             if (finalExtName) {
               if (!headquartersCommissions.includes(finalExtName)) {
@@ -2038,6 +2060,9 @@ function UsersContent() {
           assignedBranch: accurateBranchName,
           department: accurateWorkplace,
           workplace: accurateWorkplace,
+          assignedReportKey: assignedReportKey || 'none',
+          reportAccessLevel: reportAccessLevel || 'edit',
+          assignedReports: (assignedReportKey && assignedReportKey !== 'none') ? [assignedReportKey] : [],
           updatedAt: nowIso,
           _localUpdated: Date.now(),
           updatedBy: user?.uid || 'admin',
@@ -2129,7 +2154,9 @@ function UsersContent() {
               if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = customData;
             }
           });
-          const normN = normalizeArabic(cleanPersonName(name));
+          const cleanN = cleanPersonName(name);
+          if (cleanN) keysPayload[cleanN] = customData;
+          const normN = normalizeArabic(cleanN);
           if (normN) keysPayload[normN] = customData;
           await setDoc(sysPermsRef, keysPayload, { merge: true });
         } catch (sysErr) {
@@ -2232,7 +2259,8 @@ function UsersContent() {
               },
               body: JSON.stringify({
                 action: 'update',
-                uid: editingUser.id,
+                uid: editingUser.uid || editingUser.id || username,
+                candidateDocIds: Array.from(candidateDocIds),
                 actorUid: user?.uid || user?.id || 'admin',
                 ...userPayload,
                 externalType: isInternalAccount ? undefined : selectedExternalType,

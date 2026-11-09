@@ -58,39 +58,68 @@ export default function LoginPage() {
             const sysData = sysPermsSnap.data();
             const saved = sysData[cleanUser] || sysData[cred.user.uid] || sysData[underscoreUser];
             if (saved && typeof saved === 'object') {
+              const dataTime = profileData?._localUpdated || (profileData?.updatedAt?.seconds ? profileData.updatedAt.seconds * 1000 : (profileData?.updatedAt ? new Date(profileData.updatedAt).getTime() : 0)) || 0;
+              const savedTime = saved?._localUpdated || (saved?.updatedAt?.seconds ? saved.updatedAt.seconds * 1000 : (saved?.updatedAt ? new Date(saved.updatedAt).getTime() : 0)) || 0;
+
+              const isDataNewer = dataTime > savedTime;
+              const effectiveSource = isDataNewer ? profileData : saved;
+              const secondarySource = isDataNewer ? saved : profileData;
+
               const isExt = Boolean(
-                saved.accountType === 'external' || 
-                profileData?.accountType === 'external' || 
-                saved.isExternalEntity || 
-                profileData?.isExternalEntity ||
-                saved.externalEntity ||
-                profileData?.externalEntity
+                effectiveSource.accountType === 'external' || 
+                secondarySource?.accountType === 'external' || 
+                effectiveSource.isExternalEntity || 
+                secondarySource?.isExternalEntity || 
+                effectiveSource.externalEntity || 
+                secondarySource?.externalEntity
               );
 
-              // الأولوية المطلقة للجهة الخارجية المعتمدة في السجل المركزي الموثوق saved لمنع طغيان الكاش القديم
-              const activeExt = (saved?.externalEntity && typeof saved.externalEntity === 'string' && saved.externalEntity.trim())
-                ? saved.externalEntity.trim()
-                : (profileData?.externalEntity || saved?.externalEntity || saved?.workplace || profileData?.workplace || '');
+              const activeExt = (
+                (typeof effectiveSource?.externalEntity === 'string' && effectiveSource.externalEntity.trim()) ||
+                (Array.isArray(effectiveSource?.externalEntities) && effectiveSource.externalEntities[0]) ||
+                (typeof effectiveSource?.workplace === 'string' && effectiveSource.workplace.trim()) ||
+                (typeof effectiveSource?.department === 'string' && effectiveSource.department.trim()) ||
+                (typeof secondarySource?.externalEntity === 'string' && secondarySource.externalEntity.trim()) ||
+                (Array.isArray(secondarySource?.externalEntities) && secondarySource.externalEntities[0]) ||
+                (typeof secondarySource?.workplace === 'string' && secondarySource.workplace.trim()) ||
+                (typeof secondarySource?.department === 'string' && secondarySource.department.trim()) ||
+                ''
+              ).trim();
 
               const isBranchEnt = isExt && (activeExt.startsWith('فرع ') || activeExt === 'هيأة توزيع بغداد');
-              const extType = isExt ? (saved.externalType || (isBranchEnt ? 'branch' : 'commission')) : '';
+              const extType = isExt ? (effectiveSource.externalType || secondarySource?.externalType || (isBranchEnt ? 'branch' : 'commission')) : '';
 
-              const baseObj = { ...(profileData || {}), ...(saved || {}) };
+              const baseObj = { ...(secondarySource || {}), ...(effectiveSource || {}) };
 
               profileData = {
                 ...baseObj,
                 accountType: isExt ? 'external' : (baseObj.accountType || 'internal'),
                 isExternalEntity: isExt,
                 externalType: extType,
-                permissions: (saved.permissions && Object.keys(saved.permissions).length > 0) ? saved.permissions : (profileData?.permissions || {}),
-                notifications: (saved.notifications && Object.keys(saved.notifications).length > 0) ? saved.notifications : (profileData?.notifications || {}),
+                permissions: (effectiveSource.permissions && Object.keys(effectiveSource.permissions).length > 0)
+                  ? effectiveSource.permissions
+                  : (secondarySource?.permissions || {}),
+                notifications: (effectiveSource.notifications && Object.keys(effectiveSource.notifications).length > 0)
+                  ? effectiveSource.notifications
+                  : (secondarySource?.notifications || {}),
                 externalEntity: isExt ? activeExt : '',
-                externalEntities: isExt ? (activeExt ? [activeExt] : (Array.isArray(saved?.externalEntities) && saved.externalEntities.length > 0 ? saved.externalEntities : [])) : [],
+                externalEntities: isExt ? (activeExt ? [activeExt] : (Array.isArray(effectiveSource?.externalEntities) && effectiveSource.externalEntities.length > 0 ? effectiveSource.externalEntities : [])) : [],
                 workplace: (isExt && activeExt) ? activeExt : (baseObj.workplace || ''),
                 department: (isExt && activeExt) ? activeExt : (baseObj.department || ''),
                 assignedBranch: isBranchEnt ? activeExt : '',
-                permissionsCustomized: Boolean(profileData?.permissionsCustomized || saved?.permissionsCustomized || (saved.permissions && Object.keys(saved.permissions).length > 0)),
+                assignedReportKey: effectiveSource.assignedReportKey || secondarySource?.assignedReportKey || profileData?.assignedReportKey || 'none',
+                reportAccessLevel: effectiveSource.reportAccessLevel || secondarySource?.reportAccessLevel || profileData?.reportAccessLevel || 'edit',
+                permissionsCustomized: Boolean(profileData?.permissionsCustomized || saved?.permissionsCustomized || (effectiveSource.permissions && Object.keys(effectiveSource.permissions).length > 0)),
+                _localUpdated: Math.max(dataTime, savedTime, Date.now()),
+                updatedAt: new Date().toISOString()
               };
+
+              if (isDataNewer) {
+                await setDoc(doc(db, 'system_settings', 'custom_user_perms'), {
+                  [cleanUser]: profileData,
+                  [cred.user.uid]: profileData,
+                }, { merge: true }).catch(() => null);
+              }
             }
           }
         } catch (_) {}

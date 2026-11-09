@@ -101,14 +101,26 @@ function LogisticsContent() {
   }, [user]);
 
   const effectiveUser = React.useMemo(() => {
-    const primarySource = profile || dbUser || user || {};
-    const secondarySource = (primarySource === profile) ? (dbUser || {}) : (profile || {});
+    const profileTime = profile?._localUpdated || (profile?.updatedAt?.seconds ? profile.updatedAt.seconds * 1000 : (profile?.updatedAt ? new Date(profile.updatedAt).getTime() : 0)) || 0;
+    const dbTime = dbUser?._localUpdated || (dbUser?.updatedAt?.seconds ? dbUser.updatedAt.seconds * 1000 : (dbUser?.updatedAt ? new Date(dbUser.updatedAt).getTime() : 0)) || 0;
+
+    const primarySource = (dbTime > profileTime && dbUser) ? dbUser : (profile || dbUser || user || {});
+    const secondarySource = (primarySource === dbUser) ? (profile || {}) : (dbUser || {});
 
     const isCommOrCustom = primarySource?.externalType === 'commission' || primarySource?.externalType === 'custom' || secondarySource?.externalType === 'commission' || secondarySource?.externalType === 'custom';
     const isExt = Boolean(primarySource?.accountType === 'external' || secondarySource?.accountType === 'external' || primarySource?.isExternalEntity || secondarySource?.isExternalEntity || isCommOrCustom || primarySource?.externalEntity || secondarySource?.externalEntity);
     const activeExternalEntity = primarySource?.externalEntity || secondarySource?.externalEntity || (isCommOrCustom ? (primarySource.workplace || secondarySource.workplace || primarySource.department || secondarySource.department) : '') || '';
 
+    const resolvedPerms = (primarySource?.permissions && Object.keys(primarySource.permissions).length > 0)
+      ? primarySource.permissions
+      : ((secondarySource?.permissions && Object.keys(secondarySource.permissions).length > 0) ? secondarySource.permissions : (profile?.permissions || {}));
+
+    const resolvedNotifs = (primarySource?.notifications && Object.keys(primarySource.notifications).length > 0)
+      ? primarySource.notifications
+      : ((secondarySource?.notifications && Object.keys(secondarySource.notifications).length > 0) ? secondarySource.notifications : (profile?.notifications || {}));
+
     const raw = {
+      ...(user || {}),
       ...secondarySource,
       ...primarySource,
       ...(isExt ? {
@@ -124,13 +136,9 @@ function LogisticsContent() {
           workplace: activeExternalEntity || primarySource.workplace || secondarySource.workplace || '',
         })
       } : {}),
-      permissions: (profile?.permissions && Object.keys(profile.permissions).length > 0)
-        ? profile.permissions
-        : (primarySource.permissions || secondarySource.permissions || {}),
-      notifications: (profile?.notifications && Object.keys(profile.notifications).length > 0)
-        ? profile.notifications
-        : (primarySource.notifications || secondarySource.notifications || {}),
-      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized || (profile?.permissions && Object.keys(profile.permissions).length > 0)),
+      permissions: resolvedPerms,
+      notifications: resolvedNotifs,
+      permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized || Object.keys(resolvedPerms || {}).length > 0),
     };
     return sanitizeUserRoleAndPermissions(raw);
   }, [dbUser, profile, user]);
