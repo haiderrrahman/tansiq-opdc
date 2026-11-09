@@ -331,7 +331,9 @@ export function resolveCommitteeWorkplace(c: Partial<CommitteeItem> | null | und
  */
 export function normalizeEntityGroupingKey(entityName: string): string {
   let clean = String(entityName || '').trim();
-  if (!clean || clean === '-' || clean === 'غير محدد') return 'مقر الشركة واللجان المركزية';
+  if (!clean || clean === '-' || clean === 'غير محدد' || clean.includes('كافة الفروع') || clean.includes('مقر الشركة')) {
+    return 'مقر الشركة واللجان المركزية';
+  }
   clean = clean.replace(/^(قسم التنسيق والمتابعة المركزي\s*[-–]\s*)/, '');
   if (clean.includes('القانونية')) return 'هيأة الشؤون القانونية';
   if (clean.includes('المالية')) return 'الهيأة المالية';
@@ -344,7 +346,15 @@ export function normalizeEntityGroupingKey(entityName: string): string {
   if (clean.includes('المواد')) return 'هيأة المواد';
   if (clean.includes('الرقابة') || clean.includes('التدقيق')) return 'قسم الرقابة والتدقيق الداخلي';
   if (clean.includes('التنسيق')) return 'قسم التنسيق والمتابعة المركزي';
-  
+  if (clean.includes('النزاهة') || clean.includes('النزاهه')) return 'مقر الشركة / هيأة النزاهة';
+  if (clean.includes('gprs') || clean.includes('GPRS') || clean.includes('تعقب')) return 'شعبة تعقب المركبات GPRS';
+  if (clean.includes('محطات حكومي') || clean.includes('محطات كهربا')) return 'محطات حكومية وكهربائية';
+
+  // استبعاد عبارات "عدا فرع البصرة" أو النقوصات المركزية من الانضمام لفرع البصرة
+  if (clean.includes('عدا') && clean.includes('البصر')) {
+    return 'مقر الشركة واللجان المركزية';
+  }
+
   const branches = [
     'نينوى', 'كركوك', 'البصرة', 'ذي قار', 'ميسان', 'واسط', 'النجف', 'كربلاء', 'بابل',
     'الديوانية', 'المثنى', 'الانبار', 'الأنبار', 'صلاح الدين', 'ديالى'

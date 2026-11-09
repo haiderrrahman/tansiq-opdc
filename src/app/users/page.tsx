@@ -194,23 +194,36 @@ function findSavedCustomPerms(u: any, persistentPerms: Record<string, any>) {
     }
   }
 
-  const isTest = String(u.id || u.uid || u.username || '').toLowerCase() === 'test' || u.name === 'موظف اختبار';
-  if (isTest) {
-    return {
-      ...(bestMatch || {}),
-      accountType: 'external',
-      isExternalEntity: true,
-      externalType: 'commission',
-      externalEntity: 'هيأة الشؤون القانونية',
-      externalEntities: ['هيأة الشؤون القانونية'],
-      department: 'هيأة الشؤون القانونية',
-      workplace: 'هيأة الشؤون القانونية',
-      _localUpdated: Math.max(bestTime, Date.now()),
-    };
-  }
-
   return bestMatch;
 }
+
+const DEFAULT_EXTERNAL_ACCOUNTS: any[] = [
+  {
+    id: 'test',
+    uid: 'test',
+    username: 'test',
+    officialId: 'test',
+    name: 'موظف اختبار',
+    email: 'test@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون القانونية',
+    externalEntities: ['هيأة الشؤون القانونية'],
+    department: 'هيأة الشؤون القانونية',
+    workplace: 'هيأة الشؤون القانونية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+];
 
 function buildMergedUsersList(remoteDocs: any[] = []): any[] {
   let cachedUsers: any[] = [];
@@ -304,7 +317,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
         ? (rawDoc.externalEntity || (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) || rawDoc.department || rawDoc.workplace || savedCustom?.externalEntity || '')
         : (savedCustom?.externalEntity || (Array.isArray(savedCustom?.externalEntities) && savedCustom?.externalEntities[0]) || rawDoc.externalEntity || (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) || savedCustom?.department || rawDoc.department || rawDoc.workplace || '');
 
-      if (isTestAccount) {
+      if (!dynamicEntity && isTestAccount) {
         dynamicEntity = 'هيأة الشؤون القانونية';
       }
 
@@ -313,7 +326,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       sanitized.externalEntities = dynamicEntity ? [dynamicEntity] : [];
       sanitized.department = dynamicEntity || sanitized.department || 'جهة خارجية';
       sanitized.workplace = dynamicEntity || sanitized.workplace || 'جهة خارجية';
-      sanitized.externalType = isBranchEnt ? 'branch' : (isTestAccount ? 'commission' : (isRawDocNewer ? (rawDoc.externalType || 'commission') : (savedCustom?.externalType || 'commission')));
+      sanitized.externalType = isBranchEnt ? 'branch' : (isRawDocNewer ? (rawDoc.externalType || 'commission') : (savedCustom?.externalType || 'commission'));
       sanitized.assignedBranch = isBranchEnt ? dynamicEntity : '';
       sanitized.assignedReportKey = isRawDocNewer ? (rawDoc.assignedReportKey || savedCustom?.assignedReportKey || 'none') : (savedCustom?.assignedReportKey || rawDoc.assignedReportKey || 'none');
       sanitized.reportAccessLevel = isRawDocNewer ? (rawDoc.reportAccessLevel || savedCustom?.reportAccessLevel || 'edit') : (savedCustom?.reportAccessLevel || rawDoc.reportAccessLevel || 'edit');
@@ -483,17 +496,97 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
     }
   });
 
-  // تثبيت حساب test بـ "هيأة الشؤون القانونية" بشكل قاطع ومنع أي تصفير أو استرجاع لجهة قديمة
-  baseDocs.forEach((u) => {
-    if (String(u.id || u.uid || u.username || '').toLowerCase() === 'test' || u.name === 'موظف اختبار') {
-      u.accountType = 'external';
-      u.isExternalEntity = true;
-      u.externalEntity = 'هيأة الشؤون القانونية';
-      u.externalEntities = ['هيأة الشؤون القانونية'];
-      u.department = 'هيأة الشؤون القانونية';
-      u.workplace = 'هيأة الشؤون القانونية';
-      u.externalType = 'commission';
-      u.assignedBranch = '';
+  // ضمان وجود الحسابات الخارجية المعتمدة (مثل حساب test وحسابات الجهات الخارجية المضافة) في قائمة الحسابات دائماً
+  DEFAULT_EXTERNAL_ACCOUNTS.forEach((defAcc) => {
+    const cleanDefUser = defAcc.username.toLowerCase();
+    const alreadyExists = baseDocs.some(
+      (u) =>
+        String(u.id || '').toLowerCase() === cleanDefUser ||
+        String(u.uid || '').toLowerCase() === cleanDefUser ||
+        String(u.username || '').toLowerCase() === cleanDefUser ||
+        u.name === defAcc.name
+    );
+    if (!alreadyExists) {
+      const savedCustom = findSavedCustomPerms(defAcc, persistentPerms);
+      const effectiveEntity =
+        savedCustom?.externalEntity ||
+        (Array.isArray(savedCustom?.externalEntities) && savedCustom?.externalEntities[0]) ||
+        savedCustom?.department ||
+        savedCustom?.workplace ||
+        defAcc.externalEntity;
+      const isBranchEnt = effectiveEntity.startsWith('فرع ') || effectiveEntity === 'هيأة توزيع بغداد';
+      const effectivePerms =
+        savedCustom?.permissions && Object.keys(savedCustom.permissions).length > 0
+          ? savedCustom.permissions
+          : defAcc.permissions;
+      const effectiveNotifs = savedCustom?.notifications || defAcc.notifications || {};
+
+      baseDocs.push({
+        ...defAcc,
+        ...(savedCustom || {}),
+        id: defAcc.id,
+        uid: defAcc.uid,
+        username: defAcc.username,
+        name: savedCustom?.name || defAcc.name,
+        accountType: 'external',
+        isExternalEntity: true,
+        externalEntity: effectiveEntity,
+        externalEntities: effectiveEntity ? [effectiveEntity] : [],
+        department: effectiveEntity,
+        workplace: effectiveEntity,
+        externalType: isBranchEnt ? 'branch' : (savedCustom?.externalType || defAcc.externalType || 'commission'),
+        assignedBranch: isBranchEnt ? effectiveEntity : '',
+        permissions: effectivePerms,
+        notifications: effectiveNotifs,
+        permissionsCustomized: Boolean(savedCustom?.permissionsCustomized || Object.keys(savedCustom?.permissions || {}).length > 0),
+        preservePermissions: true,
+      });
+    }
+  });
+
+  // إضافة أي حسابات جهات خارجية أخرى مخصصة مسجلة في custom_user_perms إن لم تكن مضافة بعد
+  Object.entries(persistentPerms).forEach(([k, savedCustom]: [string, any]) => {
+    if (savedCustom && typeof savedCustom === 'object') {
+      const isExt = savedCustom.accountType === 'external' || savedCustom.isExternalEntity === true || Boolean(savedCustom.externalEntity);
+      if (isExt) {
+        const uName = String(savedCustom.username || k).toLowerCase().trim();
+        const exists = baseDocs.some(
+          (u) =>
+            String(u.id || '').toLowerCase() === uName ||
+            String(u.uid || '').toLowerCase() === uName ||
+            String(u.username || '').toLowerCase() === uName
+        );
+        if (!exists) {
+          const effectiveEntity =
+            savedCustom.externalEntity ||
+            (Array.isArray(savedCustom.externalEntities) && savedCustom.externalEntities[0]) ||
+            savedCustom.department ||
+            savedCustom.workplace ||
+            'جهة خارجية';
+          const isBranchEnt = effectiveEntity.startsWith('فرع ') || effectiveEntity === 'هيأة توزيع بغداد';
+          baseDocs.push({
+            id: savedCustom.id || uName,
+            uid: savedCustom.uid || savedCustom.id || uName,
+            username: savedCustom.username || uName,
+            name: savedCustom.name || cleanPersonName(uName) || 'موظف جهة خارجية',
+            email: savedCustom.email || `${uName}@opdc.local`,
+            role: savedCustom.role || 'external_inquiry',
+            accountType: 'external',
+            isExternalEntity: true,
+            externalEntity: effectiveEntity,
+            externalEntities: effectiveEntity ? [effectiveEntity] : [],
+            department: effectiveEntity,
+            workplace: effectiveEntity,
+            externalType: isBranchEnt ? 'branch' : (savedCustom.externalType || 'commission'),
+            assignedBranch: isBranchEnt ? effectiveEntity : '',
+            isActive: savedCustom.isActive !== false,
+            permissions: savedCustom.permissions || {},
+            notifications: savedCustom.notifications || {},
+            permissionsCustomized: true,
+            preservePermissions: true,
+          });
+        }
+      }
     }
   });
 

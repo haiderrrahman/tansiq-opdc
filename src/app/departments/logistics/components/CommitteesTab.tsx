@@ -2338,6 +2338,28 @@ export default function CommitteesTab({
     return false;
   };
 
+  const CANONICAL_PERM_KEY_SET = new Set([
+    'perm_hq_1', 'perm_hq_2', 'perm_hq_3',
+    'perm_shortage_other', 'perm_shortage_basra', 'perm_shortage_gov', 'perm_shortage_elec',
+    'perm_nazaha_1', 'perm_nazaha_2', 'perm_nazaha_3', 'perm_nazaha_4', 'perm_nazaha_5', 'perm_nazaha_6',
+    'perm_transport', 'perm_gprs', 'perm_baghdad'
+  ]);
+
+  const isCanonicalHQPermanentCommittee = useCallback((c: any): boolean => {
+    if (!c) return false;
+    const canonicalKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
+    if (canonicalKey && CANONICAL_PERM_KEY_SET.has(canonicalKey)) return true;
+    const sheetStr = String(c.sheetName || '').trim();
+    if (PERM_COMMITTEE_DEFINITIONS.some(def => def.sheetName.trim() === sheetStr || def.key === sheetStr)) {
+      return true;
+    }
+    const name = String(c.name || c.title || c.permanentTitle || '').trim();
+    if (PERM_COMMITTEE_DEFINITIONS.some(def => def.pattern && def.pattern.test(name))) {
+      return true;
+    }
+    return false;
+  }, []);
+
   // دالة فحص مطابقة جهة اللجنة مع الفلتر المختار بدقة وتوافق ذكي
   const matchesEntityFilter = useCallback((c: Partial<CommitteeItem> | null | undefined, filter: string): boolean => {
     if (!filter || filter === 'all') return true;
@@ -2346,18 +2368,13 @@ export default function CommitteesTab({
     const wp = resolveCommitteeWorkplace(c);
     const normWp = normalizeEntityString(wp);
     const isPermItem = isPermanentCommitteeItem(c as any);
+    const isCanonicalPerm = isCanonicalHQPermanentCommittee(c);
 
     // 1. خيار: مقر الشركة (كافة الهيئات والأقسام في بغداد)
     if (filter === 'hq_all' || filter === 'مقر الشركة (كافة الهيئات في بغداد)') {
+      if (isCanonicalPerm) return true;
       if (isHQEntityName(wp)) return true;
-      if (
-        c.sheetName &&
-        (c.sheetName.includes('دائمية') ||
-          c.sheetName.includes('نزاهة') ||
-          c.sheetName.includes('GPRS') ||
-          c.sheetName.includes('نقل') ||
-          c.sheetName.includes('مركزية بغداد'))
-      ) {
+      if (isPermItem) {
         if (!wp.startsWith('فرع ') && !wp.includes('فرع البصرة') && !wp.includes('فرع واسط') && !wp.includes('فرع النجف')) {
           return true;
         }
@@ -2368,9 +2385,9 @@ export default function CommitteesTab({
     // 2. خيار: هيأة توزيعية إقليمية (مثل: هيأة توزيع الفرات الأوسط)
     const regionalBranches = REGIONAL_DIVISIONS_MAP[filter];
     if (regionalBranches) {
+      // قاعدة حاسمة مطلقة: اللجان الدائمية المركزية الـ 16 لمقر الشركة لا تتبع الهيئات الإقليمية
+      if (isCanonicalPerm || isPermItem) return false;
       if (normWp.includes(normalizeEntityString(filter))) return true;
-      // اللجان الدائمية المركزية لمقر الشركة في بغداد لا تتبع الهيئات الإقليمية
-      if (isPermItem) return false;
       return regionalBranches.some((b) => {
         const normB = normalizeEntityString(b);
         return (
@@ -2382,24 +2399,26 @@ export default function CommitteesTab({
       });
     }
 
-    // 3. فلترة لجهة أو هيأة أو فرع محدد (مثل: "فرع النجف الأشرف" أو "الهيأة القانونية" أو "هيأة النقل")
+    // 3. فلترة لفروع المحافظات التوزيعية (خارج مقر الشركة)
     const cleanFilter = filter.trim();
-    const normFilter = normalizeEntityString(cleanFilter);
-    const filterKeyword = cleanFilter.replace(/^(هيأة|فرع|قسم|شعبة|مقر الشركة\s*\/?)\s+/, '').trim();
-    const normKeyword = normalizeEntityString(filterKeyword);
-
-    // فحص ما إذا كان الفلتر فرعاً توزيعياً بالمحافظات (يبدأ بـ فرع أو يطابق اسم محافظة خارج بغداد)
     const isBranchFilter =
       cleanFilter.startsWith('فرع ') ||
       ['النجف', 'كربلاء', 'بابل', 'الديوانية', 'واسط', 'البصرة', 'ميسان', 'ذي قار', 'المثنى', 'الأنبار', 'نينوى', 'كركوك', 'صلاح الدين', 'ديالى'].some((b) => cleanFilter.includes(b));
 
     if (isBranchFilter) {
-      // قاعدة حاسمة مطلقة: اللجان التحقيقية الدائمية الـ 16 لمقر الشركة وهيئات بغداد لا تتبع فروع المحافظات أبداً
-      // حتى لو كانت القضية تحقق في حدث وقع بمستودع أو محطة تابعة للمحافظة، فاللجنة المحققة هي لجنة مقر الشركة في بغداد
-      if (isPermItem) {
-        // لا تظهر إلا إذا كانت اللجنة الدائمية مشكلة خصيصاً في ذلك الفرع نفسه
-        return normWp.includes(normKeyword) && !isHQEntityName(wp);
+      // قاعدة حاسمة قطعية: اللجان التحقيقية الدائمية الـ 16 لمقر الشركة في بغداد لا تتبع فروع المحافظات أبداً
+      // حتى لو كانت القضية تحقق في حدث وقع بمستودع أو محطة بالمحافظة، فاللجنة المحققة لجنة مركزية بمقر الشركة
+      if (isCanonicalPerm || isPermItem) {
+        return false;
       }
+
+      // استخراج الكلمات المفتاحية الدقيقة للمحافظة والفرع (مثال: "فرع النجف الأشرف" -> "النجف")
+      const filterKeyword = cleanFilter
+        .replace(/^(هيأة|فرع|قسم|شعبة|مقر الشركة\s*\/?)\s+/, '')
+        .replace(/\s*(الأشرف|المقدسة|المقدسه)\s*$/, '')
+        .trim();
+      const normKeyword = normalizeEntityString(filterKeyword);
+      const normFilter = normalizeEntityString(cleanFilter);
 
       // مطابقة الأوامر الإدارية واللجان التحقيقية المؤقتة الخاصة بالفرع
       if (normWp === normFilter || normWp === normKeyword || normWp.includes(normKeyword)) {
@@ -2417,7 +2436,38 @@ export default function CommitteesTab({
       return false;
     }
 
-    // إذا كان الفلتر هيأة مركزية أو قسماً في مقر الشركة (مثل: "الهيأة القانونية" أو "هيأة النقل" أو "قسم الرقابة"):
+    // 4. فلترة الهيئات والأقسام المركزية في مقر الشركة في بغداد
+    const normFilter = normalizeEntityString(cleanFilter);
+    const filterKeyword = cleanFilter.replace(/^(هيأة|فرع|قسم|شعبة|مقر الشركة\s*\/?)\s+/, '').trim();
+    const normKeyword = normalizeEntityString(filterKeyword);
+
+    // ربط ذكي للجان الدائمية التابعة للهيئات المركزية
+    if (cleanFilter.includes('النزاهة') || cleanFilter.includes('النزاهه')) {
+      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
+      if (cKey && cKey.startsWith('perm_nazaha_')) return true;
+      if (isIntegrityCase(c)) return true;
+    }
+    if (cleanFilter.includes('النقل')) {
+      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
+      if (cKey === 'perm_transport' || (c.sheetName || '').includes('نقل')) return true;
+    }
+    if (cleanFilter.includes('توزيع بغداد')) {
+      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
+      if (cKey === 'perm_baghdad' || (c.sheetName || '').includes('مركزية بغداد')) return true;
+    }
+    if (cleanFilter.includes('GPRS') || cleanFilter.includes('تعقب')) {
+      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
+      if (cKey === 'perm_gprs' || (c.sheetName || '').includes('GPRS')) return true;
+    }
+    if (cleanFilter.includes('محطات حكومي') || cleanFilter.includes('محطات حكومية') || cleanFilter.includes('كهربا')) {
+      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
+      if (cKey === 'perm_shortage_gov' || cKey === 'perm_shortage_elec') return true;
+    }
+    if (cleanFilter === 'مقر الشركة / بغداد' || cleanFilter === 'مقر الشركة') {
+      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
+      if (cKey === 'perm_hq_1' || cKey === 'perm_hq_2' || cKey === 'perm_hq_3') return true;
+    }
+
     if (normWp === normFilter || normWp === normKeyword) {
       return true;
     }
@@ -2425,10 +2475,12 @@ export default function CommitteesTab({
       if (normWp.includes(normKeyword)) return true;
       if (normalizeEntityString(c.department || '').includes(normKeyword)) return true;
       if (normalizeEntityString(c.name || '').includes(normKeyword)) return true;
+      if (normalizeEntityString(c.headAndMembers || '').includes(normKeyword)) return true;
+      if (normalizeEntityString(c.referralEntity || '').includes(normKeyword)) return true;
     }
 
     return false;
-  }, [isPermanentCommitteeItem]);
+  }, [isPermanentCommitteeItem, isCanonicalHQPermanentCommittee]);
 
   // اللجان المقيدة بنطاق الجهة المعنية المختارة لتحديث كامل الصفحة والمخططات والتبويبات
   const entityScopedCommittees = useMemo(() => {
@@ -2748,16 +2800,18 @@ export default function CommitteesTab({
           if (entityFilter === 'hq_all' || entityFilter === 'مقر الشركة (كافة الهيئات في بغداد)') {
             return isHQEntityName(perm.entity);
           }
-          // إذا كان الفلتر فرعاً توزيعياً بالمحافظات (خارج مقر الشركة في بغداد)
+          // إذا كان الفلتر فرعاً توزيعياً بالمحافظات أو هيأة توزيعية إقليمية (خارج مقر الشركة في بغداد)
           const isBranchFilter =
             entityFilter.startsWith('فرع ') ||
             ['النجف', 'كربلاء', 'بابل', 'الديوانية', 'واسط', 'البصرة', 'ميسان', 'ذي قار', 'المثنى', 'الأنبار', 'نينوى', 'كركوك', 'صلاح الدين', 'ديالى'].some((b) => entityFilter.includes(b));
-          if (isBranchFilter) {
-            // لا تظهر إلا إذا كانت اللجنة الدائمية مشكلة خصيصاً ومقرها الفعلي هذا الفرع
-            return matchesEntityFilter({ workplace: perm.entity, name: perm.title }, entityFilter);
+          const isRegionalFilter = Boolean(REGIONAL_DIVISIONS_MAP[entityFilter]);
+
+          if (isBranchFilter || isRegionalFilter) {
+            // قاعدة قاطعة: اللجان التحقيقية الدائمية الـ 16 لمقر الشركة لا تتبع فروع المحافظات أو الهيئات الإقليمية
+            return false;
           }
           // إذا كان الفلتر هيأة أو قسماً مركزياً في بغداد
-          return perm.cases.length > 0 || matchesEntityFilter({ workplace: perm.entity, name: perm.title }, entityFilter);
+          return perm.cases.length > 0 || matchesEntityFilter({ workplace: perm.entity, name: perm.title, permanentKey: perm.key }, entityFilter);
         });
     }
 
@@ -5049,7 +5103,7 @@ export default function CommitteesTab({
 
                 <button
                   type="button"
-                  onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, entityFilter !== 'all' ? (entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter) : isUserRestrictedToEntity ? userExternalEntity : undefined)}
+                  onClick={() => exportComprehensiveCommitteesXlsx(entityScopedCommittees, entityFilter !== 'all' ? (entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter) : isUserRestrictedToEntity ? userExternalEntity : undefined)}
                   className="w-full text-right p-2.5 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5 transition-colors"
                 >
                   <span className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -5239,12 +5293,12 @@ export default function CommitteesTab({
             )}
             <button
               type="button"
-              onClick={() => exportComprehensiveCommitteesXlsx(filteredCommittees, entityFilter !== 'all' ? (entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter) : userExternalEntity)}
+              onClick={() => exportComprehensiveCommitteesXlsx(entityScopedCommittees, entityFilter !== 'all' ? (entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter) : userExternalEntity)}
               className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition-all"
               title="سحب وتصدير كافة بيانات اللجان الخاصة بفرعكم إلى إكسل"
             >
               <Download className="w-4 h-4" />
-              <span>سحب Excel ({filteredCommittees.length})</span>
+              <span>سحب Excel ({entityScopedCommittees.length})</span>
             </button>
             <button
               type="button"

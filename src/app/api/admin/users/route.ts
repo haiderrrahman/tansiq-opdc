@@ -17,8 +17,36 @@ import {
 
 export const runtime = 'nodejs';
 
+const DEFAULT_EXTERNAL_ACCOUNTS: any[] = [
+  {
+    id: 'test',
+    uid: 'test',
+    username: 'test',
+    officialId: 'test',
+    name: 'موظف اختبار',
+    email: 'test@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون القانونية',
+    externalEntities: ['هيأة الشؤون القانونية'],
+    department: 'هيأة الشؤون القانونية',
+    workplace: 'هيأة الشؤون القانونية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+];
+
 function buildSeededUsersFromStaff(): any[] {
-  return STAFF_DATA.map((official) => {
+  const staff = STAFF_DATA.map((official) => {
     const deptMapping = findDivisionMapping(official.department);
     const officialDept = deptMapping ? deptMapping.officialDeptName : official.department;
     const permsObj = getDefaultPermissionsForStaff(official);
@@ -44,6 +72,7 @@ function buildSeededUsersFromStaff(): any[] {
       notifications: {},
     };
   });
+  return [...staff, ...DEFAULT_EXTERNAL_ACCOUNTS];
 }
 
 async function resolveAdminActor(req: NextRequest, body?: any): Promise<{ uid: string }> {
@@ -159,6 +188,19 @@ export async function GET(req: NextRequest) {
 
     if (!users || users.length === 0) {
       users = buildSeededUsersFromStaff();
+    } else {
+      // ضمان وجود الحسابات الخارجية الافتراضية إذا لم تكن مسجلة بعد في users_login
+      DEFAULT_EXTERNAL_ACCOUNTS.forEach((defAcc) => {
+        const cleanDef = defAcc.username.toLowerCase();
+        const exists = users.some((u: any) =>
+          String(u.id || '').toLowerCase() === cleanDef ||
+          String(u.uid || '').toLowerCase() === cleanDef ||
+          String(u.username || '').toLowerCase() === cleanDef
+        );
+        if (!exists) {
+          users.push(defAcc);
+        }
+      });
     }
 
     const getDocTime = (d: any): number => {
@@ -247,19 +289,6 @@ export async function GET(req: NextRequest) {
         merged.workplace = activeEntity || 'جهة خارجية';
         merged.assignedBranch = isBranch ? activeEntity : '';
         merged.externalType = isBranch ? 'branch' : 'commission';
-      }
-
-      // تثبيت حساب test بـ "هيأة الشؤون القانونية" بشكل قاطع
-      const isTestAcc = uId === 'test' || uUser === 'test' || uUid === 'test' || u.name === 'موظف اختبار' || merged.name === 'موظف اختبار';
-      if (isTestAcc) {
-        merged.accountType = 'external';
-        merged.isExternalEntity = true;
-        merged.externalEntity = 'هيأة الشؤون القانونية';
-        merged.externalEntities = ['هيأة الشؤون القانونية'];
-        merged.department = 'هيأة الشؤون القانونية';
-        merged.workplace = 'هيأة الشؤون القانونية';
-        merged.externalType = 'commission';
-        merged.assignedBranch = '';
       }
 
       return sanitizeUserRoleAndPermissions(merged);
@@ -545,16 +574,6 @@ export async function POST(req: NextRequest) {
         updatedAt: new Date().toISOString(),
         _localUpdated: Date.now()
       };
-      if (username === 'test' || uid === 'test' || body.name === 'موظف اختبار') {
-        updateData.accountType = 'external';
-        updateData.isExternalEntity = true;
-        updateData.externalEntity = 'هيأة الشؤون القانونية';
-        updateData.externalEntities = ['هيأة الشؤون القانونية'];
-        updateData.department = 'هيأة الشؤون القانونية';
-        updateData.workplace = 'هيأة الشؤون القانونية';
-        updateData.externalType = 'commission';
-        updateData.assignedBranch = '';
-      }
       if (body.name) updateData.name = body.name;
       if (body.phone || body.phoneNumber) {
         updateData.phone = body.phone || body.phoneNumber;
