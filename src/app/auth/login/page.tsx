@@ -74,17 +74,11 @@ export default function LoginPage() {
                 secondarySource?.externalEntity
               );
 
-              const activeExt = (
-                (typeof effectiveSource?.externalEntity === 'string' && effectiveSource.externalEntity.trim()) ||
-                (Array.isArray(effectiveSource?.externalEntities) && effectiveSource.externalEntities[0]) ||
-                (typeof effectiveSource?.workplace === 'string' && effectiveSource.workplace.trim()) ||
-                (typeof effectiveSource?.department === 'string' && effectiveSource.department.trim()) ||
-                (typeof secondarySource?.externalEntity === 'string' && secondarySource.externalEntity.trim()) ||
-                (Array.isArray(secondarySource?.externalEntities) && secondarySource.externalEntities[0]) ||
-                (typeof secondarySource?.workplace === 'string' && secondarySource.workplace.trim()) ||
-                (typeof secondarySource?.department === 'string' && secondarySource.department.trim()) ||
-                ''
-              ).trim();
+              const activeExt = (effectiveSource?.externalEntity && typeof effectiveSource.externalEntity === 'string' && effectiveSource.externalEntity.trim())
+                ? effectiveSource.externalEntity.trim()
+                : (secondarySource?.externalEntity && typeof secondarySource.externalEntity === 'string' && secondarySource.externalEntity.trim())
+                ? secondarySource.externalEntity.trim()
+                : (effectiveSource?.workplace || secondarySource?.workplace || effectiveSource?.department || secondarySource?.department || '');
 
               const isBranchEnt = isExt && (activeExt.startsWith('فرع ') || activeExt === 'هيأة توزيع بغداد');
               const extType = isExt ? (effectiveSource.externalType || secondarySource?.externalType || (isBranchEnt ? 'branch' : 'commission')) : '';

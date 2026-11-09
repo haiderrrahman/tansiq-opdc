@@ -174,6 +174,30 @@ export async function POST(req: NextRequest) {
         } catch (_) {}
       }
 
+      // بث إشعار فوري في admin_broadcasts
+      if (body.broadcastNotification || body.notification) {
+        try {
+          const notif = body.broadcastNotification || body.notification;
+          const bcDocId = `comm_bc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+          const bcPayload = {
+            ...notif,
+            id: bcDocId,
+            createdAt: new Date().toISOString(),
+            timestampMs: Date.now(),
+          };
+          if (adminDb) {
+            await adminDb.collection('admin_broadcasts').doc(bcDocId).set({
+              ...bcPayload,
+              timestamp: FieldValue.serverTimestamp(),
+            }).catch(() => {});
+          }
+          await clientSetDoc(clientDoc(clientDb, 'admin_broadcasts', bcDocId), {
+            ...bcPayload,
+            timestamp: new Date(),
+          }).catch(() => {});
+        } catch (_) {}
+      }
+
       return NextResponse.json({ success: true, docId });
     }
 

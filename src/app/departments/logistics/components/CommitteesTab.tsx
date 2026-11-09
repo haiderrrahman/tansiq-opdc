@@ -898,13 +898,8 @@ export default function CommitteesTab({
         const cachedRaw = localStorage.getItem(STORAGE_CACHE_KEY);
         if (cachedRaw) {
           const list = JSON.parse(cachedRaw);
-          if (Array.isArray(list)) {
-            const n1 = list.filter((c: any) => resolveCanonicalPermanentKey(c) === 'perm_nazaha_1' && !c.isTemporary).length;
-            if (n1 > 5) {
-              console.warn('Stale cache detected (>5 Nazaha 1), purging storage cache...');
-              localStorage.removeItem(STORAGE_CACHE_KEY);
-              setFirestoreCommittees([]);
-            }
+          if (Array.isArray(list) && list.length > 0) {
+            setFirestoreCommittees(list);
           }
         }
         fetch('/api/committees/save', {
@@ -1398,6 +1393,7 @@ export default function CommitteesTab({
         ],
         targetUrl: '/departments/logistics?tab=committees',
         timestamp: serverTimestamp(),
+        timestampMs: Date.now(),
         createdAt: new Date().toISOString(),
       };
 
@@ -1414,7 +1410,11 @@ export default function CommitteesTab({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           action: 'broadcast_notification', 
-          notification: broadcastPayload 
+          notification: {
+            ...broadcastPayload,
+            timestamp: undefined, // let server set serverTimestamp
+            timestampMs: Date.now(),
+          }
         }),
       }).catch(() => {});
 
@@ -2138,29 +2138,21 @@ export default function CommitteesTab({
       const normFc = normalizeCommitteeFields(fc, fc);
 
       if (isPermanentCommitteeItem(normFc)) {
-        const fcCanonKey = resolveCanonicalPermanentKey(normFc);
         const pIdx = permItems.findIndex(
           (p) =>
             (p.id && p.id === normFc.id) ||
             ((p as any).seedId && normFc.id && (p as any).seedId === normFc.id) ||
-            (fcCanonKey && resolveCanonicalPermanentKey(p) === fcCanonKey && (
-              (p.seq !== undefined && normFc.seq !== undefined && String(p.seq) === String(normFc.seq)) ||
-              (p.subject && normFc.subject && p.subject.trim() === normFc.subject.trim())
-            ))
+            ((p as any).firestoreDocId && normFc.id && (p as any).firestoreDocId === normFc.id) ||
+            (normFc.seedId && (p.id === normFc.seedId || (p as any).seedId === normFc.seedId)) ||
+            (normFc.firestoreDocId && (p.id === normFc.firestoreDocId || (p as any).firestoreDocId === normFc.firestoreDocId))
         );
         if (pIdx !== -1) {
           if (getDocTimestampMs(normFc) >= getDocTimestampMs(permItems[pIdx])) {
             permItems[pIdx] = normalizeCommitteeFields(permItems[pIdx], normFc);
           }
         } else {
-          // منع تكرار عناصر البذور الأصلية أو القضايا المكررة بالموضوع
-          const isSeedOrig = String(normFc.seedId || normFc.id || '').startsWith('comm_perm_');
-          const isSubjectDup = Boolean(
-            normFc.subject && permItems.some((p) => p.subject && p.subject.trim() === normFc.subject!.trim())
-          );
-          if (!isSeedOrig && !isSubjectDup) {
-            permItems.push(normFc);
-          }
+          // إضافة القضية الجديدة دائماً دون حجب أو استبدال
+          permItems.push(normFc);
         }
       } else {
         const tIdx = tempItems.findIndex((t) => t.id && t.id === normFc.id);
@@ -2535,8 +2527,8 @@ export default function CommitteesTab({
           });
         }
 
-        // إلزام اللجنة بالعدد الرسمي المعتمد
-        entry.cases = dedupedCases.length > quota ? dedupedCases.slice(0, quota) : dedupedCases;
+        // إبقاء كافة القضايا المعتمدة والمضافة حديثاً دون حجب
+        entry.cases = dedupedCases;
 
         // إعادة حساب المؤشرات بدقة
         entry.doneCount = 0;
@@ -4426,14 +4418,24 @@ export default function CommitteesTab({
       return globalShowAlert('يرجى إدخال موضوع القضية والمحور التحقيقي', 'error');
     }
 
+    const maxSeq = allCommittees.reduce((m, c) => Math.max(m, Number(c.seq) || 0), 0);
+    const docId = doc(collection(db, 'committees')).id;
+    const nowIso = new Date().toISOString();
+
     const newCaseDoc: CommitteeItem = {
-      seq: allCommittees.length + 1,
+      id: docId,
+      seedId: docId,
+      firestoreDocId: docId,
+      seq: maxSeq + 1,
       name: caseSubject,
       subject: caseSubject,
       type: 'دائمية',
       permanentKey: permKey,
-      permanentTitle: targetPerm?.title || 'لجنة تحقيقية دائمية',
+      permanentTitle: targetPerm?.title || getCanonicalPermanentTitle(permKey) || 'لجنة تحقيقية دائمية',
+      sheetName: getCanonicalPermanentSheet(permKey) || targetPerm?.title || 'لجنة دائمية',
       isTemporary: false,
+      isPermanent: true,
+      category: 'permanent',
       orderNumber: caseOrderNo || targetPerm?.orderNo || '',
       orderDate: caseOrderDate || targetPerm?.orderDate || '',
       adminOrderNumber: caseOrderNo || targetPerm?.orderNo || '',
@@ -4441,7 +4443,7 @@ export default function CommitteesTab({
       adminOrderNumberAndDate: caseOrderNo && caseOrderDate ? `${caseOrderNo} في ${caseOrderDate}` : (caseOrderNo || caseOrderDate || ''),
       headName: targetPerm?.headName || '',
       headAndMembers: targetPerm?.members || targetPerm?.headName || '',
-      workplace: isUserRestrictedToEntity ? userExternalEntity : (targetPerm?.entity || 'مقر الشركة / بغداد'),
+      workplace: isUserRestrictedToEntity ? userExternalEntity : (targetPerm?.entity && targetPerm.entity !== '-' ? targetPerm.entity : 'مقر الشركة / بغداد'),
       status: caseStatus,
       statusRaw: caseStatus,
       followupInquiries: followupInquiries,
@@ -4454,14 +4456,11 @@ export default function CommitteesTab({
       userEmail: user?.email || '',
       createdByName: currentDataEntrantName,
       createdBy: user?.uid || currentDataEntrantName,
-      createdAt: serverTimestamp(),
-      updatedAt: new Date().toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
 
     try {
-      const docId = doc(collection(db, 'committees')).id;
-      newCaseDoc.id = docId;
-
       // 1. تحديث الحالة فوراً وبشكل لحظي بالواجهة والكاش
       const updated = [...firestoreCommittees, newCaseDoc];
       try {
@@ -4471,7 +4470,7 @@ export default function CommitteesTab({
       setFirestoreCommittees(updated);
       setSelectedPermanentKey(permKey);
       setShowAddCaseToPermModal(false);
-      showToast(`تمت إضافة القضية بنجاح إلى "${targetPerm?.title || 'اللجنة الدائمية'}" وتحديث الموقف لحظياً.`, 'success');
+      showToast(`تمت إضافة القضية بنجاح إلى "${targetPerm?.title || 'اللجنة الدائمية'}" وتفعيل إشعار المتابعة للنظام.`, 'success');
 
       notifyCommitteeAction({
         actionType: 'create',
@@ -4480,6 +4479,7 @@ export default function CommitteesTab({
         orderNumber: caseOrderNo || targetPerm?.orderNo || '',
         orderDate: caseOrderDate || targetPerm?.orderDate || '',
         entityName: newCaseDoc.workplace || userExternalEntity,
+        subCaseSubject: caseSubject,
       });
 
       const caseActionPayload = {
@@ -4488,7 +4488,7 @@ export default function CommitteesTab({
         committeeId: docId,
         performedBy: currentDataEntrantName || user?.displayName || user?.email || '',
         userId: user?.uid || '',
-        timestamp: new Date().toISOString(),
+        timestamp: nowIso,
       };
       const caseLogPayload = {
         action: 'إضافة قضية للجنة دائمة',
@@ -4499,12 +4499,37 @@ export default function CommitteesTab({
         extra: { committeeId: docId, permanentKey: permKey },
       };
 
+      const notifData = {
+        type: 'committee_update',
+        actionType: 'create',
+        title: `إضافة قضية جديدة: ${targetPerm?.title || 'لجنة دائمية'}`,
+        message: `تم تسجيل قضية جديدة بنجاح في موضوع (${caseSubject}) تابعة لـ (${targetPerm?.title || 'اللجنة الدائمية'})`,
+        entityName: newCaseDoc.workplace || userExternalEntity,
+        userName: currentDataEntrantName,
+        userId: user?.uid || '',
+        committeeId: docId,
+        committeeTitle: targetPerm?.title || 'لجنة دائمية',
+        orderNumber: newCaseDoc.orderNumber || '',
+        orderDate: newCaseDoc.orderDate || '',
+        targetUrl: '/departments/logistics?tab=committees',
+        timestampMs: Date.now(),
+        createdAt: nowIso,
+      };
+
       // 2. الحفظ بالخلفية
       Promise.allSettled([
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'save_item', item: newCaseDoc, docId, actionPayload: caseActionPayload, logActivity: caseLogPayload }),
+          body: JSON.stringify({ 
+            action: 'save_item', 
+            item: newCaseDoc, 
+            docId, 
+            actionPayload: caseActionPayload, 
+            logActivity: caseLogPayload,
+            notification: notifData,
+            broadcastNotification: notifData,
+          }),
         }),
         setDoc(doc(db, 'committees', docId), newCaseDoc, { merge: true }),
         addDoc(collection(db, `committees/${docId}/actions`), caseActionPayload),

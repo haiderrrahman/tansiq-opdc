@@ -85,12 +85,12 @@ import {
   Layers,
   Flame
 } from 'lucide-react';
-import { 
-  normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES, 
+import {
+  normalizeDepartmentName, OFFICIAL_DEPARTMENTS, EXTERNAL_COMPANY_ENTITIES,
   OFFICIAL_COORDINATION_DIVISIONS, EXTERNAL_HEADQUARTERS_COMMISSIONS, EXTERNAL_PROVINCIAL_BRANCHES,
   EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES,
-  isExternalInquiryUser, isExternalEntityUser, isCoordinationStaff, getUserExternalEntity, 
-  getUserExternalEntities, isCoordinationDepartment, getMatchedExternalEntity, 
+  isExternalInquiryUser, isExternalEntityUser, isCoordinationStaff, getUserExternalEntity,
+  getUserExternalEntities, isCoordinationDepartment, getMatchedExternalEntity,
   PROVINCIAL_BRANCHES, getDivisionForBranch, extractBranchFromWorkplace,
   getExactCoordinationDivision, isProgrammerRole
 } from '@/lib/departments';
@@ -124,7 +124,7 @@ function getPersistentUserPerms(): Record<string, { permissions: any; notificati
     try {
       const raw = localStorage.getItem(CUSTOM_PERMS_STORE_KEY);
       if (raw) localData = JSON.parse(raw);
-    } catch (_) {}
+    } catch (_) { }
   }
   return { ...localData, ...memoryCustomPermsRegistry };
 }
@@ -138,7 +138,7 @@ function persistUserPerms(key: string, data: { permissions: any; notifications: 
     const current = getPersistentUserPerms();
     current[cleanKey] = data;
     localStorage.setItem(CUSTOM_PERMS_STORE_KEY, JSON.stringify(current));
-  } catch (_) {}
+  } catch (_) { }
 }
 
 function persistUserPermsMulti(keys: (string | undefined | null)[], data: { permissions: any; notifications: any; permissionsCustomized: boolean; role?: string; updatedAt?: any }) {
@@ -205,7 +205,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) cachedUsers = parsed;
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   const rawDocs = remoteDocs.length > 0 ? [...remoteDocs] : [...cachedUsers];
@@ -237,9 +237,9 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
     const savedTimestamp = getDocTimestamp(savedCustom);
     const isRawDocNewer = rawTimestamp >= savedTimestamp && rawTimestamp > 0;
 
-    const isActuallyExternal = 
-      rawDoc.accountType === 'external' || 
-      rawDoc.isExternalEntity === true || 
+    const isActuallyExternal =
+      rawDoc.accountType === 'external' ||
+      rawDoc.isExternalEntity === true ||
       Boolean(rawDoc.externalEntity) ||
       (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities.length > 0) ||
       savedCustom?.accountType === 'external' ||
@@ -303,7 +303,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       (isActuallyExternal
         ? `ext_${String(sanitized.username || sanitized.id || sanitized.uid || '').toLowerCase().trim()}`
         : (normalizeArabic(cleanPersonName(sanitized.name || sanitized.displayName || '')) ||
-           String(sanitized.username || sanitized.id || '').toLowerCase().replace(/\./g, '_')));
+          String(sanitized.username || sanitized.id || '').toLowerCase().replace(/\./g, '_')));
 
     if (!canonicalKey) {
       dedupedMap.set(String(sanitized.id || Math.random()), sanitized);
@@ -465,7 +465,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
   if (typeof window !== 'undefined' && baseDocs.length > 0) {
     try {
       localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(baseDocs));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   return baseDocs;
@@ -780,89 +780,89 @@ const ROLES = [
 
 // قائمة المواقف الشهرية والتقارير المخصصة للجهات الخارجية والفروع
 const DETAILED_REPORTS_LIST = [
-  { 
-    key: 'committees', 
-    title: 'موقف اللجان التحقيقية والدائمية', 
+  {
+    key: 'committees',
+    title: 'موقف اللجان التحقيقية والدائمية',
     category: 'شعبة المتابعة اللوجستية',
     desc: 'إدخال ومتابعة وتحديث بيانات اللجان التحقيقية والدائمية وسحب التقارير الشاملة.',
-    icon: <ShieldCheck className="w-5 h-5 text-cyan-500" /> 
+    icon: <ShieldCheck className="w-5 h-5 text-cyan-500" />
   },
-  { 
-    key: 'inquiries', 
-    title: 'موقف وسجل متابعة الاستعلامات وشؤون المواطنين', 
+  {
+    key: 'inquiries',
+    title: 'موقف وسجل متابعة الاستعلامات وشؤون المواطنين',
     category: 'شعبة الاستعلامات والتنسيق',
     desc: 'تسجيل ومتابعة المراجعين، تدقيق الهويات، وسجلات الدخول والاستفسارات الخاصة بالجهة.',
-    icon: <Search className="w-5 h-5 text-indigo-500" /> 
+    icon: <Search className="w-5 h-5 text-indigo-500" />
   },
-  { 
-    key: 'minister', 
-    title: 'تقارير السيد الوزير', 
+  {
+    key: 'minister',
+    title: 'تقارير السيد الوزير',
     category: 'التقارير الوزارية',
     desc: 'إدخال وتحديث ومتابعة الموقف المرفوع لمكتب السيد الوزير الخاص بالجهة.',
-    icon: <FileText className="w-5 h-5 text-blue-500" /> 
+    icon: <FileText className="w-5 h-5 text-blue-500" />
   },
-  { 
-    key: 'deputy', 
-    title: 'تقارير السيد وكيل الوزارة', 
+  {
+    key: 'deputy',
+    title: 'تقارير السيد وكيل الوزارة',
     category: 'التقارير الوزارية',
     desc: 'إدخال وتحديث ومتابعة الموقف المرفوع لمكتب السيد الوكيل الخاص بالجهة.',
-    icon: <FileSpreadsheet className="w-5 h-5 text-fuchsia-500" /> 
+    icon: <FileSpreadsheet className="w-5 h-5 text-fuchsia-500" />
   },
-  { 
-    key: 'generators', 
-    title: 'موقف وحصص المولدات السكنية', 
+  {
+    key: 'generators',
+    title: 'موقف وحصص المولدات السكنية',
     category: 'شعبة المتابعة اللوجستية',
     desc: 'إدخال ومتابعة موقف تجهيز وتوزيع حصص زيت الغاز للمولدات السكنية والمناطق المخدومة.',
-    icon: <Zap className="w-5 h-5 text-amber-500" /> 
+    icon: <Zap className="w-5 h-5 text-amber-500" />
   },
-  { 
-    key: 'fuel_reports', 
-    title: 'تقارير حركة المشتقات النفطية والوقود', 
+  {
+    key: 'fuel_reports',
+    title: 'تقارير حركة المشتقات النفطية والوقود',
     category: 'شعبة حركة الوقود',
     desc: 'متابعة وتدقيق التقارير للوارد والمنصرف من المشتقات النفطية والوقود بالمحافظات.',
-    icon: <Droplets className="w-5 h-5 text-rose-500" /> 
+    icon: <Droplets className="w-5 h-5 text-rose-500" />
   },
-  { 
-    key: 'tankers_system', 
-    title: 'نظام ومواقف حركة الحوضيات', 
+  {
+    key: 'tankers_system',
+    title: 'نظام ومواقف حركة الحوضيات',
     category: 'شعبة متابعة الحوضيات',
     desc: 'متابعة حركة الحوضيات الناقلة للوقود، خطوط السير، والتحميل والتفريغ.',
-    icon: <Navigation className="w-5 h-5 text-sky-500" /> 
+    icon: <Navigation className="w-5 h-5 text-sky-500" />
   },
-  { 
-    key: 'private_transport', 
-    title: 'مواقف واعتماد النقل الأهلي', 
+  {
+    key: 'private_transport',
+    title: 'مواقف واعتماد النقل الأهلي',
     category: 'شعبة النقل الأهلي',
     desc: 'متابعة تجديد واعتماد مركبات النقل الأهلي، السواق، المحطات، وقوائم المنع.',
-    icon: <Truck className="w-5 h-5 text-yellow-500" /> 
+    icon: <Truck className="w-5 h-5 text-yellow-500" />
   },
-  { 
-    key: 'central_positions', 
-    title: 'مواقف وسجلات المتابعة المركزية', 
+  {
+    key: 'central_positions',
+    title: 'مواقف وسجلات المتابعة المركزية',
     category: 'شعبة المتابعة المركزية وبغداد',
     desc: 'المواقف المركزية، المحطات، ومستودعات التوزيع التابعة لمقر الشركة وهيأة توزيع بغداد.',
-    icon: <Building2 className="w-5 h-5 text-purple-500" /> 
+    icon: <Building2 className="w-5 h-5 text-purple-500" />
   },
-  { 
-    key: 'southern_positions', 
-    title: 'مواقف وسجلات المنطقة الجنوبية', 
+  {
+    key: 'southern_positions',
+    title: 'مواقف وسجلات المنطقة الجنوبية',
     category: 'شعبة متابعة الجنوبية وواسط',
     desc: 'المواقف الميدانية وحركة المنتجات والمحطات لفروع البصرة، ميسان، ذي قار، وواسط.',
-    icon: <Layers className="w-5 h-5 text-emerald-500" /> 
+    icon: <Layers className="w-5 h-5 text-emerald-500" />
   },
-  { 
-    key: 'middle_positions', 
-    title: 'مواقف وسجلات الفرات الأوسط', 
+  {
+    key: 'middle_positions',
+    title: 'مواقف وسجلات الفرات الأوسط',
     category: 'شعبة متابعة الفرات الأوسط',
     desc: 'المواقف اليومية والسجلات لفروع كربلاء المقدسة، النجف الأشرف، بابل، والديوانية.',
-    icon: <Flame className="w-5 h-5 text-teal-500" /> 
+    icon: <Flame className="w-5 h-5 text-teal-500" />
   },
-  { 
-    key: 'western_positions', 
-    title: 'مواقف وسجلات المنطقة الغربية', 
+  {
+    key: 'western_positions',
+    title: 'مواقف وسجلات المنطقة الغربية',
     category: 'شعبة متابعة المنطقة الغربية',
     desc: 'المواقف والسجلات الميدانية لفروع الأنبار، نينوى، صلاح الدين، كركوك، وديالى.',
-    icon: <Building2 className="w-5 h-5 text-orange-500" /> 
+    icon: <Building2 className="w-5 h-5 text-orange-500" />
   }
 ];
 
@@ -886,8 +886,8 @@ function UsersContent() {
 
   const isExternalUser = (u: any) => Boolean(
     u && (
-      u.accountType === 'external' || 
-      u.isExternalEntity === true || 
+      u.accountType === 'external' ||
+      u.isExternalEntity === true ||
       Boolean(u.externalEntity && typeof u.externalEntity === 'string' && !u.externalEntity.includes('التنسيق والمتابعة')) ||
       (Array.isArray(u.externalEntities) && u.externalEntities.length > 0) ||
       (u.assignedBranch && !isCoordinationDepartment(u.department || u.workplace))
@@ -909,12 +909,12 @@ function UsersContent() {
   const [resettingUser, setResettingUser] = useState<string | null>(null);
   const [confirmResetUser, setConfirmResetUser] = useState<any | null>(null);
   const [resetNewPassword, setResetNewPassword] = useState('11112222');
-  
+
   // Modal states
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
   const [modalTab, setModalTab] = useState<'basic' | 'internal_perms' | 'reports_perms'>('basic');
-  
+
   // Tab 1: Account classification & identity
   const [accountType, setAccountType] = useState<'internal' | 'external'>('internal');
   const [selectedDivision, setSelectedDivision] = useState<string>(OFFICIAL_COORDINATION_DIVISIONS[0]);
@@ -932,7 +932,7 @@ function UsersContent() {
             return parsed;
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
     return [...EXTERNAL_CENTRAL_AND_BRANCH_ENTITIES];
   });
@@ -948,7 +948,7 @@ function UsersContent() {
   const [confirmDeleteCommission, setConfirmDeleteCommission] = useState<{ index: number; name: string } | null>(null);
 
   const [customEntityText, setCustomEntityText] = useState<string>('');
-  
+
   // حفظ بيانات المستخدم الأساسية لمنع فقدانها عند التنقل بين التبويبات
   const [formName, setFormName] = useState<string>('');
   const [formUsername, setFormUsername] = useState<string>('');
@@ -965,7 +965,7 @@ function UsersContent() {
   const [userNotifications, setUserNotifications] = useState<Record<string, boolean>>({});
   const [assignedReportKey, setAssignedReportKey] = useState<string>('none');
   const [reportAccessLevel, setReportAccessLevel] = useState<'edit' | 'view'>('edit');
-  
+
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -989,9 +989,9 @@ function UsersContent() {
   }, [user?.uid]);
 
   const isProgrammer = isProgrammerRole(dbUserData || profile || user);
-  const isAdmin = 
+  const isAdmin =
     dbUserData?.role === 'admin' ||
-    profile?.role === 'admin' || 
+    profile?.role === 'admin' ||
     user?.role === 'admin' ||
     isProgrammer;
 
@@ -1004,7 +1004,7 @@ function UsersContent() {
           setHeadquartersCommissions(data.list);
           try {
             localStorage.setItem('opdc_headquarters_commissions_v1', JSON.stringify(data.list));
-          } catch (_) {}
+          } catch (_) { }
         }
       }
     }, (err) => {
@@ -1019,7 +1019,7 @@ function UsersContent() {
     setHeadquartersCommissions(cleanList);
     try {
       localStorage.setItem('opdc_headquarters_commissions_v1', JSON.stringify(cleanList));
-    } catch (_) {}
+    } catch (_) { }
     try {
       await setDoc(doc(db, 'system_settings', 'headquarters_commissions'), {
         list: cleanList,
@@ -1102,13 +1102,13 @@ function UsersContent() {
         setFormEducation(sanitizedEditing.education || '');
         setFormIsActive(sanitizedEditing.isActive !== false);
 
-        const isInternal = sanitizedEditing.accountType === 'internal' || 
+        const isInternal = sanitizedEditing.accountType === 'internal' ||
           (!sanitizedEditing.accountType && !sanitizedEditing.isExternalEntity && !sanitizedEditing.externalEntity && isCoordinationDepartment(sanitizedEditing.department || sanitizedEditing.workplace));
-        
+
         setAccountType(isInternal ? 'internal' : 'external');
-        
+
         const rawWp = String(sanitizedEditing.workplace || sanitizedEditing.department || '').trim();
-        
+
         if (isInternal) {
           const exactDiv = getExactCoordinationDivision(
             sanitizedEditing.department,
@@ -1121,12 +1121,13 @@ function UsersContent() {
           // جهة خارجية (الهيئات والأقسام والفروع التوزيعية أو جهة مخصصة)
           const extType = sanitizedEditing.externalType;
           const entityTarget = String(
-            sanitizedEditing.externalEntity || 
-            (Array.isArray(sanitizedEditing.externalEntities) && sanitizedEditing.externalEntities[0]) || 
+            sanitizedEditing.externalEntity ||
+            (Array.isArray(sanitizedEditing.externalEntities) && sanitizedEditing.externalEntities[0]) ||
             (extType === 'branch' ? sanitizedEditing.assignedBranch : '') ||
-            rawWp || 
-            sanitizedEditing.department || 
-            sanitizedEditing.workplace || 
+            rawWp ||
+            sanitizedEditing.department ||
+            sanitizedEditing.workplace ||
+            sanitizedEditing.assignedBranch ||
             ''
           ).trim();
 
@@ -1138,8 +1139,9 @@ function UsersContent() {
             setSelectedExternalType('commission');
             const targetName = entityTarget || '';
             const normalizedTarget = (targetName === 'فرع بغداد' || targetName === 'فرع توزيع بغداد') ? 'هيأة توزيع بغداد' : targetName;
-            
+
             // مطابقة تامة أولاً لمنع التشويش أو اختيار قسم خاطئ
+            // مطابقة تامة وموثوقة دون تخمين عشوائي
             let matchedC = headquartersCommissions.find(c => c === normalizedTarget);
             if (!matchedC) {
               matchedC = headquartersCommissions.find(c => normalizeArabic(c) === normalizeArabic(normalizedTarget));
@@ -1149,8 +1151,8 @@ function UsersContent() {
               matchedC = headquartersCommissions.find(c => c.replace(/^فرع\s+/, '').trim() === stripped);
             }
             if (!matchedC) {
-              matchedC = headquartersCommissions.find(c => 
-                (c.length > 5 && normalizedTarget.includes(c)) || 
+              matchedC = headquartersCommissions.find(c =>
+                (c.length > 5 && normalizedTarget.includes(c)) ||
                 (normalizedTarget.length > 5 && c.includes(normalizedTarget))
               );
             }
@@ -1159,6 +1161,14 @@ function UsersContent() {
               if (!headquartersCommissions.includes(finalExtName)) {
                 setHeadquartersCommissions(prev => [finalExtName, ...prev.filter(c => c !== finalExtName)]);
               }
+              setHeadquartersCommissions(prev => {
+                if (prev.includes(finalExtName)) return prev;
+                const nextList = [finalExtName, ...prev];
+                try {
+                  localStorage.setItem('opdc_headquarters_commissions_v2', JSON.stringify(nextList));
+                } catch (_) { }
+                return nextList;
+              });
               setSelectedCommission(finalExtName);
             } else {
               setSelectedCommission('');
@@ -1263,7 +1273,7 @@ function UsersContent() {
   };
 
   // أزرار سريعة للشعبة
-  
+
   const handleRoleChange = (newRole: string) => {
     setFormRole(newRole);
 
@@ -1319,7 +1329,7 @@ function UsersContent() {
     }
   };
   const handleBulkDivisionPermissions = (
-    permissions: Array<{ key: string; isHeader?: boolean }>, 
+    permissions: Array<{ key: string; isHeader?: boolean }>,
     level: 'delete' | 'edit' | 'view' | 'none',
     enableNotifications: boolean
   ) => {
@@ -1361,7 +1371,7 @@ function UsersContent() {
       let token = '';
       try {
         token = await auth.currentUser?.getIdToken() || '';
-      } catch (_) {}
+      } catch (_) { }
 
       const res = await fetch('/api/admin/users', {
         method: 'POST',
@@ -1412,7 +1422,7 @@ function UsersContent() {
       let token = '';
       try {
         token = await auth.currentUser?.getIdToken() || '';
-      } catch (_) {}
+      } catch (_) { }
 
       const res = await fetch('/api/admin/users', {
         method: 'POST',
@@ -1700,7 +1710,7 @@ function UsersContent() {
 
     if (logsSearchQuery.trim()) {
       const q = logsSearchQuery.toLowerCase().trim();
-      list = list.filter(l => 
+      list = list.filter(l =>
         (l.action && String(l.action).toLowerCase().includes(q)) ||
         (l.activity && String(l.activity).toLowerCase().includes(q)) ||
         (l.details && String(l.details).toLowerCase().includes(q)) ||
@@ -1741,7 +1751,7 @@ function UsersContent() {
       let token = '';
       try {
         token = await auth.currentUser?.getIdToken() || '';
-      } catch (_) {}
+      } catch (_) { }
 
       const res = await fetch('/api/admin/users?includeLogs=1', {
         headers: token ? { 'Authorization': `Bearer ${token}` } : {},
@@ -1842,7 +1852,7 @@ function UsersContent() {
     if (!isAdmin) return;
     setSaving(true);
     setModalError(null);
-    
+
     try {
       const form = e.currentTarget;
       const fd = new FormData(form);
@@ -1971,7 +1981,21 @@ function UsersContent() {
           if (assignedReportKey === 'inquiries') {
             cleanPermissions['central_inquiries'] = repLevel;
           }
+          if (assignedReportKey === 'committees') {
+            cleanPermissions['committees'] = repLevel;
+            cleanPermissions['u_investigative_committees'] = repLevel;
+            cleanNotifications['committees'] = true;
+            cleanNotifications['committees_alert'] = true;
+            cleanNotifications['u_investigative_committees'] = true;
+          }
         }
+      }
+
+      // تفعيل إشعارات اللجان تلقائياً عند منح صلاحية اللجان
+      if (cleanPermissions['committees'] || cleanPermissions['u_investigative_committees']) {
+        cleanNotifications['committees'] = true;
+        cleanNotifications['committees_alert'] = true;
+        cleanNotifications['u_investigative_committees'] = true;
       }
 
       // حسابات الجهات الخارجية لا تملك صلاحية شعبة المتابعة المركزية إطلاقاً
@@ -1980,7 +2004,7 @@ function UsersContent() {
       }
 
       const nowIso = new Date().toISOString();
-      
+
       // حساب الجهة الخارجية الصريحة وتصفير أي فروع قديمة
       const targetEntity = !isInternalAccount ? externalEntity : '';
       const accurateWorkplace = realWorkplace;
@@ -2185,7 +2209,7 @@ function UsersContent() {
         await Promise.all(Array.from(candidateDocIds).map(async (docId) => {
           try {
             await setDoc(doc(db, 'users_login', docId), cleanDirectPayload, { merge: true });
-          } catch (e) {}
+          } catch (e) { }
         }));
 
         // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير
@@ -2213,12 +2237,12 @@ function UsersContent() {
             localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(updatedList));
             // تطهير كاش الجلسة للمستخدم المعدل لضمان انعكاس جهته الجديدة فوراً عند دخوله
             candidateDocIds.forEach((id) => {
-              try { localStorage.removeItem(`opdc_profile_${id}`); } catch (_) {}
+              try { localStorage.removeItem(`opdc_profile_${id}`); } catch (_) { }
             });
-            if (editingUser?.uid) try { localStorage.removeItem(`opdc_profile_${editingUser.uid}`); } catch (_) {}
-            if (editingUser?.id) try { localStorage.removeItem(`opdc_profile_${editingUser.id}`); } catch (_) {}
-            if (username) try { localStorage.removeItem(`opdc_profile_${username}`); } catch (_) {}
-          } catch (_) {}
+            if (editingUser?.uid) try { localStorage.removeItem(`opdc_profile_${editingUser.uid}`); } catch (_) { }
+            if (editingUser?.id) try { localStorage.removeItem(`opdc_profile_${editingUser.id}`); } catch (_) { }
+            if (username) try { localStorage.removeItem(`opdc_profile_${username}`); } catch (_) { }
+          } catch (_) { }
           return updatedList;
         });
 
@@ -2249,7 +2273,7 @@ function UsersContent() {
             let token = '';
             try {
               token = await auth.currentUser?.getIdToken() || '';
-            } catch (_) {}
+            } catch (_) { }
 
             await fetch('/api/admin/users', {
               method: 'POST',
@@ -2309,7 +2333,7 @@ function UsersContent() {
         }
 
         const cleanUser = username.trim().toLowerCase();
-        const existingLocalUser = users.find(u => 
+        const existingLocalUser = users.find(u =>
           (u.username && u.username.toLowerCase() === cleanUser) ||
           (u.id && u.id.toLowerCase() === cleanUser) ||
           (u.email && u.email.toLowerCase() === `${cleanUser}@opdc.local`)
@@ -2319,7 +2343,7 @@ function UsersContent() {
         let token = '';
         try {
           token = await auth.currentUser?.getIdToken() || '';
-        } catch (_) {}
+        } catch (_) { }
 
         try {
           const res = await fetch('/api/admin/users', {
@@ -2349,13 +2373,13 @@ function UsersContent() {
           const secAuth = getSecondaryAuth();
           const email = `${username}@opdc.local`;
           let targetUid = existingLocalUser?.id || existingLocalUser?.uid || '';
-          
+
           try {
             const cred = await createUserWithEmailAndPassword(secAuth, email, password);
             targetUid = cred.user.uid;
           } catch (authErr: any) {
-            const isEmailInUse = 
-              authErr?.code === 'auth/email-already-in-use' || 
+            const isEmailInUse =
+              authErr?.code === 'auth/email-already-in-use' ||
               String(authErr?.message).toLowerCase().includes('email-already-in-use') ||
               String(authErr?.message).toLowerCase().includes('email_exists');
 
@@ -2368,13 +2392,13 @@ function UsersContent() {
                   try {
                     const qDocs = await getDocs(query(collection(db, 'users_login'), where('username', '==', username)));
                     if (!qDocs.empty) targetUid = qDocs.docs[0].id;
-                  } catch (_) {}
+                  } catch (_) { }
                 }
                 if (!targetUid) {
                   try {
                     const qDocs2 = await getDocs(query(collection(db, 'users_login'), where('email', '==', email)));
                     if (!qDocs2.empty) targetUid = qDocs2.docs[0].id;
-                  } catch (_) {}
+                  } catch (_) { }
                 }
                 if (!targetUid) targetUid = existingLocalUser?.id || username;
               }
@@ -2411,7 +2435,7 @@ function UsersContent() {
                 _localUpdated: Date.now(),
                 createdBy: user?.uid || 'admin'
               }, { merge: true });
-            } catch (_) {}
+            } catch (_) { }
           }
 
           // حفظ فوري ومؤكد في system_settings/custom_user_perms
@@ -2449,7 +2473,7 @@ function UsersContent() {
             console.warn('custom_user_perms setDoc notice:', sysErr);
           }
 
-          try { await secAuth.signOut(); } catch (_) {}
+          try { await secAuth.signOut(); } catch (_) { }
           createSuccess = true;
         }
 
@@ -2475,14 +2499,14 @@ function UsersContent() {
           };
 
           setUsers((prev) => {
-            const filtered = prev.filter(u => 
-              u.id !== finalId && 
+            const filtered = prev.filter(u =>
+              u.id !== finalId &&
               u.username?.toLowerCase() !== cleanUser
             );
             const nextList = [newUserObj, ...filtered];
             try {
               localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(nextList));
-            } catch (_) {}
+            } catch (_) { }
             return nextList;
           });
 
@@ -2596,16 +2620,16 @@ function UsersContent() {
       const uUsername = safeStr(u.username);
       const uJobTitle = safeStr(u.jobTitle);
 
-      const matchesSearch = !q || 
-        uName.toLowerCase().includes(q) || 
-        uEmail.toLowerCase().includes(q) || 
+      const matchesSearch = !q ||
+        uName.toLowerCase().includes(q) ||
+        uEmail.toLowerCase().includes(q) ||
         uUsername.toLowerCase().includes(q) ||
         uJobTitle.toLowerCase().includes(q);
-      
+
       if (!matchesSearch) return false;
 
       if (selectedDept === 'ALL') return true;
-      
+
       const uDept = safeStr(u.department) || safeStr(u.workplace);
       if (selectedDept === 'NONE') {
         return !uDept;
@@ -2623,7 +2647,7 @@ function UsersContent() {
       let token = '';
       try {
         token = await auth.currentUser?.getIdToken() || '';
-      } catch (_) {}
+      } catch (_) { }
 
       const res = await fetch('/api/admin/users', {
         method: 'POST',
@@ -2660,7 +2684,7 @@ function UsersContent() {
   return (
     <DashboardLayout>
       <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
-        
+
         {/* الترويسة الرئيسية */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           <div className="flex items-center gap-4">
@@ -2674,11 +2698,11 @@ function UsersContent() {
               </p>
             </div>
           </div>
-          
+
           {isAdmin && (
             <div className="flex items-center gap-2.5 flex-wrap">
-              <button 
-                onClick={() => { setEditingUser(null); setShowModal(true); }} 
+              <button
+                onClick={() => { setEditingUser(null); setShowModal(true); }}
                 className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"
               >
                 <Plus className="w-4 h-4" /> إضافة مستخدم جديد
@@ -2760,7 +2784,7 @@ function UsersContent() {
                     const userWorkplace = isExt
                       ? (u.externalEntity || u.department || u.workplace || 'جهة خارجية')
                       : (safeStr(u.department) || safeStr(u.workplace) || 'بدون تحديد');
-                    
+
                     const activePermsCount = Object.keys(u.permissions || {}).length;
                     const activeNotifsCount = Object.values(u.notifications || {}).filter(Boolean).length;
 
@@ -2873,23 +2897,21 @@ function UsersContent() {
                                     setViewingLogsUser(u);
                                     setShowLogsModal(true);
                                   }}
-                                  className={`px-2.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 ${
-                                    hasToday
-                                      ? 'bg-teal-500/15 dark:bg-teal-500/25 text-teal-700 dark:text-teal-300 border border-teal-500/40 hover:bg-teal-600 hover:text-white'
-                                      : hasTotal
+                                  className={`px-2.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 ${hasToday
+                                    ? 'bg-teal-500/15 dark:bg-teal-500/25 text-teal-700 dark:text-teal-300 border border-teal-500/40 hover:bg-teal-600 hover:text-white'
+                                    : hasTotal
                                       ? 'bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600 hover:text-white'
                                       : 'bg-slate-100 dark:bg-slate-700/50 hover:bg-teal-600 hover:text-white text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
-                                  }`}
+                                    }`}
                                   title={`سجل العمليات والحركات - نشاط اليوم: ${todayCount} | إجمالي الحركات: ${totalCount}`}
                                 >
                                   <Activity className={`w-4 h-4 ${hasToday ? 'text-teal-500 animate-pulse' : hasTotal ? 'text-indigo-400' : ''}`} />
-                                  <span className={`text-[11px] font-black px-1.5 py-0.5 rounded-full min-w-[20px] text-center leading-none ${
-                                    hasToday
-                                      ? 'bg-teal-600 text-white shadow-sm'
-                                      : hasTotal
+                                  <span className={`text-[11px] font-black px-1.5 py-0.5 rounded-full min-w-[20px] text-center leading-none ${hasToday
+                                    ? 'bg-teal-600 text-white shadow-sm'
+                                    : hasTotal
                                       ? 'bg-indigo-600/30 text-indigo-800 dark:text-indigo-200 border border-indigo-500/30'
                                       : 'bg-slate-200 dark:bg-slate-600 text-slate-600 dark:text-slate-300'
-                                  }`}>
+                                    }`}>
                                     {hasToday ? todayCount : totalCount}
                                   </span>
                                 </button>
@@ -2920,7 +2942,7 @@ function UsersContent() {
       {mounted && showModal && createPortal(
         <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6" dir="rtl">
           <div className="w-full max-w-5xl max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl custom-scrollbar flex flex-col animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
-            
+
             {/* ترويسة النافذة */}
             <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
               <div className="flex items-center gap-3">
@@ -2936,9 +2958,9 @@ function UsersContent() {
                   </p>
                 </div>
               </div>
-              <button 
+              <button
                 type="button"
-                onClick={() => { setShowModal(false); setEditingUser(null); }} 
+                onClick={() => { setShowModal(false); setEditingUser(null); }}
                 className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -2950,11 +2972,10 @@ function UsersContent() {
               <button
                 type="button"
                 onClick={() => setModalTab('basic')}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 border ${
-                  modalTab === 'basic'
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
-                }`}
+                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 border ${modalTab === 'basic'
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
+                  }`}
               >
                 <User className="w-4 h-4" />
                 <span>1. البيانات الأساسية ونوع الحساب</span>
@@ -2963,11 +2984,10 @@ function UsersContent() {
               <button
                 type="button"
                 onClick={() => setModalTab('internal_perms')}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 border ${
-                  modalTab === 'internal_perms'
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
-                }`}
+                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 border ${modalTab === 'internal_perms'
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
+                  }`}
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>2. الصلاحيات التفصيلية لشعب القسم (مع زر 🔔)</span>
@@ -2981,11 +3001,10 @@ function UsersContent() {
               <button
                 type="button"
                 onClick={() => setModalTab('reports_perms')}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 border ${
-                  modalTab === 'reports_perms'
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
-                }`}
+                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 border ${modalTab === 'reports_perms'
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
+                  }`}
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>3. المواقف والتقارير المخصصة (مع زر 🔔)</span>
@@ -3000,771 +3019,752 @@ function UsersContent() {
 
                 {/* ===== التبويب الأول: البيانات الأساسية ونوع الحساب ===== */}
                 <div className={modalTab === 'basic' ? 'space-y-6 animate-in fade-in duration-200' : 'hidden'}>
-                    
-                    {/* الخيار الأساسي الحاسم: نوع الحساب (داخلي بالقسم / جهة خارجية) */}
-                    <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border-2 border-indigo-200 dark:border-indigo-800/80">
-                      <label className="block text-xs font-black text-indigo-900 dark:text-indigo-200 mb-2">
-                        ⭐ تحديد نوع الحساب ونطاق العمل الأساسي (إلزامي لمنع خلط الموظفين مع الفروع):
-                      </label>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountType('internal');
-                            setAssignedReportKey('none');
-                          }}
-                          className={`p-3.5 rounded-xl text-xs font-black transition-all border flex items-center justify-start gap-3 ${
-                            accountType === 'internal'
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-600/25 ring-2 ring-indigo-400'
-                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
-                          }`}
-                        >
-                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${accountType === 'internal' ? 'bg-white/20 text-white' : 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600'}`}>
-                            <Building className="w-4 h-4" />
-                          </div>
-                          <div className="text-right">
-                            <div className="font-black text-sm">🏛️ موظف داخلي - قسم التنسيق والمتابعة المركزي</div>
-                            <div className={`text-[10px] mt-0.5 ${accountType === 'internal' ? 'text-indigo-100' : 'text-slate-400'}`}>
-                              ينتمي حصراً لشعب ووحدات القسم الرسمية الـ 10 (لا ينسب لأي فرع خارجي إطلاقاً)
-                            </div>
-                          </div>
-                        </button>
 
+                  {/* الخيار الأساسي الحاسم: نوع الحساب (داخلي بالقسم / جهة خارجية) */}
+                  <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border-2 border-indigo-200 dark:border-indigo-800/80">
+                    <label className="block text-xs font-black text-indigo-900 dark:text-indigo-200 mb-2">
+                      ⭐ تحديد نوع الحساب ونطاق العمل الأساسي (إلزامي لمنع خلط الموظفين مع الفروع):
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountType('internal');
+                          setAssignedReportKey('none');
+                        }}
+                        className={`p-3.5 rounded-xl text-xs font-black transition-all border flex items-center justify-start gap-3 ${accountType === 'internal'
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-600/25 ring-2 ring-indigo-400'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
+                          }`}
+                      >
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${accountType === 'internal' ? 'bg-white/20 text-white' : 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600'}`}>
+                          <Building className="w-4 h-4" />
+                        </div>
+                        <div className="text-right">
+                          <div className="font-black text-sm">🏛️ موظف داخلي - قسم التنسيق والمتابعة المركزي</div>
+                          <div className={`text-[10px] mt-0.5 ${accountType === 'internal' ? 'text-indigo-100' : 'text-slate-400'}`}>
+                            ينتمي حصراً لشعب ووحدات القسم الرسمية الـ 10 (لا ينسب لأي فرع خارجي إطلاقاً)
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountType('external');
+                          if (assignedReportKey === 'none') setAssignedReportKey('committees');
+                        }}
+                        className={`p-3.5 rounded-xl text-xs font-black transition-all border flex items-center justify-start gap-3 ${accountType === 'external'
+                          ? 'bg-amber-600 text-white border-amber-600 shadow-lg shadow-amber-600/25 ring-2 ring-amber-400'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400'
+                          }`}
+                      >
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${accountType === 'external' ? 'bg-white/20 text-white' : 'bg-amber-100 dark:bg-amber-900/50 text-amber-600'}`}>
+                          <Globe className="w-4 h-4" />
+                        </div>
+                        <div className="text-right">
+                          <div className="font-black text-sm">🌐 جهة خارجية - هيأة أو فرع توزيعي</div>
+                          <div className={`text-[10px] mt-0.5 ${accountType === 'external' ? 'text-amber-100' : 'text-slate-400'}`}>
+                            فروع المحافظات التوزيعية الـ 15 أو هيئات مقر الشركة (التفتيش، القانونية، العمليات...)
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* بيانات الانتماء حسب نوع الحساب */}
+                  {accountType === 'internal' ? (
+                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-4">
+                      <div className="flex items-center gap-2">
+                        <Building className="w-4 h-4 text-indigo-500" />
+                        <h4 className="text-xs font-black text-slate-800 dark:text-white">
+                          انتماء موظف قسم التنسيق والمتابعة المركزي:
+                        </h4>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                            الشعبة الرسمية داخل القسم
+                          </label>
+                          <select
+                            value={selectedDivision}
+                            onChange={(e) => setSelectedDivision(e.target.value)}
+                            className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                          >
+                            {OFFICIAL_COORDINATION_DIVISIONS.map(div => (
+                              <option key={div} value={div}>{div}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                            الوحدة التابع لها داخل الشعبة (اختياري)
+                          </label>
+                          <input
+                            name="unit"
+                            value={formUnit}
+                            onChange={(e) => setFormUnit(e.target.value)}
+                            placeholder="مثال: وحدة المتابعة الفنية، وحدة البصمة..."
+                            className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/20">
+                        ✓ تم قفل هذا الحساب كموظف رسمي داخل قسم التنسيق والمتابعة، ولن ينسب لأي فرع خارجي ولن تفرض عليه أي تسمية غير حقيقية مثل متابعة الاستعلامات.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 space-y-4">
+                      <div className="flex items-center gap-2">
+                        <Globe className="w-4 h-4 text-amber-500" />
+                        <h4 className="text-xs font-black text-slate-800 dark:text-white">
+                          تحديد الهيأة أو الفرع الخارجي:
+                        </h4>
+                      </div>
+
+                      <div className="flex items-center gap-4 flex-wrap">
+                        <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="ext_type"
+                            checked={selectedExternalType === 'commission' || selectedExternalType === 'branch'}
+                            onChange={() => setSelectedExternalType('commission')}
+                            className="text-amber-600 focus:ring-0"
+                          />
+                          <span>الهيئات والاقسام المركزية والفروع التوزيعية في الشركة</span>
+                        </label>
+                        <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="ext_type"
+                            checked={selectedExternalType === 'custom'}
+                            onChange={() => setSelectedExternalType('custom')}
+                            className="text-amber-600 focus:ring-0"
+                          />
+                          <span>جهة مخصصة أخرى</span>
+                        </label>
+                      </div>
+
+                      {selectedExternalType !== 'custom' && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <label className="text-xs font-black text-slate-700 dark:text-slate-300">
+                              اختر الهيأة أو القسم المركزي أو الفرع التوزيعي في الشركة:
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowCommissionsManager(true);
+                                setCommissionSearchQuery('');
+                                setEditingCommissionIndex(null);
+                              }}
+                              className="inline-flex items-center gap-1.5 text-xs font-black text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 bg-amber-100 dark:bg-amber-900/40 hover:bg-amber-200 dark:hover:bg-amber-900/60 px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 shadow-sm transition-all"
+                              title="تعديل، حذف، أو إضافة هيئات وأقسام وفروع توزيعية"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>تعديل وحذف الهيئات والأقسام والفروع ({headquartersCommissions.length})</span>
+                            </button>
+                          </div>
+                          <select
+                            value={selectedCommission}
+                            onChange={(e) => setSelectedCommission(e.target.value)}
+                            className={`w-full bg-white dark:bg-slate-950 border rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none transition-all ${!selectedCommission ? 'border-amber-500/80 ring-2 ring-amber-500/30 text-amber-600 dark:text-amber-400' : 'border-slate-200 dark:border-slate-700 focus:border-amber-500'
+                              }`}
+                          >
+                            <option value="">-- اختر الهيأة أو القسم المركزي أو الفرع التوزيعي (إلزامي) --</option>
+                            {headquartersCommissions.map(c => (
+                              <option key={c} value={c}>{c}</option>
+                            ))}
+                          </select>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                            💡 يمكنك النقر على زر <span className="font-bold text-amber-600 dark:text-amber-400">تعديل وحذف الهيئات والأقسام والفروع</span> لتصحيح أي اسم خطأ أو حذف الأسماء المكررة أو إضافة أي قسم أو فرع توزيعي جديد.
+                          </p>
+                        </div>
+                      )}
+
+                      {selectedExternalType === 'custom' && (
+                        <div>
+                          <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                            اكتب اسم الجهة الخارجية بدقة:
+                          </label>
+                          <input
+                            type="text"
+                            value={customEntityText}
+                            onChange={(e) => setCustomEntityText(e.target.value)}
+                            placeholder="مثال: قسم شؤون المواطنين، مكتب التفتيش المركزي..."
+                            className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* الحقول الأساسية: الاسم، اسم المستخدم، كلمة المرور، الدور، العنوان الوظيفي */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">الاسم الكامل للموظف</label>
+                      <input
+                        name="name"
+                        value={formName}
+                        onChange={(e) => setFormName(e.target.value)}
+                        placeholder="الاسم الثلاثي أو الرباعي"
+                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">اسم المستخدم (لاتيني للدخول)</label>
+                      <input
+                        name="username"
+                        value={formUsername}
+                        onChange={(e) => setFormUsername(e.target.value.toLowerCase().trim())}
+                        placeholder="مثال: ahmed_ali"
+                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono"
+                        dir="ltr"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                        {editingUser ? 'تغيير كلمة المرور (اتركها فارغة للإبقاء على الحالية)' : 'كلمة المرور (6 رموز على الأقل)'}
+                      </label>
+                      <div className="relative">
+                        <input
+                          name="password"
+                          type={showPassword ? 'text' : 'password'}
+                          minLength={6}
+                          value={formPassword}
+                          onChange={(e) => setFormPassword(e.target.value)}
+                          placeholder={editingUser ? '•••••••• (اترك الحقل فارغاً إذا لم ترغب بالتغيير)' : 'أدخل كلمة المرور'}
+                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono"
+                          dir="ltr"
+                        />
                         <button
                           type="button"
-                          onClick={() => {
-                            setAccountType('external');
-                            if (assignedReportKey === 'none') setAssignedReportKey('committees');
-                          }}
-                          className={`p-3.5 rounded-xl text-xs font-black transition-all border flex items-center justify-start gap-3 ${
-                            accountType === 'external'
-                              ? 'bg-amber-600 text-white border-amber-600 shadow-lg shadow-amber-600/25 ring-2 ring-amber-400'
-                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400'
-                          }`}
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
                         >
-                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${accountType === 'external' ? 'bg-white/20 text-white' : 'bg-amber-100 dark:bg-amber-900/50 text-amber-600'}`}>
-                            <Globe className="w-4 h-4" />
-                          </div>
-                          <div className="text-right">
-                            <div className="font-black text-sm">🌐 جهة خارجية - هيأة أو فرع توزيعي</div>
-                            <div className={`text-[10px] mt-0.5 ${accountType === 'external' ? 'text-amber-100' : 'text-slate-400'}`}>
-                              فروع المحافظات التوزيعية الـ 15 أو هيئات مقر الشركة (التفتيش، القانونية، العمليات...)
-                            </div>
-                          </div>
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                       </div>
                     </div>
 
-                    {/* بيانات الانتماء حسب نوع الحساب */}
-                    {accountType === 'internal' ? (
-                      <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-4">
-                        <div className="flex items-center gap-2">
-                          <Building className="w-4 h-4 text-indigo-500" />
-                          <h4 className="text-xs font-black text-slate-800 dark:text-white">
-                            انتماء موظف قسم التنسيق والمتابعة المركزي:
-                          </h4>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                              الشعبة الرسمية داخل القسم
-                            </label>
-                            <select
-                              value={selectedDivision}
-                              onChange={(e) => setSelectedDivision(e.target.value)}
-                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                            >
-                              {OFFICIAL_COORDINATION_DIVISIONS.map(div => (
-                                <option key={div} value={div}>{div}</option>
-                              ))}
-                            </select>
-                          </div>
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">المنصب / الصلاحية الإدارية</label>
+                      <select
+                        name="role"
+                        value={formRole}
+                        onChange={(e) => handleRoleChange(e.target.value)}
+                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      >
+                        {ROLES.filter(r => r.value !== 'admin' || isProgrammerRole(editingUser || { name: formName, username: formUsername })).map(r => (
+                          <option key={r.value} value={r.value}>{r.label}</option>
+                        ))}
+                      </select>
+                    </div>
 
-                          <div>
-                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                              الوحدة التابع لها داخل الشعبة (اختياري)
-                            </label>
-                            <input
-                              name="unit"
-                              value={formUnit}
-                              onChange={(e) => setFormUnit(e.target.value)}
-                              placeholder="مثال: وحدة المتابعة الفنية، وحدة البصمة..."
-                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                            />
-                          </div>
-                        </div>
-                        <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/20">
-                          ✓ تم قفل هذا الحساب كموظف رسمي داخل قسم التنسيق والمتابعة، ولن ينسب لأي فرع خارجي ولن تفرض عليه أي تسمية غير حقيقية مثل متابعة الاستعلامات.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="p-4 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 space-y-4">
-                        <div className="flex items-center gap-2">
-                          <Globe className="w-4 h-4 text-amber-500" />
-                          <h4 className="text-xs font-black text-slate-800 dark:text-white">
-                            تحديد الهيأة أو الفرع الخارجي:
-                          </h4>
-                        </div>
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">حالة الحساب</label>
+                      <select
+                        name="isActive"
+                        value={formIsActive ? 'true' : 'false'}
+                        onChange={(e) => setFormIsActive(e.target.value === 'true')}
+                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      >
+                        <option value="true">نشط</option>
+                        <option value="false">موقوف</option>
+                      </select>
+                    </div>
 
-                        <div className="flex items-center gap-4 flex-wrap">
-                          <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
-                            <input 
-                              type="radio" 
-                              name="ext_type" 
-                              checked={selectedExternalType === 'commission' || selectedExternalType === 'branch'} 
-                              onChange={() => setSelectedExternalType('commission')} 
-                              className="text-amber-600 focus:ring-0" 
-                            />
-                            <span>الهيئات والاقسام المركزية والفروع التوزيعية في الشركة</span>
-                          </label>
-                          <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
-                            <input 
-                              type="radio" 
-                              name="ext_type" 
-                              checked={selectedExternalType === 'custom'} 
-                              onChange={() => setSelectedExternalType('custom')} 
-                              className="text-amber-600 focus:ring-0" 
-                            />
-                            <span>جهة مخصصة أخرى</span>
-                          </label>
-                        </div>
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">العنوان الوظيفي</label>
+                      <input
+                        name="jobTitle"
+                        value={formJobTitle}
+                        onChange={(e) => setFormJobTitle(e.target.value)}
+                        placeholder="مثال: رئيس مهندسين اقدم، مبرمج، معاون مدير..."
+                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
 
-                        {selectedExternalType !== 'custom' && (
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <label className="text-xs font-black text-slate-700 dark:text-slate-300">
-                                اختر الهيأة أو القسم المركزي أو الفرع التوزيعي في الشركة:
-                              </label>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setShowCommissionsManager(true);
-                                  setCommissionSearchQuery('');
-                                  setEditingCommissionIndex(null);
-                                }}
-                                className="inline-flex items-center gap-1.5 text-xs font-black text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 bg-amber-100 dark:bg-amber-900/40 hover:bg-amber-200 dark:hover:bg-amber-900/60 px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 shadow-sm transition-all"
-                                title="تعديل، حذف، أو إضافة هيئات وأقسام وفروع توزيعية"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                                <span>تعديل وحذف الهيئات والأقسام والفروع ({headquartersCommissions.length})</span>
-                              </button>
-                            </div>
-                            <select
-                              value={selectedCommission}
-                              onChange={(e) => setSelectedCommission(e.target.value)}
-                              className={`w-full bg-white dark:bg-slate-950 border rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none transition-all ${
-                                !selectedCommission ? 'border-amber-500/80 ring-2 ring-amber-500/30 text-amber-600 dark:text-amber-400' : 'border-slate-200 dark:border-slate-700 focus:border-amber-500'
-                              }`}
-                            >
-                              <option value="">-- اختر الهيأة أو القسم المركزي أو الفرع التوزيعي (إلزامي) --</option>
-                              {headquartersCommissions.map(c => (
-                                <option key={c} value={c}>{c}</option>
-                              ))}
-                            </select>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                              💡 يمكنك النقر على زر <span className="font-bold text-amber-600 dark:text-amber-400">تعديل وحذف الهيئات والأقسام والفروع</span> لتصحيح أي اسم خطأ أو حذف الأسماء المكررة أو إضافة أي قسم أو فرع توزيعي جديد.
-                            </p>
-                          </div>
-                        )}
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">التحصيل الدراسي</label>
+                      <input
+                        name="education"
+                        value={formEducation}
+                        onChange={(e) => setFormEducation(e.target.value)}
+                        placeholder="مثال: بكالوريوس هندسة، دبلوم، ماجستير..."
+                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
 
-                        {selectedExternalType === 'custom' && (
-                          <div>
-                            <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                              اكتب اسم الجهة الخارجية بدقة:
-                            </label>
-                            <input
-                              type="text"
-                              value={customEntityText}
-                              onChange={(e) => setCustomEntityText(e.target.value)}
-                              placeholder="مثال: قسم شؤون المواطنين، مكتب التفتيش المركزي..."
-                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
-                            />
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* الحقول الأساسية: الاسم، اسم المستخدم، كلمة المرور، الدور، العنوان الوظيفي */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">الاسم الكامل للموظف</label>
-                        <input 
-                          name="name" 
-                          value={formName} 
-                          onChange={(e) => setFormName(e.target.value)}
-                          placeholder="الاسم الثلاثي أو الرباعي"
-                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" 
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+                        <span>رقم الهاتف / الموبايل للموظف (للتواصل الإداري السريع)</span>
+                        <span className="text-[10px] font-bold text-amber-500">ميزة جديدة 📞</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          name="phone"
+                          type="tel"
+                          value={formPhone}
+                          onChange={(e) => setFormPhone(e.target.value)}
+                          placeholder="مثال: 07701234567 أو 07801234567"
+                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-amber-500 font-mono pr-10"
+                          dir="ltr"
                         />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">اسم المستخدم (لاتيني للدخول)</label>
-                        <input 
-                          name="username" 
-                          value={formUsername} 
-                          onChange={(e) => setFormUsername(e.target.value.toLowerCase().trim())}
-                          placeholder="مثال: ahmed_ali"
-                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
-                          dir="ltr" 
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                          {editingUser ? 'تغيير كلمة المرور (اتركها فارغة للإبقاء على الحالية)' : 'كلمة المرور (6 رموز على الأقل)'}
-                        </label>
-                        <div className="relative">
-                          <input 
-                            name="password" 
-                            type={showPassword ? 'text' : 'password'} 
-                            minLength={6} 
-                            value={formPassword}
-                            onChange={(e) => setFormPassword(e.target.value)}
-                            placeholder={editingUser ? '•••••••• (اترك الحقل فارغاً إذا لم ترغب بالتغيير)' : 'أدخل كلمة المرور'} 
-                            className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono" 
-                            dir="ltr" 
-                          />
-                          <button 
-                            type="button" 
-                            onClick={() => setShowPassword(!showPassword)} 
-                            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
-                          >
-                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">المنصب / الصلاحية الإدارية</label>
-                        <select 
-                          name="role" 
-                          value={formRole}
-                          onChange={(e) => handleRoleChange(e.target.value)}
-                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                        >
-                          {ROLES.filter(r => r.value !== 'admin' || isProgrammerRole(editingUser || { name: formName, username: formUsername })).map(r => (
-                            <option key={r.value} value={r.value}>{r.label}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">حالة الحساب</label>
-                        <select 
-                          name="isActive" 
-                          value={formIsActive ? 'true' : 'false'}
-                          onChange={(e) => setFormIsActive(e.target.value === 'true')}
-                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                        >
-                          <option value="true">نشط</option>
-                          <option value="false">موقوف</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">العنوان الوظيفي</label>
-                        <input 
-                          name="jobTitle" 
-                          value={formJobTitle}
-                          onChange={(e) => setFormJobTitle(e.target.value)}
-                          placeholder="مثال: رئيس مهندسين اقدم، مبرمج، معاون مدير..."
-                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" 
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">التحصيل الدراسي</label>
-                        <input 
-                          name="education" 
-                          value={formEducation}
-                          onChange={(e) => setFormEducation(e.target.value)}
-                          placeholder="مثال: بكالوريوس هندسة، دبلوم، ماجستير..."
-                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500" 
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
-                          <span>رقم الهاتف / الموبايل للموظف (للتواصل الإداري السريع)</span>
-                          <span className="text-[10px] font-bold text-amber-500">ميزة جديدة 📞</span>
-                        </label>
-                        <div className="relative">
-                          <input 
-                            name="phone" 
-                            type="tel"
-                            value={formPhone}
-                            onChange={(e) => setFormPhone(e.target.value)}
-                            placeholder="مثال: 07701234567 أو 07801234567" 
-                            className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-amber-500 font-mono pr-10" 
-                            dir="ltr" 
-                          />
-                          <Phone className="w-4 h-4 text-amber-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
+                        <Phone className="w-4 h-4 text-amber-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
                     </div>
                   </div>
+                </div>
 
                 {/* ===== التبويب الثاني: الصلاحيات التفصيلية لشعب ووحدات القسم ===== */}
                 <div className={modalTab === 'internal_perms' ? 'space-y-6 animate-in fade-in duration-200' : 'hidden'}>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60">
-                      <div>
-                        <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
-                          <ShieldCheck className="w-4 h-4 text-indigo-500" />
-                          <span>الصلاحيات التفصيلية لكل صفحة وسجل مع زر الإشعارات المستقل</span>
-                        </h4>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          حدد مستوى الوصول: (لا يوجد | عرض فقط | تعديل | حذف 🗑️)، ومفتاح 🔔 الإشعار المستقل لكل صفحة.
-                        </p>
-                      </div>
+                    <div>
+                      <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-indigo-500" />
+                        <span>الصلاحيات التفصيلية لكل صفحة وسجل مع زر الإشعارات المستقل</span>
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        حدد مستوى الوصول: (لا يوجد | عرض فقط | تعديل | حذف 🗑️)، ومفتاح 🔔 الإشعار المستقل لكل صفحة.
+                      </p>
                     </div>
+                  </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                      {PERMISSION_GROUPS.map(group => {
-                        const validPerms = group.permissions.filter(p => !(p as any).isHeader);
-                        const allEditAndNotif = validPerms.every(p => userPermissions[p.key] === 'edit' && userNotifications[p.key]);
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {PERMISSION_GROUPS.map(group => {
+                      const validPerms = group.permissions.filter(p => !(p as any).isHeader);
+                      const allEditAndNotif = validPerms.every(p => userPermissions[p.key] === 'edit' && userNotifications[p.key]);
 
-                        return (
-                          <div key={group.title} className="bg-slate-50/80 dark:bg-slate-800/40 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/50 shadow-sm flex flex-col">
-                            
-                            {/* ترويسة الشعبة مع أزرار سريعة */}
-                            <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-200 dark:border-slate-700">
-                              <h4 className="font-black text-indigo-700 dark:text-indigo-400 text-xs sm:text-sm flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                                {group.title}
-                              </h4>
-                              
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleBulkDivisionPermissions(group.permissions, 'edit', true)}
-                                  className="text-[10px] font-black px-2 py-1 rounded bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 transition-colors"
-                                  title="منح كامل الصلاحيات مع تفعيل الإشعارات"
-                                >
-                                  إضافة + 🔔
-                                </button>
+                      return (
+                        <div key={group.title} className="bg-slate-50/80 dark:bg-slate-800/40 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/50 shadow-sm flex flex-col">
+
+                          {/* ترويسة الشعبة مع أزرار سريعة */}
+                          <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-200 dark:border-slate-700">
+                            <h4 className="font-black text-indigo-700 dark:text-indigo-400 text-xs sm:text-sm flex items-center gap-2">
+                              <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+                              {group.title}
+                            </h4>
+
+                            <div className="flex items-center gap-1">
                               <button
-                                  type="button"
-                                  onClick={() => handleBulkDivisionPermissions(group.permissions, 'delete', true)}
-                                  className="px-2.5 py-1 text-xs font-black rounded-lg bg-red-600 hover:bg-red-700 !text-white shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 border border-red-500"
-                                  title="منح صلاحية الحذف الكامل لكافة صفحات وسجلات الشعبة"
-                                  style={{ backgroundColor: '#dc2626', color: '#ffffff' }}
-                                >
-                                  <span style={{ color: '#ffffff', fontWeight: 900 }}>حذف</span>
-                                  <span style={{ color: '#ffffff' }}>🗑️</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleBulkDivisionPermissions(group.permissions, 'view', false)}
-                                  className="text-[10px] font-black px-2 py-1 rounded bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/20 transition-colors"
-                                  title="منح عرض فقط"
-                                >
-                                  عرض 👁️
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleBulkDivisionPermissions(group.permissions, 'none', false)}
-                                  className="text-[10px] font-black px-2 py-1 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 transition-colors"
-                                  title="تعطيل الكل"
-                                >
-                                  إلغاء ❌
-                                </button>
-                              </div>
+                                type="button"
+                                onClick={() => handleBulkDivisionPermissions(group.permissions, 'edit', true)}
+                                className="text-[10px] font-black px-2 py-1 rounded bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 transition-colors"
+                                title="منح كامل الصلاحيات مع تفعيل الإشعارات"
+                              >
+                                إضافة + 🔔
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleBulkDivisionPermissions(group.permissions, 'delete', true)}
+                                className="px-2.5 py-1 text-xs font-black rounded-lg bg-red-600 hover:bg-red-700 !text-white shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 border border-red-500"
+                                title="منح صلاحية الحذف الكامل لكافة صفحات وسجلات الشعبة"
+                                style={{ backgroundColor: '#dc2626', color: '#ffffff' }}
+                              >
+                                <span style={{ color: '#ffffff', fontWeight: 900 }}>حذف</span>
+                                <span style={{ color: '#ffffff' }}>🗑️</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleBulkDivisionPermissions(group.permissions, 'view', false)}
+                                className="text-[10px] font-black px-2 py-1 rounded bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/20 transition-colors"
+                                title="منح عرض فقط"
+                              >
+                                عرض 👁️
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleBulkDivisionPermissions(group.permissions, 'none', false)}
+                                className="text-[10px] font-black px-2 py-1 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 transition-colors"
+                                title="تعطيل الكل"
+                              >
+                                إلغاء ❌
+                              </button>
                             </div>
+                          </div>
 
-                            {/* قائمة الصفحات والسجلات */}
-                            <div className="flex flex-col gap-2 flex-1">
-                              {group.permissions.map(p => {
-                                if ((p as any).isHeader) {
-                                  return (
-                                    <div key={p.key} className="mt-2 mb-1 p-2 rounded-xl bg-slate-100/60 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 flex items-center gap-2">
-                                      <Briefcase className="w-3.5 h-3.5 text-amber-500" />
-                                      <span className="text-xs font-black text-slate-700 dark:text-slate-300">{p.shortLabel}</span>
-                                    </div>
-                                  );
-                                }
-
-                                const curLevel = userPermissions[p.key] || 'none';
-                                const hasAccess = curLevel !== 'none';
-                                const notifActive = Boolean(userNotifications[p.key]);
-
+                          {/* قائمة الصفحات والسجلات */}
+                          <div className="flex flex-col gap-2 flex-1">
+                            {group.permissions.map(p => {
+                              if ((p as any).isHeader) {
                                 return (
-                                  <div 
-                                    key={p.key} 
-                                    className={`flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900/60 border transition-colors ${
-                                      hasAccess 
-                                        ? 'border-indigo-300 dark:border-indigo-600/60 shadow-sm' 
-                                        : 'border-slate-200/60 dark:border-slate-700/50'
+                                  <div key={p.key} className="mt-2 mb-1 p-2 rounded-xl bg-slate-100/60 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 flex items-center gap-2">
+                                    <Briefcase className="w-3.5 h-3.5 text-amber-500" />
+                                    <span className="text-xs font-black text-slate-700 dark:text-slate-300">{p.shortLabel}</span>
+                                  </div>
+                                );
+                              }
+
+                              const curLevel = userPermissions[p.key] || 'none';
+                              const hasAccess = curLevel !== 'none';
+                              const notifActive = Boolean(userNotifications[p.key]);
+
+                              return (
+                                <div
+                                  key={p.key}
+                                  className={`flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900/60 border transition-colors ${hasAccess
+                                    ? 'border-indigo-300 dark:border-indigo-600/60 shadow-sm'
+                                    : 'border-slate-200/60 dark:border-slate-700/50'
                                     } ${(p as any).indent === 1 ? 'mr-2 border-r-2 border-r-indigo-500/40' : (p as any).indent === 2 ? 'mr-4 border-r-2 border-r-teal-500/40' : ''}`}
-                                  >
-                                    <div className="min-w-0 flex-1 flex items-center gap-2">
-                                      {(p as any).icon && <span className="text-slate-500 dark:text-slate-400 shrink-0">{(p as any).icon}</span>}
-                                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate" title={p.label}>
-                                        {p.shortLabel}
-                                      </span>
-                                    </div>
+                                >
+                                  <div className="min-w-0 flex-1 flex items-center gap-2">
+                                    {(p as any).icon && <span className="text-slate-500 dark:text-slate-400 shrink-0">{(p as any).icon}</span>}
+                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate" title={p.label}>
+                                      {p.shortLabel}
+                                    </span>
+                                  </div>
 
-                                    {/* مستوى الوصول + زر الإشعار المستقل */}
-                                    <div className="flex items-center gap-1.5 shrink-0">
-                                      <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
-                                        <button
-                                          type="button"
-                                          onClick={() => handlePermissionChange(p.key, 'none')}
-                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                            curLevel === 'none'
-                                              ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
-                                              : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                          }`}
-                                        >
-                                          لا يوجد
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handlePermissionChange(p.key, 'view')}
-                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                            curLevel === 'view'
-                                              ? 'bg-blue-600 text-white shadow-sm'
-                                              : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                          }`}
-                                        >
-                                          عرض
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handlePermissionChange(p.key, 'edit')}
-                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                            curLevel === 'edit'
-                                              ? 'bg-amber-600 text-white shadow-sm'
-                                              : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                          }`}
-                                          title="إضافة وتعديل بيانات (بدون حذف)"
-                                        >
-                                          تعديل
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handlePermissionChange(p.key, 'delete')}
-                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                            curLevel === 'delete'
-                                              ? 'bg-rose-600 text-white shadow-sm'
-                                              : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                          }`}
-                                          title="صلاحية الحذف وإلغاء الأوامر والقيود"
-                                        >
-                                          حذف 🗑️
-                                        </button>
-                                      </div>
-
-                                      {/* زر الإشعارات المستقل: 🔔 */}
+                                  {/* مستوى الوصول + زر الإشعار المستقل */}
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
                                       <button
                                         type="button"
-                                        disabled={!hasAccess}
-                                        onClick={() => handleNotificationToggle(p.key)}
-                                        title={
-                                          !hasAccess
-                                            ? 'الإشعارات معطلة لعدم وجود صلاحية وصول'
-                                            : notifActive
-                                            ? 'الإشعارات مفعلة لهذه الصفحة (انقر للإيقاف)'
-                                            : 'الإشعارات متوقفة (انقر للتفعيل)'
-                                        }
-                                        className={`px-2 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 border transition-all ${
-                                          !hasAccess
-                                            ? 'opacity-30 cursor-not-allowed bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
-                                            : notifActive
-                                            ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/50 shadow-sm ring-1 ring-amber-400/50'
-                                            : 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 border-slate-200 dark:border-slate-700'
-                                        }`}
+                                        onClick={() => handlePermissionChange(p.key, 'none')}
+                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'none'
+                                          ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
+                                          : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                                          }`}
                                       >
-                                        {notifActive ? <Bell className="w-3 h-3 text-amber-500 fill-amber-500" /> : <BellOff className="w-3 h-3" />}
-                                        <span className="hidden sm:inline">{notifActive ? 'إشعار' : 'إيقاف'}</span>
+                                        لا يوجد
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePermissionChange(p.key, 'view')}
+                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'view'
+                                          ? 'bg-blue-600 text-white shadow-sm'
+                                          : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                                          }`}
+                                      >
+                                        عرض
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePermissionChange(p.key, 'edit')}
+                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'edit'
+                                          ? 'bg-amber-600 text-white shadow-sm'
+                                          : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                                          }`}
+                                        title="إضافة وتعديل بيانات (بدون حذف)"
+                                      >
+                                        تعديل
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePermissionChange(p.key, 'delete')}
+                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'delete'
+                                          ? 'bg-rose-600 text-white shadow-sm'
+                                          : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                                          }`}
+                                        title="صلاحية الحذف وإلغاء الأوامر والقيود"
+                                      >
+                                        حذف 🗑️
                                       </button>
                                     </div>
 
+                                    {/* زر الإشعارات المستقل: 🔔 */}
+                                    <button
+                                      type="button"
+                                      disabled={!hasAccess}
+                                      onClick={() => handleNotificationToggle(p.key)}
+                                      title={
+                                        !hasAccess
+                                          ? 'الإشعارات معطلة لعدم وجود صلاحية وصول'
+                                          : notifActive
+                                            ? 'الإشعارات مفعلة لهذه الصفحة (انقر للإيقاف)'
+                                            : 'الإشعارات متوقفة (انقر للتفعيل)'
+                                      }
+                                      className={`px-2 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 border transition-all ${!hasAccess
+                                        ? 'opacity-30 cursor-not-allowed bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
+                                        : notifActive
+                                          ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/50 shadow-sm ring-1 ring-amber-400/50'
+                                          : 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 border-slate-200 dark:border-slate-700'
+                                        }`}
+                                    >
+                                      {notifActive ? <Bell className="w-3 h-3 text-amber-500 fill-amber-500" /> : <BellOff className="w-3 h-3" />}
+                                      <span className="hidden sm:inline">{notifActive ? 'إشعار' : 'إيقاف'}</span>
+                                    </button>
                                   </div>
-                                );
-                              })}
-                            </div>
+
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })}
+                        </div>
+                      );
+                    })}
 
-                      {/* صلاحيات إضافية أو موروثة مسجلة للمستخدم */}
-                      {(() => {
-                        const extraPermKeys = Object.keys(userPermissions).filter(k => 
-                          !ALL_PERMISSIONS.some(p => p.key === k) && 
-                          !DETAILED_REPORTS_LIST.some(r => r.key === k)
-                        );
-                        if (extraPermKeys.length === 0) return null;
+                    {/* صلاحيات إضافية أو موروثة مسجلة للمستخدم */}
+                    {(() => {
+                      const extraPermKeys = Object.keys(userPermissions).filter(k =>
+                        !ALL_PERMISSIONS.some(p => p.key === k) &&
+                        !DETAILED_REPORTS_LIST.some(r => r.key === k)
+                      );
+                      if (extraPermKeys.length === 0) return null;
 
-                        return (
-                          <div className="col-span-1 lg:col-span-2 bg-rose-50/60 dark:bg-rose-950/20 border-2 border-dashed border-rose-300 dark:border-rose-800/60 rounded-2xl p-4 shadow-sm">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-2 border-b border-rose-200 dark:border-rose-900/60">
-                              <div>
-                                <h4 className="font-black text-rose-700 dark:text-rose-400 text-xs sm:text-sm flex items-center gap-2">
-                                  <ShieldAlert className="w-4 h-4 text-rose-500" />
-                                  <span>صلاحيات إضافية أو موروثة مسجلة لهذا الحساب ({extraPermKeys.length})</span>
-                                </h4>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                  هذه الصلاحيات مسجلة سابقاً في قاعدة البيانات. يمكنك إلغاؤها أو إزالتها كلياً لتفادي بقائها مقفولة على المستخدم.
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  extraPermKeys.forEach(k => handlePermissionChange(k, 'none'));
-                                }}
-                                className="text-[11px] font-black px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white shadow-sm transition-colors flex items-center gap-1.5 self-start sm:self-auto"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                <span>إلغاء وحذف كافة الصلاحيات الإضافية ❌</span>
-                              </button>
+                      return (
+                        <div className="col-span-1 lg:col-span-2 bg-rose-50/60 dark:bg-rose-950/20 border-2 border-dashed border-rose-300 dark:border-rose-800/60 rounded-2xl p-4 shadow-sm">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-2 border-b border-rose-200 dark:border-rose-900/60">
+                            <div>
+                              <h4 className="font-black text-rose-700 dark:text-rose-400 text-xs sm:text-sm flex items-center gap-2">
+                                <ShieldAlert className="w-4 h-4 text-rose-500" />
+                                <span>صلاحيات إضافية أو موروثة مسجلة لهذا الحساب ({extraPermKeys.length})</span>
+                              </h4>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                هذه الصلاحيات مسجلة سابقاً في قاعدة البيانات. يمكنك إلغاؤها أو إزالتها كلياً لتفادي بقائها مقفولة على المستخدم.
+                              </p>
                             </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                extraPermKeys.forEach(k => handlePermissionChange(k, 'none'));
+                              }}
+                              className="text-[11px] font-black px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white shadow-sm transition-colors flex items-center gap-1.5 self-start sm:self-auto"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>إلغاء وحذف كافة الصلاحيات الإضافية ❌</span>
+                            </button>
+                          </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                              {extraPermKeys.map(k => {
-                                const curLevel = userPermissions[k] || 'none';
-                                const title = LEGACY_PERM_TITLES[k] || k;
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            {extraPermKeys.map(k => {
+                              const curLevel = userPermissions[k] || 'none';
+                              const title = LEGACY_PERM_TITLES[k] || k;
 
-                                return (
-                                  <div key={k} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900/60 border border-rose-200 dark:border-rose-900/40">
-                                    <div className="min-w-0 flex-1">
-                                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate block" title={title}>
-                                        {title}
-                                      </span>
-                                      <span className="text-[10px] text-slate-400 font-mono">{k}</span>
-                                    </div>
+                              return (
+                                <div key={k} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900/60 border border-rose-200 dark:border-rose-900/40">
+                                  <div className="min-w-0 flex-1">
+                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate block" title={title}>
+                                      {title}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400 font-mono">{k}</span>
+                                  </div>
 
-                                    <div className="flex items-center gap-1.5 shrink-0">
-                                      <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
-                                        <button
-                                          type="button"
-                                          onClick={() => handlePermissionChange(k, 'none')}
-                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                            curLevel === 'none'
-                                              ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
-                                              : 'text-slate-400 hover:text-slate-600'
-                                          }`}
-                                        >
-                                          لا يوجد
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handlePermissionChange(k, 'view')}
-                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                            curLevel === 'view'
-                                              ? 'bg-blue-600 text-white shadow-sm'
-                                              : 'text-slate-400 hover:text-slate-600'
-                                          }`}
-                                        >
-                                          عرض
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handlePermissionChange(k, 'edit')}
-                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                            curLevel === 'edit'
-                                              ? 'bg-amber-600 text-white shadow-sm'
-                                              : 'text-slate-400 hover:text-slate-600'
-                                          }`}
-                                          title="إضافة وتعديل موقف (بدون حذف)"
-                                        >
-                                          تعديل
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handlePermissionChange(k, 'delete')}
-                                          className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                            curLevel === 'delete'
-                                              ? 'bg-rose-600 text-white shadow-sm'
-                                              : 'text-slate-400 hover:text-slate-600'
-                                          }`}
-                                          title="صلاحية الحذف وإلغاء الموقف"
-                                        >
-                                          حذف 🗑️
-                                        </button>
-                                      </div>
-
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
                                       <button
                                         type="button"
                                         onClick={() => handlePermissionChange(k, 'none')}
-                                        className="p-1.5 rounded-lg hover:bg-rose-500/10 text-slate-400 hover:text-rose-600 transition-colors"
-                                        title="إلغاء وحذف من هذا الحساب"
+                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'none'
+                                          ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
+                                          : 'text-slate-400 hover:text-slate-600'
+                                          }`}
                                       >
-                                        <Trash2 className="w-3.5 h-3.5" />
+                                        لا يوجد
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePermissionChange(k, 'view')}
+                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'view'
+                                          ? 'bg-blue-600 text-white shadow-sm'
+                                          : 'text-slate-400 hover:text-slate-600'
+                                          }`}
+                                      >
+                                        عرض
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePermissionChange(k, 'edit')}
+                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'edit'
+                                          ? 'bg-amber-600 text-white shadow-sm'
+                                          : 'text-slate-400 hover:text-slate-600'
+                                          }`}
+                                        title="إضافة وتعديل موقف (بدون حذف)"
+                                      >
+                                        تعديل
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePermissionChange(k, 'delete')}
+                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'delete'
+                                          ? 'bg-rose-600 text-white shadow-sm'
+                                          : 'text-slate-400 hover:text-slate-600'
+                                          }`}
+                                        title="صلاحية الحذف وإلغاء الموقف"
+                                      >
+                                        حذف 🗑️
                                       </button>
                                     </div>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePermissionChange(k, 'none')}
+                                      className="p-1.5 rounded-lg hover:bg-rose-500/10 text-slate-400 hover:text-rose-600 transition-colors"
+                                      title="إلغاء وحذف من هذا الحساب"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
                                   </div>
-                                );
-                              })}
-                            </div>
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })()}
-                    </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
 
                 {/* ===== التبويب الثالث: صلاحيات المواقف الشهرية والتقارير المخصصة ===== */}
                 <div className={modalTab === 'reports_perms' ? 'space-y-6 animate-in fade-in duration-200' : 'hidden'}>
-                    <div className="p-4 rounded-2xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60">
-                      <div className="flex items-center gap-2">
-                        <FileSpreadsheet className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                        <h4 className="text-sm font-black text-slate-800 dark:text-white">
-                          المواقف الشهرية والتقارير المخصصة للجهات الخارجية والفروع
-                        </h4>
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        خصص التقارير والمواقف المحددة للمستخدم الخارجي (مع مستوى الصلاحية وزر الإشعار لكل موقف)، دون انقطاع النصوص أو تمرير عشوائي.
-                      </p>
+                  <div className="p-4 rounded-2xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60">
+                    <div className="flex items-center gap-2">
+                      <FileSpreadsheet className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                      <h4 className="text-sm font-black text-slate-800 dark:text-white">
+                        المواقف الشهرية والتقارير المخصصة للجهات الخارجية والفروع
+                      </h4>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      خصص التقارير والمواقف المحددة للمستخدم الخارجي (مع مستوى الصلاحية وزر الإشعار لكل موقف)، دون انقطاع النصوص أو تمرير عشوائي.
+                    </p>
+                  </div>
+
+                  {/* الموقف الرئيسي المخصص */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                        الموقف الرئيسي المخصص للحساب:
+                      </label>
+                      <select
+                        value={assignedReportKey}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAssignedReportKey(val);
+                          if (val !== 'none') {
+                            handlePermissionChange(val, reportAccessLevel);
+                          }
+                        }}
+                        className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      >
+                        {ASSIGNED_REPORT_OPTIONS.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
                     </div>
 
-                    {/* الموقف الرئيسي المخصص */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
-                      <div className="sm:col-span-2">
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                          الموقف الرئيسي المخصص للحساب:
-                        </label>
-                        <select
-                          value={assignedReportKey}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setAssignedReportKey(val);
-                            if (val !== 'none') {
-                              handlePermissionChange(val, reportAccessLevel);
-                            }
-                          }}
-                          className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                        >
-                          {ASSIGNED_REPORT_OPTIONS.map(opt => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                          مستوى الوصول الافتراضي
-                        </label>
-                        <select
-                          value={reportAccessLevel}
-                          onChange={(e) => {
-                            const lvl = e.target.value as 'edit' | 'view';
-                            setReportAccessLevel(lvl);
-                            if (assignedReportKey !== 'none') {
-                              handlePermissionChange(assignedReportKey, lvl);
-                            }
-                          }}
-                          className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                        >
-                          <option value="edit">تعديل وإضافة (بدون حذف)</option>
-                            <option value="delete">حذف وإلغاء (شامل)</option>
-                          <option value="view">عرض واطلاع فقط</option>
-                        </select>
-                      </div>
+                    <div>
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                        مستوى الوصول الافتراضي
+                      </label>
+                      <select
+                        value={reportAccessLevel}
+                        onChange={(e) => {
+                          const lvl = e.target.value as 'edit' | 'view';
+                          setReportAccessLevel(lvl);
+                          if (assignedReportKey !== 'none') {
+                            handlePermissionChange(assignedReportKey, lvl);
+                          }
+                        }}
+                        className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                      >
+                        <option value="edit">تعديل وإضافة (بدون حذف)</option>
+                        <option value="delete">حذف وإلغاء (شامل)</option>
+                        <option value="view">عرض واطلاع فقط</option>
+                      </select>
                     </div>
+                  </div>
 
-                    {/* شبكة بطاقات المواقف الشهرية الواضحة دون انقطاع نصوص */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                      {DETAILED_REPORTS_LIST.map(rep => {
-                        const curLevel = userPermissions[rep.key] || (assignedReportKey === rep.key ? reportAccessLevel : 'none');
-                        const hasAccess = curLevel !== 'none';
-                        const notifActive = Boolean(userNotifications[rep.key]);
+                  {/* شبكة بطاقات المواقف الشهرية الواضحة دون انقطاع نصوص */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {DETAILED_REPORTS_LIST.map(rep => {
+                      const curLevel = userPermissions[rep.key] || (assignedReportKey === rep.key ? reportAccessLevel : 'none');
+                      const hasAccess = curLevel !== 'none';
+                      const notifActive = Boolean(userNotifications[rep.key]);
 
-                        return (
-                          <div
-                            key={rep.key}
-                            className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
-                              hasAccess
-                                ? 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-400/60 dark:border-indigo-600/60 shadow-md ring-1 ring-indigo-400/30'
-                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                      return (
+                        <div
+                          key={rep.key}
+                          className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${hasAccess
+                            ? 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-400/60 dark:border-indigo-600/60 shadow-md ring-1 ring-indigo-400/30'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300'
                             }`}
-                          >
-                            <div>
-                              <div className="flex items-center justify-between gap-2 mb-1.5">
-                                <div className="flex items-center gap-2">
-                                  {rep.icon}
-                                  <h5 className="text-xs sm:text-sm font-black text-slate-800 dark:text-white break-words">
-                                    {rep.title}
-                                  </h5>
-                                </div>
-                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                                  {rep.category}
-                                </span>
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <div className="flex items-center gap-2">
+                                {rep.icon}
+                                <h5 className="text-xs sm:text-sm font-black text-slate-800 dark:text-white break-words">
+                                  {rep.title}
+                                </h5>
                               </div>
-                              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-relaxed break-words">
-                                {rep.desc}
-                              </p>
+                              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                {rep.category}
+                              </span>
                             </div>
+                            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-relaxed break-words">
+                              {rep.desc}
+                            </p>
+                          </div>
 
-                            {/* أزرار الصلاحية والإشعارات للموقف */}
-                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-                              <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
-                                <button
-                                  type="button"
-                                  onClick={() => handlePermissionChange(rep.key, 'none')}
-                                  className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                    curLevel === 'none'
-                                      ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
-                                      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                  }`}
-                                >
-                                  لا يوجد
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handlePermissionChange(rep.key, 'view')}
-                                  className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                    curLevel === 'view'
-                                      ? 'bg-blue-600 text-white shadow-sm'
-                                      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                  }`}
-                                >
-                                  عرض
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handlePermissionChange(rep.key, 'edit')}
-                                  className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                    curLevel === 'edit'
-                                      ? 'bg-amber-600 text-white shadow-sm'
-                                      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                  }`}
-                                  title="إضافة وتعديل بيانات ومواقف (بدون حذف)"
-                                >
-                                  تعديل
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handlePermissionChange(rep.key, 'delete')}
-                                  className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${
-                                    curLevel === 'delete'
-                                      ? 'bg-rose-600 text-white shadow-sm'
-                                      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                  }`}
-                                  title="صلاحية الحذف الكامل للموقف وإلغاء السجلات"
-                                >
-                                  حذف 🗑️
-                                </button>
-                              </div>
-
+                          {/* أزرار الصلاحية والإشعارات للموقف */}
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                            <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
                               <button
                                 type="button"
-                                disabled={!hasAccess}
-                                onClick={() => handleNotificationToggle(rep.key)}
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black flex items-center gap-1.5 border transition-all ${
-                                  !hasAccess
-                                    ? 'opacity-30 cursor-not-allowed bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
-                                    : notifActive
-                                    ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/50 shadow-sm ring-1 ring-amber-400/50'
-                                    : 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 border-slate-200 dark:border-slate-700'
-                                }`}
+                                onClick={() => handlePermissionChange(rep.key, 'none')}
+                                className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'none'
+                                  ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
+                                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                                  }`}
                               >
-                                {notifActive ? <Bell className="w-3.5 h-3.5 text-amber-500 fill-amber-500" /> : <BellOff className="w-3.5 h-3.5" />}
-                                <span>{notifActive ? 'إشعار مفعل' : 'إشعار معطل'}</span>
+                                لا يوجد
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handlePermissionChange(rep.key, 'view')}
+                                className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'view'
+                                  ? 'bg-blue-600 text-white shadow-sm'
+                                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                                  }`}
+                              >
+                                عرض
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handlePermissionChange(rep.key, 'edit')}
+                                className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'edit'
+                                  ? 'bg-amber-600 text-white shadow-sm'
+                                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                                  }`}
+                                title="إضافة وتعديل بيانات ومواقف (بدون حذف)"
+                              >
+                                تعديل
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handlePermissionChange(rep.key, 'delete')}
+                                className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'delete'
+                                  ? 'bg-rose-600 text-white shadow-sm'
+                                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                                  }`}
+                                title="صلاحية الحذف الكامل للموقف وإلغاء السجلات"
+                              >
+                                حذف 🗑️
                               </button>
                             </div>
+
+                            <button
+                              type="button"
+                              disabled={!hasAccess}
+                              onClick={() => handleNotificationToggle(rep.key)}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-black flex items-center gap-1.5 border transition-all ${!hasAccess
+                                ? 'opacity-30 cursor-not-allowed bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
+                                : notifActive
+                                  ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/50 shadow-sm ring-1 ring-amber-400/50'
+                                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 border-slate-200 dark:border-slate-700'
+                                }`}
+                            >
+                              {notifActive ? <Bell className="w-3.5 h-3.5 text-amber-500 fill-amber-500" /> : <BellOff className="w-3.5 h-3.5" />}
+                              <span>{notifActive ? 'إشعار مفعل' : 'إشعار معطل'}</span>
+                            </button>
                           </div>
-                        );
-                      })}
-                    </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
               </div>
@@ -3783,16 +3783,16 @@ function UsersContent() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <button 
-                    type="button" 
-                    onClick={() => { setShowModal(false); setEditingUser(null); }} 
+                  <button
+                    type="button"
+                    onClick={() => { setShowModal(false); setEditingUser(null); }}
                     className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition-colors"
                   >
                     إلغاء
                   </button>
-                  <button 
-                    type="submit" 
-                    disabled={saving} 
+                  <button
+                    type="submit"
+                    disabled={saving}
                     className="px-7 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black disabled:opacity-50 shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2"
                   >
                     {saving && <div className="w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />}
@@ -3826,8 +3826,8 @@ function UsersContent() {
                   </p>
                 </div>
               </div>
-              <button 
-                onClick={() => setViewingPermsUser(null)} 
+              <button
+                onClick={() => setViewingPermsUser(null)}
                 className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -3901,11 +3901,10 @@ function UsersContent() {
                               )}
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-black ${
-                                level === 'edit'
-                                  ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30'
-                                  : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30'
-                              }`}>
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-black ${level === 'edit'
+                                ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30'
+                                : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30'
+                                }`}>
                                 {level === 'delete' ? 'حذف شامل 🗑️' : level === 'edit' ? 'تعديل وإضافة' : level === 'view' ? 'عرض فقط' : 'لا يوجد'}
                               </span>
                               {hasNotif ? (
@@ -3943,7 +3942,7 @@ function UsersContent() {
       {mounted && showLogsModal && viewingLogsUser && createPortal(
         <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6" dir="rtl">
           <div className="w-full max-w-5xl max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2rem] shadow-2xl flex flex-col animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
-            
+
             {/* Header */}
             <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 backdrop-blur-md shrink-0">
               <div className="flex items-center gap-3">
@@ -3955,11 +3954,10 @@ function UsersContent() {
                     <h3 className="text-lg font-black text-slate-900 dark:text-white">
                       سجل العمليات والحركات: {viewingLogsUser.name}
                     </h3>
-                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
-                      viewingLogsUser.accountType === 'external'
-                        ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
-                        : 'bg-indigo-500/10 text-indigo-600 border-indigo-500/30'
-                    }`}>
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${viewingLogsUser.accountType === 'external'
+                      ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
+                      : 'bg-indigo-500/10 text-indigo-600 border-indigo-500/30'
+                      }`}>
                       {viewingLogsUser.accountType === 'external' ? 'جهة خارجية' : 'كادر القسم'}
                     </span>
                   </div>
@@ -4055,44 +4053,40 @@ function UsersContent() {
                 <button
                   type="button"
                   onClick={() => setLogsTimeFilter('today')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
-                    logsTimeFilter === 'today'
-                      ? 'bg-teal-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${logsTimeFilter === 'today'
+                    ? 'bg-teal-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
+                    }`}
                 >
                   اليوم (الافتراضي) ({todayUserLogsCount})
                 </button>
                 <button
                   type="button"
                   onClick={() => setLogsTimeFilter('3days')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
-                    logsTimeFilter === '3days'
-                      ? 'bg-teal-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${logsTimeFilter === '3days'
+                    ? 'bg-teal-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
+                    }`}
                 >
                   آخر 3 أيام
                 </button>
                 <button
                   type="button"
                   onClick={() => setLogsTimeFilter('7days')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
-                    logsTimeFilter === '7days'
-                      ? 'bg-teal-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${logsTimeFilter === '7days'
+                    ? 'bg-teal-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
+                    }`}
                 >
                   آخر أسبوع
                 </button>
                 <button
                   type="button"
                   onClick={() => setLogsTimeFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
-                    logsTimeFilter === 'all'
-                      ? 'bg-teal-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${logsTimeFilter === 'all'
+                    ? 'bg-teal-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-teal-500'
+                    }`}
                 >
                   كافة الفترات ({userLogs.length})
                 </button>
@@ -4114,7 +4108,7 @@ function UsersContent() {
                   <div>
                     <h4 className="text-sm font-black text-slate-700 dark:text-slate-300">لا توجد عمليات مسجلة</h4>
                     <p className="text-xs text-slate-500 mt-1">
-                      {logsTimeFilter === 'today' 
+                      {logsTimeFilter === 'today'
                         ? 'لم يقم هذا المستخدم بأي عمليات مسجلة اليوم.'
                         : 'لا تتوفر أي سجلات مطابقة للبحث أو التصفية الحالية.'}
                     </p>
@@ -4220,13 +4214,13 @@ function UsersContent() {
             />
             <div className="flex justify-end gap-2">
               <button onClick={() => setConfirmResetUser(null)} className="px-4 py-2 rounded-xl text-xs font-black bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">إلغاء</button>
-              <button 
+              <button
                 onClick={async () => {
                   try {
                     let token = '';
                     try {
                       token = await auth.currentUser?.getIdToken() || '';
-                    } catch (_) {}
+                    } catch (_) { }
                     const res = await fetch('/api/admin/users', {
                       method: 'POST',
                       headers: {
@@ -4263,7 +4257,7 @@ function UsersContent() {
                   } catch (e: any) {
                     showToast(e.message, 'error');
                   }
-                }} 
+                }}
                 className="px-5 py-2 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30"
               >
                 تحديث كلمة المرور
@@ -4278,7 +4272,7 @@ function UsersContent() {
       {mounted && showCommissionsManager && createPortal(
         <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-3" dir="rtl">
           <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            
+
             {/* Header */}
             <div className="p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
@@ -4424,11 +4418,10 @@ function UsersContent() {
                   return (
                     <div
                       key={`comm-${originalIdx}-${name}`}
-                      className={`flex items-center justify-between gap-2 p-3 rounded-2xl border transition-all ${
-                        isSelected 
-                          ? 'bg-amber-500/10 border-amber-500/40 text-amber-950 dark:text-amber-200 shadow-sm'
-                          : 'bg-white dark:bg-slate-800/70 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                      }`}
+                      className={`flex items-center justify-between gap-2 p-3 rounded-2xl border transition-all ${isSelected
+                        ? 'bg-amber-500/10 border-amber-500/40 text-amber-950 dark:text-amber-200 shadow-sm'
+                        : 'bg-white dark:bg-slate-800/70 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                        }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px] font-black flex items-center justify-center shrink-0">
@@ -4535,11 +4528,10 @@ function UsersContent() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className={`fixed bottom-6 left-6 z-[10000] px-5 py-3 rounded-2xl text-xs font-black shadow-2xl flex items-center gap-2 border animate-in slide-in-from-bottom duration-300 ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500 text-white border-emerald-400 shadow-emerald-500/30' 
-            : 'bg-rose-500 text-white border-rose-400 shadow-rose-500/30'
-        }`}>
+        <div className={`fixed bottom-6 left-6 z-[10000] px-5 py-3 rounded-2xl text-xs font-black shadow-2xl flex items-center gap-2 border animate-in slide-in-from-bottom duration-300 ${toast.type === 'success'
+          ? 'bg-emerald-500 text-white border-emerald-400 shadow-emerald-500/30'
+          : 'bg-rose-500 text-white border-rose-400 shadow-rose-500/30'
+          }`}>
           {toast.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
           <span>{toast.text}</span>
         </div>

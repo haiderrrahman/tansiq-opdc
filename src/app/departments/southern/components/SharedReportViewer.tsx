@@ -5,17 +5,17 @@ import { db, storage } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc, getDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { AlertCircle, AlertTriangle, ArrowRight, ArrowUpRight, ArrowDownRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge, MessageSquareCode, ChevronRight, ChevronLeft, SlidersHorizontal, ZoomIn, ZoomOut, LayoutGrid, Table, Check } from 'lucide-react';
-import { 
-  DIVISION_LABELS, type BranchReportConfig, type ReportField, 
+import {
+  DIVISION_LABELS, type BranchReportConfig, type ReportField,
   getBimonthlyPeriod, getPrevBimonthly, getNextBimonthly, getBimonthlyOptionsForYear,
   normalizeMonthKey, extractRowMonth, extractRowWeek, matchesReportPeriod,
   getReportRowValue, isPercentageField, getCandidateCollectionNames
 } from '@/lib/branchReports';
-import { 
-  getBaselineDocsForReport, 
-  getPermanentStoredDocs, 
-  savePermanentRecord, 
-  removePermanentRecord, 
+import {
+  getBaselineDocsForReport,
+  getPermanentStoredDocs,
+  savePermanentRecord,
+  removePermanentRecord,
   syncBaselineToFirestoreBackground,
   isUnenteredMonth,
   isSyntheticDoc
@@ -52,23 +52,10 @@ export const getPayloadSubject = (p: any): string => {
     p.projectName ||
     p.stationName ||
     p.orderNumber ||
-    p.adminOrder ||
     p.committeeName ||
     p.tankerType ||
-    p.companyName ||
-    p.employeeName ||
-    p.staffName ||
-    p.siteName ||
-    p.incidentLocation ||
-    p.protestLocation ||
-    p.entityType ||
-    p.govEntity ||
-    p.privateEntity ||
-    p.pipelineName ||
-    (p.seq !== undefined && p.seq !== null && p.seq !== '' ? `seq_${p.seq}` : '') ||
     p.department ||
     p.title ||
-    p.subject ||
     ''
   ).trim();
 };
@@ -82,16 +69,14 @@ export const getRowSubjectKey = (r: any): string => {
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
     .replace(/\s+/g, '_');
-  const seqSuffix = (r.seq !== undefined && r.seq !== null && r.seq !== '') ? `_seq_${r.seq}` : '';
-  return `${b}___${p || 'item'}${seqSuffix}`;
+  return `${b}___${p}`;
 };
 
 export const makeDeterministicDocId = (
   reportKey: string,
   periodKey: string,
   branch: string,
-  subject: string,
-  rowIndex?: number
+  subject: string
 ) => {
   const cleanKey = String(reportKey || 'rep').replace(/[^a-zA-Z0-9_]/g, '_');
   const cleanPeriod = String(periodKey || '').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -104,14 +89,14 @@ export const makeDeterministicDocId = (
     .replace(/ى/g, 'ي')
     .replace(/[^a-zA-Z0-9_\u0600-\u06FF]/g, '')
     .slice(0, 50);
-  const rowSuffix = rowIndex !== undefined ? `_r${rowIndex + 1}` : '';
-  return `doc_${cleanKey}_${cleanPeriod}_${cleanB}_${cleanSubj || 'item'}${rowSuffix}`;
+  return `doc_${cleanKey}_${cleanPeriod}_${cleanB}_${cleanSubj || 'item'}`;
 };
 
 type Toast = { message: string; type: 'success' | 'error' } | null;
 
 const todayMonth = () => {
   const d = new Date();
+  if (d.getDate() <= 7) d.setMonth(d.getMonth() - 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 const toNumber = (v: any) => Number(String(v ?? 0).replace(/,/g, '').trim()) || 0;
@@ -141,7 +126,7 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
   const columnCount = fields.length + 1;
   const fontSize = columnCount > 18 ? 5.8 : columnCount > 14 ? 6.5 : columnCount > 10 ? 7.5 : 9;
   const colWidthPct = (100 / columnCount).toFixed(2);
-  
+
   let htmlRows = '';
   let globalIndex = 1;
 
@@ -166,9 +151,9 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
         const style = isTotal ? 'background:#e2e8f0;font-weight:900;' : '';
         const isGrandTotal = row.isGrandTotal || row.branch === 'المجموع الكلي للشعب';
         const rowStyle = isGrandTotal ? 'background:#fef3c7;font-weight:900;' : style;
-        
+
         let rowHtml = `<tr style="${rowStyle}"><td>${globalIndex++}</td>`;
-        
+
         const mergeableKeys = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
         fields.forEach((f, fIdx) => {
           if (mergeableKeys.includes(f.name)) {
@@ -179,7 +164,7 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
             rowHtml += `<td>${printEscape(row[f.name] ?? '')}</td>`;
           }
         });
-        
+
         rowHtml += '</tr>';
         htmlRows += rowHtml;
       });
@@ -251,7 +236,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
         }
-      } catch {}
+      } catch { }
     }
     return [];
   });
@@ -259,9 +244,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     let initial = '';
     if (initialMonth && /^\d{4}-\d{2}$/.test(initialMonth)) {
       initial = initialMonth;
-    } else {
-      initial = todayMonth();
+    } else if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(storageMonthKey) || localStorage.getItem('opdc_selected_reports_month');
+        if (saved && /^\d{4}-\d{2}$/.test(saved)) initial = saved;
+      } catch { }
     }
+    if (!initial) initial = todayMonth();
     if (isBimonthly) {
       return getBimonthlyPeriod(initial).periodMonth;
     }
@@ -269,18 +258,6 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   });
   const [selectedWeek, setSelectedWeek] = useState<number | 'all'>(getCurrentWeek());
   const hasUserChangedMonthRef = useRef(false);
-  const [showMoreActions, setShowMoreActions] = useState(false);
-  const moreActionsRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (moreActionsRef.current && !moreActionsRef.current.contains(e.target as Node)) {
-        setShowMoreActions(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
   const hasUserChangedWeekRef = useRef(false);
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) return initialDate;
@@ -323,7 +300,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const attachmentFileRef = useRef<HTMLInputElement>(null);
   const wordFileRef = useRef<HTMLInputElement>(null);
 
-  // حالة نافذة تأكيد واستيراد ملف الإكسل أو الوورد
+  // حالة نافذة تحديد وتأكيد فترة الاستيراد (الشهر والأسبوع)
   const [pendingImport, setPendingImport] = useState<{
     file: File;
     parsed: any;
@@ -333,7 +310,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     detectedWeek: number | null;
     rowsCount: number;
     branches: string[];
-    isWord: boolean;
+    isWord?: boolean;
   } | null>(null);
   const [isImporting, setIsImporting] = useState(false);
 
@@ -351,7 +328,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       try {
         localStorage.setItem(storageMonthKey, finalMonth);
         localStorage.setItem('opdc_selected_reports_month', finalMonth);
-      } catch {}
+      } catch { }
     }
   };
 
@@ -416,44 +393,59 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     }
     return getWeekRange(selectedMonth, Number(selectedWeek) || 1);
   }, [selectedMonth, selectedWeek]);
-  const periodLabel = isDaily 
-    ? `يوم ${selectedDate}` 
-    : (isWeekly 
-        ? (selectedMonth === 'all' 
-            ? 'كافة الفترات والأسابيع المسجلة' 
-            : (selectedWeek === 'all' ? `كافة أسابيع شهر ${selectedMonth}` : `${weekRange.label} / ${selectedMonth}`))
-        : (isBimonthly 
-            ? (selectedMonth === 'all' ? 'كافة الدورات المسجلة' : (bimonthlyInfo?.label || `دورة ${selectedMonth}`)) 
-            : (selectedMonth === 'all' ? 'كافة الأشهر والقيود المسجلة' : `شهر ${selectedMonth}`)));
+  const periodLabel = isDaily
+    ? `يوم ${selectedDate}`
+    : (isWeekly
+      ? (selectedMonth === 'all'
+        ? 'كافة الفترات والأسابيع المسجلة'
+        : (selectedWeek === 'all' ? `كافة أسابيع شهر ${selectedMonth}` : `${weekRange.label} / ${selectedMonth}`))
+      : (isBimonthly
+        ? (selectedMonth === 'all' ? 'كافة الدورات المسجلة' : (bimonthlyInfo?.label || `دورة ${selectedMonth}`))
+        : (selectedMonth === 'all' ? 'كافة الأشهر والقيود المسجلة' : `شهر ${selectedMonth}`)));
   const divisionLabel = DIVISION_LABELS[normalizedPrefix] || DIVISION_LABELS[collectionPrefix] || `شعبة ${collectionPrefix}`;
   const officialReportTitle = `شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي / ${divisionLabel} / ${report.title} / ${periodLabel}`;
-  const userAssignedBranch = dbUser?.assignedBranch || (
-    isExternalInquiryUser(dbUser) && dbUser?.workplace && !dbUser?.workplace?.includes('شعبة') && !dbUser?.workplace?.includes('قسم')
-      ? dbUser?.workplace
+  const userAssignedBranch = effectiveUser?.assignedBranch || dbUser?.assignedBranch || (
+    isExternalInquiryUser(effectiveUser || dbUser) && (effectiveUser?.workplace || dbUser?.workplace) && !(effectiveUser?.workplace || dbUser?.workplace)?.includes('شعبة') && !(effectiveUser?.workplace || dbUser?.workplace)?.includes('قسم')
+      ? (effectiveUser?.workplace || dbUser?.workplace)
       : ''
   );
   const cleanUserBranch = userAssignedBranch ? String(userAssignedBranch).replace(/^فرع\s+/, '').trim() : '';
+  const effectiveRole = effectiveUser?.role || dbUser?.role || '';
+  const effectivePerms = effectiveUser?.permissions || dbUser?.permissions || {};
   const isPrivilegedUser = Boolean(
-    dbUser?.role === 'admin' ||
-    dbUser?.role === 'department_manager' ||
-    dbUser?.role === 'deputy_manager_1' ||
-    dbUser?.role === 'deputy_manager_2' ||
-    dbUser?.role === 'director' ||
-    dbUser?.role === 'branch_manager' ||
-    dbUser?.role === 'deputy_branch_manager' ||
-    dbUser?.role === 'unit_manager' ||
-    isProgrammerRole(dbUser) ||
-    isTopDepartmentLeadership(dbUser) ||
-    isSupervisoryRole(dbUser?.role)
+    effectiveRole === 'admin' ||
+    effectiveRole === 'department_manager' ||
+    effectiveRole === 'deputy_manager_1' ||
+    effectiveRole === 'deputy_manager_2' ||
+    effectiveRole === 'director' ||
+    effectiveRole === 'branch_manager' ||
+    effectiveRole === 'deputy_branch_manager' ||
+    effectiveRole === 'unit_manager' ||
+    isProgrammerRole(effectiveUser || dbUser) ||
+    isTopDepartmentLeadership(effectiveUser || dbUser) ||
+    isSupervisoryRole(effectiveRole)
   );
   const isRestrictedBranch = Boolean(
-    cleanUserBranch && 
+    cleanUserBranch &&
     !isPrivilegedUser &&
-    (dbUser?.accountType === 'external' || dbUser?.isExternalEntity === true)
+    (effectiveUser?.accountType === 'external' || effectiveUser?.isExternalEntity === true || dbUser?.accountType === 'external' || dbUser?.isExternalEntity === true)
   );
 
-  const isSupervisory = isSupervisoryRole(dbUser?.role);
-  const canEdit = dbUser?.role === 'admin' || isSupervisory || Boolean(cleanUserBranch) || dbUser?.permissions?.[permissionKey] === 'edit' || dbUser?.permissions?.[`${normalizedPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.[`${collectionPrefix}_follow_up`] === 'edit' || dbUser?.permissions?.['southern_positions'] === 'edit' || dbUser?.permissions?.['middle_euphrates_positions'] === 'edit' || dbUser?.permissions?.['central_positions'] === 'edit' || dbUser?.permissions?.['western_positions'] === 'edit';
+  const isSupervisory = isSupervisoryRole(effectiveRole);
+  const canEdit = isPrivilegedUser ||
+    Boolean(cleanUserBranch) ||
+    effectivePerms[permissionKey] === 'edit' ||
+    effectivePerms[`${normalizedPrefix}_follow_up`] === 'edit' ||
+    effectivePerms[`${collectionPrefix}_follow_up`] === 'edit' ||
+    effectivePerms['southern_positions'] === 'edit' ||
+    effectivePerms['middle_euphrates_positions'] === 'edit' ||
+    effectivePerms['central_positions'] === 'edit' ||
+    effectivePerms['western_positions'] === 'edit' ||
+    effectivePerms['western_stations'] === 'edit' ||
+    effectivePerms['western_products'] === 'edit' ||
+    effectivePerms['western_admin'] === 'edit' ||
+    effectivePerms['western_factories'] === 'edit' ||
+    effectivePerms['western_hse'] === 'edit';
   const fields: ReportField[] = useMemo(() => (report.fields || []).map((field) => {
     if (field.name === 'branch') {
       const options = (isRestrictedBranch && cleanUserBranch) ? [cleanUserBranch] : (DEPARTMENTS || []);
@@ -528,7 +520,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             }
           }
         });
-      } catch {}
+      } catch { }
     }
 
     const updateCombinedDocs = () => {
@@ -584,7 +576,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             const rec = { id: d.id, ...data };
             if (isSyntheticDoc(rec) && isUnenteredMonth(rec)) {
               // حذف أي سجل مصطنع لشهر 10 أو 11 كان قد رفع سابقاً لتنظيف قاعدة البيانات
-              deleteDoc(doc(db, col, d.id)).catch(() => {});
+              deleteDoc(doc(db, col, d.id)).catch(() => { });
               return;
             }
             docs.push(rec);
@@ -602,7 +594,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
               if (typeof window !== 'undefined') {
                 localStorage.setItem(`opdc_shared_raw_${col}`, JSON.stringify(docs));
               }
-            } catch {}
+            } catch { }
           }
         }, (err) => {
           console.warn(`Error fetching report rows from Firestore listener (${col}):`, err);
@@ -639,6 +631,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const availableMonths = useMemo(() => {
     const monthsSet = new Set<string>();
     monthsWithRecords.forEach((item) => monthsSet.add(item.month));
+    // إظهار أحدث 3 أشهر مسجلة فقط لتقليل ازدحام الشهور مع الحفاظ على الشهر الحالي والمختار
+    monthsWithRecords.slice(0, 3).forEach((item) => monthsSet.add(item.month));
     monthsSet.add(selectedMonth);
     monthsSet.add(todayMonth());
     return Array.from(monthsSet).sort().reverse();
@@ -693,6 +687,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       setSelectedMonth('all');
     }
   }, [rawDocs, monthsWithRecords, selectedMonth]);
+  // الالتزام التام بالشهر الحالي والأسبوع الحالي المحدد من المستخدم وعدم القفز للأشهر أو الأسابيع السابقة تلقائياً
 
   // اكتشاف تلقائي وانتقال للأسبوع الذي يحتوي على بيانات عند اختيار شهر أسبوعي
   useEffect(() => {
@@ -888,7 +883,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         const pKey = isDaily ? selectedDate : (isWeekly ? (selectedWeek === 'all' ? `${selectedMonth}-ALL` : makeWeekId(selectedMonth, Number(selectedWeek) || 1)) : selectedMonth);
         localStorage.setItem(`opdc_shared_rows_${collectionName}_${pKey}`, JSON.stringify(rows));
       }
-    } catch {}
+    } catch { }
   }, [rows, isDaily, selectedDate, isWeekly, selectedMonth, selectedWeek, collectionName]);
 
   // حساب عدد الفروع المتوقعة للشعبة أو الموقف
@@ -978,7 +973,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const coveredBranches = Array.from(new Set(rows.map((r: any) => String(r.branch || '').trim()).filter(Boolean))).length;
       let percent = 0;
       if (coveredBranches > 0) {
-        percent = expectedBranchesCount > 0 
+        percent = expectedBranchesCount > 0
           ? Math.min(100, Math.round((coveredBranches / expectedBranchesCount) * 100))
           : 100;
       } else if (rows.length > 0) {
@@ -1066,10 +1061,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         bimonthlyLabel: isBimonthly ? bimonthlyInfo?.label : null,
         fileName: file.name,
         fileType: file.type || (
-          isPdf ? 'application/pdf' : 
-          isWord ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 
-          isExcel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 
-          'application/octet-stream'
+          isPdf ? 'application/pdf' :
+            isWord ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' :
+              isExcel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' :
+                'application/octet-stream'
         ),
         fileSize: file.size,
         fileUrl,
@@ -1151,12 +1146,12 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     const rawM = customMonth || selectedMonth;
     const m = isBimonthly ? getBimonthlyPeriod(rawM).periodMonth : rawM;
     const actualWeek = selectedWeek === 'all' ? 1 : Number(selectedWeek) || 1;
-    const payload: any = { 
-      timestamp: serverTimestamp(), 
-      updatedAt: serverTimestamp(), 
-      periodMonth: m, 
-      month: m, 
-      periodKey: isWeekly ? makeWeekId(m, actualWeek) : m 
+    const payload: any = {
+      timestamp: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      periodMonth: m,
+      month: m,
+      periodKey: isWeekly ? makeWeekId(m, actualWeek) : m
     };
     if (isBimonthly) {
       payload.isBimonthly = true;
@@ -1274,7 +1269,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(list));
         window.dispatchEvent(new CustomEvent('opdc_report_saved', { detail: { collectionName, record: optimisticRecord } }));
       }
-    } catch {}
+    } catch { }
 
     try {
       // استخدام setDoc مع { merge: true } يضمن الحفظ والإضافة دون أي فشل سواء كان السجل جديداً أو معدلاً
@@ -1336,19 +1331,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const branchSuffix = (isRestrictedBranch && cleanUserBranch) ? ` - فرع ${cleanUserBranch}` : '';
-  const handleSavePdf = () => openPdfPrintWindow({ 
-    title: `${officialReportTitle}${branchSuffix}`, 
-    meta: `${divisionLabel}${branchSuffix} — ${periodLabel}`, 
-    fields, 
-    rows 
+  const handleSavePdf = () => openPdfPrintWindow({
+    title: `${officialReportTitle}${branchSuffix}`,
+    meta: `${divisionLabel}${branchSuffix} — ${periodLabel}`,
+    fields,
+    rows
   });
 
   const totals = useMemo(() => {
     const keys = report.totalFields || fields.filter((f) => f.total || f.type === 'number').map((f) => f.name);
-    const validRowsForSum = report.key === 'weekly_quantities' 
-      ? rows.filter(r => !String(r.product || '').includes('مجموع')) 
+    const validRowsForSum = report.key === 'weekly_quantities'
+      ? rows.filter(r => !String(r.product || '').includes('مجموع'))
       : rows;
-      
+
     const uniqueBranchRowsMap = new Map<string, any>();
     validRowsForSum.forEach(r => {
       const b = String(r.branch || '').trim();
@@ -1361,7 +1356,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       const fieldDef = fields.find((f) => f.name === key);
       const isPercent = fieldDef ? isPercentageField(fieldDef) : false;
       const sumRows = (report.key === 'weekly_quantities' && branchLevelFields.includes(key)) ? uniqueBranchRows : validRowsForSum;
-      
+
       if (isPercent) {
         const rowsWithVal = sumRows.filter(r => {
           const v = getReportRowValue(r, fieldDef || { name: key });
@@ -1377,9 +1372,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         };
       }
 
-      return { 
-        key, 
-        label: fieldDef?.label || key, 
+      return {
+        key,
+        label: fieldDef?.label || key,
         value: sumRows.reduce((s, r) => s + toNumber(getReportRowValue(r, fieldDef || { name: key })), 0),
         isPercentage: false
       };
@@ -1511,7 +1506,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         if (report.key === 'weekly_quantities') {
           const prodsOrder = ['بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'مجموع البنزين', 'زيت الغاز', 'نفط أبيض', ' (LPG) غاز سائل '];
           const groupedByBranch = new Map<string, any[]>();
-          
+
           rows.filter(r => !String(r.product || '').includes('مجموع')).forEach(r => {
             const b = String(r.branch || '').trim();
             if (!groupedByBranch.has(b)) groupedByBranch.set(b, []);
@@ -1650,7 +1645,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
       const divName = divisionLabel;
       const periodStr = isWeekly ? (selectedWeek === 'all' ? `${selectedMonth}_كافة_الأسابيع` : makeWeekId(selectedMonth, Number(selectedWeek) || 1)) : selectedMonth;
-      
+
       const fullTitle = `${officialReportTitle}${branchSuffix}`;
       const fullMeta = `${divName}${branchSuffix} | ${periodLabel}`;
 
@@ -1673,461 +1668,518 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const handleSelectExcelForImport = async (file: File) => {
-    if (!canEdit) {
-      showToast('تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف.', 'error');
-      return;
-    }
-    try {
-      const parsed = await readReportWorkbook(file, fields);
-      const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(cleanArabicHeader) : [];
-      if (!parsed.rows || parsed.rows.length === 0) {
-        showToast('ملف Excel فارغ أو لا يحتوي على أسطر صالحة لهذا الموقف', 'error');
+      if (!canEdit) {
+        showToast('تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف.', 'error');
         return;
       }
+      try {
+        const parsed = await readReportWorkbook(file, fields);
+        const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(cleanArabicHeader) : [];
+        if (!parsed.rows || parsed.rows.length === 0) {
+          showToast('ملف Excel فارغ أو لا يحتوي على أسطر صالحة لهذا الموقف', 'error');
+          return;
+        }
 
-      let detectedWeek: number | null = null;
-      if (isWeekly) {
+        // 1. تحديد الشهر والأسبوع المستهدف تلقائياً من الملف إن وجد أو من الواجهة
+        const rawTargetMonth = parsed.detectedMonth || selectedMonth;
+        const targetMonth = isBimonthly ? getBimonthlyPeriod(rawTargetMonth).periodMonth : rawTargetMonth;
+
+        // كشف الأسبوع المستهدف من اسم الملف أو المحتوى إن وجد
+        let detectedWeek: number | null = null;
         const fileAndHeaderStr = `${file.name} ${header.join(' ')}`;
-        if (fileAndHeaderStr.includes('الرابع') || fileAndHeaderStr.includes('الرابعة') || /[-_ ]W4/i.test(file.name) || /الاسبوع\s*4|الأسبوع\s*4/i.test(fileAndHeaderStr)) {
+        if (fileAndHeaderStr.includes('الرابع') || fileAndHeaderStr.includes('الرابعة') || /[-_ ]W4\b/i.test(file.name) || /الاسبوع\s*4|الأسبوع\s*4/i.test(fileAndHeaderStr)) {
           detectedWeek = 4;
-        } else if (fileAndHeaderStr.includes('الثالث') || fileAndHeaderStr.includes('الثالثة') || /[-_ ]W3/i.test(file.name) || /الاسبوع\s*3|الأسبوع\s*3/i.test(fileAndHeaderStr)) {
+        } else if (fileAndHeaderStr.includes('الثالث') || fileAndHeaderStr.includes('الثالثة') || /[-_ ]W3\b/i.test(file.name) || /الاسبوع\s*3|الأسبوع\s*3/i.test(fileAndHeaderStr)) {
           detectedWeek = 3;
-        } else if (fileAndHeaderStr.includes('الثاني') || fileAndHeaderStr.includes('الثانية') || /[-_ ]W2/i.test(file.name) || /الاسبوع\s*2|الأسبوع\s*2/i.test(fileAndHeaderStr)) {
+        } else if (fileAndHeaderStr.includes('الثاني') || fileAndHeaderStr.includes('الثانية') || /[-_ ]W2\b/i.test(file.name) || /الاسبوع\s*2|الأسبوع\s*2/i.test(fileAndHeaderStr)) {
           detectedWeek = 2;
-        } else if (fileAndHeaderStr.includes('الأول') || fileAndHeaderStr.includes('الاول') || fileAndHeaderStr.includes('الأولى') || fileAndHeaderStr.includes('الاولى') || /[-_ ]W1/i.test(file.name) || /الاسبوع\s*1|الأسبوع\s*1/i.test(fileAndHeaderStr)) {
+        } else if (fileAndHeaderStr.includes('الأول') || fileAndHeaderStr.includes('الاول') || fileAndHeaderStr.includes('الأولى') || fileAndHeaderStr.includes('الاولى') || /[-_ ]W1\b/i.test(file.name) || /الاسبوع\s*1|الأسبوع\s*1/i.test(fileAndHeaderStr)) {
           detectedWeek = 1;
         }
-      }
 
-      const initialMonth = (selectedMonth && selectedMonth !== 'all') ? selectedMonth : todayMonth();
-      const initialWeek = detectedWeek || (selectedWeek !== 'all' ? Number(selectedWeek) : getCurrentWeek());
+        const targetWeek = detectedWeek || (selectedWeek === 'all' ? 1 : (Number(selectedWeek) || 1));
+        const initialMonth = parsed.detectedMonth || (selectedMonth !== 'all' ? selectedMonth : todayMonth());
+        const initialWeek = detectedWeek || (selectedWeek !== 'all' ? Number(selectedWeek) : getCurrentWeek());
 
-      const detectedBranches: string[] = [];
-      const branchIdx = header.findIndex(h => h.includes('فرع') || h === 'الفرع');
-      if (branchIdx >= 0) {
-        parsed.rows.forEach(r => {
-          const b = String(r[branchIdx] || '').trim();
-          if (b && !b.includes('المجموع') && b !== 'الفرع' && !detectedBranches.includes(b)) {
-            detectedBranches.push(b);
+        // مزامنة الشهر والأسبوع في الواجهة مع شهر وأسبوع الملف المرفوع إذا اختلفا
+        if (parsed.detectedMonth) {
+          const detectedFinal = isBimonthly ? getBimonthlyPeriod(parsed.detectedMonth).periodMonth : parsed.detectedMonth;
+          if (detectedFinal !== selectedMonth) {
+            handleMonthChange(detectedFinal);
           }
+        }
+
+        const detectedBranches: string[] = [];
+        const branchIdx = header.findIndex(h => h.includes('فرع') || h === 'الفرع');
+        if (branchIdx >= 0) {
+          parsed.rows.forEach(r => {
+            const b = String(r[branchIdx] || '').trim();
+            if (b && !b.includes('المجموع') && b !== 'الفرع' && !detectedBranches.includes(b)) {
+              detectedBranches.push(b);
+            }
+          });
+        }
+        if (detectedWeek && selectedWeek !== detectedWeek) {
+          hasUserChangedWeekRef.current = true;
+          setSelectedWeek(detectedWeek);
+        }
+
+        setPendingImport({
+          file,
+          parsed,
+          header,
+          targetMonth: initialMonth,
+          targetWeek: initialWeek,
+          detectedWeek,
+          rowsCount: parsed.rows.length,
+          branches: detectedBranches.slice(0, 6),
+          isWord: false
         });
-      }
-
-      setPendingImport({
-        file,
-        parsed,
-        header,
-        targetMonth: initialMonth,
-        targetWeek: initialWeek,
-        detectedWeek,
-        rowsCount: parsed.rows.length,
-        branches: detectedBranches.slice(0, 6),
-        isWord: false
-      });
-    } catch (e: any) {
-      console.error('Select Excel error:', e);
-      showToast('تعذر قراءة أو فحص ملف Excel', 'error');
-    } finally {
-      if (fileRef.current) fileRef.current.value = '';
-    }
-  };
-
-  const importExcelLikeFile = handleSelectExcelForImport;
-
-  /**
-   * تنفيذ الاستيراد بعد تأكيد واختيار المستخدم للشهر (والأسبوع إن كان أسبوعياً)
-   */
-  const executeConfirmedImport = async (pending: any) => {
-    if (!pending) return;
-    setIsImporting(true);
-    const { file, parsed, targetMonth, targetWeek, isWord } = pending;
-    try {
-      const header: string[] = Array.isArray(pending.header) && pending.header.length > 0 
-        ? pending.header 
-        : (parsed.header || []).map(cleanArabicHeader);
-
-      const targetFinalMonth = isBimonthly ? getBimonthlyPeriod(targetMonth).periodMonth : targetMonth;
-      const targetFinalWeek = (isWeekly && targetWeek !== 'all') ? Number(targetWeek) : 1;
-
-      // مزامنة الواجهة فوراً مع الشهر والأسبوع اللذين اختارهما المستخدم
-      hasUserChangedMonthRef.current = true;
-      hasUserChangedWeekRef.current = true;
-      setSelectedMonth(targetFinalMonth);
-      if (isWeekly) setSelectedWeek(targetFinalWeek);
-
-      // دالة مساعدة لمطابقة أعمدة الجدول مع حقول الموقف بدقة ومرونة عالية
-      const findFieldColumnIndex = (field: ReportField, hdr: string[]) => {
-        const cLabel = cleanArabicHeader(field.label);
-        let idx = hdr.indexOf(cLabel);
-        if (idx >= 0) return idx;
-
-        if (field.aliases && field.aliases.length > 0) {
-          idx = hdr.findIndex(h => field.aliases!.some(a => cleanArabicHeader(a) === h));
-          if (idx >= 0) return idx;
+        } catch (e: any) {
+          console.error('Select Excel error:', e);
+          showToast('تعذر قراءة أو فحص ملف Excel', 'error');
+        } finally {
+          if (fileRef.current) fileRef.current.value = '';
         }
-
-        // Substring / containment
-        idx = hdr.findIndex(h => h && (h.includes(cLabel) || (cLabel.length > 3 && cLabel.includes(h))));
-        if (idx >= 0) return idx;
-
-        if (field.aliases && field.aliases.length > 0) {
-          const cAliases = field.aliases.map(cleanArabicHeader);
-          idx = hdr.findIndex(h => h && cAliases.some(a => h.includes(a) || (a.length > 3 && a.includes(h))));
-          if (idx >= 0) return idx;
-        }
-
-        return -1;
       };
 
-      const allPayloads: any[] = [];
-      const isCommitteesDetailed = report.key === 'committees_monthly' && 
-        header.some(h => h.includes('اسم اللجنة') || h.includes('موضوع اللجنة') || h.includes('رقم الامر') || h.includes('رقم الأمر') || h.includes('حالة اللجنة'));
+      const importExcelLikeFile = handleSelectExcelForImport;
 
-      if (isCommitteesDetailed) {
-        const branchIdx = header.findIndex(h => h === 'الفرع' || h.includes('فرع'));
-        const nameIdx = header.findIndex(h => h.includes('اسم اللجنة') || h === 'اللجنة');
-        const subjectIdx = header.findIndex(h => h.includes('موضوع'));
-        const orderNumIdx = header.findIndex(h => h.includes('رقم الامر') || h.includes('رقم الأمر') || h.includes('الامر الاداري') || h.includes('الأمر الإداري'));
-        const orderDateIdx = header.findIndex(h => h === 'تاريخه' || h.includes('تاريخ الامر') || h.includes('تاريخ الأمر'));
-        const typeIdx = header.findIndex(h => h.includes('نوع اللجنة') || h === 'النوع');
-        const statusIdx = header.findIndex(h => h.includes('حالة اللجنة') || h === 'الحالة');
-        const doneDateIdx = header.findIndex(h => h.includes('تاريخ الإنجاز') || h.includes('تاريخ الانجاز'));
-        const delayIdx = header.findIndex(h => h.includes('أسباب التاخير') || h.includes('اسباب التاخير') || h.includes('أسباب التأخير'));
-        const notesIdx = header.findIndex(h => h.includes('ملاحظات') || h.includes('الملاحظات'));
+      /**
+       * تنفيذ الاستيراد بعد تأكيد واختيار المستخدم للشهر والأسبوع المستهدف
+       */
+      const executeConfirmedImport = async (pending: any) => {
+        if (!pending) return;
+        setIsImporting(true);
+        const { file, parsed, targetMonth, targetWeek, isWord } = pending;
+        try {
+          const header: string[] = Array.isArray(pending.header) && pending.header.length > 0
+            ? pending.header
+            : (parsed.header || []).map(cleanArabicHeader);
 
-        let currentBranch = '';
+          const targetFinalMonth = isBimonthly ? getBimonthlyPeriod(targetMonth).periodMonth : targetMonth;
+          const targetFinalWeek = (isWeekly && targetWeek !== 'all') ? Number(targetWeek) : 1;
 
-        for (const r of parsed.rows || []) {
-          const hasContent = r.some((c: any) => String(c ?? '').trim().length > 0 && String(c ?? '').trim() !== '-');
-          if (!hasContent) continue;
+          // مزامنة الواجهة فوراً مع الشهر والأسبوع اللذين اختارهما المستخدم
+          hasUserChangedMonthRef.current = true;
+          hasUserChangedWeekRef.current = true;
+          setSelectedMonth(targetFinalMonth);
+          if (isWeekly) setSelectedWeek(targetFinalWeek);
 
-          const rawB = branchIdx >= 0 ? String(r[branchIdx] ?? '').trim() : '';
-          if (rawB && !rawB.includes('المجموع') && rawB !== 'الفرع') {
-            currentBranch = rawB;
-          }
-          let branch = currentBranch || (DEPARTMENTS && DEPARTMENTS[0]) || 'البصرة';
-          if (isRestrictedBranch && cleanUserBranch) {
-            if (rawB && !isMatchingBranch(rawB, cleanUserBranch)) {
-              continue;
+          const allPayloads: any[] = [];
+          const isWeeklyQuantities = report.key === 'weekly_quantities';
+
+          // فحص ما إذا كان الملف يمثل نموذج اللجان التفصيلي (من شعبة أو فروع)
+          const isCommitteesDetailed = report.key === 'committees_monthly' &&
+            header.some(h => h.includes('اسم اللجنة') || h.includes('موضوع اللجنة') || h.includes('رقم الامر') || h.includes('رقم الأمر') || h.includes('حالة اللجنة'));
+
+          if (isCommitteesDetailed) {
+            const branchIdx = header.findIndex(h => h === 'الفرع' || h.includes('فرع'));
+            const nameIdx = header.findIndex(h => h.includes('اسم اللجنة') || h === 'اللجنة');
+            const subjectIdx = header.findIndex(h => h.includes('موضوع'));
+            const orderNumIdx = header.findIndex(h => h.includes('رقم الامر') || h.includes('رقم الأمر') || h.includes('الامر الاداري') || h.includes('الأمر الإداري'));
+            const orderDateIdx = header.findIndex(h => h === 'تاريخه' || h.includes('تاريخ الامر') || h.includes('تاريخ الأمر'));
+            const typeIdx = header.findIndex(h => h.includes('نوع اللجنة') || h === 'النوع');
+            const statusIdx = header.findIndex(h => h.includes('حالة اللجنة') || h === 'الحالة');
+            const doneDateIdx = header.findIndex(h => h.includes('تاريخ الإنجاز') || h.includes('تاريخ الانجاز'));
+            const delayIdx = header.findIndex(h => h.includes('أسباب التاخير') || h.includes('اسباب التاخير') || h.includes('أسباب التأخير'));
+            const notesIdx = header.findIndex(h => h.includes('ملاحظات') || h.includes('الملاحظات'));
+
+            let currentBranch = '';
+
+            for (const r of parsed.rows || []) {
+              const hasContent = r.some((c: any) => String(c ?? '').trim().length > 0 && String(c ?? '').trim() !== '-');
+              if (!hasContent) continue;
+
+              const rawB = branchIdx >= 0 ? String(r[branchIdx] ?? '').trim() : '';
+              if (rawB && !rawB.includes('المجموع') && rawB !== 'الفرع') {
+                currentBranch = rawB;
+              }
+              let branch = currentBranch || (DEPARTMENTS && DEPARTMENTS[0]) || 'البصرة';
+              if (isRestrictedBranch && cleanUserBranch) {
+                if (rawB && !isMatchingBranch(rawB, cleanUserBranch)) {
+                  continue;
+                }
+                branch = cleanUserBranch;
+              }
+
+              const commName = nameIdx >= 0 ? String(r[nameIdx] ?? '').trim() : '';
+              const commSubject = subjectIdx >= 0 ? String(r[subjectIdx] ?? '').trim() : '';
+              const orderNum = orderNumIdx >= 0 ? String(r[orderNumIdx] ?? '').trim() : '';
+              const rawOrderDate = orderDateIdx >= 0 ? r[orderDateIdx] : '';
+              const orderDate = rawOrderDate instanceof Date
+                ? rawOrderDate.toISOString().split('T')[0]
+                : String(rawOrderDate || '').trim();
+
+              let commType = typeIdx >= 0 ? String(r[typeIdx] ?? '').trim() : '';
+              if (!commType || commType === '-') {
+                if (commName.includes('دائم')) commType = 'دائمية';
+                else if (commName.includes('تدقيق')) commType = 'فنية';
+                else commType = 'تحقيقية';
+              } else if (commType.includes('دائم')) commType = 'دائمية';
+              else if (commType.includes('تحقيق')) commType = 'تحقيقية';
+
+              let adminOrder = orderNum;
+              if (orderDate && orderDate !== '-') {
+                adminOrder = adminOrder ? `${adminOrder} في ${orderDate}` : orderDate;
+              }
+
+              let subject = commSubject;
+              if (commName && commName !== commSubject) {
+                subject = commSubject ? `${commName}: ${commSubject}` : commName;
+              }
+
+              const status = statusIdx >= 0 ? String(r[statusIdx] ?? '').trim() : '';
+              const rawDoneDate = doneDateIdx >= 0 ? r[doneDateIdx] : '';
+              const doneDate = rawDoneDate instanceof Date
+                ? rawDoneDate.toISOString().split('T')[0]
+                : String(rawDoneDate || '').trim();
+              const delayReason = delayIdx >= 0 ? String(r[delayIdx] ?? '').trim() : '';
+              const extraNote = notesIdx >= 0 ? String(r[notesIdx] ?? '').trim() : (r[9] ? String(r[9]).trim() : '');
+
+              let doneCount = 0;
+              let notDoneCount = 0;
+              let pendingApproval = 0;
+
+              if (status.includes('منجز') || (doneDate && doneDate !== '-' && !doneDate.includes('0206-') && !doneDate.includes('0026-'))) {
+                doneCount = 1;
+              } else if (status.includes('قيد المصادقة') || extraNote.includes('قيد المصادقة') || delayReason.includes('قيد المصادقة')) {
+                pendingApproval = 1;
+              } else {
+                notDoneCount = 1;
+              }
+
+              const noteParts: string[] = [];
+              if (delayReason && delayReason !== '-') noteParts.push(`أسباب التأخير: ${delayReason}`);
+              if (doneDate && doneDate !== '-') noteParts.push(`تاريخ الإنجاز: ${doneDate}`);
+              if (extraNote && extraNote !== '-' && !extraNote.includes('قيد المصادقة')) noteParts.push(extraNote);
+              const notes = noteParts.join(' | ');
+
+              const payload: any = {
+                timestamp: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                periodMonth: targetFinalMonth,
+                month: targetFinalMonth,
+                branch,
+                committeeType: commType,
+                adminOrder,
+                casesCount: 1,
+                subject: subject || '-',
+                doneCount,
+                notDoneCount,
+                pendingApproval,
+                notes
+              };
+
+              allPayloads.push(payload);
             }
-            branch = cleanUserBranch;
-          }
-
-          const commName = nameIdx >= 0 ? String(r[nameIdx] ?? '').trim() : '';
-          const commSubject = subjectIdx >= 0 ? String(r[subjectIdx] ?? '').trim() : '';
-          const orderNum = orderNumIdx >= 0 ? String(r[orderNumIdx] ?? '').trim() : '';
-          const rawOrderDate = orderDateIdx >= 0 ? r[orderDateIdx] : '';
-          const orderDate = rawOrderDate instanceof Date 
-            ? rawOrderDate.toISOString().split('T')[0] 
-            : String(rawOrderDate || '').trim();
-
-          let commType = typeIdx >= 0 ? String(r[typeIdx] ?? '').trim() : '';
-          if (!commType || commType === '-') {
-            if (commName.includes('دائم')) commType = 'دائمية';
-            else if (commName.includes('تدقيق')) commType = 'فنية';
-            else commType = 'تحقيقية';
-          } else if (commType.includes('دائم')) commType = 'دائمية';
-          else if (commType.includes('تحقيق')) commType = 'تحقيقية';
-
-          let adminOrder = orderNum;
-          if (orderDate && orderDate !== '-') {
-            adminOrder = adminOrder ? `${adminOrder} في ${orderDate}` : orderDate;
-          }
-
-          let subject = commSubject;
-          if (commName && commName !== commSubject) {
-            subject = commSubject ? `${commName}: ${commSubject}` : commName;
-          }
-
-          const status = statusIdx >= 0 ? String(r[statusIdx] ?? '').trim() : '';
-          const rawDoneDate = doneDateIdx >= 0 ? r[doneDateIdx] : '';
-          const doneDate = rawDoneDate instanceof Date 
-            ? rawDoneDate.toISOString().split('T')[0] 
-            : String(rawDoneDate || '').trim();
-          const delayReason = delayIdx >= 0 ? String(r[delayIdx] ?? '').trim() : '';
-          const extraNote = notesIdx >= 0 ? String(r[notesIdx] ?? '').trim() : (r[9] ? String(r[9]).trim() : '');
-
-          let doneCount = 0;
-          let notDoneCount = 0;
-          let pendingApproval = 0;
-
-          if (status.includes('منجز') || (doneDate && doneDate !== '-' && !doneDate.includes('0206-') && !doneDate.includes('0026-'))) {
-            doneCount = 1;
-          } else if (status.includes('قيد المصادقة') || extraNote.includes('قيد المصادقة') || delayReason.includes('قيد المصادقة')) {
-            pendingApproval = 1;
           } else {
-            notDoneCount = 1;
-          }
+            // الوضع المعياري مع دعم تكرار الفرع وحقول المنافذ (Forward-Fill)
+            let lastBranch = '';
+            let lastBranchFields: Record<string, any> = {};
 
-          const noteParts: string[] = [];
-          if (delayReason && delayReason !== '-') noteParts.push(`أسباب التأخير: ${delayReason}`);
-          if (doneDate && doneDate !== '-') noteParts.push(`تاريخ الإنجاز: ${doneDate}`);
-          if (extraNote && extraNote !== '-' && !extraNote.includes('قيد المصادقة')) noteParts.push(extraNote);
-          const notes = noteParts.join(' | ');
+            for (const recordRow of parsed.rows || []) {
+              const payload: any = {
+                timestamp: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                periodMonth: targetFinalMonth,
+                month: targetFinalMonth
+              };
+              if (isBimonthly) {
+                payload.isBimonthly = true;
+                payload.bimonthlyPeriod = targetFinalMonth;
+                payload.bimonthlyLabel = bimonthlyInfo?.label;
+              }
+              fields.forEach((field) => {
+                let idx = header.indexOf(cleanArabicHeader(field.label));
+                if (idx === -1 && field.aliases) {
+                  idx = header.findIndex(h => field.aliases!.some(a => cleanArabicHeader(a) === h));
+                }
+                let raw = idx >= 0 ? recordRow[idx] : '';
+                if (raw && typeof raw === 'object' && 'richText' in raw) {
+                  raw = (raw as any).richText.map((t: any) => t.text).join('');
+                }
+                payload[field.name] = cellToFieldValue(raw, field.type);
+              });
 
-          const payload: any = {
-            timestamp: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            periodMonth: targetFinalMonth,
-            month: targetFinalMonth,
-            branch,
-            committeeType: commType,
-            adminOrder,
-            casesCount: 1,
-            subject: subject || '-',
-            doneCount,
-            notDoneCount,
-            pendingApproval,
-            notes
-          };
+              if (isWeekly) {
+                const rowWeek = extractRowWeek(payload) || targetFinalWeek;
+                payload.weekNumber = rowWeek;
+                payload.week = rowWeek;
+                payload.weekId = makeWeekId(targetFinalMonth, rowWeek);
+                const wRange = getWeekRange(targetFinalMonth, rowWeek);
+                payload.weekStartDay = wRange.start;
+                payload.weekEndDay = wRange.end;
+                payload.weekLabel = wRange.label;
+              }
 
-          allPayloads.push(payload);
-        }
-      } else {
-        let lastBranch = '';
-        let lastBranchFields: Record<string, any> = {};
+              // Branch & Outlets forward-fill
+              const rawB = String(payload.branch || '').trim();
+              if (rawB && !rawB.includes('المجموع') && rawB !== 'الفرع' && !rawB.includes('الفروع')) {
+                lastBranch = rawB;
+                lastBranchFields = {
+                  gasOutlets: payload.gasOutlets,
+                  gasOilOutlets: payload.gasOilOutlets,
+                  whiteOilOutlets: payload.whiteOilOutlets,
+                  govStations: payload.govStations,
+                  privateStations: payload.privateStations,
+                  notes: payload.notes
+                };
+              } else if (lastBranch) {
+                payload.branch = lastBranch;
+                if (!payload.gasOutlets && lastBranchFields.gasOutlets) payload.gasOutlets = lastBranchFields.gasOutlets;
+                if (!payload.gasOilOutlets && lastBranchFields.gasOilOutlets) payload.gasOilOutlets = lastBranchFields.gasOilOutlets;
+                if (!payload.whiteOilOutlets && lastBranchFields.whiteOilOutlets) payload.whiteOilOutlets = lastBranchFields.whiteOilOutlets;
+                if (!payload.govStations && lastBranchFields.govStations) payload.govStations = lastBranchFields.govStations;
+                if (!payload.privateStations && lastBranchFields.privateStations) payload.privateStations = lastBranchFields.privateStations;
+                if (!payload.notes && lastBranchFields.notes) payload.notes = lastBranchFields.notes;
+              }
 
-        for (let rowIdx = 0; rowIdx < (parsed.rows || []).length; rowIdx++) {
-          const recordRow = parsed.rows[rowIdx];
-          const payload: any = {
-            timestamp: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            periodMonth: targetFinalMonth,
-            month: targetFinalMonth
-          };
-          if (isBimonthly) {
-            payload.isBimonthly = true;
-            payload.bimonthlyPeriod = targetFinalMonth;
-            payload.bimonthlyLabel = bimonthlyInfo?.label;
-          }
-          fields.forEach((field) => {
-            const idx = findFieldColumnIndex(field, header);
-            let raw = idx >= 0 ? recordRow[idx] : '';
-            if (raw && typeof raw === 'object' && 'richText' in raw) {
-              raw = (raw as any).richText.map((t: any) => t.text).join('');
-            }
-            payload[field.name] = cellToFieldValue(raw, field.type);
-          });
+              if (isRestrictedBranch && cleanUserBranch) {
+                const checkBranch = payload.branch || lastBranch;
+                if (checkBranch && !isMatchingBranch(checkBranch, cleanUserBranch)) {
+                  continue; // تخطي أسطر الفروع الأخرى
+                }
+                payload.branch = cleanUserBranch;
+              }
 
-          if (isWeekly) {
-            const rowExtractedWeek = extractRowWeek(payload) || targetFinalWeek;
-            payload.weekNumber = rowExtractedWeek;
-            payload.week = rowExtractedWeek;
-            payload.weekId = makeWeekId(targetFinalMonth, rowExtractedWeek);
-            const wRange = getWeekRange(targetFinalMonth, rowExtractedWeek);
-            payload.weekStartDay = wRange.start;
-            payload.weekEndDay = wRange.end;
-            payload.weekLabel = wRange.label;
-          }
+              // Product normalization and smart detection
+              if (isWeekly) {
+                let rawP = String(payload.product || '').trim();
+                // If product wasn't mapped by header, check recordRow for product names
+                if (!rawP || rawP === 'undefined' || rawP === 'null') {
+                  for (const cell of recordRow) {
+                    const s = String(cell || '').trim();
+                    if (['بنزين', 'سوبر', 'محسن', 'عادي', 'ممتاز', 'زيت الغاز', 'زيت غاز', 'كاز', 'ديزل', 'نفط', 'غاز سائل', 'LPG'].some(k => s.includes(k))) {
+                      rawP = s;
+                      break;
+                    }
+                  }
+                }
 
-          // Branch & Outlets forward-fill
-          const rawB = String(payload.branch || '').trim();
-          if (rawB && !rawB.includes('المجموع') && rawB !== 'الفرع' && !rawB.includes('الفروع')) {
-            lastBranch = rawB;
-            lastBranchFields = {
-              gasOutlets: payload.gasOutlets,
-              gasOilOutlets: payload.gasOilOutlets,
-              whiteOilOutlets: payload.whiteOilOutlets,
-              govStations: payload.govStations,
-              privateStations: payload.privateStations,
-              notes: payload.notes
-            };
-          } else if (lastBranch) {
-            payload.branch = lastBranch;
-            if (!payload.gasOutlets && lastBranchFields.gasOutlets) payload.gasOutlets = lastBranchFields.gasOutlets;
-            if (!payload.gasOilOutlets && lastBranchFields.gasOilOutlets) payload.gasOilOutlets = lastBranchFields.gasOilOutlets;
-            if (!payload.whiteOilOutlets && lastBranchFields.whiteOilOutlets) payload.whiteOilOutlets = lastBranchFields.whiteOilOutlets;
-            if (!payload.govStations && lastBranchFields.govStations) payload.govStations = lastBranchFields.govStations;
-            if (!payload.privateStations && lastBranchFields.privateStations) payload.privateStations = lastBranchFields.privateStations;
-            if (!payload.notes && lastBranchFields.notes) payload.notes = lastBranchFields.notes;
-          }
+                if (rawP.includes('سوبر')) payload.product = 'بنزين سوبر';
+                else if (rawP.includes('محسن')) payload.product = 'بنزين محسن';
+                else if (rawP.includes('عادي')) payload.product = 'بنزين عادي';
+                else if (rawP.includes('ممتاز')) payload.product = 'بنزين ممتاز';
+                else if (rawP.includes('زيت') && (rawP.includes('غاز') || rawP.includes('الغاز'))) payload.product = 'زيت الغاز';
+                else if (rawP.includes('كاز') || rawP.includes('ديزل')) payload.product = 'زيت الغاز';
+                else if (rawP.includes('نفط')) payload.product = 'نفط أبيض';
+                else if (rawP.includes('غاز') || rawP.includes('LPG')) payload.product = ' (LPG) غاز سائل ';
+                else if (rawP.includes('بنزين') && !rawP.includes('مجموع')) payload.product = rawP;
+                else if (rawP) payload.product = rawP;
+              }
 
-          if (isRestrictedBranch && cleanUserBranch) {
-            const checkBranch = payload.branch || lastBranch;
-            if (checkBranch && !isMatchingBranch(checkBranch, cleanUserBranch)) {
-              continue;
-            }
-            payload.branch = cleanUserBranch;
-          }
+              // Tanker type & capacity normalization - show all load types
+              if (report.key === 'government_transport_monthly') {
+                const rawT = String(payload.tankerType || '').trim();
+                const rawC = String(payload.capacityCategory || '').trim();
 
-          // Product normalization (if weekly)
-          if (isWeekly) {
-            let rawP = String(payload.product || '').trim();
-            if (!rawP || rawP === 'undefined' || rawP === 'null') {
-              for (const cell of recordRow) {
-                const s = String(cell || '').trim();
-                if (['بنزين', 'سوبر', 'محسن', 'عادي', 'ممتاز', 'زيت الغاز', 'زيت غاز', 'كاز', 'ديزل', 'نفط', 'غاز سائل', 'LPG'].some(k => s.includes(k))) {
-                  rawP = s;
-                  break;
+                if (rawT.includes('تريل')) payload.tankerType = 'تريلة / منتوج';
+                else if (rawT.includes('تك')) payload.tankerType = 'تك / منتوج';
+                else if (rawT.includes('غاز') || rawT.includes('LPG') || rawT.includes('فل')) payload.tankerType = ' (LPG) غاز فل  ';
+                else if (rawT) payload.tankerType = rawT;
+
+                // Preserve all capacities like 36 الف, 12 الف, etc.
+                if (!rawC && rawT) {
+                  const numMatch = rawT.match(/(\d+[\d,]*)/);
+                  if (numMatch) {
+                    payload.capacityCategory = `${numMatch[1]} لتر`;
+                  }
+                } else if (rawC) {
+                  payload.capacityCategory = rawC;
                 }
               }
-            }
 
-            if (rawP.includes('سوبر')) payload.product = 'بنزين سوبر';
-            else if (rawP.includes('محسن')) payload.product = 'بنزين محسن';
-            else if (rawP.includes('عادي')) payload.product = 'بنزين عادي';
-            else if (rawP.includes('ممتاز')) payload.product = 'بنزين ممتاز';
-            else if (rawP.includes('زيت') && (rawP.includes('غاز') || rawP.includes('الغاز'))) payload.product = 'زيت الغاز';
-            else if (rawP.includes('كاز') || rawP.includes('ديزل')) payload.product = 'زيت الغاز';
-            else if (rawP.includes('نفط')) payload.product = 'نفط أبيض';
-            else if (rawP.includes('غاز') || rawP.includes('LPG')) payload.product = ' (LPG) غاز سائل ';
-            else if (rawP.includes('بنزين') && !rawP.includes('مجموع')) payload.product = rawP;
-            else if (rawP) payload.product = rawP;
-          }
-
-          // Tanker type & capacity normalization
-          if (report.key === 'government_transport_monthly') {
-            const rawT = String(payload.tankerType || '').trim();
-            const rawC = String(payload.capacityCategory || '').trim();
-
-            if (rawT.includes('تريل')) payload.tankerType = 'تريلة / منتوج';
-            else if (rawT.includes('تك')) payload.tankerType = 'تك / منتوج';
-            else if (rawT.includes('غاز') || rawT.includes('LPG') || rawT.includes('فل')) payload.tankerType = ' (LPG) غاز فل  ';
-            else if (rawT) payload.tankerType = rawT;
-
-            if (!rawC && rawT) {
-              const numMatch = rawT.match(/(\d+[\d,]*)/);
-              if (numMatch) {
-                payload.capacityCategory = `${numMatch[1]} لتر`;
+              // Bakeries totalQty calculation
+              if (report.key === 'bakeries_white_oil_monthly') {
+                if (!payload.totalQty) {
+                  payload.totalQty = (Number(payload.commercialQty) || 0) + (Number(payload.officialQty) || 0);
+                }
               }
-            } else if (rawC) {
-              payload.capacityCategory = rawC;
+
+              if (!payload.branch) {
+                if (cleanUserBranch) payload.branch = cleanUserBranch;
+                else if (DEPARTMENTS && DEPARTMENTS.length > 0) payload.branch = DEPARTMENTS[0];
+              }
+
+              const p = String(payload.product || '').trim();
+              const b = String(payload.branch || '').trim();
+              const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object'));
+              const isValidBranch = b && !b.includes('المجموع') && b !== 'الفرع' && !b.includes('الفروع');
+
+              const hasRealData = isValidBranch && fields.some((field) => {
+                const val = payload[field.name];
+                return val !== '' && val !== null && val !== undefined;
+              });
+              if (hasRealData && isValidProduct && isValidBranch) {
+                allPayloads.push(payload);
+              }
             }
           }
 
-          // Bakeries totalQty calculation
-          if (report.key === 'bakeries_white_oil_monthly') {
-            if (!payload.totalQty) {
-              payload.totalQty = (Number(payload.commercialQty) || 0) + (Number(payload.officialQty) || 0);
-            }
+          if (allPayloads.length === 0) {
+            showToast('ملف Excel لا يحتوي على بيانات صالحة لهذه الفترة', 'error');
+            showToast('ملف البيانات لا يحتوي على قيود صالحة للحفظ لهذه الفترة', 'error');
+            setIsImporting(false);
+            return;
           }
 
-          if (!payload.branch) {
-            if (cleanUserBranch) payload.branch = cleanUserBranch;
-            else if (DEPARTMENTS && DEPARTMENTS.length > 0) payload.branch = DEPARTMENTS[0];
-            else payload.branch = 'المقر / عام';
-          }
+          // تجهيز الحذف والاستبدال كعملية آمنة ومجمعة مع تحديث القيود القائمة لمنع تكرار نفس الموضوع
+          const q = query(
+            collection(db, collectionName),
+            isDaily
+              ? where('periodDate', '==', selectedDate)
+              : (isWeekly ? where('weekId', '==', makeWeekId(targetFinalMonth, targetFinalWeek)) : where('periodMonth', '==', targetFinalMonth))
+          );
+          const snap = await getDocs(q).catch(() => ({ docs: [] } as any));
 
-          const p = String(payload.product || '').trim();
-          const b = String(payload.branch || '').trim();
-          const isValidProduct = !isWeekly || (p && p !== 'undefined' && p !== 'null' && !p.includes('[object'));
-          const isValidBranch = b && !b.includes('المجموع') && b !== 'الفرع' && !b.includes('الفروع');
+  const operations: { type: 'delete' | 'set', ref: any, data?: any }[] = [];
+  const newDeterministicDocIds = new Set<string>();
 
-          const hasRealData = isValidBranch && fields.some((field) => {
-            const val = payload[field.name];
-            return val !== '' && val !== null && val !== undefined;
-          });
-          if (hasRealData && isValidProduct && isValidBranch) {
-            allPayloads.push(payload);
-          }
-        }
-      }
+  allPayloads.forEach((payload) => {
+    if (isDaily) {
+      payload.date = selectedDate;
+      payload.periodDate = selectedDate;
+      payload.periodKey = selectedDate;
+      payload.month = selectedDate.slice(0, 7);
+    }
+    const pKey = isDaily
+      ? selectedDate
+      : (isWeekly ? makeWeekId(targetFinalMonth, payload.weekNumber || targetFinalWeek) : targetFinalMonth);
+    const b = payload.branch || cleanUserBranch || '';
+    const subj = getPayloadSubject(payload);
+    const docId = makeDeterministicDocId(report.key, pKey, b, subj);
 
-      if (allPayloads.length === 0) {
-        showToast('ملف البيانات لا يحتوي على قيود صالحة للحفظ لهذه الفترة', 'error');
-        setIsImporting(false);
-        return;
-      }
+    payload.id = docId;
+    payload.periodKey = pKey;
+    payload.updatedAt = serverTimestamp();
+    newDeterministicDocIds.add(docId);
 
-      // تجهيز الحذف والاستبدال كعملية آمنة ومجمعة مع تحديث القيود القائمة لمنع تكرار نفس الموضوع
-      const q = query(
-        collection(db, collectionName),
-        isDaily 
-          ? where('periodDate', '==', selectedDate)
-          : (isWeekly ? where('weekId', '==', makeWeekId(targetFinalMonth, targetFinalWeek)) : where('periodMonth', '==', targetFinalMonth))
-      );
-      const snap = await getDocs(q).catch(() => ({ docs: [] } as any));
-      
-      const operations: { type: 'delete' | 'set', ref: any, data?: any }[] = [];
-      const newDeterministicDocIds = new Set<string>();
+    // كتابة أو تحديث القيد القائم مباشرة بنفس المعرف لمنع التكرار
+    operations.push({ type: 'set', ref: doc(db, collectionName, docId), data: payload });
+  });
 
-      allPayloads.forEach((payload, rowIdx) => {
-        if (isDaily) {
-          payload.date = selectedDate;
-          payload.periodDate = selectedDate;
-          payload.periodKey = selectedDate;
-          payload.month = selectedDate.slice(0, 7);
-        }
-        const pKey = isDaily 
-          ? selectedDate 
-          : (isWeekly ? makeWeekId(targetFinalMonth, payload.weekNumber || targetFinalWeek) : targetFinalMonth);
-        const b = payload.branch || cleanUserBranch || 'عام';
-        const subj = getPayloadSubject(payload);
-        const docId = makeDeterministicDocId(report.key, pKey, b, subj, rowIdx);
+    // تنظيف أي مستندات قديمة تحمل معرفات عشوائية سابقة لنفس الفترة
+    snap.docs.forEach((d: any) => {
+      if (d.id.startsWith('meta_') || d.data().isReportMeta) return;
+      if (newDeterministicDocIds.has(d.id)) return;
 
-        payload.id = docId;
-        payload.periodKey = pKey;
-        payload.updatedAt = serverTimestamp();
-        newDeterministicDocIds.add(docId);
-
-        // كتابة أو تحديث القيد القائم مباشرة بنفس المعرف لمنع التكرار
-        operations.push({ type: 'set', ref: doc(db, collectionName, docId), data: payload });
-      });
-
-      // تنظيف أي مستندات قديمة تحمل معرفات عشوائية سابقة لنفس الفترة
-      snap.docs.forEach((d: any) => {
-        if (d.id.startsWith('meta_') || d.data().isReportMeta) return;
-        if (newDeterministicDocIds.has(d.id)) return;
-
-        const rowData = d.data();
-        if (isRestrictedBranch && cleanUserBranch) {
-          if (isMatchingBranch(rowData.branch, cleanUserBranch)) {
-            operations.unshift({ type: 'delete', ref: d.ref });
-          }
-        } else {
+      const rowData = d.data();
+      if (isRestrictedBranch && cleanUserBranch) {
+        if (isMatchingBranch(rowData.branch, cleanUserBranch)) {
           operations.unshift({ type: 'delete', ref: d.ref });
         }
-      });
-
-      // 1. تحديث فوري لكاش الواجهة والتخزين الدائم
-      setRawDocs((prev) => {
-        const next = [...prev];
-        allPayloads.forEach((p) => {
-          const optimistic = {
-            ...p,
-            updatedAt: { seconds: Math.floor(Date.now() / 1000) }
-          };
-          savePermanentRecord(collectionName, optimistic);
-          const idx = next.findIndex(r => r.id === p.id);
-          if (idx >= 0) {
-            next[idx] = { ...next[idx], ...optimistic };
-          } else {
-            next.push(optimistic);
-          }
-        });
-        const seen = new Set<string>();
-        const filtered = next.filter((r) => {
-          if (r.isReportMeta) return true;
-          const k = `${r.periodKey || extractRowMonth(r)}___${normalizeBranchName(r.branch)}___${r.id || getRowSubjectKey(r)}`;
-          if (seen.has(k)) return false;
-          seen.add(k);
-          return true;
-        });
-        try {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(filtered));
-          }
-        } catch {}
-        return filtered;
-      });
-
-      // 2. محاولة الحفظ عبر batch على مستوى العميل
-      try {
-        const BATCH_SIZE = 450;
-        for (let i = 0; i < operations.length; i += BATCH_SIZE) {
-          const batch = writeBatch(db);
-          const chunk = operations.slice(i, i + BATCH_SIZE);
-          chunk.forEach(op => {
-            if (op.type === 'delete') batch.delete(op.ref);
-            else batch.set(op.ref, op.data);
-          });
-          await batch.commit();
-        }
-      } catch (clientBatchErr) {
-        console.warn('Client batch write encountered error, using server fallback:', clientBatchErr);
+      } else {
+        operations.unshift({ type: 'delete', ref: d.ref });
       }
+    });
 
-      const targetMetaId = isDaily ? `meta_${selectedDate}` : (isWeekly ? `meta_${makeWeekId(targetFinalMonth, targetFinalWeek)}` : `meta_${targetFinalMonth}`);
+    // 1. محاولة الحفظ عبر batch على مستوى العميل
+    try {
+      const BATCH_SIZE = 450;
+      for (let i = 0; i < operations.length; i += BATCH_SIZE) {
+        const batch = writeBatch(db);
+        const chunk = operations.slice(i, i + BATCH_SIZE);
+        chunk.forEach(op => {
+          if (op.type === 'delete') batch.delete(op.ref);
+          else batch.set(op.ref, op.data);
+        });
+        await batch.commit();
+      }
+    } catch (clientBatchErr) {
+      console.warn('Client batch write encountered error, using server fallback:', clientBatchErr);
+    }
+
+    // 2. تحديث فوري لكاش الواجهة والتخزين الدائم مع دمج القيود وتحديث الأرقام المعدلة فورياً
+    setRawDocs((prev) => {
+      const next = [...prev];
+      allPayloads.forEach((p) => {
+        const optimistic = {
+          ...p,
+          updatedAt: { seconds: Math.floor(Date.now() / 1000) }
+        };
+        savePermanentRecord(collectionName, optimistic);
+        const subjKey = getRowSubjectKey(p);
+        const idx = next.findIndex(r => r.id === p.id || (
+          normalizeBranchName(r.branch) === normalizeBranchName(p.branch) &&
+          getRowSubjectKey(r) === subjKey &&
+          matchesReportPeriod(r, { periodType: report.period, targetMonth: targetFinalMonth, targetWeek: targetFinalWeek, targetDate: selectedDate, reportKey: report.key })
+        ));
+        if (idx >= 0) {
+          next[idx] = { ...next[idx], ...optimistic };
+        } else {
+          next.push(optimistic);
+        }
+      });
+      const seen = new Set<string>();
+      const filtered = next.filter((r) => {
+        if (r.isReportMeta) return true;
+        const k = `${r.periodKey || extractRowMonth(r)}___${normalizeBranchName(r.branch)}___${getRowSubjectKey(r)}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      try {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(filtered));
+        }
+      } catch { }
+      return filtered;
+    });
+
+    // حفظ ملف الإكسل المرفوع كمرفق رسمي معتمد لهذا الشهر/اليوم تلقائياً
+    const targetMetaId = isDaily ? `meta_${selectedDate}` : (isWeekly ? `meta_${makeWeekId(targetFinalMonth, targetFinalWeek)}` : `meta_${targetFinalMonth}`);
+    try {
+      if (file.size <= 700 * 1024) {
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const dataUrl = reader.result as string;
+          await setDoc(doc(db, collectionName, targetMetaId), {
+            isReportMeta: true,
+            periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : targetFinalMonth),
+            periodMonth: targetFinalMonth,
+            periodDate: isDaily ? selectedDate : null,
+            date: isDaily ? selectedDate : null,
+            month: targetFinalMonth,
+            weekNumber: isWeekly ? Number(targetFinalWeek) : null,
+            weekId: isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : null,
+            fileName: file.name,
+            fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            fileSize: file.size,
+            fileUrl: dataUrl,
+            uploadedBy: effectiveUser?.name || effectiveUser?.username || 'المستخدم',
+            uploadedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            source: isWord ? 'word_import' : 'excel_import'
+          }, { merge: true });
+        };
+        reader.readAsDataURL(file);
+      } else {
+        const sRef = storageRef(storage, `report_attachments/${collectionName}/${targetMetaId}_${Date.now()}_${file.name}`);
+        uploadBytes(sRef, file).then(res => getDownloadURL(res.ref)).then(dlUrl => {
+          setDoc(doc(db, collectionName, targetMetaId), {
+            isReportMeta: true,
+            periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : targetFinalMonth),
+            periodMonth: targetFinalMonth,
+            periodDate: isDaily ? selectedDate : null,
+            date: isDaily ? selectedDate : null,
+            month: targetFinalMonth,
+            weekNumber: isWeekly ? Number(targetFinalWeek) : null,
+            weekId: isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : null,
+            fileName: file.name,
+            fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            fileSize: file.size,
+            fileUrl: dlUrl,
+            uploadedBy: effectiveUser?.name || effectiveUser?.username || 'المستخدم',
+            uploadedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            source: isWord ? 'word_import' : 'excel_import'
+          }, { merge: true });
+        }).catch(console.warn);
+      }
+    } catch (attachErr) {
+      console.warn('Auto-save excel attachment error:', attachErr);
+    }
 
       // 3. مزامنة خادمة مضمونة بصلاحيات الإدارة (Server Admin Fallback)
       fetch('/api/reports/save', {
@@ -2158,12 +2210,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }).catch((err) => console.warn('Server batch save warning:', err));
 
       let imported = allPayloads.length;
+      await logActivity(effectiveUser, 'استيراد موقف من إكسل', `تم استيراد ${imported} سجلاً من ملف Excel (${file.name}) لموقف ${report.title}${branchSuffix}`).catch(() => null);
+      showToast(`تم استيراد ${imported} إدخال من ملف Excel وحفظه رسمياً ${isDaily ? `ليوم ${selectedDate}` : `لشهر ${selectedMonth}`} بنجاح`);
       const periodDesc = isWeekly ? `الأسبوع ${targetFinalWeek} لشهر ${targetFinalMonth}` : `شهر ${targetFinalMonth}`;
       await logActivity(effectiveUser, isWord ? 'استيراد مستند Word' : 'استيراد موقف من إكسل', `تم استيراد ${imported} سجلاً من ملف (${file.name}) لموقف ${report.title}${branchSuffix} (${periodDesc})`).catch(() => null);
       showToast(`تم استيراد ${imported} إدخال وحفظه رسمياً بنجاح لـ (${periodDesc})`);
       setPendingImport(null);
     } catch (error: any) {
       console.error('Import error:', error);
+      const isPermError = error?.code === 'permission-denied' || String(error?.message || '').toLowerCase().includes('permission');
+      const msg = isPermError
+        ? 'تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف. يرجى التأكد من الصلاحيات الممنوحة لحسابك.'
+        : (error?.message || 'تعذر استيراد ملف Excel');
+      showToast(msg, 'error');
       showToast(error?.message || 'تعذر استيراد وحفظ ملف البيانات', 'error');
     } finally {
       setIsImporting(false);
@@ -2176,6 +2235,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
    * يدعم مواقف محطات الكهرباء العاملة والدائرة الفنية وكافة جداول Word
    */
   const importWordLikeFile = async (file: File) => {
+    if (!canEdit) return;
     if (!canEdit) {
       showToast('تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف.', 'error');
       return;
@@ -2186,2231 +2246,2312 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         showToast('مستند Word لا يحتوي على جداول أو بيانات متطابقة مع هذا الموقف', 'error');
         return;
       }
-      const initialMonth = (selectedMonth && selectedMonth !== 'all') ? selectedMonth : todayMonth();
-      const initialWeek = selectedWeek !== 'all' ? Number(selectedWeek) : getCurrentWeek();
+      const initialMonth = parsed.detectedMonth || (selectedMonth !== 'all' ? selectedMonth : todayMonth());
+        const initialWeek = selectedWeek !== 'all' ? Number(selectedWeek) : getCurrentWeek();
 
-      setPendingImport({
-        file,
-        parsed,
-        header: [],
-        targetMonth: initialMonth,
-        targetWeek: initialWeek,
-        detectedWeek: null,
-        rowsCount: parsed.rows.length,
-        branches: [],
-        isWord: true
-      });
-    } catch (error: any) {
-      console.error('Error importing Word file:', error);
-      showToast(error?.message || 'تعذر استيراد مستند Word', 'error');
-    } finally {
-      if (wordFileRef.current) wordFileRef.current.value = '';
-    }
-  };
+        // تحديد التاريخ والشهر المستهدف تلقائياً من المستند إن وجد
+        const targetDate = (isDaily && parsed.detectedDate) ? parsed.detectedDate : selectedDate;
+        const targetMonth = isDaily ? targetDate.slice(0, 7) : (parsed.detectedMonth || selectedMonth);
+        const targetWeek = selectedWeek === 'all' ? 1 : (Number(selectedWeek) || 1);
 
-  const inputClass = 'w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-500 shadow-inner transition-all';
+        // مزامنة التاريخ أو الشهر في الواجهة إذا اختلف
+        if (isDaily && parsed.detectedDate && parsed.detectedDate !== selectedDate) {
+          setSelectedDate(parsed.detectedDate);
+          if (typeof window !== 'undefined') {
+            try { localStorage.setItem('opdc_selected_reports_date', parsed.detectedDate); } catch { }
+          }
+        } else if (!isDaily && parsed.detectedMonth && parsed.detectedMonth !== selectedMonth) {
+          handleMonthChange(parsed.detectedMonth);
+        }
 
-  return (
-    <div className="space-y-6" dir="rtl">
-      {toast && <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[300] px-6 py-3 rounded-xl shadow-2xl font-bold flex items-center gap-3 ${toast.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>{toast.type === 'success' ? <CheckCircle2 className="w-5 h-5"/> : <AlertCircle className="w-5 h-5"/>}{toast.message}</div>}
+        const allPayloads: any[] = [];
 
-      <div className="no-print bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-700 text-slate-800 dark:text-white font-black flex items-center gap-2"><ArrowRight className="w-5 h-5"/>رجوع</button>
-          <div>
-            <h3 className="text-lg lg:text-xl font-black text-slate-800 dark:text-white flex items-center gap-2 leading-8 flex-wrap">
-              <FileText className="w-5 h-5 text-cyan-400 shrink-0"/>
-              {officialReportTitle}{branchSuffix}
-              {isRestrictedBranch && cleanUserBranch && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                  فرع {cleanUserBranch} حصراً
-                </span>
-              )}
-            </h3>
-            <p className="text-xs font-bold text-cyan-300 mt-1">{divisionLabel}{branchSuffix} — {periodLabel}</p>
-            {report.subtitle && <p className="text-xs text-slate-400 mt-1 max-w-3xl">{report.subtitle}</p>}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {isDaily ? (
-            <input 
-              type="date" 
-              value={selectedDate} 
-              onChange={(e) => setSelectedDate(e.target.value)} 
-              className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white shadow-sm" 
-            />
-          ) : isBimonthly ? (
-            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-emerald-500/40 rounded-xl p-1 shadow-sm">
-              <button
-                type="button"
-                onClick={() => handleMonthChange(getPrevBimonthly(selectedMonth))}
-                className="p-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-                title="الدورة السابقة (قبل شهرين)"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <select
-                value={selectedMonth}
-                onChange={(e) => handleMonthChange(e.target.value)}
-                className="bg-transparent text-sm font-black text-emerald-700 dark:text-emerald-300 px-2 py-1.5 focus:outline-none cursor-pointer"
-              >
-                {(() => {
-                  const currentYear = parseInt(selectedMonth.split('-')[0], 10) || new Date().getFullYear();
-                  const years = [currentYear - 1, currentYear, currentYear + 1];
-                  return years.map(yr => (
-                    <optgroup key={yr} label={`سنة ${yr}`}>
-                      {getBimonthlyOptionsForYear(yr).map(opt => (
-                        <option key={opt.value} value={opt.value} className="text-slate-800 dark:text-slate-900 font-bold">
-                          {opt.label} ({opt.value})
-                        </option>
-                      ))}
-                    </optgroup>
-                  ));
-                })()}
-              </select>
-              <button
-                type="button"
-                onClick={() => handleMonthChange(getNextBimonthly(selectedMonth))}
-                className="p-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-                title="الدورة اللاحقة (بعد شهرين)"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="hidden sm:inline-block px-2.5 py-1 text-[11px] font-black rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                كل شهرين
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 flex-wrap">
-              {/* أدوات التنقل بين الأشهر السابقة واللاحقة */}
-              <div className="flex items-center bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl p-1 shadow-sm">
-                <button
-                  type="button"
-                  onClick={handlePrevMonth}
-                  className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-                  title="الشهر السابق (عرض المواقف السابقة)"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <input
-                  type="month"
-                  value={selectedMonth === 'all' ? '' : selectedMonth}
-                  onChange={(e) => handleMonthChange(e.target.value)}
-                  className="bg-transparent border-0 px-2 py-1 text-sm font-black text-slate-800 dark:text-white focus:outline-none cursor-pointer"
-                  title="تحديد الشهر"
-                />
-                <button
-                  type="button"
-                  onClick={handleNextMonth}
-                  className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-                  title="الشهر اللاحق"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
+        for (const row of parsed.rows) {
+          const payload: Record<string, any> = {
+            ...row,
+            department: divisionLabel,
+            category: report.category,
+            reportKey: report.key,
+            periodKey: isDaily ? targetDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
+            periodMonth: targetMonth,
+            month: targetMonth,
+            updatedAt: serverTimestamp(),
+            createdAt: serverTimestamp(),
+            enteredBy: dbUser?.name || dbUser?.username || 'المستخدم',
+            enteredByUid: dbUser?.uid || ''
+          };
+
+          if (isDaily) {
+            payload.date = targetDate;
+            payload.periodDate = targetDate;
+          }
+
+          if (isWeekly) {
+            payload.weekNumber = Number(targetWeek);
+            payload.weekId = makeWeekId(targetMonth, targetWeek);
+          }
+
+          if (parsed.preparedBy) payload.preparedBy = parsed.preparedBy;
+          if (parsed.divisionHead) payload.divisionHead = parsed.divisionHead;
+
+          allPayloads.push(payload);
+        }
+
+        if (allPayloads.length === 0) {
+          showToast('لم يتم العثور على سجلات صالحة في مستند Word', 'error');
+          return;
+        }
+
+        // حذف السجلات السابقة لنفس اليوم/الفترة واستبدالها بالسجلات الجديدة
+        const q = query(
+          collection(db, collectionName),
+          isDaily
+            ? where('periodDate', '==', targetDate)
+            : (isWeekly ? where('weekId', '==', makeWeekId(targetMonth, targetWeek)) : where('periodMonth', '==', targetMonth))
+        );
+        const snap = await getDocs(q);
+
+        const operations: { type: 'delete' | 'set', ref: any, data?: any }[] = [];
+        snap.docs.forEach(d => {
+          if (d.id.startsWith('meta_') || d.data().isReportMeta) return;
+          operations.push({ type: 'delete', ref: d.ref });
+        });
+
+        allPayloads.forEach(payload => {
+          operations.push({ type: 'set', ref: doc(collection(db, collectionName)), data: payload });
+        });
+
+        const BATCH_SIZE = 450;
+        for (let i = 0; i < operations.length; i += BATCH_SIZE) {
+          const batch = writeBatch(db);
+          const chunk = operations.slice(i, i + BATCH_SIZE);
+          chunk.forEach(op => {
+            if (op.type === 'delete') batch.delete(op.ref);
+            else batch.set(op.ref, op.data);
+          });
+          await batch.commit();
+        }
+
+          // حفظ ملف Word المرفوع كمرفق رسمي معتمد تلقائياً
+          try {
+            const targetMetaId = isDaily ? `meta_${targetDate}` : (isWeekly ? `meta_${makeWeekId(targetMonth, targetWeek)}` : `meta_${targetMonth}`);
+            if (file.size <= 700 * 1024) {
+              const reader = new FileReader();
+              reader.onload = async () => {
+                const dataUrl = reader.result as string;
+                await setDoc(doc(db, collectionName, targetMetaId), {
+                  isReportMeta: true,
+                  periodKey: isDaily ? targetDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
+                  periodMonth: targetMonth,
+                  periodDate: isDaily ? targetDate : null,
+                  date: isDaily ? targetDate : null,
+                  month: targetMonth,
+                  weekNumber: isWeekly ? Number(targetWeek) : null,
+                  weekId: isWeekly ? makeWeekId(targetMonth, targetWeek) : null,
+                  fileName: file.name,
+                  fileType: file.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                  fileSize: file.size,
+                  fileUrl: dataUrl,
+                  uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
+                  uploadedAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                  source: 'word_import',
+                  reportTitle: report.title,
+                  preparedBy: parsed.preparedBy || null,
+                  divisionHead: parsed.divisionHead || null
+                }, { merge: true });
+              };
+              reader.readAsDataURL(file);
+            } else {
+              const sRef = storageRef(storage, `report_attachments/${collectionName}/${targetMetaId}_${Date.now()}_${file.name}`);
+              uploadBytes(sRef, file).then(res => getDownloadURL(res.ref)).then(dlUrl => {
+                setDoc(doc(db, collectionName, targetMetaId), {
+                  isReportMeta: true,
+                  periodKey: isDaily ? targetDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
+                  periodMonth: targetMonth,
+                  periodDate: isDaily ? targetDate : null,
+                  date: isDaily ? targetDate : null,
+                  month: targetMonth,
+                  fileName: file.name,
+                  fileType: file.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                  fileSize: file.size,
+                  fileUrl: dlUrl,
+                  uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
+                  uploadedAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                  source: 'word_import',
+                  reportTitle: report.title,
+                  preparedBy: parsed.preparedBy || null,
+                  divisionHead: parsed.divisionHead || null
+                }, { merge: true });
+              }).catch(console.warn);
+            }
+          } catch (attachErr) {
+            console.warn('Auto-save word attachment error:', attachErr);
+          }
+
+          await logActivity(effectiveUser, 'استيراد مستند Word رسمي للموقف', `تم استيراد ${allPayloads.length} سجلاً من مستند Word (${file.name}) لموقف ${report.title}`);
+          showToast(`تم استيراد ${allPayloads.length} سجلاً من مستند Word وحفظه رسمياً ${isDaily ? `ليوم ${targetDate}` : `لشهر ${targetMonth}`} بنجاح`);
+        } catch (error: any) {
+          console.error('Error importing Word file:', error);
+          const isPermError = error?.code === 'permission-denied' || String(error?.message || '').toLowerCase().includes('permission');
+          const msg = isPermError
+            ? 'تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف. يرجى التأكد من الصلاحيات الممنوحة لحسابك.'
+            : (error?.message || 'تعذر استيراد مستند Word');
+          showToast(msg, 'error');
+          showToast(error?.message || 'تعذر استيراد مستند Word', 'error');
+        } finally {
+          if (wordFileRef.current) wordFileRef.current.value = '';
+        }
+      };
+
+      const inputClass = 'w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-500 shadow-inner transition-all';
+
+      return (
+        <div className="space-y-6" dir="rtl">
+          {toast && <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[300] px-6 py-3 rounded-xl shadow-2xl font-bold flex items-center gap-3 ${toast.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>{toast.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}{toast.message}</div>}
+
+          <div className="no-print bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-700 text-slate-800 dark:text-white font-black flex items-center gap-2"><ArrowRight className="w-5 h-5" />رجوع</button>
+              <div>
+                <h3 className="text-lg lg:text-xl font-black text-slate-800 dark:text-white flex items-center gap-2 leading-8 flex-wrap">
+                  <FileText className="w-5 h-5 text-cyan-400 shrink-0" />
+                  {officialReportTitle}{branchSuffix}
+                  {isRestrictedBranch && cleanUserBranch && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                      فرع {cleanUserBranch} حصراً
+                    </span>
+                  )}
+                </h3>
+                <p className="text-xs font-bold text-cyan-300 mt-1">{divisionLabel}{branchSuffix} — {periodLabel}</p>
+                {report.subtitle && <p className="text-xs text-slate-400 mt-1 max-w-3xl">{report.subtitle}</p>}
               </div>
-
-              {/* قائمة الأشهر السابقة المسجلة في النظام لهذا الموقف */}
-              {(availableMonths.length > 0 || rawDocs.length > 0) && (
-                <div className="flex items-center gap-1.5">
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {isDaily ? (
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white shadow-sm"
+                />
+              ) : isBimonthly ? (
+                <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-emerald-500/40 rounded-xl p-1 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => handleMonthChange(getPrevBimonthly(selectedMonth))}
+                    className="p-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                    title="الدورة السابقة (قبل شهرين)"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
                   <select
                     value={selectedMonth}
                     onChange={(e) => handleMonthChange(e.target.value)}
-                    className="bg-slate-50 dark:bg-slate-800 border border-cyan-500/40 rounded-xl px-2.5 py-2 text-xs font-black text-cyan-700 dark:text-cyan-300 shadow-sm cursor-pointer"
-                    title="عرض المواقف السابقة المسجلة"
+                    className="bg-transparent text-sm font-black text-emerald-700 dark:text-emerald-300 px-2 py-1.5 focus:outline-none cursor-pointer"
                   >
-                    <option value="all" className="text-slate-900 font-black">
-                      كافة الأشهر والقيود المسجلة ({rawDocs.length} قيد)
-                    </option>
-                    {availableMonths.map((m) => {
-                      const cnt = monthsWithRecords.find((x) => x.month === m)?.count || 0;
-                      return (
-                        <option key={m} value={m} className="text-slate-900 font-bold">
-                          موقف شهر {m} {cnt > 0 ? `(${cnt} قيد مسجل)` : ''} {m === todayMonth() ? '(الحالي)' : ''}
-                        </option>
-                      );
-                    })}
+                    {(() => {
+                      const currentYear = parseInt(selectedMonth.split('-')[0], 10) || new Date().getFullYear();
+                      const years = [currentYear - 1, currentYear, currentYear + 1];
+                      return years.map(yr => (
+                        <optgroup key={yr} label={`سنة ${yr}`}>
+                          {getBimonthlyOptionsForYear(yr).map(opt => (
+                            <option key={opt.value} value={opt.value} className="text-slate-800 dark:text-slate-900 font-bold">
+                              {opt.label} ({opt.value})
+                            </option>
+                          ))}
+                        </optgroup>
+                      ));
+                    })()}
                   </select>
-
                   <button
                     type="button"
-                    onClick={() => {
-                      hasUserChangedMonthRef.current = true;
-                      hasUserChangedWeekRef.current = true;
-                      setSelectedMonth('all');
-                      setSelectedWeek('all');
-                    }}
-                    className={`px-3 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 border shadow-sm ${
-                      selectedMonth === 'all'
-                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-md ring-2 ring-emerald-400/40'
-                        : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                    }`}
-                    title="عرض كافة السجلات المسجلة عبر كافة الأشهر والأسابيع"
+                    onClick={() => handleMonthChange(getNextBimonthly(selectedMonth))}
+                    className="p-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                    title="الدورة اللاحقة (بعد شهرين)"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>الموقف الشامل (الكل)</span>
+                    <ChevronLeft className="w-4 h-4" />
                   </button>
-                </div>
-              )}
-
-              {/* محدد الأسابيع الذكي مع بيان عدد القيود في كل أسبوع وخيار عرض كافة الأسابيع */}
-              {isWeekly && (
-                <select
-                  value={selectedWeek}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setSelectedWeek(v === 'all' ? 'all' : Number(v));
-                  }}
-                  className="bg-slate-50 dark:bg-slate-800 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs sm:text-sm font-black text-slate-800 dark:text-white shadow-sm cursor-pointer"
-                >
-                  {[1, 2, 3, 4].map((w) => {
-                    const r = getWeekRange(selectedMonth, w);
-                    const cnt = weeksRecordCount[w as 1 | 2 | 3 | 4];
-                    return (
-                      <option key={w} value={w} className="text-slate-900 font-bold">
-                        {r.label} {cnt > 0 ? `(${cnt} قيد مسجل)` : '(فارغ)'}
-                      </option>
-                    );
-                  })}
-                  <option value="all" className="font-black text-cyan-600 dark:text-cyan-400">
-                    عرض كافة أسابيع الشهر ({weeksRecordCount.all} قيد إجمالي)
-                  </option>
-                </select>
-              )}
-            </div>
-          )}
-          {/* شريط الأدوات المنظم والمختصر للحد من ازدحام الأيقونات */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {canEdit && (
-              <button 
-                type="button" 
-                onClick={() => { setEditingItem(null); setShowForm(true); }} 
-                className="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black flex items-center gap-2 shadow-md transition-all active:scale-95"
-              >
-                <Plus className="w-4 h-4"/>
-                <span>إدخال يدوي</span>
-              </button>
-            )}
-
-            {canEdit && (
-              <>
-                <input 
-                  ref={fileRef} 
-                  type="file" 
-                  accept=".xlsx,.xls,.html,.csv,.txt" 
-                  className="hidden" 
-                  onChange={(e) => e.target.files?.[0] && handleSelectExcelForImport(e.target.files[0])} 
-                />
-                <button 
-                  type="button" 
-                  onClick={() => fileRef.current?.click()} 
-                  className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black flex items-center gap-2 shadow-md transition-all active:scale-95"
-                  title="استيراد وتحديث بيانات الموقف من ملف Excel"
-                >
-                  <Upload className="w-4 h-4"/>
-                  <span>استيراد إكسل</span>
-                </button>
-              </>
-            )}
-
-            <button 
-              type="button" 
-              onClick={() => exportXls(false)} 
-              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2 shadow-md transition-all active:scale-95"
-              title="تصدير الموقف الحالي إلى ملف إكسل"
-            >
-              <Download className="w-4 h-4"/>
-              <span>تصدير إكسل</span>
-            </button>
-
-            {/* قائمة الخيارات الإضافية لتقليل الأيقونات المزدحمة */}
-            <div className="relative" ref={moreActionsRef}>
-              <button
-                type="button"
-                onClick={() => setShowMoreActions(prev => !prev)}
-                className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all"
-                title="خيارات إضافية: تنزيل نموذج، استيراد وورد، طباعة، PDF، محادثة المبرمج"
-              >
-                <SlidersHorizontal className="w-4 h-4 text-cyan-500" />
-                <span>خيارات إضافية</span>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showMoreActions ? 'rotate-180' : ''}`} />
-              </button>
-
-              {showMoreActions && (
-                <div className="absolute left-0 mt-2 w-56 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2 z-50 space-y-1 animate-in fade-in zoom-in-95 text-right font-bold text-xs text-slate-800 dark:text-slate-200" dir="rtl">
-                  {canEdit && (
-                    <>
-                      <input 
-                        ref={wordFileRef} 
-                        type="file" 
-                        accept=".docx,.doc" 
-                        className="hidden" 
-                        onChange={(e) => {
-                          setShowMoreActions(false);
-                          if (e.target.files?.[0]) importWordLikeFile(e.target.files[0]);
-                        }} 
-                      />
-                      <button
-                        type="button"
-                        onClick={() => wordFileRef.current?.click()}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition"
-                      >
-                        <FileText className="w-4 h-4 text-blue-500" />
-                        <span>استيراد Word (.docx)</span>
-                      </button>
-
-                      <input 
-                        ref={attachmentFileRef} 
-                        type="file" 
-                        accept=".docx,.doc,.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" 
-                        className="hidden" 
-                        onChange={(e) => {
-                          setShowMoreActions(false);
-                          if (e.target.files?.[0]) handleUploadOfficialAttachment(e.target.files[0]);
-                        }} 
-                      />
-                      <button
-                        type="button"
-                        onClick={() => attachmentFileRef.current?.click()}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition"
-                      >
-                        <Paperclip className="w-4 h-4 text-purple-500" />
-                        <span>{monthAttachment ? 'تحديث كتاب الموقف الرسمي' : 'إرفاق كتاب الموقف الرسمي'}</span>
-                      </button>
-                    </>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => { setShowMoreActions(false); exportXls(true); }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition"
-                  >
-                    <FileDown className="w-4 h-4 text-emerald-500" />
-                    <span>تنزيل نموذج إكسل فارغ</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => { setShowMoreActions(false); handleSavePdf(); }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition"
-                  >
-                    <FileText className="w-4 h-4 text-rose-500" />
-                    <span>حفظ مستند PDF</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => { setShowMoreActions(false); handleSavePdf(); }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 transition"
-                  >
-                    <Printer className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                    <span>طباعة الموقف</span>
-                  </button>
-
-                  <div className="border-t border-slate-200 dark:border-slate-700 my-1"></div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMoreActions(false);
-                      if (typeof window !== 'undefined') {
-                        window.dispatchEvent(new CustomEvent('open-dev-chat', {
-                          detail: { pageTitle: officialReportTitle, pageUrl: window.location.href }
-                        }));
-                      }
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-purple-500/10 text-purple-600 dark:text-purple-400 transition"
-                  >
-                    <MessageSquareCode className="w-4 h-4" />
-                    <span>محادثة المبرمج والدعم</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* قسم عرض وتوثيق كتاب / ورقة الموقف الرسمي المرفقة للشهر */}
-      <div className="no-print">
-        {attachmentUploading ? (
-          <div className="p-4 rounded-2xl bg-slate-900/80 border border-cyan-500/50 shadow-lg flex items-center justify-center gap-3 text-cyan-300 font-bold animate-pulse">
-            <Loader2 className="w-5 h-5 animate-spin" />
-            <span>جاري معالجة ورفع وحفظ مستند الموقف الرسمي في النظام...</span>
-          </div>
-        ) : monthAttachment ? (
-          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900/95 via-slate-800/90 to-slate-900/95 border border-emerald-500/40 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 shrink-0">
-                {monthAttachment.fileName?.endsWith('.docx') || monthAttachment.fileName?.endsWith('.doc') || monthAttachment.fileType?.includes('word') ? (
-                  <FileText className="w-6 h-6 text-blue-400" />
-                ) : monthAttachment.fileType?.includes('pdf') || monthAttachment.fileName?.endsWith('.pdf') ? (
-                  <FileText className="w-6 h-6 text-rose-400" />
-                ) : monthAttachment.fileType?.includes('sheet') || monthAttachment.fileName?.endsWith('.xlsx') || monthAttachment.fileName?.endsWith('.xls') ? (
-                  <FileSpreadsheet className="w-6 h-6 text-emerald-400" />
-                ) : (
-                  <Paperclip className="w-6 h-6 text-cyan-400" />
-                )}
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
-                    monthAttachment.fileName?.endsWith('.docx') || monthAttachment.fileName?.endsWith('.doc')
-                      ? 'bg-blue-500/20 text-blue-300 border-blue-500/30'
-                      : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                  }`}>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    المستند والمرفق الرسمي المعتمد للموقف ({isDaily ? `ليوم ${selectedDate}` : isBimonthly ? `دورة ${selectedMonth}` : `شهر ${selectedMonth}`})
+                  <span className="hidden sm:inline-block px-2.5 py-1 text-[11px] font-black rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                    كل شهرين
                   </span>
-                  {monthAttachment.source === 'word_import' && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                      محفوظ ومستخرج تلقائياً من مستند Word
-                    </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* أدوات التنقل بين الأشهر السابقة واللاحقة */}
+                  <div className="flex items-center bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl p-1 shadow-sm">
+                    <button
+                      type="button"
+                      onClick={handlePrevMonth}
+                      className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                      title="الشهر السابق (عرض المواقف السابقة)"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <input
+                      type="month"
+                      value={selectedMonth === 'all' ? '' : selectedMonth}
+                      onChange={(e) => handleMonthChange(e.target.value)}
+                      className="bg-transparent border-0 px-2 py-1 text-sm font-black text-slate-800 dark:text-white focus:outline-none cursor-pointer"
+                      title="تحديد الشهر"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleNextMonth}
+                      className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                      title="الشهر اللاحق"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* قائمة الأشهر السابقة المسجلة في النظام لهذا الموقف */}
+                  {(availableMonths.length > 0 || rawDocs.length > 0) && (
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={selectedMonth}
+                        onChange={(e) => handleMonthChange(e.target.value)}
+                        className="bg-slate-50 dark:bg-slate-800 border border-cyan-500/40 rounded-xl px-2.5 py-2 text-xs font-black text-cyan-700 dark:text-cyan-300 shadow-sm cursor-pointer"
+                        title="عرض المواقف السابقة المسجلة"
+                      >
+                        <option value="all" className="text-slate-900 font-black">
+                          كافة الأشهر والقيود المسجلة ({rawDocs.length} قيد)
+                        </option>
+                        {availableMonths.map((m) => {
+                          const cnt = monthsWithRecords.find((x) => x.month === m)?.count || 0;
+                          return (
+                            <option key={m} value={m} className="text-slate-900 font-bold">
+                              موقف شهر {m} {cnt > 0 ? `(${cnt} قيد مسجل)` : ''} {m === todayMonth() ? '(الحالي)' : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hasUserChangedMonthRef.current = true;
+                          hasUserChangedWeekRef.current = true;
+                          setSelectedMonth('all');
+                          setSelectedWeek('all');
+                        }}
+                        className={`px-3 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 border shadow-sm ${selectedMonth === 'all'
+                          ? 'bg-emerald-600 text-white border-emerald-500 shadow-md ring-2 ring-emerald-400/40'
+                          : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                          }`}
+                        title="عرض كافة السجلات المسجلة عبر كافة الأشهر والأسابيع"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>الموقف الشامل (الكل)</span>
+                      </button>
+                    </div>
                   )}
-                  {monthAttachment.source === 'excel_import' && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                      محفوظ ومستخرج تلقائياً من ملف الإكسل
-                    </span>
+
+                  {/* محدد الأسابيع الذكي مع بيان عدد القيود في كل أسبوع وخيار عرض كافة الأسابيع */}
+                  {isWeekly && (
+                    <select
+                      value={selectedWeek}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setSelectedWeek(v === 'all' ? 'all' : Number(v));
+                      }}
+                      className="bg-slate-50 dark:bg-slate-800 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs sm:text-sm font-black text-slate-800 dark:text-white shadow-sm cursor-pointer"
+                    >
+                      {[1, 2, 3, 4].map((w) => {
+                        const r = getWeekRange(selectedMonth, w);
+                        const cnt = weeksRecordCount[w as 1 | 2 | 3 | 4];
+                        return (
+                          <option key={w} value={w} className="text-slate-900 font-bold">
+                            {r.label} {cnt > 0 ? `(${cnt} قيد مسجل)` : '(فارغ)'}
+                          </option>
+                        );
+                      })}
+                      <option value="all" className="font-black text-cyan-600 dark:text-cyan-400">
+                        عرض كافة أسابيع الشهر ({weeksRecordCount.all} قيد إجمالي)
+                      </option>
+                    </select>
                   )}
                 </div>
-                <h4 className="text-sm sm:text-base font-black text-white mt-1 break-all">
-                  {monthAttachment.fileName || 'كتاب / ورقة الموقف الرسمي'}
-                </h4>
-                <p className="text-xs text-slate-400 font-bold mt-0.5 flex items-center gap-3 flex-wrap">
-                  {monthAttachment.fileSize ? <span>الحجم: {(monthAttachment.fileSize / 1024).toFixed(1)} KB</span> : null}
-                  {monthAttachment.uploadedBy ? <span>الجهة / الرافع: {monthAttachment.uploadedBy}</span> : null}
-                  {monthAttachment.uploadedAt?.toDate ? (
-                    <span>التاريخ: {monthAttachment.uploadedAt.toDate().toLocaleDateString('ar-IQ')}</span>
-                  ) : null}
-                </p>
-              </div>
+              )}
             </div>
+          </div>
 
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowAttachmentViewer(true)}
-                className="px-3.5 py-2 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1.5 shadow transition-all"
-                title="معاينة المستند بالكامل"
-              >
-                <Eye className="w-4 h-4" />
-                <span>معاينة المرفق</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDownloadAttachment}
-                className="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs flex items-center gap-1.5 shadow transition-all"
-                title="تحميل الملف الأصلي"
-              >
-                <Download className="w-4 h-4" />
-                <span>تحميل</span>
-              </button>
-
+          {/* شريط الأدوات المنظم والمصنف */}
+          <div className="no-print bg-white/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-3 flex-wrap">
+            {/* 1. أدوات الإدخال والاستيراد */}
+            <div className="flex items-center gap-2 flex-wrap">
               {canEdit && (
                 <>
                   <button
                     type="button"
-                    onClick={() => attachmentFileRef.current?.click()}
-                    className="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 font-bold text-xs flex items-center gap-1 transition-all"
-                    title="استبدال المرفق بملف آخر"
+                    onClick={() => { setEditingItem(null); setShowForm(true); }}
+                    className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
                   >
-                    <span>استبدال</span>
+                    <Plus className="w-4 h-4" />
+                    <span>إدخال يدوي</span>
                   </button>
+
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".xlsx,.xls,.html,.csv,.txt"
+                    className="hidden"
+                    onChange={(e) => e.target.files?.[0] && handleSelectExcelForImport(e.target.files[0])}
+                  />
                   <button
                     type="button"
-                    onClick={handleDeleteAttachment}
-                    className="p-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 transition-all"
-                    title="حذف المرفق"
+                    onClick={() => fileRef.current?.click()}
+                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Upload className="w-4 h-4" />
+                    <span>استيراد إكسل</span>
+                  </button>
+
+                  <input
+                    ref={wordFileRef}
+                    type="file"
+                    accept=".docx,.doc"
+                    className="hidden"
+                    onChange={(e) => e.target.files?.[0] && importWordLikeFile(e.target.files[0])}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => wordFileRef.current?.click()}
+                    className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
+                  >
+                    <FileText className="w-4 h-4 text-blue-200" />
+                    <span>استيراد Word</span>
+                  </button>
+
+                  <input
+                    ref={attachmentFileRef}
+                    type="file"
+                    accept=".docx,.doc,.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv"
+                    className="hidden"
+                    onChange={(e) => e.target.files?.[0] && handleUploadOfficialAttachment(e.target.files[0])}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => attachmentFileRef.current?.click()}
+                    className={`px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm text-white flex items-center gap-1.5 shadow transition-all active:scale-95 ${monthAttachment
+                      ? 'bg-emerald-700 hover:bg-emerald-600'
+                      : 'bg-slate-700 hover:bg-slate-600'
+                      }`}
+                    title="إرفاق كتاب أو ورقة الموقف الرسمي المعتمد"
+                  >
+                    <Paperclip className="w-4 h-4 text-cyan-300" />
+                    <span>{monthAttachment ? 'تحديث المرفق' : 'إرفاق كتاب الموقف'}</span>
                   </button>
                 </>
               )}
             </div>
-          </div>
-        ) : (
-          <div className="p-4 rounded-2xl bg-slate-900/40 border border-dashed border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-slate-300">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-slate-800 text-slate-400">
-                <Paperclip className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs sm:text-sm font-bold text-slate-200">
-                  كتاب / ورقة الموقف الرسمي {isDaily ? `ليوم ${selectedDate}` : isBimonthly ? `لدورة ${selectedMonth}` : `لشهر ${selectedMonth}`} غير مرفقة حالياً
-                </p>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  يمكنك إرفاق نسخة معتمدة (مستند Word .docx، ملف إكسل، PDF، أو صورة) لتُحفظ وتوثق رسمياً في النظام وتبقى متزامنة مع الجداول.
-                </p>
-              </div>
-            </div>
-            {canEdit && (
+
+            {/* 2. أدوات التصدير والطباعة والدعم */}
+            <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => attachmentFileRef.current?.click()}
-                className="px-4 py-2 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-2 shrink-0 shadow-md transition-all"
+                onClick={() => exportXls(false)}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
               >
-                <Paperclip className="w-4 h-4" />
-                <span>إرفاق مستند الموقف الرسمي</span>
+                <Download className="w-4 h-4" />
+                <span>تصدير إكسل</span>
               </button>
-            )}
-          </div>
-        )}
-      </div>
 
-      {/* أزرار التنقل السريع بين الأسابيع مع بيان عدد القيود في كل أسبوع */}
-      {isWeekly && (
-        <div className="no-print p-3 rounded-2xl bg-slate-900/90 border border-cyan-500/30 shadow-md flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2 text-xs font-black text-cyan-300">
-            <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span>عرض أسابيع شهر {selectedMonth}:</span>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {[1, 2, 3, 4].map((w) => {
-              const r = getWeekRange(selectedMonth, w);
-              const cnt = weeksRecordCount[w as 1 | 2 | 3 | 4] || 0;
-              const wStat = weeksStats[w as 1 | 2 | 3 | 4];
-              const isSelected = selectedWeek === w;
-              return (
-                <button
-                  key={w}
-                  type="button"
-                  onClick={() => {
-                    hasUserChangedWeekRef.current = true;
-                    setSelectedWeek(w);
-                  }}
-                  className={`px-3.5 py-1.5 rounded-xl font-black text-xs transition flex items-center gap-2 shadow-sm ${
-                    isSelected
-                      ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-cyan-500/25 ring-2 ring-cyan-400/50'
-                      : cnt > 0
-                      ? 'bg-slate-800 hover:bg-slate-700 text-cyan-200 border border-cyan-500/40 hover:border-cyan-400'
-                      : 'bg-slate-800/60 hover:bg-slate-800 text-slate-400 border border-slate-700/60'
-                  }`}
-                >
-                  <span>{r.label}</span>
-                  <span className={`px-2 py-0.5 rounded-lg text-[11px] font-mono flex items-center gap-1 ${
-                    isSelected
-                      ? 'bg-white/20 text-white font-bold'
-                      : cnt > 0
-                      ? 'bg-cyan-500/25 text-cyan-300 font-bold'
-                      : 'bg-slate-700/60 text-slate-400'
-                  }`}>
-                    <span className="font-bold">{wStat.percent}%</span>
-                    <span className="text-[10px] opacity-80">({cnt > 0 ? `${cnt} قيد` : 'فارغ'})</span>
-                  </span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => {
-                hasUserChangedWeekRef.current = true;
-                setSelectedWeek('all');
-              }}
-              className={`px-4 py-1.5 rounded-xl font-black text-xs transition flex items-center gap-2 shadow-sm ${
-                selectedWeek === 'all'
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-emerald-500/25 ring-2 ring-emerald-400/50'
-                  : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40'
-              }`}
-            >
-              <span>كافة الأسابيع (الموقف الشامل)</span>
-              <span className={`px-2 py-0.5 rounded-lg text-[11px] font-mono flex items-center gap-1 ${
-                selectedWeek === 'all'
-                  ? 'bg-white/20 text-white font-bold'
-                  : 'bg-emerald-500/25 text-emerald-300 font-bold'
-              }`}>
-                <span className="font-bold">{monthlyCompletionStats.percent}%</span>
-                <span className="text-[10px] opacity-80">({weeksRecordCount.all} قيد)</span>
-              </span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* تنبيه ذكي وتوجيه فوري عند وجود قيود في أشهر سابقة لضمان عدم ضياعها */}
-      {rows.length === 0 && monthsWithRecords.length > 0 && !monthsWithRecords.some((m) => m.month === selectedMonth) && (
-        <div className="no-print rounded-2xl p-4 bg-gradient-to-r from-blue-950/60 via-slate-900/90 to-indigo-950/60 border border-cyan-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-cyan-200 font-bold text-xs sm:text-sm shadow-lg animate-in fade-in duration-200">
-          <div className="flex items-center gap-2.5">
-            <Clock className="w-5 h-5 text-cyan-400 shrink-0 animate-pulse" />
-            <span>
-              شهر <span className="text-white font-black">{selectedMonth}</span> فارغ حالياً، ولكن توجد <span className="underline font-black text-cyan-300">مواقف سابقة مسجلة</span> في النظام:
-            </span>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {monthsWithRecords.slice(0, 5).map((m) => (
               <button
-                key={m.month}
                 type="button"
-                onClick={() => handleMonthChange(m.month)}
-                className="px-3.5 py-1.5 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white font-black text-xs transition shadow-sm flex items-center gap-1.5 hover:scale-105"
+                onClick={() => exportXls(true)}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
               >
-                <span>موقف شهر {m.month}</span>
-                <span className="bg-cyan-950/80 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-cyan-200">({m.count} قيد)</span>
+                <FileDown className="w-4 h-4 text-cyan-500" />
+                <span>نموذج فارغ</span>
               </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => {
-                hasUserChangedMonthRef.current = true;
-                hasUserChangedWeekRef.current = true;
-                setSelectedMonth('all');
-                setSelectedWeek('all');
-              }}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition shadow-sm flex items-center gap-1.5"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>عرض كافة الأشهر والأسابيع (الموقف الشامل)</span>
-            </button>
-          </div>
-        </div>
-      )}
 
-      {/* تنبيه ذكي وتوجيه فوري عند وجود قيود في أسابيع أخرى لنفس الشهر لضمان عدم اختفائها */}
-      {isWeekly && selectedWeek !== 'all' && rows.length === 0 && weeksRecordCount.all > 0 && (
-        <div className="no-print rounded-2xl p-4 bg-amber-500/15 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-200 font-bold text-xs sm:text-sm shadow-md animate-in fade-in duration-200">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
-            <span>
-              تنبيه: الأسبوع المختار حالياً لا يحوي بيانات، ولكن توجد <span className="underline font-black text-amber-300">({weeksRecordCount.all}) قيود مسجلة</span> في أسابيع أخرى لهذا الشهر ({selectedMonth}).
-            </span>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {[1, 2, 3, 4].map((w) => {
-              const cnt = weeksRecordCount[w as 1 | 2 | 3 | 4];
-              if (cnt === 0) return null;
-              return (
-                <button
-                  key={w}
-                  type="button"
-                  onClick={() => {
-                    hasUserChangedWeekRef.current = true;
-                    setSelectedWeek(w);
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs transition shadow-sm"
-                >
-                  عرض الأسبوع {w} ({cnt} قيد)
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => {
-                hasUserChangedWeekRef.current = true;
-                setSelectedWeek('all');
-              }}
-              className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs transition shadow-sm"
-            >
-              عرض كافة أسابيع الشهر ({weeksRecordCount.all})
-            </button>
-          </div>
-        </div>
-      )}
+              <button
+                type="button"
+                onClick={handleSavePdf}
+                className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
+              >
+                <FileText className="w-4 h-4" />
+                <span>PDF</span>
+              </button>
 
-      {/* عداد داخل الموقف: إحصائيات السجلات والقيود المنجزة للفترة المحددة */}
-      <div className="no-print grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* 1. إجمالي السجلات والقيود المدخلة */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي السجلات المدخلة</span>
-            <div className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center font-black">
-              <BarChart3 className="w-4 h-4" />
+              <button
+                type="button"
+                onClick={handleSavePdf}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+              >
+                <Printer className="w-4 h-4" />
+                <span>طباعة</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('open-dev-chat', {
+                      detail: { pageTitle: officialReportTitle, pageUrl: window.location.href }
+                    }));
+                  }
+                }}
+                className="px-3 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
+                title="محادثة المبرمج"
+              >
+                <MessageSquareCode className="w-4 h-4 text-cyan-300" />
+                <span>محادثة المبرمج</span>
+              </button>
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono">
-              {rows.length}
-            </span>
-            <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400">
-              {rows.length === 1 ? 'قيد مسجل' : rows.length === 2 ? 'قيدان مسجلان' : rows.length <= 10 ? 'قيود مسجلة' : 'قيد مسجل'}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
-            {periodLabel}
-          </p>
-        </div>
 
-        {/* 2. الفروع المغطاة ونسبة التغطية */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">الفروع المغطاة بالبيانات</span>
-              <div className="flex items-center gap-1.5">
-                <span className={`text-[11px] font-black font-mono px-2 py-0.5 rounded-full border ${
-                  coveragePct === 100
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                    : coveragePct > 0
-                    ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30'
-                    : 'bg-slate-500/15 text-slate-500 border-slate-500/20'
-                }`}>
-                  {coveragePct}%
-                </span>
-                <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-black">
-                  <Building className="w-4 h-4" />
-                </div>
-              </div>
-            </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono">
-                {coveredBranchesCount}
-              </span>
-              <span className="text-xs font-bold text-slate-500">
-                من أصل {expectedBranchesCount} {expectedBranchesCount === 1 ? 'فرع' : 'فروع'}
-              </span>
-            </div>
-            {/* شريط نسبة التغطية */}
-            <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden mt-2.5">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  coveragePct === 100
-                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
-                    : coveragePct > 0
-                    ? 'bg-gradient-to-r from-blue-600 to-cyan-500'
-                    : 'bg-slate-500'
-                }`}
-                style={{ width: `${coveragePct}%` }}
-              />
-            </div>
-          </div>
-          <p className="text-[11px] text-blue-600/80 dark:text-blue-400/80 mt-2 font-semibold truncate">
-            {(() => {
-              const bList = Array.from(new Set(rows.map((r: any) => String(r.branch || '').trim()).filter(Boolean)));
-              return bList.length > 0 ? bList.slice(0, 3).join('، ') + (bList.length > 3 ? '...' : '') : (rows.length > 0 ? 'تم تسجيل بيانات عامة' : 'لم تسجل فروع بعد');
-            })()}
-          </p>
-        </div>
-
-        {/* 3. نسبة اكتمال الموقف وحالة الإدخال */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                {isWeekly && selectedWeek !== 'all' ? `نسبة إنجاز الأسبوع ${selectedWeek}` : 'نسبة اكتمال الموقف'}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <span className={`text-[11px] font-black font-mono px-2 py-0.5 rounded-full border ${
-                  periodCompletionPct === 100
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                    : periodCompletionPct > 0
-                    ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/30'
-                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                }`}>
-                  {periodCompletionPct}%
-                </span>
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black ${
-                  periodCompletionPct === 100 
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' 
-                    : periodCompletionPct > 0
-                    ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400'
-                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                }`}>
-                  {periodCompletionPct === 100 ? <CheckCircle2 className="w-4 h-4" /> : periodCompletionPct > 0 ? <Activity className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
-                </div>
-              </div>
-            </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl font-black font-mono text-slate-900 dark:text-white">
-                {periodCompletionPct}%
-              </span>
-              <span className={`text-xs font-bold ${
-                periodCompletionPct === 100 
-                  ? 'text-emerald-600 dark:text-emerald-400' 
-                  : periodCompletionPct > 0
-                  ? 'text-cyan-600 dark:text-cyan-400'
-                  : 'text-amber-600 dark:text-amber-400'
-              }`}>
-                {periodCompletionPct === 100 ? 'مكتمل بالكامل ✓' : periodCompletionPct > 0 ? 'إنجاز جزئي' : 'بانتظار الإدخال'}
-              </span>
-            </div>
-            {/* شريط التقدم الرقمي لنسبة الإنجاز */}
-            <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden mt-2.5">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  periodCompletionPct === 100
-                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
-                    : periodCompletionPct > 0
-                    ? 'bg-gradient-to-r from-cyan-500 to-blue-500'
-                    : 'bg-slate-500'
-                }`}
-                style={{ width: `${periodCompletionPct}%` }}
-              />
-            </div>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-semibold truncate">
-            {isWeekly && selectedWeek !== 'all'
-              ? `تغطية الأسبوع ${selectedWeek}: ${weeksStats[selectedWeek as 1 | 2 | 3 | 4]?.branchCount || 0} من ${expectedBranchesCount} فرع`
-              : isWeekly && selectedWeek === 'all'
-              ? `الموقف الشهري الشامل: ${monthlyCompletionStats.completedWeeksCount} من 4 أسابيع مكتملة`
-              : rows.length > 0
-              ? 'تم تسجيل وحفظ بيانات الموقف للشهر'
-              : 'لا توجد بيانات لهذا الشهر'}
-          </p>
-        </div>
-
-        {/* 4. المستند والمرفق الرسمي */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">المستند والمرفق الرسمي</span>
-            <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black ${
-              monthAttachment ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-slate-500/15 text-slate-400'
-            }`}>
-              <Paperclip className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className={`text-sm sm:text-base font-black truncate ${monthAttachment ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
-              {monthAttachment ? 'مرفق معتمد ✓' : 'غير مرفق'}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
-            {monthAttachment ? (monthAttachment.fileName || 'نسخة رسمية محفوظة') : 'يمكن إرفاق كتاب الموقف'}
-          </p>
-        </div>
-      </div>
-
-      {/* لوحة المؤشرات والنمو بالمنتجات (Executive Dashboard) */}
-      {executiveStats && (
-        <div className="rounded-[2.5rem] bg-gradient-to-br from-slate-900/95 via-slate-900/85 to-slate-950/95 border border-cyan-500/30 p-6 shadow-2xl backdrop-blur-xl relative overflow-hidden no-print">
-          {/* خلفية جمالية متوهجة */}
-          <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-          <div className="absolute bottom-0 left-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20" />
-
-          {/* ترويسة اللوحة */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-700/60 relative z-10">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25">
-                <Activity className="w-6 h-6 animate-pulse" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-xl sm:text-2xl font-black text-white tracking-wide">
-                    لوحة المؤشرات والنمو بالمنتجات
-                  </h3>
-                  <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 tracking-wider">
-                    Executive Dashboard
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 font-medium mt-0.5">
-                  تحليل الأداء، الحصص السوقية، ومعدلات النمو بالفروع والمنتجات النفطية
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setShowExecutiveDashboard(prev => !prev)}
-              className="self-start sm:self-auto flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 text-xs font-bold transition-all border border-slate-700 hover:border-cyan-500/50"
-            >
-              {showExecutiveDashboard ? (
-                <>
-                  <span>طي لوحة المؤشرات</span>
-                  <ChevronUp className="w-4 h-4 text-cyan-400" />
-                </>
-              ) : (
-                <>
-                  <span>عرض تفاصيل المؤشرات والنمو</span>
-                  <ChevronDown className="w-4 h-4 text-cyan-400" />
-                </>
-              )}
-            </button>
-          </div>
-
-          {showExecutiveDashboard && (
-            <div className="mt-6 space-y-6 relative z-10">
-              {/* البطاقات الإحصائية الرئيسية */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {/* 1. إجمالي الكمية المجهزة ونسبة النمو */}
-                <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-400">إجمالي الكميات المجهزة</span>
-                    <div className={`flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-lg border ${
-                      executiveStats.growthPercent >= 0
-                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                        : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                    }`}>
-                      {executiveStats.growthPercent >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                      <span>{executiveStats.growthPercent > 0 ? '+' : ''}{executiveStats.growthPercent.toFixed(1)}%</span>
+            {/* نافذة تحديد وتأكيد فترة الاستيراد (الشهر والأسبوع) */}
+            {pendingImport && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in" dir="rtl">
+                <div className="w-full max-w-xl bg-slate-900 border border-cyan-500/40 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 text-white">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-3 rounded-2xl bg-purple-500/10 border border-purple-500/30 text-purple-400">
+                        <Upload className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h3 className="text-lg font-black text-white">تحديد وجهة استيراد ملف {pendingImport.isWord ? 'Word' : 'Excel'}</h3>
+                        <p className="text-xs text-slate-400 font-bold">{report.title}</p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="mt-3">
-                    <span className="text-2xl sm:text-3xl font-black text-cyan-300 font-mono">
-                      {executiveStats.currentTotal.toLocaleString()}
-                    </span>
-                    <span className="text-xs font-bold text-slate-400 mr-1.5">لتر / وحدة</span>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
-                    <span>الفترة السابقة:</span>
-                    <span className="font-mono text-slate-300 font-bold">{executiveStats.previousTotal > 0 ? executiveStats.previousTotal.toLocaleString() : 'غير مسجلة'}</span>
-                  </div>
-                </div>
-
-                {/* 2. المعدل اليومي */}
-                <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-400">المعدل اليومي للتجهيز</span>
-                    <Gauge className="w-4 h-4 text-blue-400" />
-                  </div>
-                  <div className="mt-3">
-                    <span className="text-2xl sm:text-3xl font-black text-blue-400 font-mono">
-                      {executiveStats.dailyAvgTotal > 0 ? executiveStats.dailyAvgTotal.toLocaleString() : Math.round(executiveStats.currentTotal / (isWeekly ? 7 : 30)).toLocaleString()}
-                    </span>
-                    <span className="text-xs font-bold text-slate-400 mr-1.5">لتر / يوم</span>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
-                    <span>متوسط التدفق اليومي:</span>
-                    <span className="text-blue-300 font-bold">{isWeekly ? 'على مدار 7 أيام' : 'شهري تراكمي'}</span>
-                  </div>
-                </div>
-
-                {/* 3. توزيع التجهيز حكومي vs أهلي */}
-                <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-400">حصة التجهيز (حكومي / مشيد)</span>
-                    <PieChart className="w-4 h-4 text-purple-400" />
-                  </div>
-                  <div className="mt-2.5 space-y-1.5">
-                    <div className="flex justify-between text-xs font-bold">
-                      <span className="text-emerald-400">حكومي: {executiveStats.govShare.toFixed(1)}%</span>
-                      <span className="text-amber-400">مشيد: {executiveStats.privateShare.toFixed(1)}%</span>
-                    </div>
-                    {/* شريط النسبة المئوية */}
-                    <div className="w-full h-3 rounded-full bg-slate-700/80 overflow-hidden flex">
-                      <div
-                        style={{ width: `${Math.max(executiveStats.govShare, 5)}%` }}
-                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
-                        title={`حكومي: ${executiveStats.govTotal.toLocaleString()}`}
-                      />
-                      <div
-                        style={{ width: `${Math.max(executiveStats.privateShare, 5)}%` }}
-                        className="h-full bg-gradient-to-r from-amber-500 to-orange-400 transition-all duration-500"
-                        title={`مشيد: ${executiveStats.privateTotal.toLocaleString()}`}
-                      />
-                    </div>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
-                    <span>حكومي: <strong className="text-slate-200">{executiveStats.govTotal.toLocaleString()}</strong></span>
-                    <span>مشيد: <strong className="text-slate-200">{executiveStats.privateTotal.toLocaleString()}</strong></span>
-                  </div>
-                </div>
-
-                {/* 4. البنية التحتية والمنافذ */}
-                <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-400">المحطات والمنافذ التوزيعية</span>
-                    <Fuel className="w-4 h-4 text-amber-400" />
-                  </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2 text-center">
-                    <div className="p-2 rounded-xl bg-slate-900/60 border border-slate-700/50">
-                      <span className="text-[10px] text-slate-400 block font-semibold">محطات حكومية</span>
-                      <span className="text-lg font-black text-emerald-400 font-mono">{executiveStats.totalGovStations || '-'}</span>
-                    </div>
-                    <div className="p-2 rounded-xl bg-slate-900/60 border border-slate-700/50">
-                      <span className="text-[10px] text-slate-400 block font-semibold">محطات مشيدة</span>
-                      <span className="text-lg font-black text-amber-400 font-mono">{executiveStats.totalPrivateStations || '-'}</span>
-                    </div>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-1.5 font-medium">
-                    <span>منافذ الغاز: <strong className="text-slate-200">{executiveStats.totalGasOutlets || '-'}</strong></span>
-                    <span>زيت الغاز: <strong className="text-slate-200">{executiveStats.totalGasOilOutlets || '-'}</strong></span>
-                  </div>
-                </div>
-              </div>
-
-              {/* مصفوفة نمو المنتجات وحصصها السوقية */}
-              {executiveStats.productStats.length > 0 && (
-                <div className="p-5 rounded-2xl bg-slate-800/40 border border-slate-700/70">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <Fuel className="w-4 h-4 text-cyan-400" />
-                      <h4 className="text-sm font-black text-white tracking-wide">
-                        مصفوفة مؤشرات المنتجات والنمو والحصص التوزيعية
-                      </h4>
-                    </div>
-                    <span className="text-xs text-slate-400 font-medium">
-                      {executiveStats.productStats.length} منتجات محللة
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPendingImport(null)}
+                      className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                    {executiveStats.productStats.map((prod) => (
-                      <div
-                        key={prod.name}
-                        className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/60 hover:border-cyan-500/40 transition-all"
+                  {/* بطاقة ملخص الملف */}
+                  <div className="p-4 rounded-2xl bg-slate-800/80 border border-slate-700/80 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400 font-bold">اسم الملف:</span>
+                      <span className="font-black text-cyan-300 truncate max-w-[260px]">{pendingImport.file.name}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400 font-bold">عدد السجلات المكتشفة:</span>
+                      <span className="font-black text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
+                        {pendingImport.rowsCount} قيد
+                      </span>
+                    </div>
+                    {pendingImport.branches.length > 0 && (
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-slate-400 font-bold shrink-0">الفروع في الملف:</span>
+                        <span className="font-bold text-slate-300 text-left truncate">{pendingImport.branches.join('، ')}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* تحديد الشهر المستهدف */}
+                  <div className="space-y-2">
+                    <label className="block text-xs font-black text-slate-300">
+                      1. تحديد الشهر المستهدف لحفظ البيانات:
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <select
+                        value={pendingImport.targetMonth}
+                        onChange={(e) => setPendingImport({ ...pendingImport, targetMonth: e.target.value })}
+                        className="bg-slate-800 border border-slate-600 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-cyan-400"
                       >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className={`w-2.5 h-2.5 rounded-full bg-gradient-to-r ${prod.color}`} />
-                            <span className="text-xs font-black text-slate-200">{prod.name}</span>
-                          </div>
-                          <div className={`flex items-center gap-0.5 text-[10px] font-black px-1.5 py-0.5 rounded border ${
-                            prod.growth >= 0
-                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                              : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                          }`}>
-                            {prod.growth >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                            <span>{prod.growth > 0 ? '+' : ''}{prod.growth.toFixed(1)}%</span>
-                          </div>
-                        </div>
-
-                        <div className="mt-2.5 flex items-baseline justify-between">
-                          <div>
-                            <span className="text-lg font-black text-white font-mono">{prod.current.toLocaleString()}</span>
-                            <span className="text-[10px] text-slate-400 mr-1">لتر</span>
-                          </div>
-                          <span className="text-xs font-bold text-cyan-400 font-mono">
-                            {prod.share.toFixed(1)}% من الإجمالي
-                          </span>
-                        </div>
-
-                        {/* Progress bar for product share */}
-                        <div className="w-full h-1.5 rounded-full bg-slate-800 mt-2 overflow-hidden">
-                          <div
-                            style={{ width: `${Math.min(Math.max(prod.share, 2), 100)}%` }}
-                            className={`h-full bg-gradient-to-r ${prod.color} transition-all duration-500`}
-                          />
-                        </div>
-
-                        <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400 border-t border-slate-800 pt-1.5">
-                          <span>سابق: {prod.prev > 0 ? prod.prev.toLocaleString() : '-'}</span>
-                          <span>معدل يومي: {prod.dailyAvg > 0 ? prod.dailyAvg.toLocaleString() : Math.round(prod.current / (isWeekly ? 7 : 30)).toLocaleString()}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* تصنيف ومساهمة الفروع */}
-              {executiveStats.branchStats.length > 0 && (
-                <div className="p-5 rounded-2xl bg-slate-800/40 border border-slate-700/70">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <Building className="w-4 h-4 text-indigo-400" />
-                      <h4 className="text-sm font-black text-white tracking-wide">
-                        ترتيب ومساهمة الفروع التوزيعية في التجهيز
-                      </h4>
+                        <option value={todayMonth()}>موقف شهر {todayMonth()} (الشهر الحالي)</option>
+                        {availableMonths.filter(m => m !== todayMonth()).map(m => (
+                          <option key={m} value={m}>موقف شهر {m}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="month"
+                        value={pendingImport.targetMonth}
+                        onChange={(e) => e.target.value && setPendingImport({ ...pendingImport, targetMonth: e.target.value })}
+                        className="bg-slate-800 border border-slate-600 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-cyan-400"
+                      />
                     </div>
-                    <span className="text-xs text-slate-400 font-medium">
-                      مرتب حسب حجم التجهيز
-                    </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                    {executiveStats.branchStats.map((b, idx) => (
-                      <div key={b.branch} className="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-black text-slate-200">
-                            <span className="text-slate-500 ml-1 font-mono">#{idx + 1}</span>
-                            {b.branch}
-                          </span>
-                          <span className="text-indigo-400 font-mono font-black">{b.share.toFixed(1)}%</span>
-                        </div>
-                        <div className="mt-1.5 text-base font-black text-white font-mono">
-                          {b.total.toLocaleString()}
-                        </div>
-                        <div className="w-full h-1.5 rounded-full bg-slate-800 mt-2 overflow-hidden">
-                          <div
-                            style={{ width: `${Math.min(Math.max(b.share, 4), 100)}%` }}
-                            className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400"
-                          />
-                        </div>
+                  {/* تحديد الأسبوع المستهدف إذا كان الموقف أسبوعياً */}
+                  {isWeekly && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-xs font-black text-slate-300">
+                          2. تحديد الأسبوع المستهدف لإضافة القيود:
+                        </label>
+                        <span className="text-[11px] text-cyan-400 font-bold">
+                          الأسبوع الحالي: أسبوع {getCurrentWeek()}
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {!!totals.length && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">
-          {totals.slice(0, 8).map((t: any) => (
-            <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4 shadow-sm">
-              <p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p>
-              <p className="text-2xl font-black text-cyan-600 dark:text-cyan-300 mt-1">
-                {t.isPercentage ? `${t.value}%` : t.value.toLocaleString()}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
-        <div className="p-5 text-center border-b border-slate-200 dark:border-slate-700">
-          <h2 className="text-2xl font-black text-slate-800 dark:text-white leading-10">{officialReportTitle}{branchSuffix}</h2>
-          <p className="font-bold text-cyan-700 dark:text-cyan-300 mt-2">{divisionLabel}{branchSuffix} — {periodLabel}</p>
-        </div>
-        {/* تنبيه لطيف للتمرير السلس على الهواتف والأجهزة اللوحية */}
-        <div className="lg:hidden flex items-center justify-between px-4 py-2 bg-slate-100/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700 text-[11px] font-black text-cyan-600 dark:text-cyan-400 no-print">
-          <span>اسحب الجدول أفقياً لعرض باقي الأعمدة والتفاصيل</span>
-          <span className="animate-pulse">↔</span>
-        </div>
-
-        {/* شريط أدوات التحكم بسلايد الجدول والتكبير والتصغير والملاءمة */}
-        <TableControlToolbar
-          containerRef={tableContainerRef}
-          zoom={tableZoom}
-          onZoomChange={setTableZoom}
-          targetContentWidth={1500}
-          tableName={officialReportTitle}
-          className="mx-5 mb-4 no-print"
-        />
-
-        {/* تنبيه ذكي عند فراغ الفترة الحالية مع إمكانية الانتقال المباشر للمواقف السابقة */}
-        {rows.length === 0 && rawDocs.length > 0 && (
-          <div className="mx-5 mb-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-3 text-amber-800 dark:text-amber-300 no-print">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-5 h-5 shrink-0 text-amber-500" />
-              <span className="text-xs sm:text-sm font-bold">
-                لا توجد قيود مسجلة للفترة المحددة ({periodLabel})، ولكن يوجد ({rawDocs.length}) قيد مسجل في النظام لفترات سابقة.
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {monthsWithRecords.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => handleMonthChange(monthsWithRecords[0].month)}
-                  className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black transition-all shadow-sm"
-                >
-                  عرض أحدث موقف ({monthsWithRecords[0].month})
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => handleMonthChange('all')}
-                className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black transition-all shadow-sm"
-              >
-                عرض كافة القيود ({rawDocs.length})
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* تبليغ تحذيري للشعبة المعنية عند رصد فروقات كبيرة مقارنة بالأسبوع أو الشهر السابق */}
-        {allVarianceAlerts.length > 0 && (
-          <div className="mx-5 mb-4 p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-950/80 via-slate-900/95 to-rose-950/80 border border-amber-500/40 shadow-xl text-amber-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 animate-in fade-in duration-200 no-print">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0 shadow-inner">
-                <AlertTriangle className="w-6 h-6 animate-pulse" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="font-black text-sm sm:text-base text-white flex items-center gap-2">
-                    <span>تبليغ تحذيري للشعبة المعنية: تم رصد ({allVarianceAlerts.length}) فروقات كبيرة غير اعتيادية</span>
-                  </h4>
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px] font-black">
-                    مقارنة بـ {previousPeriodInfo?.label}
-                  </span>
-                </div>
-                <p className="text-xs text-amber-300/80 mt-1 font-semibold leading-relaxed">
-                  توجد تغيرات حادة تتجاوز ±25% في الكميات أو الأرقام المدخلة عن الفترة السابقة المماثلة. يرجى تدقيق الأسباب وتأكيد سلامة الموقف قبل الاعتماد.
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowVarianceModal(true)}
-              className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs transition shadow-lg shadow-amber-500/20 flex items-center gap-2 shrink-0 hover:scale-105 active:scale-95"
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>الرسم التحذيري ومخطط الفروقات ({allVarianceAlerts.length})</span>
-            </button>
-          </div>
-        )}
-
-        <div 
-          ref={tableContainerRef}
-          className="overflow-x-auto custom-scrollbar transition-transform duration-150 origin-top-right"
-          style={{ zoom: tableZoom }}
-        >
-          <table className="w-full min-w-[1100px] text-center text-sm">
-            <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
-            <tbody>
-              {(() => {
-                if (rows.length === 0) {
-                  return <tr><td colSpan={fields.length + (canEdit ? 2 : 1)} className="p-8 text-slate-500 dark:text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr>;
-                }
-
-                // If not weekly quantities, group by branch using rowSpan for the 'branch' column
-                if (report.key !== 'weekly_quantities') {
-                  const sortedRows = [...rows].sort((a, b) => String(a.branch || '').trim().localeCompare(String(b.branch || '').trim()));
-                  
-                  const groupedRows: { branch: string, rows: any[] }[] = [];
-                  let currentGroup: { branch: string, rows: any[] } | null = null;
-                  sortedRows.forEach(row => {
-                    const branchKey = String(row.branch || '').trim();
-                    if (!currentGroup || currentGroup.branch !== branchKey) {
-                      currentGroup = { branch: branchKey, rows: [] };
-                      groupedRows.push(currentGroup);
-                    }
-                    currentGroup.rows.push(row);
-                  });
-
-                  let globalIndex = 1;
-                  return groupedRows.map((group, groupIndex) => 
-                    group.rows.map((row, rowIndex) => {
-                      const isFirst = rowIndex === 0;
-                      const rowSpan = group.rows.length;
-                      const idx = globalIndex++;
-
-                      return (
-                        <tr key={row.id || `${groupIndex}-${rowIndex}`} className="odd:bg-slate-950/30 hover:bg-slate-50/50 dark:bg-slate-800/50">
-                          <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-slate-800 dark:text-white align-middle">{idx}</td>
-                          {fields.map((f) => {
-                            const val = getReportRowValue(row, f);
-                            const isPercent = isPercentageField(f);
-                            const isNumeric = f.type === 'number' || f.total;
-                            const displayVal = (val !== '' && val !== null && val !== undefined)
-                              ? (isPercent ? `${Number(val)}%` : isNumeric && !isNaN(Number(val)) ? Number(val).toLocaleString() : String(val))
-                              : (row[f.name] !== undefined && row[f.name] !== null && row[f.name] !== '' ? String(row[f.name]) : '-');
-
-                            const mergeableKeys = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
-                            if (mergeableKeys.includes(f.name)) {
-                              if (!isFirst) return null;
-                              return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-cyan-700 dark:text-cyan-300 font-bold whitespace-pre-wrap align-middle">{displayVal}</td>;
-                            }
-                            const rowKey = row.id || getRowSubjectKey(row);
-                            const variance = variancesByRowField.get(`${rowKey}___${f.name}`);
-                            return (
-                              <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">
-                                {variance ? (
-                                  <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                                    <span>{displayVal}</span>
-                                    <span 
-                                      title={`مقارنة بـ ${previousPeriodInfo?.shortLabel}: القيمة السابقة كانت (${variance.prevVal.toLocaleString()}) فارق: ${variance.diff > 0 ? '+' : ''}${variance.diff.toLocaleString()} (${variance.diffPct > 0 ? '+' : ''}${variance.diffPct}%)`}
-                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black border shadow-sm cursor-help ${
-                                        variance.isSpike 
-                                          ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40' 
-                                          : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40'
-                                      }`}
-                                    >
-                                      <AlertTriangle className="w-2.5 h-2.5 shrink-0 animate-pulse" />
-                                      <span className="font-mono">{variance.diffPct > 0 ? `+${variance.diffPct}%` : `${variance.diffPct}%`}</span>
-                                    </span>
-                                  </div>
-                                ) : (
-                                  displayVal
-                                )}
-                              </td>
-                            );
-                          })}
-                          {canEdit && (
-                            <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
-                              <div className="flex justify-center gap-2">
-                                <button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4"/></button>
-                                <button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4"/></button>
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })
-                  );
-                }
-
-                // For weekly_quantities, sort and group
-                const productsOrder = ['بنزين', 'بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'المجموع', 'زيت الغاز', 'نفط أبيض', 'نفط ابيض', 'الغاز السائل', '(LPG) غاز سائل', ' (LPG) غاز سائل ', 'غاز سائل'];
-                const getProductOrder = (p: string) => {
-                  const s = String(p).trim();
-                  const idx = productsOrder.findIndex(x => x === s || s.includes(x));
-                  return idx === -1 ? 99 : idx;
-                };
-
-                const filteredRows = rows.filter((r: any) => !r.isGrandTotal && !String(r.id || '').startsWith('virtual-total'));
-
-                const sortedRows = [...filteredRows].sort((a, b) => {
-                  const branchA = String(a.branch || '').trim();
-                  const branchB = String(b.branch || '').trim();
-                  if (branchA !== branchB) return branchA.localeCompare(branchB);
-                  return getProductOrder(String(a.product || '')) - getProductOrder(String(b.product || ''));
-                });
-
-                const branchRowsMap = new Map<string, any[]>();
-                sortedRows.forEach(row => {
-                  const branchKey = String(row.branch || '').trim();
-                  if (!branchRowsMap.has(branchKey)) branchRowsMap.set(branchKey, []);
-                  branchRowsMap.get(branchKey)!.push(row);
-                });
-
-                const benzeneProducts = ['بنزين', 'بنزين سوبر', 'سوبر', 'بنزين محسن', 'محسن', 'بنزين عادي', 'عادي', 'بنزين ممتاز', 'ممتاز'];
-                const groupedRows: { branch: string, rows: any[] }[] = [];
-
-                branchRowsMap.forEach((branchRows, branchKey) => {
-                  const benzeneRows: any[] = [];
-                  const groupRows: any[] = [];
-                  
-                  branchRows.forEach(r => {
-                    const prod = String(r.product || '').trim();
-                    if (!prod.includes('مجموع')) {
-                      groupRows.push(r);
-                      const isBenz = benzeneProducts.some(bp => prod === bp || prod.includes(bp));
-                      if (isBenz) benzeneRows.push(r);
-                    } else {
-                      groupRows.push(r);
-                    }
-                  });
-                  
-                  // Only add a virtual "مجموع البنزين" if there are 2 or more benzene types and no explicit total already exists
-                  const hasExplicitTotal = groupRows.some(r => String(r.product || '').trim().includes('مجموع'));
-                  if (benzeneRows.length >= 2 && !hasExplicitTotal) {
-                    const anyR = benzeneRows[0];
-                    const totalRow = {
-                      ...anyR,
-                      product: 'مجموع البنزين',
-                      weeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0),
-                      previousWeekQty: benzeneRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0),
-                      dailyAverage: benzeneRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0),
-                      govWeeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.govWeeklyQty) || 0), 0),
-                      privateWeeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.privateWeeklyQty) || 0), 0),
-                      id: `virtual-total-${branchKey}`
-                    };
-                    groupRows.push(totalRow);
-                    groupRows.sort((a, b) => getProductOrder(String(a.product || '')) - getProductOrder(String(b.product || '')));
-                  }
-
-                  groupedRows.push({ branch: branchKey, rows: groupRows });
-                });
-
-                const grandTotals = new Map<string, any>();
-                groupedRows.forEach(g => {
-                  g.rows.forEach(r => {
-                    const prod = String(r.product || '').trim();
-                    if (!grandTotals.has(prod)) {
-                      grandTotals.set(prod, {
-                        branch: 'المجموع الكلي للشعب',
-                        product: prod,
-                        weeklyQty: 0,
-                        previousWeekQty: 0,
-                        dailyAverage: 0,
-                        govWeeklyQty: 0,
-                        privateWeeklyQty: 0,
-                        id: `grand-total-${prod}`,
-                        isGrandTotal: true
-                      });
-                    }
-                    const t = grandTotals.get(prod);
-                    t.weeklyQty += Number(r.weeklyQty) || 0;
-                    t.previousWeekQty += Number(r.previousWeekQty) || 0;
-                    t.dailyAverage += Number(r.dailyAverage) || 0;
-                    t.govWeeklyQty += Number(r.govWeeklyQty) || 0;
-                    t.privateWeeklyQty += Number(r.privateWeeklyQty) || 0;
-                  });
-                });
-
-                let globalIndex = 1;
-                const branchLevelFields = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
-
-                const branchLevelSums: Record<string, number> = {};
-                branchLevelFields.forEach(f => branchLevelSums[f] = 0);
-                
-                groupedRows.forEach(g => {
-                  if (g.rows.length > 0) {
-                    const firstRow = g.rows[0];
-                    branchLevelFields.forEach(f => {
-                      if (f !== 'branch') {
-                        branchLevelSums[f] += Number(firstRow[f]) || 0;
-                      }
-                    });
-                  }
-                });
-
-                const grandRows = Array.from(grandTotals.values()).sort((a, b) => getProductOrder(a.product) - getProductOrder(b.product));
-                if (grandRows.length > 0) {
-                  branchLevelFields.forEach(f => {
-                    if (f !== 'branch') grandRows[0][f] = branchLevelSums[f];
-                  });
-                }
-                groupedRows.push({ branch: 'المجموع الكلي للشعب', rows: grandRows });
-
-                return groupedRows.map((group, groupIndex) => 
-                  group.rows.map((row, rowIndex) => {
-                    const isFirst = rowIndex === 0;
-                    const rowSpan = group.rows.length;
-                    const isSumRow = String(row.product).includes('المجموع');
-                    const idx = globalIndex++;
-
-                    return (
-                      <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/30 hover:bg-slate-50/50 dark:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
-                        <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-slate-800 dark:text-white align-middle">{idx}</td>
-                        {fields.map((f) => {
-                          const isBranchLevel = branchLevelFields.includes(f.name);
-                          const val = getReportRowValue(row, f);
-                          const displayVal = (val !== '' && val !== null && val !== undefined)
-                            ? String(val)
-                            : (row[f.name] !== undefined && row[f.name] !== null && row[f.name] !== '' ? String(row[f.name]) : '-');
-                          if (isBranchLevel) {
-                            if (!isFirst) return null; // Skip rendering cell for spanned row
-                            return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap align-middle">{displayVal}</td>;
-                          }
-                          const rowKey = row.id || getRowSubjectKey(row);
-                          const variance = !isSumRow ? variancesByRowField.get(`${rowKey}___${f.name}`) : null;
+                      <div className="grid grid-cols-2 gap-2">
+                        {[1, 2, 3, 4].map((w) => {
+                          const r = getWeekRange(pendingImport.targetMonth, w);
+                          const isSelected = pendingImport.targetWeek === w;
+                          const isCur = w === getCurrentWeek() && pendingImport.targetMonth === todayMonth();
                           return (
-                            <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">
-                              {variance ? (
-                                <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                                  <span>{displayVal}</span>
-                                  <span 
-                                    title={`مقارنة بـ ${previousPeriodInfo?.shortLabel}: القيمة السابقة كانت (${variance.prevVal.toLocaleString()}) فارق: ${variance.diff > 0 ? '+' : ''}${variance.diff.toLocaleString()} (${variance.diffPct > 0 ? '+' : ''}${variance.diffPct}%)`}
-                                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black border shadow-sm cursor-help ${
-                                      variance.isSpike 
-                                        ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40' 
-                                        : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40'
-                                    }`}
-                                  >
-                                    <AlertTriangle className="w-2.5 h-2.5 shrink-0 animate-pulse" />
-                                    <span className="font-mono">{variance.diffPct > 0 ? `+${variance.diffPct}%` : `${variance.diffPct}%`}</span>
+                            <button
+                              key={w}
+                              type="button"
+                              onClick={() => setPendingImport({ ...pendingImport, targetWeek: w })}
+                              className={`p-3 rounded-2xl border text-right transition-all flex flex-col justify-between gap-1 ${isSelected
+                                ? 'bg-cyan-600/30 border-cyan-400 shadow-lg ring-2 ring-cyan-400/40 text-white'
+                                : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-300'
+                                }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-black text-xs">الأسبوع {w}</span>
+                                {isCur && (
+                                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-black">
+                                    الحالي
                                   </span>
-                                </div>
-                              ) : (
-                                displayVal
-                              )}
-                            </td>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-slate-400 font-bold">من يوم {r.start} إلى {r.end}</span>
+                            </button>
                           );
                         })}
-                        {canEdit && (
-                          <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
-                            <div className="flex justify-center gap-2">
-                              <button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4"/></button>
-                              <button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4"/></button>
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })
-                );
-              })()}
-            </tbody>
-            {rows.length > 0 && report.key !== 'weekly_quantities' && (
-              <tfoot>
-                <tr className="bg-slate-100 dark:bg-slate-800/90 font-black border-t-2 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-cyan-300">
-                  <td className="border border-slate-200 dark:border-slate-700 p-3 text-center">المجموع</td>
-                  {fields.map((f) => {
-                    const totalItem = totals.find((t: any) => t.key === f.name);
-                    if (totalItem) {
-                      return (
-                        <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 font-mono font-black text-center">
-                          {totalItem.isPercentage ? `${totalItem.value}%` : totalItem.value.toLocaleString()}
-                        </td>
-                      );
-                    }
-                    return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 text-center text-slate-400">—</td>;
-                  })}
-                  {canEdit && <td className="border border-slate-200 dark:border-slate-700 p-3 no-print"></td>}
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-
-        {/* شريط عداد أسفل الجدول لتلخيص السجلات والقيود */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-bold text-slate-600 dark:text-slate-300 no-print">
-          <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-cyan-500" />
-            <span>إجمالي عدد السجلات والقيود المعروضة في هذا الموقف: <strong className="text-slate-900 dark:text-white font-mono text-sm px-2 py-0.5 rounded-lg bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20">{rows.length}</strong> قيد</span>
-          </div>
-          <div className="flex items-center gap-3 text-slate-400">
-            <span>الفترة: {periodLabel}</span>
-            <span>•</span>
-            <span>الجهة: {divisionLabel}{branchSuffix}</span>
-          </div>
-        </div>
-      </div>
-
-      {showForm && (
-        <div className="fixed inset-0 z-[250] bg-black/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6" dir="rtl">
-          <div className="w-full max-w-5xl max-h-[94vh] flex flex-col bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-700 rounded-3xl sm:rounded-[2rem] shadow-2xl overflow-hidden transition-all">
-            
-            {/* 1. ترويسة نافذة الإدخال اليدوي */}
-            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3 flex-wrap">
-                <div className="w-10 h-10 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
-                      {editingItem ? 'تعديل بيانات القيد' : 'إدخال يدوي جديد'}
-                    </h3>
-                    <span className="px-3 py-0.5 rounded-full text-xs font-black bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono">
-                      {isDaily ? `موقف يوم ${selectedDate}` : isWeekly ? `${weekRange.label} — شهر ${selectedMonth}` : isBimonthly ? (bimonthlyInfo?.label || `دورة ${selectedMonth}`) : `موقف شهر ${selectedMonth}`}
-                    </span>
-                  </div>
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-                    {report.title} — {divisionLabel}{branchSuffix}
-                  </p>
-                </div>
-              </div>
-
-              {/* أدوات التعبئة والاستيراد والإغلاق */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <input
-                  ref={modalFileRef}
-                  type="file"
-                  accept=".docx,.doc,.xlsx,.xls,.csv"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleFillModalFromExcel(f);
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => modalFileRef.current?.click()}
-                  className="px-3.5 py-2 rounded-xl border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
-                  title="استيراد وتعبئة حقول هذا السجل مباشرة من ملف Word أو إكسل"
-                >
-                  <Upload className="w-4 h-4 text-blue-500" />
-                  <span>تعبئة تلقائية من ملف (Word / Excel)</span>
-                </button>
-
-                {/* مفتاح تبديل النمط: نموذج بطاقات vs جدول مباشر */}
-                <div className="flex items-center bg-slate-200/80 dark:bg-slate-800 p-1 rounded-xl border border-slate-300 dark:border-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => setModalEntryMode('form')}
-                    className={`px-3 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
-                      modalEntryMode === 'form'
-                        ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                    title="عرض بنمط بطاقات الحقول المنظمة والواضحة"
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                    <span>نموذج</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setModalEntryMode('table')}
-                    className={`px-3 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
-                      modalEntryMode === 'table'
-                        ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                    title="عرض بنمط جدول إكسل مع مسطرة التمرير الأفقية"
-                  >
-                    <Table className="w-3.5 h-3.5" />
-                    <span>جدول بالمسطرة</span>
-                  </button>
-                </div>
-
-                <button 
-                  type="button" 
-                  onClick={() => { setShowForm(false); setEditingItem(null); }} 
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
-                  title="إغلاق"
-                >
-                  <X className="w-5 h-5"/>
-                </button>
-              </div>
-            </div>
-
-            {/* 2. شريط مسطرة عناوين الحقول والتنقل السريع (Interactive Ruler Toolbar) */}
-            <div className="px-4 sm:px-6 py-2.5 bg-cyan-500/5 dark:bg-cyan-950/20 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
-              <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar py-1">
-                <span className="flex items-center gap-1.5 text-xs font-black text-cyan-700 dark:text-cyan-300 shrink-0">
-                  <SlidersHorizontal className="w-4 h-4 text-cyan-500" />
-                  <span>مسطرة عناوين الحقول ({fields.length}):</span>
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {fields.map((f, fIdx) => (
-                    <button
-                      key={f.name}
-                      type="button"
-                      onClick={() => scrollToModalField(f.name)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-black whitespace-nowrap transition-all border ${
-                        activeModalField === f.name
-                          ? 'bg-cyan-500 text-white border-cyan-600 shadow-sm scale-105'
-                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-cyan-400'
-                      }`}
-                      title={`انتقل إلى حقل: ${f.label}`}
-                    >
-                      <span className="opacity-75 font-mono ml-1">#{fIdx + 1}</span>
-                      <span>{f.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* أدوات تكبير وتصغير حجم الخط والعرض */}
-              <div className="flex items-center gap-1.5 justify-end shrink-0">
-                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">الحجم:</span>
-                <div className="flex items-center bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setModalZoom(prev => Math.max(0.85, Number((prev - 0.05).toFixed(2))))}
-                    className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold"
-                    title="تصغير"
-                  >
-                    <ZoomOut className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setModalZoom(1.0)}
-                    className="px-2 py-0.5 text-[11px] font-black text-slate-800 dark:text-white font-mono hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md"
-                    title="إعادة ضبط الحجم الطبيعي 100%"
-                  >
-                    {Math.round(modalZoom * 100)}%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setModalZoom(prev => Math.min(1.25, Number((prev + 0.05).toFixed(2))))}
-                    className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold"
-                    title="تكبير"
-                  >
-                    <ZoomIn className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* 3. جسم النافذة: نمط النموذج المنظم أو نمط الجدول المباشر */}
-            <div 
-              ref={modalScrollContainerRef}
-              className="flex-1 overflow-y-auto overflow-x-auto p-4 sm:p-6 custom-scrollbar"
-              style={{ zoom: modalZoom }}
-            >
-              {modalEntryMode === 'form' ? (
-                /* ── نمط النموذج المنظم (Form Mode) ── */
-                <form 
-                  key={editingItem ? JSON.stringify(editingItem) : 'empty'} 
-                  onSubmit={handleSubmit} 
-                  className="space-y-5"
-                >
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                    {fields.map((field, fieldIdx) => {
-                      const isFullWidth = field.type === 'textarea' || (fieldIdx === fields.length - 1 && fields.length % 2 !== 0);
-                      const isHighlighted = activeModalField === field.name;
-
-                      return (
-                        <div 
-                          key={field.name} 
-                          id={`modal-field-card-${field.name}`}
-                          className={`p-4 rounded-2xl border transition-all ${
-                            isFullWidth ? 'md:col-span-2' : ''
-                          } ${
-                            isHighlighted
-                              ? 'bg-cyan-50/80 dark:bg-cyan-950/30 border-cyan-400 ring-2 ring-cyan-400/40'
-                              : 'bg-slate-50/90 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
-                          } shadow-sm`}
-                        >
-                          {/* ترويسة الحقل وعنوانه البارز عالي التباين */}
-                          <div className="flex items-center justify-between gap-2 mb-2.5">
-                            <label className="flex items-center gap-2 text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                              <span className="w-6 h-6 rounded-lg bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 flex items-center justify-center text-xs font-mono font-black border border-cyan-500/30 shrink-0">
-                                {fieldIdx + 1}
-                              </span>
-                              <span>{field.label}</span>
-                              {field.required && (
-                                <span className="text-rose-500 text-xs font-bold shrink-0">* مطلوب</span>
-                              )}
-                            </label>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              {field.type === 'number' && (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                                  قيمة رقمية / عدد
-                                </span>
-                              )}
-                              {field.type === 'textarea' && (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                                  بيان تفصيلي
-                                </span>
-                              )}
-                              {field.type === 'select' && (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                  قائمة خيارات
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* عنصر الإدخال */}
-                          {field.type === 'select' ? (
-                            <select 
-                              name={field.name} 
-                              defaultValue={(field.name === 'branch' && isRestrictedBranch && cleanUserBranch) ? cleanUserBranch : (editingItem?.[field.name] ?? '')} 
-                              required={field.required} 
-                              disabled={field.name === 'branch' && isRestrictedBranch}
-                              className={inputClass}
-                            >
-                              <option value="">-- اضغط لاختيار {field.label} --</option>
-                              {(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                            </select>
-                          ) : field.type === 'textarea' ? (
-                            <textarea 
-                              name={field.name} 
-                              defaultValue={editingItem?.[field.name] ?? ''} 
-                              rows={3} 
-                              placeholder={`اكتب هنا ${field.label}...`}
-                              className={inputClass} 
-                            />
-                          ) : (
-                            <input 
-                              name={field.name} 
-                              type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} 
-                              step="any" 
-                              defaultValue={editingItem?.[field.name] ?? ''} 
-                              required={field.required} 
-                              placeholder={`أدخل ${field.label}...`}
-                              className={inputClass} 
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* 4. شريط أزرار الإجراءات في أسفل النموذج */}
-                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
-                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                      * يرجى تدقيق البيانات قبل الحفظ لضمان سلامة المواقف الرسمية
-                    </span>
-                    <div className="flex items-center gap-3 w-full sm:w-auto justify-end flex-wrap">
-                      <button 
-                        type="button" 
-                        onClick={() => { setShowForm(false); setEditingItem(null); }} 
-                        className="px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-sm transition-all"
-                      >
-                        إلغاء
-                      </button>
-                      {!editingItem && (
-                        <button 
-                          type="submit" 
-                          onClick={() => setKeepOpenOnSave(true)}
-                          className="px-5 py-2.5 rounded-xl border border-cyan-500/50 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 font-black text-sm transition-all"
-                        >
-                          حفظ وإدخال قيد آخر
-                        </button>
-                      )}
-                      <button 
-                        type="submit" 
-                        onClick={() => setKeepOpenOnSave(false)}
-                        className="px-7 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-sm shadow-lg shadow-cyan-600/30 transition-all flex items-center gap-2"
-                      >
-                        <Save className="w-4 h-4" />
-                        <span>{editingItem ? 'حفظ التعديلات' : 'حفظ الموقف'}</span>
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                </form>
-              ) : (
-                /* ── نمط جدول الإدخال المباشر (Table Grid Mode مع المسطرة الكاملة) ── */
-                <form 
-                  key={`table-${editingItem ? JSON.stringify(editingItem) : 'empty'}`} 
-                  onSubmit={handleSubmit} 
-                  className="space-y-4"
-                >
-                  <TableControlToolbar
-                    containerRef={modalTableContainerRef}
-                    zoom={modalTableZoom}
-                    onZoomChange={setModalTableZoom}
-                    targetContentWidth={1400}
-                    tableName="مسطرة إدخال الحقول المباشرة"
-                    className="mb-3"
-                  />
+                  )}
 
-                  <div 
-                    ref={modalTableContainerRef}
-                    className="overflow-x-auto custom-scrollbar border border-slate-200 dark:border-slate-700 rounded-2xl bg-white dark:bg-slate-900 shadow-sm"
-                    style={{ zoom: modalTableZoom }}
-                  >
-                    <table className="w-full min-w-[1000px] text-center text-sm border-collapse">
-                      <thead>
-                        <tr className="bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-black">
-                          <th className="border border-slate-200 dark:border-slate-700 p-3 w-14">#</th>
-                          {fields.map((f, i) => (
-                            <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 text-right">
-                              <div className="flex items-center gap-1.5">
-                                <span className="w-5 h-5 rounded bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 flex items-center justify-center text-xs font-mono font-black shrink-0">
-                                  {i + 1}
-                                </span>
-                                <span>{f.label}</span>
-                                {f.required && <span className="text-rose-500 text-xs">*</span>}
-                              </div>
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr className="bg-white dark:bg-slate-950/60">
-                          <td className="border border-slate-200 dark:border-slate-700 p-2 font-black text-cyan-600 dark:text-cyan-400 font-mono">
-                            {editingItem ? 'تعديل' : 'جديد'}
-                          </td>
-                          {fields.map((field) => (
-                            <td key={field.name} className="border border-slate-200 dark:border-slate-700 p-2 text-right">
-                              {field.type === 'select' ? (
-                                <select 
-                                  name={field.name} 
-                                  defaultValue={(field.name === 'branch' && isRestrictedBranch && cleanUserBranch) ? cleanUserBranch : (editingItem?.[field.name] ?? '')} 
-                                  required={field.required} 
-                                  disabled={field.name === 'branch' && isRestrictedBranch}
-                                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                                >
-                                  <option value="">اختر...</option>
-                                  {(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                                </select>
-                              ) : field.type === 'textarea' ? (
-                                <textarea 
-                                  name={field.name} 
-                                  defaultValue={editingItem?.[field.name] ?? ''} 
-                                  rows={2} 
-                                  placeholder={field.label}
-                                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                                />
-                              ) : (
-                                <input 
-                                  name={field.name} 
-                                  type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'} 
-                                  step="any" 
-                                  defaultValue={editingItem?.[field.name] ?? ''} 
-                                  required={field.required} 
-                                  placeholder={field.label}
-                                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                                />
-                              )}
-                            </td>
-                          ))}
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3 flex-wrap">
-                    <button 
-                      type="button" 
-                      onClick={() => { setShowForm(false); setEditingItem(null); }} 
-                      className="px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-sm"
+                  {/* أزرار الإجراء */}
+                  <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setPendingImport(null)}
+                      className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition"
+                      disabled={isImporting}
                     >
                       إلغاء
                     </button>
-                    {!editingItem && (
-                      <button 
-                        type="submit" 
-                        onClick={() => setKeepOpenOnSave(true)}
-                        className="px-5 py-2.5 rounded-xl border border-cyan-500/50 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 font-black text-sm"
-                      >
-                        حفظ وإضافة قيد آخر
-                      </button>
-                    )}
-                    <button 
-                      type="submit" 
-                      onClick={() => setKeepOpenOnSave(false)}
-                      className="px-7 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-sm shadow-lg shadow-cyan-600/30 flex items-center gap-2"
-                    >
-                      <Save className="w-4 h-4" />
-                      <span>{editingItem ? 'حفظ التعديلات' : 'حفظ الموقف'}</span>
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-
-          </div>
-        </div>
-      )}
-
-      {/* نافذة معاينة المرفق الرسمي للموقف */}
-      {showAttachmentViewer && monthAttachment && (
-        <div className="fixed inset-0 z-[260] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
-          <div className="w-full max-w-5xl max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-950/70">
-              <div className="flex items-center gap-2.5">
-                <Paperclip className="w-5 h-5 text-cyan-400 shrink-0" />
-                <div>
-                  <h3 className="text-sm font-black text-white">{monthAttachment.fileName || 'مرفق الموقف الرسمي'}</h3>
-                  <p className="text-[11px] text-slate-400">{officialReportTitle}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleDownloadAttachment}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>تحميل</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAttachmentViewer(false)}
-                  className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="p-4 flex-1 overflow-auto flex items-center justify-center bg-slate-950/40 min-h-[400px]">
-              {monthAttachment.fileUrl?.startsWith('data:image/') || (!monthAttachment.fileUrl?.startsWith('data:application/pdf') && !monthAttachment.fileName?.endsWith('.docx') && !monthAttachment.fileName?.endsWith('.doc') && !monthAttachment.fileName?.endsWith('.xlsx') && !monthAttachment.fileName?.endsWith('.xls') && !monthAttachment.fileName?.endsWith('.csv') && !monthAttachment.fileUrl?.includes('firebase')) ? (
-                <DocumentZoomViewer src={monthAttachment.fileUrl} filename={monthAttachment.fileName} />
-              ) : monthAttachment.fileType?.includes('pdf') || monthAttachment.fileName?.endsWith('.pdf') ? (
-                <iframe src={monthAttachment.fileUrl} className="w-full h-[70vh] rounded-2xl border border-slate-800 bg-white" title="معاينة PDF" />
-              ) : monthAttachment.fileName?.endsWith('.docx') || monthAttachment.fileName?.endsWith('.doc') || monthAttachment.fileType?.includes('word') ? (
-                <div className="text-center p-8 space-y-4">
-                  <div className="w-20 h-20 rounded-3xl bg-blue-500/10 border border-blue-500/30 text-blue-400 flex items-center justify-center mx-auto shadow-inner">
-                    <FileText className="w-10 h-10 text-blue-400" />
-                  </div>
-                  <div className="space-y-1">
-                    <span className="inline-block px-3 py-1 rounded-full text-xs font-black bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                      مستند Word رسمي معتمد (.docx)
-                    </span>
-                    <h4 className="text-base font-black text-white">{monthAttachment.fileName}</h4>
-                    <p className="text-xs text-slate-400 max-w-md mx-auto">
-                      هذا المستند هو كتاب الموقف الرسمي بصيغة Word. تم استخراج وحفظ بياناته في جداول النظام تلقائياً ويمكنك تحميل النسخة الأصلية دائماً.
-                    </p>
-                  </div>
-                  <div className="pt-2">
                     <button
                       type="button"
-                      onClick={handleDownloadAttachment}
-                      className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-sm inline-flex items-center gap-2 shadow-lg hover:scale-105 transition-all"
+                      onClick={() => executeConfirmedImport(pendingImport)}
+                      disabled={isImporting}
+                      className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg transition active:scale-95 disabled:opacity-50"
                     >
-                      <Download className="w-4 h-4" />
-                      <span>تحميل وفتح مستند Word</span>
+                      {isImporting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>جاري الحفظ والمعالجة...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>تأكيد واستيراد وحفظ في النظام</span>
+                        </>
+                      )}
                     </button>
                   </div>
-                </div>
-              ) : (
-                <div className="text-center p-8 space-y-4">
-                  <FileSpreadsheet className="w-16 h-16 text-emerald-400 mx-auto" />
-                  <h4 className="text-base font-black text-white">{monthAttachment.fileName}</h4>
-                  <p className="text-xs text-slate-400 max-w-md mx-auto">
-                    هذا الملف هو جدول إكسل (Excel Spreadsheet). يمكنك تحميله لفتحه على جهازك أو استيراد بياناته إلى الجدول.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleDownloadAttachment}
-                    className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm inline-flex items-center gap-2 shadow-lg"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>تحميل وفتح ملف Excel</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* نافذة تحليل الفروقات التحذيرية والمقارنة مع الفترة السابقة للشعبة المعنية */}
-      {showVarianceModal && previousPeriodInfo && (
-        <div className="fixed inset-0 z-[260] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5" dir="rtl">
-          <div className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* الترويسة */}
-            <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5 animate-pulse" />
-                </div>
-                <div>
-                  <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
-                    <span>تقرير مقارنة الفروقات والملاحظات التحذيرية</span>
-                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                      {allVarianceAlerts.length} تنبيه
-                    </span>
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    مقارنة الموقف الحالي ({periodLabel}) مع {previousPeriodInfo.label} — نسبة التفاوت المعتمدة تنبيهياً: 25% فما فوق
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowVarianceModal(false)}
-                className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* بطاقات الإحصائيات وجدول المقارنة */}
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-between">
-                  <div>
-                    <div className="text-[11px] font-bold text-slate-400">إجمالي التنبيهات المرصودة</div>
-                    <div className="text-xl font-black text-white mt-1 font-mono">{allVarianceAlerts.length}</div>
-                  </div>
-                  <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center">
-                    <BarChart3 className="w-5 h-5" />
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-between">
-                  <div>
-                    <div className="text-[11px] font-bold text-slate-400">حالات الارتفاع الحاد (+25%+)</div>
-                    <div className="text-xl font-black text-amber-400 mt-1 font-mono">
-                      {allVarianceAlerts.filter(a => a.isSpike).length}
-                    </div>
-                  </div>
-                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
-                    <TrendingUp className="w-5 h-5" />
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-between">
-                  <div>
-                    <div className="text-[11px] font-bold text-slate-400">حالات الانخفاض الحاد (-25%-)</div>
-                    <div className="text-xl font-black text-rose-400 mt-1 font-mono">
-                      {allVarianceAlerts.filter(a => !a.isSpike).length}
-                    </div>
-                  </div>
-                  <div className="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center">
-                    <TrendingDown className="w-5 h-5" />
-                  </div>
-                </div>
-              </div>
-
-              {allVarianceAlerts.length === 0 ? (
-                <div className="text-center py-10 px-4 rounded-2xl bg-slate-800/40 border border-slate-700/40">
-                  <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-2" />
-                  <h4 className="text-sm font-black text-white">البيانات متطابقة ومستقرة تماماً</h4>
-                  <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
-                    لم يتم رصد أي فوارق شاذة أو غير اعتيادية تزيد عن 25% عند مقارنة قيود هذا الموقف مع {previousPeriodInfo.label}.
-                  </p>
-                </div>
-              ) : (
-                <div className="border border-slate-700/60 rounded-2xl overflow-hidden shadow-inner bg-slate-950/40">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-right border-collapse">
-                      <thead>
-                        <tr className="bg-slate-800 text-slate-300 font-bold border-b border-slate-700">
-                          <th className="p-3 text-center w-12">#</th>
-                          <th className="p-3">البند / المادة / الجهة</th>
-                          <th className="p-3">الحقل المقاس</th>
-                          <th className="p-3 text-center">{previousPeriodInfo.shortLabel}</th>
-                          <th className="p-3 text-center">الموقف الحالي</th>
-                          <th className="p-3 text-center">الفارق العددي</th>
-                          <th className="p-3 text-center">نسبة التغير</th>
-                          <th className="p-3 text-center">طبيعة التغير</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800/60">
-                        {allVarianceAlerts.map((alert, idx) => (
-                          <tr key={idx} className="hover:bg-slate-800/40 transition-colors">
-                            <td className="p-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                            <td className="p-3 font-bold text-white">
-                              <div>{alert.subject}</div>
-                              {alert.branch && <div className="text-[10px] text-slate-400">{alert.branch}</div>}
-                            </td>
-                            <td className="p-3 text-cyan-300 font-medium">{alert.fieldLabel}</td>
-                            <td className="p-3 text-center font-mono font-bold text-slate-400">
-                              {alert.prevVal.toLocaleString()}
-                            </td>
-                            <td className="p-3 text-center font-mono font-bold text-white">
-                              {alert.currVal.toLocaleString()}
-                            </td>
-                            <td className="p-3 text-center font-mono font-bold">
-                              <span className={alert.diff > 0 ? 'text-amber-400' : 'text-rose-400'}>
-                                {alert.diff > 0 ? `+${alert.diff.toLocaleString()}` : alert.diff.toLocaleString()}
-                              </span>
-                            </td>
-                            <td className="p-3 text-center">
-                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-black ${
-                                alert.isSpike 
-                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' 
-                                  : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                              }`}>
-                                {alert.isSpike ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
-                                <span>{alert.diffPct > 0 ? `+${alert.diffPct}%` : `${alert.diffPct}%`}</span>
-                              </span>
-                            </td>
-                            <td className="p-3 text-center">
-                              <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${
-                                alert.isSpike 
-                                  ? 'bg-amber-900/40 text-amber-200 border border-amber-700/50' 
-                                  : 'bg-rose-900/40 text-rose-200 border border-rose-700/50'
-                              }`}>
-                                {alert.isSpike ? 'ارتفاع ملحوظ' : 'انخفاض ملحوظ'}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* ذيل النافذة */}
-            <div className="p-4 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
-              <span className="text-xs text-slate-400">
-                يتم قياس التنبيهات للشعبة المعنية تلقائياً لضمان دقة مدخلات المواقف وتطابق البيانات.
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowVarianceModal(false)}
-                className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-colors"
-              >
-                إغلاق النافذة
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* نافذة تحديد وتأكيد فترة الاستيراد (الشهر والأسبوع) */}
-      {pendingImport && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in" dir="rtl">
-          <div className="w-full max-w-xl bg-slate-900 border border-cyan-500/40 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 text-white">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-2xl bg-purple-500/10 border border-purple-500/30 text-purple-400">
-                  <Upload className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-black text-white">
-                    {isWeekly 
-                      ? `تحديد فترة استيراد ملف ${pendingImport.isWord ? 'Word' : 'Excel'}`
-                      : `استيراد الموقف الشهري — تحديد شهر الحفظ`
-                    }
-                  </h3>
-                  <p className="text-xs text-slate-400 font-bold">{report.title}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPendingImport(null)}
-                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* بطاقة ملخص الملف */}
-            <div className="p-4 rounded-2xl bg-slate-800/80 border border-slate-700/80 space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400 font-bold">اسم الملف:</span>
-                <span className="font-black text-cyan-300 truncate max-w-[260px]">{pendingImport.file.name}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400 font-bold">عدد السجلات المكتشفة:</span>
-                <span className="font-black text-emerald-400 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/30 font-mono text-sm">
-                  {pendingImport.rowsCount} قيد جاهز للحفظ
-                </span>
-              </div>
-              {pendingImport.branches.length > 0 && (
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-slate-400 font-bold shrink-0">الفروع المكتشفة:</span>
-                  <span className="font-bold text-slate-300 text-left truncate">{pendingImport.branches.join('، ')}</span>
-                </div>
-              )}
-            </div>
-
-            {/* تحديد الشهر المستهدف لحفظ البيانات */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-black text-slate-300">
-                  {isWeekly ? '1. تحديد الشهر المستهدف لحفظ البيانات:' : 'تحديد الشهر المستهدف لإضافة وحفظ البيانات:'}
-                </label>
-                <span className="text-[11px] text-emerald-400 font-bold">
-                  الشهر الحالي: {todayMonth()}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPendingImport({ ...pendingImport, targetMonth: todayMonth() })}
-                  className={`p-3 rounded-2xl border text-center transition-all ${
-                    pendingImport.targetMonth === todayMonth()
-                      ? 'bg-emerald-600/30 border-emerald-400 text-white ring-2 ring-emerald-400/50 font-black'
-                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-300 font-bold'
-                  }`}
-                >
-                  <div className="text-xs">موقف شهر {todayMonth()}</div>
-                  <div className="text-[10px] text-emerald-400 mt-0.5">(الشهر الحالي)</div>
-                </button>
-
-                <div className="flex flex-col justify-center">
-                  <input
-                    type="month"
-                    value={pendingImport.targetMonth}
-                    onChange={(e) => e.target.value && setPendingImport({ ...pendingImport, targetMonth: e.target.value })}
-                    className="w-full bg-slate-800 border border-slate-600 rounded-2xl px-3 py-3 text-xs font-black text-white focus:outline-none focus:border-cyan-400 text-center cursor-pointer"
-                    title="اختر شهراً محدداً"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* تحديد الأسبوع المستهدف إذا كان الموقف أسبوعياً فقط */}
-            {isWeekly && (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-black text-slate-300">
-                    2. تحديد الأسبوع المستهدف لإضافة القيود:
-                  </label>
-                  <span className="text-[11px] text-cyan-400 font-bold">
-                    الأسبوع الحالي: أسبوع {getCurrentWeek()}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {[1, 2, 3, 4].map((w) => {
-                    const r = getWeekRange(pendingImport.targetMonth, w);
-                    const isSelected = pendingImport.targetWeek === w;
-                    const isCur = w === getCurrentWeek() && pendingImport.targetMonth === todayMonth();
-                    return (
-                      <button
-                        key={w}
-                        type="button"
-                        onClick={() => setPendingImport({ ...pendingImport, targetWeek: w })}
-                        className={`p-3 rounded-2xl border text-right transition-all flex flex-col justify-between gap-1 ${
-                          isSelected
-                            ? 'bg-cyan-600/30 border-cyan-400 shadow-lg ring-2 ring-cyan-400/40 text-white'
-                            : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-300'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-black text-xs">الأسبوع {w}</span>
-                          {isCur && (
-                            <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-black">
-                              الحالي
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] text-slate-400 font-bold">من يوم {r.start} إلى {r.end}</span>
-                      </button>
-                    );
-                  })}
                 </div>
               </div>
             )}
 
-            {/* أزرار الإجراء */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setPendingImport(null)}
-                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition"
-                disabled={isImporting}
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                onClick={() => executeConfirmedImport(pendingImport)}
-                disabled={isImporting}
-                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg transition active:scale-95 disabled:opacity-50"
-              >
-                {isImporting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>جاري الحفظ والمعالجة...</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>تأكيد واستيراد وحفظ في النظام</span>
-                  </>
+          {/* قسم عرض وتوثيق كتاب / ورقة الموقف الرسمي المرفقة للشهر */}
+          <div className="no-print">
+            {attachmentUploading ? (
+              <div className="p-4 rounded-2xl bg-slate-900/80 border border-cyan-500/50 shadow-lg flex items-center justify-center gap-3 text-cyan-300 font-bold animate-pulse">
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>جاري معالجة ورفع وحفظ مستند الموقف الرسمي في النظام...</span>
+              </div>
+            ) : monthAttachment ? (
+              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900/95 via-slate-800/90 to-slate-900/95 border border-emerald-500/40 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start sm:items-center gap-3.5">
+                  <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 shrink-0">
+                    {monthAttachment.fileName?.endsWith('.docx') || monthAttachment.fileName?.endsWith('.doc') || monthAttachment.fileType?.includes('word') ? (
+                      <FileText className="w-6 h-6 text-blue-400" />
+                    ) : monthAttachment.fileType?.includes('pdf') || monthAttachment.fileName?.endsWith('.pdf') ? (
+                      <FileText className="w-6 h-6 text-rose-400" />
+                    ) : monthAttachment.fileType?.includes('sheet') || monthAttachment.fileName?.endsWith('.xlsx') || monthAttachment.fileName?.endsWith('.xls') ? (
+                      <FileSpreadsheet className="w-6 h-6 text-emerald-400" />
+                    ) : (
+                      <Paperclip className="w-6 h-6 text-cyan-400" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black border ${monthAttachment.fileName?.endsWith('.docx') || monthAttachment.fileName?.endsWith('.doc')
+                        ? 'bg-blue-500/20 text-blue-300 border-blue-500/30'
+                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                        }`}>
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        المستند والمرفق الرسمي المعتمد للموقف ({isDaily ? `ليوم ${selectedDate}` : isBimonthly ? `دورة ${selectedMonth}` : `شهر ${selectedMonth}`})
+                      </span>
+                      {monthAttachment.source === 'word_import' && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                          محفوظ ومستخرج تلقائياً من مستند Word
+                        </span>
+                      )}
+                      {monthAttachment.source === 'excel_import' && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                          محفوظ ومستخرج تلقائياً من ملف الإكسل
+                        </span>
+                      )}
+                    </div>
+                    <h4 className="text-sm sm:text-base font-black text-white mt-1 break-all">
+                      {monthAttachment.fileName || 'كتاب / ورقة الموقف الرسمي'}
+                    </h4>
+                    <p className="text-xs text-slate-400 font-bold mt-0.5 flex items-center gap-3 flex-wrap">
+                      {monthAttachment.fileSize ? <span>الحجم: {(monthAttachment.fileSize / 1024).toFixed(1)} KB</span> : null}
+                      {monthAttachment.uploadedBy ? <span>الجهة / الرافع: {monthAttachment.uploadedBy}</span> : null}
+                      {monthAttachment.uploadedAt?.toDate ? (
+                        <span>التاريخ: {monthAttachment.uploadedAt.toDate().toLocaleDateString('ar-IQ')}</span>
+                      ) : null}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowAttachmentViewer(true)}
+                    className="px-3.5 py-2 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1.5 shadow transition-all"
+                    title="معاينة المستند بالكامل"
+                  >
+                    <Eye className="w-4 h-4" />
+                    <span>معاينة المرفق</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDownloadAttachment}
+                    className="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs flex items-center gap-1.5 shadow transition-all"
+                    title="تحميل الملف الأصلي"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>تحميل</span>
+                  </button>
+
+                  {canEdit && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => attachmentFileRef.current?.click()}
+                        className="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 font-bold text-xs flex items-center gap-1 transition-all"
+                        title="استبدال المرفق بملف آخر"
+                      >
+                        <span>استبدال</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDeleteAttachment}
+                        className="p-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 transition-all"
+                        title="حذف المرفق"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 rounded-2xl bg-slate-900/40 border border-dashed border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-slate-300">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-slate-800 text-slate-400">
+                    <Paperclip className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-xs sm:text-sm font-bold text-slate-200">
+                      كتاب / ورقة الموقف الرسمي {isDaily ? `ليوم ${selectedDate}` : isBimonthly ? `لدورة ${selectedMonth}` : `لشهر ${selectedMonth}`} غير مرفقة حالياً
+                    </p>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      يمكنك إرفاق نسخة معتمدة (مستند Word .docx، ملف إكسل، PDF، أو صورة) لتُحفظ وتوثق رسمياً في النظام وتبقى متزامنة مع الجداول.
+                    </p>
+                  </div>
+                </div>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => attachmentFileRef.current?.click()}
+                    className="px-4 py-2 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-2 shrink-0 shadow-md transition-all"
+                  >
+                    <Paperclip className="w-4 h-4" />
+                    <span>إرفاق مستند الموقف الرسمي</span>
+                  </button>
                 )}
-              </button>
-            </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
-    </div>
-  );
+
+          {/* أزرار التنقل السريع بين الأسابيع مع بيان عدد القيود في كل أسبوع */}
+          {isWeekly && (
+            <div className="no-print p-3 rounded-2xl bg-slate-900/90 border border-cyan-500/30 shadow-md flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs font-black text-cyan-300">
+                <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>عرض أسابيع شهر {selectedMonth}:</span>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {[1, 2, 3, 4].map((w) => {
+                  const r = getWeekRange(selectedMonth, w);
+                  const cnt = weeksRecordCount[w as 1 | 2 | 3 | 4] || 0;
+                  const wStat = weeksStats[w as 1 | 2 | 3 | 4];
+                  const isSelected = selectedWeek === w;
+                  const isCurrentWeek = w === getCurrentWeek() && (selectedMonth === todayMonth() || selectedMonth === 'all');
+                  return (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => {
+                        hasUserChangedWeekRef.current = true;
+                        setSelectedWeek(w);
+                      }}
+                      className={`px-3.5 py-1.5 rounded-xl font-black text-xs transition flex items-center gap-2 shadow-sm ${isSelected
+                        ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-cyan-500/25 ring-2 ring-cyan-400/50'
+                        : cnt > 0
+                          ? 'bg-slate-800 hover:bg-slate-700 text-cyan-200 border border-cyan-500/40 hover:border-cyan-400'
+                          : 'bg-slate-800/60 hover:bg-slate-800 text-slate-400 border border-slate-700/60'
+                        }`}
+                    >
+                      <span>{r.label}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span>{r.label}</span>
+                        {isCurrentWeek && (
+                          <span className="text-[10px] bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 px-1.5 py-0.2 rounded-md font-bold">
+                            الحالي
+                          </span>
+                        )}
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-lg text-[11px] font-mono flex items-center gap-1 ${isSelected
+                        ? 'bg-white/20 text-white font-bold'
+                        : cnt > 0
+                          ? 'bg-cyan-500/25 text-cyan-300 font-bold'
+                          : 'bg-slate-700/60 text-slate-400'
+                        }`}>
+                        <span className="font-bold">{wStat.percent}%</span>
+                        <span className="text-[10px] opacity-80">({cnt > 0 ? `${cnt} قيد` : 'فارغ'})</span>
+                      </span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    hasUserChangedWeekRef.current = true;
+                    setSelectedWeek('all');
+                  }}
+                  className={`px-4 py-1.5 rounded-xl font-black text-xs transition flex items-center gap-2 shadow-sm ${selectedWeek === 'all'
+                    ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-emerald-500/25 ring-2 ring-emerald-400/50'
+                    : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40'
+                    }`}
+                >
+                  <span>كافة الأسابيع (الموقف الشامل)</span>
+                  <span className={`px-2 py-0.5 rounded-lg text-[11px] font-mono flex items-center gap-1 ${selectedWeek === 'all'
+                    ? 'bg-white/20 text-white font-bold'
+                    : 'bg-emerald-500/25 text-emerald-300 font-bold'
+                    }`}>
+                    <span className="font-bold">{monthlyCompletionStats.percent}%</span>
+                    <span className="text-[10px] opacity-80">({weeksRecordCount.all} قيد)</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* تنبيه مبسط عند وجود قيود في أشهر سابقة فقط */}
+          {rows.length === 0 && monthsWithRecords.length > 0 && selectedMonth !== todayMonth() && !monthsWithRecords.some((m) => m.month === selectedMonth) && (
+            <div className="no-print rounded-2xl p-3.5 bg-gradient-to-r from-blue-950/60 via-slate-900/90 to-indigo-950/60 border border-cyan-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-cyan-200 text-xs shadow-md animate-in fade-in duration-200">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>
+                  شهر <span className="text-white font-black">{selectedMonth}</span> فارغ حالياً، ولكن توجد <span className="underline font-black text-cyan-300">مواقف سابقة مسجلة</span> في النظام:
+                </span>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {monthsWithRecords.slice(0, 2).map((m) => (
+                  <button
+                    key={m.month}
+                    type="button"
+                    onClick={() => handleMonthChange(m.month)}
+                    className="px-3.5 py-1.5 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white font-black text-xs transition shadow-sm flex items-center gap-1.5 hover:scale-105"
+                  >
+                    <span>موقف شهر {m.month}</span>
+                    <span className="bg-cyan-950/80 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-cyan-200">({m.count} قيد)</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    hasUserChangedMonthRef.current = true;
+                    hasUserChangedWeekRef.current = true;
+                    setSelectedMonth('all');
+                    setSelectedWeek('all');
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition shadow-sm flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>عرض كافة الأشهر والأسابيع (الموقف الشامل)</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+              {/* تنبيه ذكي وتوجيه فوري عند وجود قيود في أسابيع أخرى لنفس الشهر لضمان عدم اختفائها */}
+              {isWeekly && selectedWeek !== 'all' && rows.length === 0 && weeksRecordCount.all > 0 && (
+                <div className="no-print rounded-2xl p-4 bg-amber-500/15 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-200 font-bold text-xs sm:text-sm shadow-md animate-in fade-in duration-200">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
+                    <span>
+                      تنبيه: الأسبوع المختار حالياً لا يحوي بيانات، ولكن توجد <span className="underline font-black text-amber-300">({weeksRecordCount.all}) قيود مسجلة</span> في أسابيع أخرى لهذا الشهر ({selectedMonth}).
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {[1, 2, 3, 4].map((w) => {
+                      const cnt = weeksRecordCount[w as 1 | 2 | 3 | 4];
+                      if (cnt === 0) return null;
+                      return (
+                        <button
+                          key={w}
+                          type="button"
+                          onClick={() => {
+                            hasUserChangedWeekRef.current = true;
+                            setSelectedWeek(w);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs transition shadow-sm"
+                        >
+                          عرض الأسبوع {w} ({cnt} قيد)
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hasUserChangedWeekRef.current = true;
+                        setSelectedWeek('all');
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs transition shadow-sm"
+                    >
+                      عرض كافة أسابيع الشهر ({weeksRecordCount.all})
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* عداد داخل الموقف: إحصائيات السجلات والقيود المنجزة للفترة المحددة */}
+              <div className="no-print grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                {/* 1. إجمالي السجلات والقيود المدخلة */}
+                <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي السجلات المدخلة</span>
+                    <div className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center font-black">
+                      <BarChart3 className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono">
+                      {rows.length}
+                    </span>
+                    <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400">
+                      {rows.length === 1 ? 'قيد مسجل' : rows.length === 2 ? 'قيدان مسجلان' : rows.length <= 10 ? 'قيود مسجلة' : 'قيد مسجل'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
+                    {periodLabel}
+                  </p>
+                </div>
+
+                {/* 2. الفروع المغطاة ونسبة التغطية */}
+                <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">الفروع المغطاة بالبيانات</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className={`text-[11px] font-black font-mono px-2 py-0.5 rounded-full border ${coveragePct === 100
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                          : coveragePct > 0
+                            ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30'
+                            : 'bg-slate-500/15 text-slate-500 border-slate-500/20'
+                          }`}>
+                          {coveragePct}%
+                        </span>
+                        <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-black">
+                          <Building className="w-4 h-4" />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-2">
+                      <span className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono">
+                        {coveredBranchesCount}
+                      </span>
+                      <span className="text-xs font-bold text-slate-500">
+                        من أصل {expectedBranchesCount} {expectedBranchesCount === 1 ? 'فرع' : 'فروع'}
+                      </span>
+                    </div>
+                    {/* شريط نسبة التغطية */}
+                    <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden mt-2.5">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${coveragePct === 100
+                          ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+                          : coveragePct > 0
+                            ? 'bg-gradient-to-r from-blue-600 to-cyan-500'
+                            : 'bg-slate-500'
+                          }`}
+                        style={{ width: `${coveragePct}%` }}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-blue-600/80 dark:text-blue-400/80 mt-2 font-semibold truncate">
+                    {(() => {
+                      const bList = Array.from(new Set(rows.map((r: any) => String(r.branch || '').trim()).filter(Boolean)));
+                      return bList.length > 0 ? bList.slice(0, 3).join('، ') + (bList.length > 3 ? '...' : '') : (rows.length > 0 ? 'تم تسجيل بيانات عامة' : 'لم تسجل فروع بعد');
+                    })()}
+                  </p>
+                </div>
+
+                {/* 3. نسبة اكتمال الموقف وحالة الإدخال */}
+                <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                        {isWeekly && selectedWeek !== 'all' ? `نسبة إنجاز الأسبوع ${selectedWeek}` : 'نسبة اكتمال الموقف'}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className={`text-[11px] font-black font-mono px-2 py-0.5 rounded-full border ${periodCompletionPct === 100
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                          : periodCompletionPct > 0
+                            ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/30'
+                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                          }`}>
+                          {periodCompletionPct}%
+                        </span>
+                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black ${periodCompletionPct === 100
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          : periodCompletionPct > 0
+                            ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400'
+                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                          }`}>
+                          {periodCompletionPct === 100 ? <CheckCircle2 className="w-4 h-4" /> : periodCompletionPct > 0 ? <Activity className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-2">
+                      <span className="text-2xl sm:text-3xl font-black font-mono text-slate-900 dark:text-white">
+                        {periodCompletionPct}%
+                      </span>
+                      <span className={`text-xs font-bold ${periodCompletionPct === 100
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : periodCompletionPct > 0
+                          ? 'text-cyan-600 dark:text-cyan-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                        }`}>
+                        {periodCompletionPct === 100 ? 'مكتمل بالكامل ✓' : periodCompletionPct > 0 ? 'إنجاز جزئي' : 'بانتظار الإدخال'}
+                      </span>
+                    </div>
+                    {/* شريط التقدم الرقمي لنسبة الإنجاز */}
+                    <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden mt-2.5">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${periodCompletionPct === 100
+                          ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+                          : periodCompletionPct > 0
+                            ? 'bg-gradient-to-r from-cyan-500 to-blue-500'
+                            : 'bg-slate-500'
+                          }`}
+                        style={{ width: `${periodCompletionPct}%` }}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-semibold truncate">
+                    {isWeekly && selectedWeek !== 'all'
+                      ? `تغطية الأسبوع ${selectedWeek}: ${weeksStats[selectedWeek as 1 | 2 | 3 | 4]?.branchCount || 0} من ${expectedBranchesCount} فرع`
+                      : isWeekly && selectedWeek === 'all'
+                        ? `الموقف الشهري الشامل: ${monthlyCompletionStats.completedWeeksCount} من 4 أسابيع مكتملة`
+                        : rows.length > 0
+                          ? 'تم تسجيل وحفظ بيانات الموقف للشهر'
+                          : 'لا توجد بيانات لهذا الشهر'}
+                  </p>
+                </div>
+
+                {/* 4. المستند والمرفق الرسمي */}
+                <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">المستند والمرفق الرسمي</span>
+                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black ${monthAttachment ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-slate-500/15 text-slate-400'
+                      }`}>
+                      <Paperclip className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className={`text-sm sm:text-base font-black truncate ${monthAttachment ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
+                      {monthAttachment ? 'مرفق معتمد ✓' : 'غير مرفق'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
+                    {monthAttachment ? (monthAttachment.fileName || 'نسخة رسمية محفوظة') : 'يمكن إرفاق كتاب الموقف'}
+                  </p>
+                </div>
+              </div>
+
+              {/* لوحة المؤشرات والنمو بالمنتجات (Executive Dashboard) */}
+              {executiveStats && (
+                <div className="rounded-[2.5rem] bg-gradient-to-br from-slate-900/95 via-slate-900/85 to-slate-950/95 border border-cyan-500/30 p-6 shadow-2xl backdrop-blur-xl relative overflow-hidden no-print">
+                  {/* خلفية جمالية متوهجة */}
+                  <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
+                  <div className="absolute bottom-0 left-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20" />
+
+                  {/* ترويسة اللوحة */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-700/60 relative z-10">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25">
+                        <Activity className="w-6 h-6 animate-pulse" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-xl sm:text-2xl font-black text-white tracking-wide">
+                            لوحة المؤشرات والنمو بالمنتجات
+                          </h3>
+                          <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 tracking-wider">
+                            Executive Dashboard
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400 font-medium mt-0.5">
+                          تحليل الأداء، الحصص السوقية، ومعدلات النمو بالفروع والمنتجات النفطية
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => setShowExecutiveDashboard(prev => !prev)}
+                      className="self-start sm:self-auto flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 text-xs font-bold transition-all border border-slate-700 hover:border-cyan-500/50"
+                    >
+                      {showExecutiveDashboard ? (
+                        <>
+                          <span>طي لوحة المؤشرات</span>
+                          <ChevronUp className="w-4 h-4 text-cyan-400" />
+                        </>
+                      ) : (
+                        <>
+                          <span>عرض تفاصيل المؤشرات والنمو</span>
+                          <ChevronDown className="w-4 h-4 text-cyan-400" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {showExecutiveDashboard && (
+                    <div className="mt-6 space-y-6 relative z-10">
+                      {/* البطاقات الإحصائية الرئيسية */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {/* 1. إجمالي الكمية المجهزة ونسبة النمو */}
+                        <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-slate-400">إجمالي الكميات المجهزة</span>
+                            <div className={`flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-lg border ${executiveStats.growthPercent >= 0
+                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                              : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                              }`}>
+                              {executiveStats.growthPercent >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
+                              <span>{executiveStats.growthPercent > 0 ? '+' : ''}{executiveStats.growthPercent.toFixed(1)}%</span>
+                            </div>
+                          </div>
+                          <div className="mt-3">
+                            <span className="text-2xl sm:text-3xl font-black text-cyan-300 font-mono">
+                              {executiveStats.currentTotal.toLocaleString()}
+                            </span>
+                            <span className="text-xs font-bold text-slate-400 mr-1.5">لتر / وحدة</span>
+                          </div>
+                          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
+                            <span>الفترة السابقة:</span>
+                            <span className="font-mono text-slate-300 font-bold">{executiveStats.previousTotal > 0 ? executiveStats.previousTotal.toLocaleString() : 'غير مسجلة'}</span>
+                          </div>
+                        </div>
+
+                        {/* 2. المعدل اليومي */}
+                        <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-slate-400">المعدل اليومي للتجهيز</span>
+                            <Gauge className="w-4 h-4 text-blue-400" />
+                          </div>
+                          <div className="mt-3">
+                            <span className="text-2xl sm:text-3xl font-black text-blue-400 font-mono">
+                              {executiveStats.dailyAvgTotal > 0 ? executiveStats.dailyAvgTotal.toLocaleString() : Math.round(executiveStats.currentTotal / (isWeekly ? 7 : 30)).toLocaleString()}
+                            </span>
+                            <span className="text-xs font-bold text-slate-400 mr-1.5">لتر / يوم</span>
+                          </div>
+                          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
+                            <span>متوسط التدفق اليومي:</span>
+                            <span className="text-blue-300 font-bold">{isWeekly ? 'على مدار 7 أيام' : 'شهري تراكمي'}</span>
+                          </div>
+                        </div>
+
+                        {/* 3. توزيع التجهيز حكومي vs أهلي */}
+                        <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-slate-400">حصة التجهيز (حكومي / مشيد)</span>
+                            <PieChart className="w-4 h-4 text-purple-400" />
+                          </div>
+                          <div className="mt-2.5 space-y-1.5">
+                            <div className="flex justify-between text-xs font-bold">
+                              <span className="text-emerald-400">حكومي: {executiveStats.govShare.toFixed(1)}%</span>
+                              <span className="text-amber-400">مشيد: {executiveStats.privateShare.toFixed(1)}%</span>
+                            </div>
+                            {/* شريط النسبة المئوية */}
+                            <div className="w-full h-3 rounded-full bg-slate-700/80 overflow-hidden flex">
+                              <div
+                                style={{ width: `${Math.max(executiveStats.govShare, 5)}%` }}
+                                className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                                title={`حكومي: ${executiveStats.govTotal.toLocaleString()}`}
+                              />
+                              <div
+                                style={{ width: `${Math.max(executiveStats.privateShare, 5)}%` }}
+                                className="h-full bg-gradient-to-r from-amber-500 to-orange-400 transition-all duration-500"
+                                title={`مشيد: ${executiveStats.privateTotal.toLocaleString()}`}
+                              />
+                            </div>
+                          </div>
+                          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
+                            <span>حكومي: <strong className="text-slate-200">{executiveStats.govTotal.toLocaleString()}</strong></span>
+                            <span>مشيد: <strong className="text-slate-200">{executiveStats.privateTotal.toLocaleString()}</strong></span>
+                          </div>
+                        </div>
+
+                        {/* 4. البنية التحتية والمنافذ */}
+                        <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-slate-400">المحطات والمنافذ التوزيعية</span>
+                            <Fuel className="w-4 h-4 text-amber-400" />
+                          </div>
+                          <div className="mt-2 grid grid-cols-2 gap-2 text-center">
+                            <div className="p-2 rounded-xl bg-slate-900/60 border border-slate-700/50">
+                              <span className="text-[10px] text-slate-400 block font-semibold">محطات حكومية</span>
+                              <span className="text-lg font-black text-emerald-400 font-mono">{executiveStats.totalGovStations || '-'}</span>
+                            </div>
+                            <div className="p-2 rounded-xl bg-slate-900/60 border border-slate-700/50">
+                              <span className="text-[10px] text-slate-400 block font-semibold">محطات مشيدة</span>
+                              <span className="text-lg font-black text-amber-400 font-mono">{executiveStats.totalPrivateStations || '-'}</span>
+                            </div>
+                          </div>
+                          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-1.5 font-medium">
+                            <span>منافذ الغاز: <strong className="text-slate-200">{executiveStats.totalGasOutlets || '-'}</strong></span>
+                            <span>زيت الغاز: <strong className="text-slate-200">{executiveStats.totalGasOilOutlets || '-'}</strong></span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* مصفوفة نمو المنتجات وحصصها السوقية */}
+                      {executiveStats.productStats.length > 0 && (
+                        <div className="p-5 rounded-2xl bg-slate-800/40 border border-slate-700/70">
+                          <div className="flex items-center justify-between mb-4">
+                            <div className="flex items-center gap-2">
+                              <Fuel className="w-4 h-4 text-cyan-400" />
+                              <h4 className="text-sm font-black text-white tracking-wide">
+                                مصفوفة مؤشرات المنتجات والنمو والحصص التوزيعية
+                              </h4>
+                            </div>
+                            <span className="text-xs text-slate-400 font-medium">
+                              {executiveStats.productStats.length} منتجات محللة
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                            {executiveStats.productStats.map((prod) => (
+                              <div
+                                key={prod.name}
+                                className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/60 hover:border-cyan-500/40 transition-all"
+                              >
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <span className={`w-2.5 h-2.5 rounded-full bg-gradient-to-r ${prod.color}`} />
+                                    <span className="text-xs font-black text-slate-200">{prod.name}</span>
+                                  </div>
+                                  <div className={`flex items-center gap-0.5 text-[10px] font-black px-1.5 py-0.5 rounded border ${prod.growth >= 0
+                                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                    : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                    }`}>
+                                    {prod.growth >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                                    <span>{prod.growth > 0 ? '+' : ''}{prod.growth.toFixed(1)}%</span>
+                                  </div>
+                                </div>
+
+                                <div className="mt-2.5 flex items-baseline justify-between">
+                                  <div>
+                                    <span className="text-lg font-black text-white font-mono">{prod.current.toLocaleString()}</span>
+                                    <span className="text-[10px] text-slate-400 mr-1">لتر</span>
+                                  </div>
+                                  <span className="text-xs font-bold text-cyan-400 font-mono">
+                                    {prod.share.toFixed(1)}% من الإجمالي
+                                  </span>
+                                </div>
+
+                                {/* Progress bar for product share */}
+                                <div className="w-full h-1.5 rounded-full bg-slate-800 mt-2 overflow-hidden">
+                                  <div
+                                    style={{ width: `${Math.min(Math.max(prod.share, 2), 100)}%` }}
+                                    className={`h-full bg-gradient-to-r ${prod.color} transition-all duration-500`}
+                                  />
+                                </div>
+
+                                <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400 border-t border-slate-800 pt-1.5">
+                                  <span>سابق: {prod.prev > 0 ? prod.prev.toLocaleString() : '-'}</span>
+                                  <span>معدل يومي: {prod.dailyAvg > 0 ? prod.dailyAvg.toLocaleString() : Math.round(prod.current / (isWeekly ? 7 : 30)).toLocaleString()}</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* تصنيف ومساهمة الفروع */}
+                      {executiveStats.branchStats.length > 0 && (
+                        <div className="p-5 rounded-2xl bg-slate-800/40 border border-slate-700/70">
+                          <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center gap-2">
+                              <Building className="w-4 h-4 text-indigo-400" />
+                              <h4 className="text-sm font-black text-white tracking-wide">
+                                ترتيب ومساهمة الفروع التوزيعية في التجهيز
+                              </h4>
+                            </div>
+                            <span className="text-xs text-slate-400 font-medium">
+                              مرتب حسب حجم التجهيز
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                            {executiveStats.branchStats.map((b, idx) => (
+                              <div key={b.branch} className="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
+                                <div className="flex items-center justify-between text-xs">
+                                  <span className="font-black text-slate-200">
+                                    <span className="text-slate-500 ml-1 font-mono">#{idx + 1}</span>
+                                    {b.branch}
+                                  </span>
+                                  <span className="text-indigo-400 font-mono font-black">{b.share.toFixed(1)}%</span>
+                                </div>
+                                <div className="mt-1.5 text-base font-black text-white font-mono">
+                                  {b.total.toLocaleString()}
+                                </div>
+                                <div className="w-full h-1.5 rounded-full bg-slate-800 mt-2 overflow-hidden">
+                                  <div
+                                    style={{ width: `${Math.min(Math.max(b.share, 4), 100)}%` }}
+                                    className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400"
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!!totals.length && (
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">
+                  {totals.slice(0, 8).map((t: any) => (
+                    <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4 shadow-sm">
+                      <p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p>
+                      <p className="text-2xl font-black text-cyan-600 dark:text-cyan-300 mt-1">
+                        {t.isPercentage ? `${t.value}%` : t.value.toLocaleString()}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-[2rem] overflow-hidden shadow-xl">
+                <div className="p-5 text-center border-b border-slate-200 dark:border-slate-700">
+                  <h2 className="text-2xl font-black text-slate-800 dark:text-white leading-10">{officialReportTitle}{branchSuffix}</h2>
+                  <p className="font-bold text-cyan-700 dark:text-cyan-300 mt-2">{divisionLabel}{branchSuffix} — {periodLabel}</p>
+                </div>
+                {/* تنبيه لطيف للتمرير السلس على الهواتف والأجهزة اللوحية */}
+                <div className="lg:hidden flex items-center justify-between px-4 py-2 bg-slate-100/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700 text-[11px] font-black text-cyan-600 dark:text-cyan-400 no-print">
+                  <span>اسحب الجدول أفقياً لعرض باقي الأعمدة والتفاصيل</span>
+                  <span className="animate-pulse">↔</span>
+                </div>
+
+                {/* شريط أدوات التحكم بسلايد الجدول والتكبير والتصغير والملاءمة */}
+                <TableControlToolbar
+                  containerRef={tableContainerRef}
+                  zoom={tableZoom}
+                  onZoomChange={setTableZoom}
+                  targetContentWidth={1500}
+                  tableName={officialReportTitle}
+                  className="mx-5 mb-4 no-print"
+                />
+
+                {/* تنبيه ذكي عند فراغ الفترة الحالية مع إمكانية الانتقال المباشر للمواقف السابقة */}
+                {rows.length === 0 && rawDocs.length > 0 && (
+                  <div className="mx-5 mb-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-3 text-amber-800 dark:text-amber-300 no-print">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="w-5 h-5 shrink-0 text-amber-500" />
+                      <span className="text-xs sm:text-sm font-bold">
+                        لا توجد قيود مسجلة للفترة المحددة ({periodLabel})، ولكن يوجد ({rawDocs.length}) قيد مسجل في النظام لفترات سابقة.
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {monthsWithRecords.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleMonthChange(monthsWithRecords[0].month)}
+                          className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black transition-all shadow-sm"
+                        >
+                          عرض أحدث موقف ({monthsWithRecords[0].month})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleMonthChange('all')}
+                        className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black transition-all shadow-sm"
+                      >
+                        عرض كافة القيود ({rawDocs.length})
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* تبليغ تحذيري للشعبة المعنية عند رصد فروقات كبيرة مقارنة بالأسبوع أو الشهر السابق */}
+                {allVarianceAlerts.length > 0 && (
+                  <div className="mx-5 mb-4 p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-950/80 via-slate-900/95 to-rose-950/80 border border-amber-500/40 shadow-xl text-amber-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 animate-in fade-in duration-200 no-print">
+                    <div className="flex items-start sm:items-center gap-3.5">
+                      <div className="w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0 shadow-inner">
+                        <AlertTriangle className="w-6 h-6 animate-pulse" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="font-black text-sm sm:text-base text-white flex items-center gap-2">
+                            <span>تبليغ تحذيري للشعبة المعنية: تم رصد ({allVarianceAlerts.length}) فروقات كبيرة غير اعتيادية</span>
+                          </h4>
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px] font-black">
+                            مقارنة بـ {previousPeriodInfo?.label}
+                          </span>
+                        </div>
+                        <p className="text-xs text-amber-300/80 mt-1 font-semibold leading-relaxed">
+                          توجد تغيرات حادة تتجاوز ±25% في الكميات أو الأرقام المدخلة عن الفترة السابقة المماثلة. يرجى تدقيق الأسباب وتأكيد سلامة الموقف قبل الاعتماد.
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowVarianceModal(true)}
+                      className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs transition shadow-lg shadow-amber-500/20 flex items-center gap-2 shrink-0 hover:scale-105 active:scale-95"
+                    >
+                      <BarChart3 className="w-4 h-4" />
+                      <span>الرسم التحذيري ومخطط الفروقات ({allVarianceAlerts.length})</span>
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  ref={tableContainerRef}
+                  className="overflow-x-auto custom-scrollbar transition-transform duration-150 origin-top-right"
+                  style={{ zoom: tableZoom }}
+                >
+                  <table className="w-full min-w-[1100px] text-center text-sm">
+                    <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
+                    <tbody>
+                      {(() => {
+                        if (rows.length === 0) {
+                          return <tr><td colSpan={fields.length + (canEdit ? 2 : 1)} className="p-8 text-slate-500 dark:text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr>;
+                        }
+
+                        // If not weekly quantities, group by branch using rowSpan for the 'branch' column
+                        if (report.key !== 'weekly_quantities') {
+                          const sortedRows = [...rows].sort((a, b) => String(a.branch || '').trim().localeCompare(String(b.branch || '').trim()));
+
+                          const groupedRows: { branch: string, rows: any[] }[] = [];
+                          let currentGroup: { branch: string, rows: any[] } | null = null;
+                          sortedRows.forEach(row => {
+                            const branchKey = String(row.branch || '').trim();
+                            if (!currentGroup || currentGroup.branch !== branchKey) {
+                              currentGroup = { branch: branchKey, rows: [] };
+                              groupedRows.push(currentGroup);
+                            }
+                            currentGroup.rows.push(row);
+                          });
+
+                          let globalIndex = 1;
+                          return groupedRows.map((group, groupIndex) =>
+                            group.rows.map((row, rowIndex) => {
+                              const isFirst = rowIndex === 0;
+                              const rowSpan = group.rows.length;
+                              const idx = globalIndex++;
+
+                              return (
+                                <tr key={row.id || `${groupIndex}-${rowIndex}`} className="odd:bg-slate-950/30 hover:bg-slate-50/50 dark:bg-slate-800/50">
+                                  <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-slate-800 dark:text-white align-middle">{idx}</td>
+                                  {fields.map((f) => {
+                                    const val = getReportRowValue(row, f);
+                                    const isPercent = isPercentageField(f);
+                                    const isNumeric = f.type === 'number' || f.total;
+                                    const displayVal = (val !== '' && val !== null && val !== undefined)
+                                      ? (isPercent ? `${Number(val)}%` : isNumeric && !isNaN(Number(val)) ? Number(val).toLocaleString() : String(val))
+                                      : (row[f.name] !== undefined && row[f.name] !== null && row[f.name] !== '' ? String(row[f.name]) : '-');
+
+                                    const mergeableKeys = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+                                    if (mergeableKeys.includes(f.name)) {
+                                      if (!isFirst) return null;
+                                      return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-cyan-700 dark:text-cyan-300 font-bold whitespace-pre-wrap align-middle">{displayVal}</td>;
+                                    }
+                                    const rowKey = row.id || getRowSubjectKey(row);
+                                    const variance = variancesByRowField.get(`${rowKey}___${f.name}`);
+                                    return (
+                                      <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">
+                                        {variance ? (
+                                          <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                            <span>{displayVal}</span>
+                                            <span
+                                              title={`مقارنة بـ ${previousPeriodInfo?.shortLabel}: القيمة السابقة كانت (${variance.prevVal.toLocaleString()}) فارق: ${variance.diff > 0 ? '+' : ''}${variance.diff.toLocaleString()} (${variance.diffPct > 0 ? '+' : ''}${variance.diffPct}%)`}
+                                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black border shadow-sm cursor-help ${variance.isSpike
+                                                ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40'
+                                                : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40'
+                                                }`}
+                                            >
+                                              <AlertTriangle className="w-2.5 h-2.5 shrink-0 animate-pulse" />
+                                              <span className="font-mono">{variance.diffPct > 0 ? `+${variance.diffPct}%` : `${variance.diffPct}%`}</span>
+                                            </span>
+                                          </div>
+                                        ) : (
+                                          displayVal
+                                        )}
+                                      </td>
+                                    );
+                                  })}
+                                  {canEdit && (
+                                    <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
+                                      <div className="flex justify-center gap-2">
+                                        <button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4" /></button>
+                                        <button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4" /></button>
+                                      </div>
+                                    </td>
+                                  )}
+                                </tr>
+                              );
+                            })
+                          );
+                        }
+
+                        // For weekly_quantities, sort and group
+                        const productsOrder = ['بنزين', 'بنزين سوبر', 'بنزين محسن', 'بنزين عادي', 'بنزين ممتاز', 'مجموع البنزين', 'المجموع', 'زيت الغاز', 'نفط أبيض', 'نفط ابيض', 'الغاز السائل', '(LPG) غاز سائل', ' (LPG) غاز سائل ', 'غاز سائل'];
+                        const getProductOrder = (p: string) => {
+                          const s = String(p).trim();
+                          const idx = productsOrder.findIndex(x => x === s || s.includes(x));
+                          return idx === -1 ? 99 : idx;
+                        };
+
+                        const filteredRows = rows.filter((r: any) => !r.isGrandTotal && !String(r.id || '').startsWith('virtual-total'));
+
+                        const sortedRows = [...filteredRows].sort((a, b) => {
+                          const branchA = String(a.branch || '').trim();
+                          const branchB = String(b.branch || '').trim();
+                          if (branchA !== branchB) return branchA.localeCompare(branchB);
+                          return getProductOrder(String(a.product || '')) - getProductOrder(String(b.product || ''));
+                        });
+
+                        const branchRowsMap = new Map<string, any[]>();
+                        sortedRows.forEach(row => {
+                          const branchKey = String(row.branch || '').trim();
+                          if (!branchRowsMap.has(branchKey)) branchRowsMap.set(branchKey, []);
+                          branchRowsMap.get(branchKey)!.push(row);
+                        });
+
+                        const benzeneProducts = ['بنزين', 'بنزين سوبر', 'سوبر', 'بنزين محسن', 'محسن', 'بنزين عادي', 'عادي', 'بنزين ممتاز', 'ممتاز'];
+                        const groupedRows: { branch: string, rows: any[] }[] = [];
+
+                        branchRowsMap.forEach((branchRows, branchKey) => {
+                          const benzeneRows: any[] = [];
+                          const groupRows: any[] = [];
+
+                          branchRows.forEach(r => {
+                            const prod = String(r.product || '').trim();
+                            if (!prod.includes('مجموع')) {
+                              groupRows.push(r);
+                              const isBenz = benzeneProducts.some(bp => prod === bp || prod.includes(bp));
+                              if (isBenz) benzeneRows.push(r);
+                            } else {
+                              groupRows.push(r);
+                            }
+                          });
+
+                          // Only add a virtual "مجموع البنزين" if there are 2 or more benzene types and no explicit total already exists
+                          const hasExplicitTotal = groupRows.some(r => String(r.product || '').trim().includes('مجموع'));
+                          if (benzeneRows.length >= 2 && !hasExplicitTotal) {
+                            const anyR = benzeneRows[0];
+                            const totalRow = {
+                              ...anyR,
+                              product: 'مجموع البنزين',
+                              weeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.weeklyQty) || 0), 0),
+                              previousWeekQty: benzeneRows.reduce((sum, r) => sum + (Number(r.previousWeekQty) || 0), 0),
+                              dailyAverage: benzeneRows.reduce((sum, r) => sum + (Number(r.dailyAverage) || 0), 0),
+                              govWeeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.govWeeklyQty) || 0), 0),
+                              privateWeeklyQty: benzeneRows.reduce((sum, r) => sum + (Number(r.privateWeeklyQty) || 0), 0),
+                              id: `virtual-total-${branchKey}`
+                            };
+                            groupRows.push(totalRow);
+                            groupRows.sort((a, b) => getProductOrder(String(a.product || '')) - getProductOrder(String(b.product || '')));
+                          }
+
+                          groupedRows.push({ branch: branchKey, rows: groupRows });
+                        });
+
+                        const grandTotals = new Map<string, any>();
+                        groupedRows.forEach(g => {
+                          g.rows.forEach(r => {
+                            const prod = String(r.product || '').trim();
+                            if (!grandTotals.has(prod)) {
+                              grandTotals.set(prod, {
+                                branch: 'المجموع الكلي للشعب',
+                                product: prod,
+                                weeklyQty: 0,
+                                previousWeekQty: 0,
+                                dailyAverage: 0,
+                                govWeeklyQty: 0,
+                                privateWeeklyQty: 0,
+                                id: `grand-total-${prod}`,
+                                isGrandTotal: true
+                              });
+                            }
+                            const t = grandTotals.get(prod);
+                            t.weeklyQty += Number(r.weeklyQty) || 0;
+                            t.previousWeekQty += Number(r.previousWeekQty) || 0;
+                            t.dailyAverage += Number(r.dailyAverage) || 0;
+                            t.govWeeklyQty += Number(r.govWeeklyQty) || 0;
+                            t.privateWeeklyQty += Number(r.privateWeeklyQty) || 0;
+                          });
+                        });
+
+                        let globalIndex = 1;
+                        const branchLevelFields = ['branch', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
+
+                        const branchLevelSums: Record<string, number> = {};
+                        branchLevelFields.forEach(f => branchLevelSums[f] = 0);
+
+                        groupedRows.forEach(g => {
+                          if (g.rows.length > 0) {
+                            const firstRow = g.rows[0];
+                            branchLevelFields.forEach(f => {
+                              if (f !== 'branch') {
+                                branchLevelSums[f] += Number(firstRow[f]) || 0;
+                              }
+                            });
+                          }
+                        });
+
+                        const grandRows = Array.from(grandTotals.values()).sort((a, b) => getProductOrder(a.product) - getProductOrder(b.product));
+                        if (grandRows.length > 0) {
+                          branchLevelFields.forEach(f => {
+                            if (f !== 'branch') grandRows[0][f] = branchLevelSums[f];
+                          });
+                        }
+                        groupedRows.push({ branch: 'المجموع الكلي للشعب', rows: grandRows });
+
+                        return groupedRows.map((group, groupIndex) =>
+                          group.rows.map((row, rowIndex) => {
+                            const isFirst = rowIndex === 0;
+                            const rowSpan = group.rows.length;
+                            const isSumRow = String(row.product).includes('المجموع');
+                            const idx = globalIndex++;
+
+                            return (
+                              <tr key={row.id || `${groupIndex}-${rowIndex}`} className={`odd:bg-slate-950/30 hover:bg-slate-50/50 dark:bg-slate-800/50 ${isSumRow ? 'bg-amber-900/20 font-black' : ''}`}>
+                                <td className="border border-slate-200 dark:border-slate-700 p-2 font-bold text-slate-800 dark:text-white align-middle">{idx}</td>
+                                {fields.map((f) => {
+                                  const isBranchLevel = branchLevelFields.includes(f.name);
+                                  const val = getReportRowValue(row, f);
+                                  const displayVal = (val !== '' && val !== null && val !== undefined)
+                                    ? String(val)
+                                    : (row[f.name] !== undefined && row[f.name] !== null && row[f.name] !== '' ? String(row[f.name]) : '-');
+                                  if (isBranchLevel) {
+                                    if (!isFirst) return null; // Skip rendering cell for spanned row
+                                    return <td key={f.name} rowSpan={rowSpan} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap align-middle">{displayVal}</td>;
+                                  }
+                                  const rowKey = row.id || getRowSubjectKey(row);
+                                  const variance = !isSumRow ? variancesByRowField.get(`${rowKey}___${f.name}`) : null;
+                                  return (
+                                    <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-2 text-slate-800 dark:text-slate-200 font-medium whitespace-pre-wrap">
+                                      {variance ? (
+                                        <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                          <span>{displayVal}</span>
+                                          <span
+                                            title={`مقارنة بـ ${previousPeriodInfo?.shortLabel}: القيمة السابقة كانت (${variance.prevVal.toLocaleString()}) فارق: ${variance.diff > 0 ? '+' : ''}${variance.diff.toLocaleString()} (${variance.diffPct > 0 ? '+' : ''}${variance.diffPct}%)`}
+                                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black border shadow-sm cursor-help ${variance.isSpike
+                                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40'
+                                              : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40'
+                                              }`}
+                                          >
+                                            <AlertTriangle className="w-2.5 h-2.5 shrink-0 animate-pulse" />
+                                            <span className="font-mono">{variance.diffPct > 0 ? `+${variance.diffPct}%` : `${variance.diffPct}%`}</span>
+                                          </span>
+                                        </div>
+                                      ) : (
+                                        displayVal
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                                {canEdit && (
+                                  <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
+                                    <div className="flex justify-center gap-2">
+                                      <button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4" /></button>
+                                      <button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4" /></button>
+                                    </div>
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })
+                        );
+                      })()}
+                    </tbody>
+                    {rows.length > 0 && report.key !== 'weekly_quantities' && (
+                      <tfoot>
+                        <tr className="bg-slate-100 dark:bg-slate-800/90 font-black border-t-2 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-cyan-300">
+                          <td className="border border-slate-200 dark:border-slate-700 p-3 text-center">المجموع</td>
+                          {fields.map((f) => {
+                            const totalItem = totals.find((t: any) => t.key === f.name);
+                            if (totalItem) {
+                              return (
+                                <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 font-mono font-black text-center">
+                                  {totalItem.isPercentage ? `${totalItem.value}%` : totalItem.value.toLocaleString()}
+                                </td>
+                              );
+                            }
+                            return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 text-center text-slate-400">—</td>;
+                          })}
+                          {canEdit && <td className="border border-slate-200 dark:border-slate-700 p-3 no-print"></td>}
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+
+                {/* شريط عداد أسفل الجدول لتلخيص السجلات والقيود */}
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-bold text-slate-600 dark:text-slate-300 no-print">
+                  <div className="flex items-center gap-2">
+                    <BarChart3 className="w-4 h-4 text-cyan-500" />
+                    <span>إجمالي عدد السجلات والقيود المعروضة في هذا الموقف: <strong className="text-slate-900 dark:text-white font-mono text-sm px-2 py-0.5 rounded-lg bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20">{rows.length}</strong> قيد</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-slate-400">
+                    <span>الفترة: {periodLabel}</span>
+                    <span>•</span>
+                    <span>الجهة: {divisionLabel}{branchSuffix}</span>
+                  </div>
+                </div>
+              </div>
+
+              {showForm && (
+                <div className="fixed inset-0 z-[250] bg-black/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6" dir="rtl">
+                  <div className="w-full max-w-5xl max-h-[94vh] flex flex-col bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-700 rounded-3xl sm:rounded-[2rem] shadow-2xl overflow-hidden transition-all">
+
+                    {/* 1. ترويسة نافذة الإدخال اليدوي */}
+                    <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <div className="w-10 h-10 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
+                          <FileText className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
+                              {editingItem ? 'تعديل بيانات القيد' : 'إدخال يدوي جديد'}
+                            </h3>
+                            <span className="px-3 py-0.5 rounded-full text-xs font-black bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono">
+                              {isDaily ? `موقف يوم ${selectedDate}` : isWeekly ? `${weekRange.label} — شهر ${selectedMonth}` : isBimonthly ? (bimonthlyInfo?.label || `دورة ${selectedMonth}`) : `موقف شهر ${selectedMonth}`}
+                            </span>
+                          </div>
+                          <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                            {report.title} — {divisionLabel}{branchSuffix}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* أدوات التعبئة والاستيراد والإغلاق */}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <input
+                          ref={modalFileRef}
+                          type="file"
+                          accept=".docx,.doc,.xlsx,.xls,.csv"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleFillModalFromExcel(f);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => modalFileRef.current?.click()}
+                          className="px-3.5 py-2 rounded-xl border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+                          title="استيراد وتعبئة حقول هذا السجل مباشرة من ملف Word أو إكسل"
+                        >
+                          <Upload className="w-4 h-4 text-blue-500" />
+                          <span>تعبئة تلقائية من ملف (Word / Excel)</span>
+                        </button>
+
+                        {/* مفتاح تبديل النمط: نموذج بطاقات vs جدول مباشر */}
+                        <div className="flex items-center bg-slate-200/80 dark:bg-slate-800 p-1 rounded-xl border border-slate-300 dark:border-slate-700">
+                          <button
+                            type="button"
+                            onClick={() => setModalEntryMode('form')}
+                            className={`px-3 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${modalEntryMode === 'form'
+                              ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-sm'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                              }`}
+                            title="عرض بنمط بطاقات الحقول المنظمة والواضحة"
+                          >
+                            <LayoutGrid className="w-3.5 h-3.5" />
+                            <span>نموذج</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setModalEntryMode('table')}
+                            className={`px-3 py-1 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${modalEntryMode === 'table'
+                              ? 'bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 shadow-sm'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                              }`}
+                            title="عرض بنمط جدول إكسل مع مسطرة التمرير الأفقية"
+                          >
+                            <Table className="w-3.5 h-3.5" />
+                            <span>جدول بالمسطرة</span>
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => { setShowForm(false); setEditingItem(null); }}
+                          className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
+                          title="إغلاق"
+                        >
+                          <X className="w-5 h-5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 2. شريط مسطرة عناوين الحقول والتنقل السريع (Interactive Ruler Toolbar) */}
+                    <div className="px-4 sm:px-6 py-2.5 bg-cyan-500/5 dark:bg-cyan-950/20 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
+                      <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar py-1">
+                        <span className="flex items-center gap-1.5 text-xs font-black text-cyan-700 dark:text-cyan-300 shrink-0">
+                          <SlidersHorizontal className="w-4 h-4 text-cyan-500" />
+                          <span>مسطرة عناوين الحقول ({fields.length}):</span>
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {fields.map((f, fIdx) => (
+                            <button
+                              key={f.name}
+                              type="button"
+                              onClick={() => scrollToModalField(f.name)}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-black whitespace-nowrap transition-all border ${activeModalField === f.name
+                                ? 'bg-cyan-500 text-white border-cyan-600 shadow-sm scale-105'
+                                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-cyan-400'
+                                }`}
+                              title={`انتقل إلى حقل: ${f.label}`}
+                            >
+                              <span className="opacity-75 font-mono ml-1">#{fIdx + 1}</span>
+                              <span>{f.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* أدوات تكبير وتصغير حجم الخط والعرض */}
+                      <div className="flex items-center gap-1.5 justify-end shrink-0">
+                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">الحجم:</span>
+                        <div className="flex items-center bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setModalZoom(prev => Math.max(0.85, Number((prev - 0.05).toFixed(2))))}
+                            className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold"
+                            title="تصغير"
+                          >
+                            <ZoomOut className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setModalZoom(1.0)}
+                            className="px-2 py-0.5 text-[11px] font-black text-slate-800 dark:text-white font-mono hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md"
+                            title="إعادة ضبط الحجم الطبيعي 100%"
+                          >
+                            {Math.round(modalZoom * 100)}%
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setModalZoom(prev => Math.min(1.25, Number((prev + 0.05).toFixed(2))))}
+                            className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold"
+                            title="تكبير"
+                          >
+                            <ZoomIn className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 3. جسم النافذة: نمط النموذج المنظم أو نمط الجدول المباشر */}
+                    <div
+                      ref={modalScrollContainerRef}
+                      className="flex-1 overflow-y-auto overflow-x-auto p-4 sm:p-6 custom-scrollbar"
+                      style={{ zoom: modalZoom }}
+                    >
+                      {modalEntryMode === 'form' ? (
+                        /* ── نمط النموذج المنظم (Form Mode) ── */
+                        <form
+                          key={editingItem ? JSON.stringify(editingItem) : 'empty'}
+                          onSubmit={handleSubmit}
+                          className="space-y-5"
+                        >
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                            {fields.map((field, fieldIdx) => {
+                              const isFullWidth = field.type === 'textarea' || (fieldIdx === fields.length - 1 && fields.length % 2 !== 0);
+                              const isHighlighted = activeModalField === field.name;
+
+                              return (
+                                <div
+                                  key={field.name}
+                                  id={`modal-field-card-${field.name}`}
+                                  className={`p-4 rounded-2xl border transition-all ${isFullWidth ? 'md:col-span-2' : ''
+                                    } ${isHighlighted
+                                      ? 'bg-cyan-50/80 dark:bg-cyan-950/30 border-cyan-400 ring-2 ring-cyan-400/40'
+                                      : 'bg-slate-50/90 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                                    } shadow-sm`}
+                                >
+                                  {/* ترويسة الحقل وعنوانه البارز عالي التباين */}
+                                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                                    <label className="flex items-center gap-2 text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                                      <span className="w-6 h-6 rounded-lg bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 flex items-center justify-center text-xs font-mono font-black border border-cyan-500/30 shrink-0">
+                                        {fieldIdx + 1}
+                                      </span>
+                                      <span>{field.label}</span>
+                                      {field.required && (
+                                        <span className="text-rose-500 text-xs font-bold shrink-0">* مطلوب</span>
+                                      )}
+                                    </label>
+
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      {field.type === 'number' && (
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                          قيمة رقمية / عدد
+                                        </span>
+                                      )}
+                                      {field.type === 'textarea' && (
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                                          بيان تفصيلي
+                                        </span>
+                                      )}
+                                      {field.type === 'select' && (
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                          قائمة خيارات
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* عنصر الإدخال */}
+                                  {field.type === 'select' ? (
+                                    <select
+                                      name={field.name}
+                                      defaultValue={(field.name === 'branch' && isRestrictedBranch && cleanUserBranch) ? cleanUserBranch : (editingItem?.[field.name] ?? '')}
+                                      required={field.required}
+                                      disabled={field.name === 'branch' && isRestrictedBranch}
+                                      className={inputClass}
+                                    >
+                                      <option value="">-- اضغط لاختيار {field.label} --</option>
+                                      {(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                                    </select>
+                                  ) : field.type === 'textarea' ? (
+                                    <textarea
+                                      name={field.name}
+                                      defaultValue={editingItem?.[field.name] ?? ''}
+                                      rows={3}
+                                      placeholder={`اكتب هنا ${field.label}...`}
+                                      className={inputClass}
+                                    />
+                                  ) : (
+                                    <input
+                                      name={field.name}
+                                      type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
+                                      step="any"
+                                      defaultValue={editingItem?.[field.name] ?? ''}
+                                      required={field.required}
+                                      placeholder={`أدخل ${field.label}...`}
+                                      className={inputClass}
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {/* 4. شريط أزرار الإجراءات في أسفل النموذج */}
+                          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+                            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                              * يرجى تدقيق البيانات قبل الحفظ لضمان سلامة المواقف الرسمية
+                            </span>
+                            <div className="flex items-center gap-3 w-full sm:w-auto justify-end flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => { setShowForm(false); setEditingItem(null); }}
+                                className="px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-sm transition-all"
+                              >
+                                إلغاء
+                              </button>
+                              {!editingItem && (
+                                <button
+                                  type="submit"
+                                  onClick={() => setKeepOpenOnSave(true)}
+                                  className="px-5 py-2.5 rounded-xl border border-cyan-500/50 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 font-black text-sm transition-all"
+                                >
+                                  حفظ وإدخال قيد آخر
+                                </button>
+                              )}
+                              <button
+                                type="submit"
+                                onClick={() => setKeepOpenOnSave(false)}
+                                className="px-7 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-sm shadow-lg shadow-cyan-600/30 transition-all flex items-center gap-2"
+                              >
+                                <Save className="w-4 h-4" />
+                                <span>{editingItem ? 'حفظ التعديلات' : 'حفظ الموقف'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        </form>
+                      ) : (
+                        /* ── نمط جدول الإدخال المباشر (Table Grid Mode مع المسطرة الكاملة) ── */
+                        <form
+                          key={`table-${editingItem ? JSON.stringify(editingItem) : 'empty'}`}
+                          onSubmit={handleSubmit}
+                          className="space-y-4"
+                        >
+                          <TableControlToolbar
+                            containerRef={modalTableContainerRef}
+                            zoom={modalTableZoom}
+                            onZoomChange={setModalTableZoom}
+                            targetContentWidth={1400}
+                            tableName="مسطرة إدخال الحقول المباشرة"
+                            className="mb-3"
+                          />
+
+                          <div
+                            ref={modalTableContainerRef}
+                            className="overflow-x-auto custom-scrollbar border border-slate-200 dark:border-slate-700 rounded-2xl bg-white dark:bg-slate-900 shadow-sm"
+                            style={{ zoom: modalTableZoom }}
+                          >
+                            <table className="w-full min-w-[1000px] text-center text-sm border-collapse">
+                              <thead>
+                                <tr className="bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-black">
+                                  <th className="border border-slate-200 dark:border-slate-700 p-3 w-14">#</th>
+                                  {fields.map((f, i) => (
+                                    <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 text-right">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="w-5 h-5 rounded bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 flex items-center justify-center text-xs font-mono font-black shrink-0">
+                                          {i + 1}
+                                        </span>
+                                        <span>{f.label}</span>
+                                        {f.required && <span className="text-rose-500 text-xs">*</span>}
+                                      </div>
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                <tr className="bg-white dark:bg-slate-950/60">
+                                  <td className="border border-slate-200 dark:border-slate-700 p-2 font-black text-cyan-600 dark:text-cyan-400 font-mono">
+                                    {editingItem ? 'تعديل' : 'جديد'}
+                                  </td>
+                                  {fields.map((field) => (
+                                    <td key={field.name} className="border border-slate-200 dark:border-slate-700 p-2 text-right">
+                                      {field.type === 'select' ? (
+                                        <select
+                                          name={field.name}
+                                          defaultValue={(field.name === 'branch' && isRestrictedBranch && cleanUserBranch) ? cleanUserBranch : (editingItem?.[field.name] ?? '')}
+                                          required={field.required}
+                                          disabled={field.name === 'branch' && isRestrictedBranch}
+                                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                                        >
+                                          <option value="">اختر...</option>
+                                          {(field.options || []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                                        </select>
+                                      ) : field.type === 'textarea' ? (
+                                        <textarea
+                                          name={field.name}
+                                          defaultValue={editingItem?.[field.name] ?? ''}
+                                          rows={2}
+                                          placeholder={field.label}
+                                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                                        />
+                                      ) : (
+                                        <input
+                                          name={field.name}
+                                          type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
+                                          step="any"
+                                          defaultValue={editingItem?.[field.name] ?? ''}
+                                          required={field.required}
+                                          placeholder={field.label}
+                                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                                        />
+                                      )}
+                                    </td>
+                                  ))}
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+
+                          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => { setShowForm(false); setEditingItem(null); }}
+                              className="px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-sm"
+                            >
+                              إلغاء
+                            </button>
+                            {!editingItem && (
+                              <button
+                                type="submit"
+                                onClick={() => setKeepOpenOnSave(true)}
+                                className="px-5 py-2.5 rounded-xl border border-cyan-500/50 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 font-black text-sm"
+                              >
+                                حفظ وإضافة قيد آخر
+                              </button>
+                            )}
+                            <button
+                              type="submit"
+                              onClick={() => setKeepOpenOnSave(false)}
+                              className="px-7 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-sm shadow-lg shadow-cyan-600/30 flex items-center gap-2"
+                            >
+                              <Save className="w-4 h-4" />
+                              <span>{editingItem ? 'حفظ التعديلات' : 'حفظ الموقف'}</span>
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+
+                  </div>
+                </div>
+              )}
+
+              {/* نافذة معاينة المرفق الرسمي للموقف */}
+              {showAttachmentViewer && monthAttachment && (
+                <div className="fixed inset-0 z-[260] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+                  <div className="w-full max-w-5xl max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden">
+                    <div className="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-950/70">
+                      <div className="flex items-center gap-2.5">
+                        <Paperclip className="w-5 h-5 text-cyan-400 shrink-0" />
+                        <div>
+                          <h3 className="text-sm font-black text-white">{monthAttachment.fileName || 'مرفق الموقف الرسمي'}</h3>
+                          <p className="text-[11px] text-slate-400">{officialReportTitle}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleDownloadAttachment}
+                          className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>تحميل</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowAttachmentViewer(false)}
+                          className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white"
+                        >
+                          <X className="w-5 h-5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-4 flex-1 overflow-auto flex items-center justify-center bg-slate-950/40 min-h-[400px]">
+                      {monthAttachment.fileUrl?.startsWith('data:image/') || (!monthAttachment.fileUrl?.startsWith('data:application/pdf') && !monthAttachment.fileName?.endsWith('.docx') && !monthAttachment.fileName?.endsWith('.doc') && !monthAttachment.fileName?.endsWith('.xlsx') && !monthAttachment.fileName?.endsWith('.xls') && !monthAttachment.fileName?.endsWith('.csv') && !monthAttachment.fileUrl?.includes('firebase')) ? (
+                        <DocumentZoomViewer src={monthAttachment.fileUrl} filename={monthAttachment.fileName} />
+                      ) : monthAttachment.fileType?.includes('pdf') || monthAttachment.fileName?.endsWith('.pdf') ? (
+                        <iframe src={monthAttachment.fileUrl} className="w-full h-[70vh] rounded-2xl border border-slate-800 bg-white" title="معاينة PDF" />
+                      ) : monthAttachment.fileName?.endsWith('.docx') || monthAttachment.fileName?.endsWith('.doc') || monthAttachment.fileType?.includes('word') ? (
+                        <div className="text-center p-8 space-y-4">
+                          <div className="w-20 h-20 rounded-3xl bg-blue-500/10 border border-blue-500/30 text-blue-400 flex items-center justify-center mx-auto shadow-inner">
+                            <FileText className="w-10 h-10 text-blue-400" />
+                          </div>
+                          <div className="space-y-1">
+                            <span className="inline-block px-3 py-1 rounded-full text-xs font-black bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                              مستند Word رسمي معتمد (.docx)
+                            </span>
+                            <h4 className="text-base font-black text-white">{monthAttachment.fileName}</h4>
+                            <p className="text-xs text-slate-400 max-w-md mx-auto">
+                              هذا المستند هو كتاب الموقف الرسمي بصيغة Word. تم استخراج وحفظ بياناته في جداول النظام تلقائياً ويمكنك تحميل النسخة الأصلية دائماً.
+                            </p>
+                          </div>
+                          <div className="pt-2">
+                            <button
+                              type="button"
+                              onClick={handleDownloadAttachment}
+                              className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-sm inline-flex items-center gap-2 shadow-lg hover:scale-105 transition-all"
+                            >
+                              <Download className="w-4 h-4" />
+                              <span>تحميل وفتح مستند Word</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-center p-8 space-y-4">
+                          <FileSpreadsheet className="w-16 h-16 text-emerald-400 mx-auto" />
+                          <h4 className="text-base font-black text-white">{monthAttachment.fileName}</h4>
+                          <p className="text-xs text-slate-400 max-w-md mx-auto">
+                            هذا الملف هو جدول إكسل (Excel Spreadsheet). يمكنك تحميله لفتحه على جهازك أو استيراد بياناته إلى الجدول.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleDownloadAttachment}
+                            className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm inline-flex items-center gap-2 shadow-lg"
+                          >
+                            <Download className="w-4 h-4" />
+                            <span>تحميل وفتح ملف Excel</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* نافذة تحليل الفروقات التحذيرية والمقارنة مع الفترة السابقة للشعبة المعنية */}
+              {showVarianceModal && previousPeriodInfo && (
+                <div className="fixed inset-0 z-[260] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5" dir="rtl">
+                  <div className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                    {/* الترويسة */}
+                    <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
+                          <AlertTriangle className="w-5 h-5 animate-pulse" />
+                        </div>
+                        <div>
+                          <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
+                            <span>تقرير مقارنة الفروقات والملاحظات التحذيرية</span>
+                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              {allVarianceAlerts.length} تنبيه
+                            </span>
+                          </h3>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            مقارنة الموقف الحالي ({periodLabel}) مع {previousPeriodInfo.label} — نسبة التفاوت المعتمدة تنبيهياً: 25% فما فوق
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowVarianceModal(false)}
+                        className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
+                    </div>
+
+                    {/* بطاقات الإحصائيات وجدول المقارنة */}
+                    <div className="p-4 sm:p-6 overflow-y-auto space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-between">
+                          <div>
+                            <div className="text-[11px] font-bold text-slate-400">إجمالي التنبيهات المرصودة</div>
+                            <div className="text-xl font-black text-white mt-1 font-mono">{allVarianceAlerts.length}</div>
+                          </div>
+                          <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center">
+                            <BarChart3 className="w-5 h-5" />
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-between">
+                          <div>
+                            <div className="text-[11px] font-bold text-slate-400">حالات الارتفاع الحاد (+25%+)</div>
+                            <div className="text-xl font-black text-amber-400 mt-1 font-mono">
+                              {allVarianceAlerts.filter(a => a.isSpike).length}
+                            </div>
+                          </div>
+                          <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
+                            <TrendingUp className="w-5 h-5" />
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/50 flex items-center justify-between">
+                          <div>
+                            <div className="text-[11px] font-bold text-slate-400">حالات الانخفاض الحاد (-25%-)</div>
+                            <div className="text-xl font-black text-rose-400 mt-1 font-mono">
+                              {allVarianceAlerts.filter(a => !a.isSpike).length}
+                            </div>
+                          </div>
+                          <div className="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center">
+                            <TrendingDown className="w-5 h-5" />
+                          </div>
+                        </div>
+                      </div>
+
+                      {allVarianceAlerts.length === 0 ? (
+                        <div className="text-center py-10 px-4 rounded-2xl bg-slate-800/40 border border-slate-700/40">
+                          <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-2" />
+                          <h4 className="text-sm font-black text-white">البيانات متطابقة ومستقرة تماماً</h4>
+                          <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+                            لم يتم رصد أي فوارق شاذة أو غير اعتيادية تزيد عن 25% عند مقارنة قيود هذا الموقف مع {previousPeriodInfo.label}.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="border border-slate-700/60 rounded-2xl overflow-hidden shadow-inner bg-slate-950/40">
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-xs text-right border-collapse">
+                              <thead>
+                                <tr className="bg-slate-800 text-slate-300 font-bold border-b border-slate-700">
+                                  <th className="p-3 text-center w-12">#</th>
+                                  <th className="p-3">البند / المادة / الجهة</th>
+                                  <th className="p-3">الحقل المقاس</th>
+                                  <th className="p-3 text-center">{previousPeriodInfo.shortLabel}</th>
+                                  <th className="p-3 text-center">الموقف الحالي</th>
+                                  <th className="p-3 text-center">الفارق العددي</th>
+                                  <th className="p-3 text-center">نسبة التغير</th>
+                                  <th className="p-3 text-center">طبيعة التغير</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-800/60">
+                                {allVarianceAlerts.map((alert, idx) => (
+                                  <tr key={idx} className="hover:bg-slate-800/40 transition-colors">
+                                    <td className="p-3 text-center text-slate-400 font-mono">{idx + 1}</td>
+                                    <td className="p-3 font-bold text-white">
+                                      <div>{alert.subject}</div>
+                                      {alert.branch && <div className="text-[10px] text-slate-400">{alert.branch}</div>}
+                                    </td>
+                                    <td className="p-3 text-cyan-300 font-medium">{alert.fieldLabel}</td>
+                                    <td className="p-3 text-center font-mono font-bold text-slate-400">
+                                      {alert.prevVal.toLocaleString()}
+                                    </td>
+                                    <td className="p-3 text-center font-mono font-bold text-white">
+                                      {alert.currVal.toLocaleString()}
+                                    </td>
+                                    <td className="p-3 text-center font-mono font-bold">
+                                      <span className={alert.diff > 0 ? 'text-amber-400' : 'text-rose-400'}>
+                                        {alert.diff > 0 ? `+${alert.diff.toLocaleString()}` : alert.diff.toLocaleString()}
+                                      </span>
+                                    </td>
+                                    <td className="p-3 text-center">
+                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-black ${alert.isSpike
+                                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                        : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                                        }`}>
+                                        {alert.isSpike ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                                        <span>{alert.diffPct > 0 ? `+${alert.diffPct}%` : `${alert.diffPct}%`}</span>
+                                      </span>
+                                    </td>
+                                    <td className="p-3 text-center">
+                                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${alert.isSpike
+                                        ? 'bg-amber-900/40 text-amber-200 border border-amber-700/50'
+                                        : 'bg-rose-900/40 text-rose-200 border border-rose-700/50'
+                                        }`}>
+                                        {alert.isSpike ? 'ارتفاع ملحوظ' : 'انخفاض ملحوظ'}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* ذيل النافذة */}
+                    <div className="p-4 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
+                      <span className="text-xs text-slate-400">
+                        يتم قياس التنبيهات للشعبة المعنية تلقائياً لضمان دقة مدخلات المواقف وتطابق البيانات.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowVarianceModal(false)}
+                        className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-colors"
+                      >
+                        إغلاق النافذة
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
 }

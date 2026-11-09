@@ -557,7 +557,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (n.type === 'mail') return isNotificationEnabledForKeys(getDeptMailNotifKeys(n.dept || ''));
       if (n.type === 'emp_assigned') return isNotificationEnabledForKeys(['employee_forwarded_mail', 'staff_mail', 'mail_tracking', 'my_mail', 'admin_archive', 'archive']);
       if (n.type === 'weekly' || n.type === 'monthly') return isNotificationEnabledForKeys([`${n.dept}`, 'positions']);
-      if (n.broadcastType === 'committee_update' || n.type === 'committee_alert') return isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees']);
+      if (n.broadcastType === 'committee_update' || n.type === 'committee_alert') {
+        const isExecLead = ['department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || isExecutiveMarginRole(currentRole);
+        const isLeadOrAdmin = currentRole === 'admin' || currentRole === 'programmer' || isExecLead;
+        const userPerms = effectiveUser?.permissions || dbUserData?.permissions || profile?.permissions || {};
+        const hasCommPerm = Boolean(userPerms['committees'] || userPerms['u_investigative_committees'] || userPerms['archive']);
+        return isLeadOrAdmin || hasCommPerm || isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees']);
+      }
       if (n.type === 'leave_approval_fp') return isNotificationEnabledForKeys(['u_fingerprint', 'fp_leaves', 'fp_morning_status', 'admin_and_it']);
       if (n.type === 'leave_approval_division') return isNotificationEnabledForKeys(['morning_status', 'fp_leaves', 'leaves', `${getDivisionKeyFromWorkplace(n.dept)}_morning_status`]);
       if (n.broadcastType === 'stationery') return isNotificationEnabledForKeys(['admin_stationery', 'stationery']);
@@ -843,24 +849,27 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             const bNotifs: any[] = [];
 
             allBroadcasts.forEach((b: any) => {
-                if (!b.timestamp) return;
-                const bDate = new Date(b.timestamp.seconds * 1000);
-                const diff = new Date().getTime() - bDate.getTime();
+                const bTimeMs = b.timestamp?.seconds 
+                    ? b.timestamp.seconds * 1000 
+                    : (typeof b.timestamp === 'number' 
+                        ? b.timestamp 
+                        : (b.timestampMs || (b.createdAt ? new Date(b.createdAt).getTime() : Date.now())));
+                if (!bTimeMs || isNaN(bTimeMs)) return;
+                const diff = Date.now() - bTimeMs;
                 if (diff >= 7 * 24 * 60 * 60 * 1000) return; // Older than 7 days
 
-                if (b.type === 'committee_update') {
-                    // إعلام الجهات المسؤولة عن متابعة أعمال اللجان والجهات الخارجية (حصراً إذا كان الإشعار مفعلاً في الصلاحيات)
-                    const isCommitteesNotifEnabled = isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees', 'logistics_committees']);
-                    if (!isCommitteesNotifEnabled) return;
+                if (b.type === 'committee_update' || b.broadcastType === 'committee_update') {
+                    // 1. مدير القسم والإدارة العليا والمبرمج لمتابعة كافة الأنشطة
+                    const isLeadershipOrAdmin = currentRole === 'admin' || currentRole === 'programmer' || isExecutiveLeadership;
 
-                    // 1. شعبة المتابعة اللوجستية (المسؤولة المركزية عن لجان التحقيق)
+                    // 2. شعبة المتابعة اللوجستية (المسؤولة المركزية عن لجان التحقيق)
                     const isLogisticsStaff = userDepts.some(d => d && (d.includes('لوجست') || d.includes('لجان'))) 
                         || !!perms['archive'] 
                         || !!perms['committees'] 
                         || !!perms['logistics_follow_up'] 
                         || !!perms['u_investigative_committees'];
 
-                    // 2. الشعبة الإقليمية المشرفة على الفرع أو الجهة الخارجية (مثلاً: فرع واسط تشرف عليه شعبة الجنوبية)
+                    // 3. الشعبة الإقليمية المشرفة على الفرع أو الجهة الخارجية (مثلاً: فرع واسط تشرف عليه شعبة الجنوبية)
                     const supKey = b.supervisingDivisionKey;
                     const isSupervisingStaff = (
                         (supKey === 'south' && (!!perms['southern_follow_up'] || userDepts.some(d => d && (d.includes('الجنوبية') || d.includes('واسط'))))) ||
@@ -869,19 +878,31 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         (supKey === 'central' && (!!perms['central_follow_up'] || userDepts.some(d => d && (d.includes('المركزية') || d.includes('بغداد')))))
                     );
 
-                    // 3. مدير القسم والإدارة العليا والمبرمج لمتابعة كافة الأنشطة
-                    const isLeadershipOrAdmin = currentRole === 'admin' || currentRole === 'programmer' || isExecutiveLeadership;
+                    // 4. الجهة المعنية أو الفرع المعني بالقضية
+                    const myWorkplace = (dbUserData?.workplace || profile?.workplace || user?.workplace || '').trim();
+                    const isConcernedEntity = Boolean(
+                        b.entityName && myWorkplace && (
+                            b.entityName.includes(myWorkplace) || myWorkplace.includes(b.entityName)
+                        )
+                    );
 
-                    if (isLogisticsStaff || isSupervisingStaff || isLeadershipOrAdmin) {
+                    const isCommitteesNotifEnabled = 
+                        isLeadershipOrAdmin || 
+                        isLogisticsStaff || 
+                        isSupervisingStaff || 
+                        isConcernedEntity || 
+                        isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees', 'logistics_committees']);
+
+                    if (isCommitteesNotifEnabled && (isLogisticsStaff || isSupervisingStaff || isLeadershipOrAdmin || isConcernedEntity || !!perms['committees'])) {
                         bNotifs.push({
-                            id: `broadcast_committee_${b.id}`,
+                            id: `broadcast_committee_${b.id || Math.random().toString(36).substring(2, 7)}`,
                             type: 'broadcast',
                             broadcastType: 'committee_update',
                             tab: 'committees',
                             targetUrl: b.targetUrl || '/departments/logistics?tab=committees',
                             title: b.title || `موقف لجان تحقيقية (${b.entityName || 'فرع'})`,
                             message: b.message || 'تمت إضافة أو تحديث موقف لجنة تحقيقية لمتابعة أعمالها.',
-                            timestamp: b.timestamp?.seconds ? b.timestamp.seconds * 1000 : Date.now(),
+                            timestamp: bTimeMs,
                             dept: b.supervisingDivisionName || 'شعبة المتابعة اللوجستية'
                         });
                     }

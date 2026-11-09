@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     let adminDb: any = null;
     try {
       adminDb = getAdminDb();
-    } catch (_) {}
+    } catch (_) { }
 
     // 1. Batch save of report items (e.g. from Excel or Word import)
     if (action === 'batch_save' && Array.isArray(items)) {
@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
           }
         });
         await clientBatch.commit().catch(() => null);
-      } catch (_) {}
+      } catch (_) { }
 
       // If meta attachment was also provided, save it
       if (meta && metaDocId) {
@@ -151,4 +151,3 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error?.message || 'Server error' }, { status: 500 });
   }
 }
-
