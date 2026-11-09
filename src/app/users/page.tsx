@@ -964,7 +964,7 @@ function UsersContent() {
   const [userPermissions, setUserPermissions] = useState<Record<string, 'none' | 'view' | 'edit' | 'delete'>>({});
   const [userNotifications, setUserNotifications] = useState<Record<string, boolean>>({});
   const [assignedReportKey, setAssignedReportKey] = useState<string>('none');
-  const [reportAccessLevel, setReportAccessLevel] = useState<'edit' | 'view'>('edit');
+  const [reportAccessLevel, setReportAccessLevel] = useState<'edit' | 'view' | 'delete'>('edit');
 
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1177,13 +1177,15 @@ function UsersContent() {
         }
 
         // قراءة الصلاحيات والإشعارات المنقاة
-        const perms: Record<string, 'none' | 'view' | 'edit'> = {};
+        const perms: Record<string, 'none' | 'view' | 'edit' | 'delete'> = {};
         const notifs: Record<string, boolean> = {};
 
         if (sanitizedEditing.permissions && typeof sanitizedEditing.permissions === 'object') {
           Object.entries(sanitizedEditing.permissions).forEach(([k, v]) => {
-            if (v === 'view' || v === 'edit') {
+            if (v === 'view' || v === 'edit' || v === 'delete') {
               perms[k] = v;
+            } else if (v === true || v === 'true') {
+              perms[k] = 'edit';
             }
           });
         }
@@ -1206,7 +1208,8 @@ function UsersContent() {
           }
         }
         setAssignedReportKey(rk);
-        setReportAccessLevel(sanitizedEditing.reportAccessLevel || 'edit');
+        const savedRepAccess = (sanitizedEditing.reportAccessLevel as any) || (sanitizedEditing.permissions?.[rk] as any) || 'edit';
+        setReportAccessLevel(savedRepAccess === 'delete' ? 'delete' : savedRepAccess === 'view' ? 'view' : 'edit');
       } catch (err) {
         console.error('Error preparing editingUser state:', err);
       }
@@ -1965,7 +1968,8 @@ function UsersContent() {
 
       // إذا اختار موقفاً محدداً من تبويب المواقف
       if (assignedReportKey && assignedReportKey !== 'none') {
-        const repLevel = reportAccessLevel || 'edit';
+        const explicitLevel = userPermissions[assignedReportKey];
+        const repLevel = explicitLevel || reportAccessLevel || 'edit';
         if (assignedReportKey === 'branch_all') {
           // صلاحيات كاملة على مواقف الفرع
           const detectedB = extractBranchFromWorkplace(realWorkplace);
@@ -3901,7 +3905,9 @@ function UsersContent() {
                               )}
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-black ${level === 'edit'
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-black ${level === 'delete'
+                                ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30'
+                                : level === 'edit'
                                 ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30'
                                 : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30'
                                 }`}>

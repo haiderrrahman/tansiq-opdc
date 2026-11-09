@@ -1250,6 +1250,18 @@ export default function CommitteesTab({
     rawCommitteesPerm !== undefined && rawCommitteesPerm !== null && rawCommitteesPerm !== '' && rawCommitteesPerm !== 'none';
   const isDisabledOrViewerRole = currentRoleNorm === 'disabled' || currentRoleNorm === 'viewer';
 
+  // فحص انتماء الموظف لشعبة اللوجستية أو وحدة اللجان (سواء من جهة العمل، القسم، الوحدة، أو الصلاحيات)
+  const isLogisticsStaff = Boolean(
+    isProgrammer ||
+    isDivisionHead ||
+    ['admin', 'director', 'department_manager', 'unit_manager'].includes(currentRoleNorm) ||
+    isCommitteesUnitOrLogisticsMember ||
+    hasEditOrAddPerm(effectivePerms.committees) ||
+    hasEditOrAddPerm(effectivePerms.u_investigative_committees) ||
+    hasEditOrAddPerm(effectivePerms.logistics_follow_up) ||
+    hasEditOrAddPerm(effectivePerms.logistics)
+  );
+
   // ─── 1. صلاحية الإشعار والتنبيه المسرحي الدوري (committees_alert) ───
   const rawAlertPerm = effectivePerms.committees_alert;
   const canNotifyComms = Boolean(
@@ -1258,48 +1270,49 @@ export default function CommitteesTab({
      ["notify", "alert", "view", "edit", "add", "manager", "full", "write", true].includes(rawAlertPerm))
   );
 
-  // ─── 2. صلاحية الإضافة والتعديل الصارمة (عرض فقط = منع الإضافة والتعديل قطعياً) ───
+  // ─── 2. صلاحية الإضافة والتعديل والحذف الصارمة ───
   const isExplicitViewOnly = rawCommitteesPerm === "view" || (isExternalEntity && dbUser?.reportAccessLevel === "view");
-  const canEditComms = Boolean(
-    isSystemSuperUser ||
-    (!isDisabledOrViewerRole && !isExplicitViewOnly && (
-      hasExplicitCommitteesPerm
-        ? (hasEditOrAddPerm(rawCommitteesPerm) || rawCommitteesPerm === 'delete')
-        : false // حظر التجاوز: بدون إذن صريح يمنع التعديل قطعياً
-    ))
+
+  // صلاحية الحذف الكامل للجان والقضايا (المؤقتة والدائمية): متاحة لكل من يمتلك صلاحية حذف أو الإدارة العليا أو موظفي اللوجستية المخولين
+  const hasDeleteLevel = Boolean(
+    rawCommitteesPerm === 'delete' ||
+    rawCommitteesPerm === 'manager' ||
+    rawCommitteesPerm === 'full' ||
+    effectivePerms.committees === 'delete' ||
+    effectivePerms.u_investigative_committees === 'delete' ||
+    effectivePerms.logistics_follow_up === 'delete' ||
+    effectivePerms.logistics === 'delete' ||
+    effectivePerms.archive === 'delete' ||
+    (dbUser as any)?.permissions?.committees === 'delete' ||
+    (dbUser as any)?.permissions?.u_investigative_committees === 'delete' ||
+    (user as any)?.permissions?.committees === 'delete' ||
+    (dbUser as any)?.reportAccessLevel === 'delete' ||
+    (user as any)?.reportAccessLevel === 'delete'
   );
+
   const canDeleteComms = Boolean(
-    canEditComms &&
-    (dbUser as any)?.reportAccessLevel !== 'edit' &&
-    (dbUser as any)?.reportAccessLevel !== 'view' && (
+    !isDisabledOrViewerRole && !isExplicitViewOnly && (
       isSystemSuperUser ||
       (user as any)?.role === 'admin' ||
       (user as any)?.role === 'programmer' ||
       (dbUser as any)?.role === 'admin' ||
       (dbUser as any)?.role === 'programmer' ||
-      (dbUser as any)?.reportAccessLevel === 'delete' ||
-      rawCommitteesPerm === 'delete' ||
-      (dbUser as any)?.permissions?.committees === 'delete' ||
-      (dbUser as any)?.permissions?.central_follow_up === 'delete'
+      hasDeleteLevel ||
+      // موظفو شعبة اللوجستية ووحدة اللجان أو رؤساء الشعب عند عدم تقييدهم بعرض فقط
+      ((isLogisticsStaff || isCommitteesUnitOrLogisticsMember || isDivisionHead) && rawCommitteesPerm !== 'view')
     )
   );
 
-  // فحص انتماء الموظف لشعبة اللوجستية أو وحدة اللجان (سواء من جهة العمل، القسم، الوحدة، أو الصلاحيات)
-  const isLogisticsStaff = Boolean(
-    isProgrammer ||
-    isDivisionHead ||
-    ['admin', 'director', 'department_manager', 'unit_manager'].includes((dbUser?.role || user?.role || '').toLowerCase().trim()) ||
-    isCommitteesUnitOrLogisticsMember ||
-    hasEditOrAddPerm(effectivePerms.committees) ||
-    hasEditOrAddPerm(effectivePerms.u_investigative_committees) ||
-    hasEditOrAddPerm(effectivePerms.logistics_follow_up) ||
-    hasEditOrAddPerm(effectivePerms.logistics)
+  const canEditComms = Boolean(
+    canDeleteComms ||
+    isSystemSuperUser ||
+    (!isDisabledOrViewerRole && !isExplicitViewOnly && (
+      hasExplicitCommitteesPerm
+        ? (hasEditOrAddPerm(rawCommitteesPerm) || rawCommitteesPerm === 'delete')
+        : (isLogisticsStaff || isCommitteesUnitOrLogisticsMember || isDivisionHead)
+    ))
   );
 
-  // صلاحية حذف اللجان المؤقتة والدائمية: متاحة لموظفي شعبة اللوجستية ووحدة اللجان والمخولين بالإضافة والتعديل
-  // الحذف يتبع صلاحية التعديل حصراً (عرض فقط = لا حذف)
-  // حصر الحذف حصراً برتبة (delete) أو الإدارة العليا؛ رتبة (edit) تسمح بالإضافة والتعديل وتمنع الحذف قطعياً
-  
   // فحص آمن لصفة الحساب الخارجي واسم الجهة التابعة في موضع مهيأ
   const isExternalUserAccount = Boolean(
     !isSystemSuperUser && (
@@ -1312,14 +1325,7 @@ export default function CommitteesTab({
   );
   const userExternalEntityName = ((user as any)?.externalEntity || (user as any)?.assignedBranch || (user as any)?.workplace || (user as any)?.department || '').trim();
 
-  const canDeleteTemporaryCommittee = Boolean(
-    isSystemSuperUser ||
-    (!isDisabledOrViewerRole && !isExplicitViewOnly && (
-      hasExplicitCommitteesPerm
-        ? (rawCommitteesPerm === 'delete' || rawCommitteesPerm === 'manager' || rawCommitteesPerm === 'full')
-        : (isDivisionHead || ['admin', 'مدير قسم', 'مدير القسم'].includes(currentRoleNorm))
-    ))
-  );
+  const canDeleteTemporaryCommittee = canDeleteComms;
 
   // اسم مدخل البيانات في النظام
   const currentDataEntrantName = useMemo(() => {
@@ -7379,7 +7385,7 @@ export default function CommitteesTab({
                               <th className="py-2.5 px-3 font-black min-w-[220px]">إجابة رئيس اللجنة</th>
                               <th className="py-2.5 px-3 font-black min-w-[200px]">التوصيات والمصادقة</th>
                               <th className="py-2.5 px-3 font-black min-w-[220px]">الملاحظات</th>
-                              <th className="py-2.5 px-3 font-black text-center min-w-[160px]">الإجراءات</th>
+                              <th className="py-2.5 px-3 font-black text-center min-w-[200px]">الإجراءات</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-800/80 bg-slate-950/40">
@@ -7481,14 +7487,17 @@ export default function CommitteesTab({
                                           >
                                             <Edit className="w-3.5 h-3.5" />
                                           </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleDeletePermanentCase(cItem, group)}
-                                            className="p-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 transition-all"
-                                            style={{ display: canDeleteComms ? undefined : "none" }} title="حذف القضية نهائياً من اللجنة الدائمية"
-                                          >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                          </button>
+                                          {canDeleteComms && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleDeletePermanentCase(cItem, group)}
+                                              className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 transition-all flex items-center gap-1 font-black text-[11px] shadow-sm hover:scale-105 active:scale-95"
+                                              title="حذف القضية نهائياً من اللجنة الدائمية"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                                              <span>حذف</span>
+                                            </button>
+                                          )}
                                         </>
                                       )}
                                     </div>
