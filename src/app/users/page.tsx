@@ -6,7 +6,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
-import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs } from 'firebase/firestore';
+import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, deleteField, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs } from 'firebase/firestore';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, getAuth as getClientAuth } from 'firebase/auth';
 import { initializeApp as initClientApp, getApps as getClientApps } from 'firebase/app';
 import {
@@ -141,6 +141,42 @@ function persistUserPerms(key: string, data: { permissions: any; notifications: 
   } catch (_) { }
 }
 
+function removePersistentUserPerms(key: string) {
+  if (!key) return;
+  const cleanKey = String(key).trim().toLowerCase();
+  delete memoryCustomPermsRegistry[cleanKey];
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getPersistentUserPerms();
+    delete current[cleanKey];
+    localStorage.setItem(CUSTOM_PERMS_STORE_KEY, JSON.stringify(current));
+  } catch (_) { }
+}
+
+const DELETED_USERS_STORE_KEY = 'opdc_deleted_users_cache';
+
+function getLocalDeletedUsersMap(): Record<string, any> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(DELETED_USERS_STORE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function markUserDeletedLocally(userId?: string, username?: string, email?: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getLocalDeletedUsersMap();
+    const now = Date.now();
+    if (userId) current[String(userId).toLowerCase()] = now;
+    if (username) current[String(username).toLowerCase()] = now;
+    if (email) current[String(email).toLowerCase()] = now;
+    localStorage.setItem(DELETED_USERS_STORE_KEY, JSON.stringify(current));
+  } catch (_) { }
+}
+
 function persistUserPermsMulti(keys: (string | undefined | null)[], data: { permissions: any; notifications: any; permissionsCustomized: boolean; role?: string; updatedAt?: any }) {
   keys.forEach((k) => {
     if (!k) return;
@@ -225,7 +261,7 @@ const DEFAULT_EXTERNAL_ACCOUNTS: any[] = [
   },
 ];
 
-function buildMergedUsersList(remoteDocs: any[] = []): any[] {
+function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<string, any> = {}): any[] {
   let cachedUsers: any[] = [];
   if (typeof window !== 'undefined') {
     try {
@@ -236,6 +272,22 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
       }
     } catch (_) { }
   }
+
+  const localDeleted = getLocalDeletedUsersMap();
+  const deletedMap = { ...localDeleted, ...extraDeletedMap };
+  const isDeletedUser = (u: any): boolean => {
+    if (!u) return false;
+    const uid = String(u.uid || u.id || '').toLowerCase().trim();
+    const uname = String(u.username || '').toLowerCase().trim();
+    const uemail = String(u.email || '').toLowerCase().trim();
+    const uoff = String(u.officialId || '').toLowerCase().trim();
+    return Boolean(
+      (uid && deletedMap[uid]) ||
+      (uname && deletedMap[uname]) ||
+      (uemail && deletedMap[uemail]) ||
+      (uoff && deletedMap[uoff])
+    );
+  };
 
   const rawDocs = remoteDocs.length > 0 ? [...remoteDocs] : [...cachedUsers];
   const staffCache = typeof window !== 'undefined' ? (readStaffCache() || []) : [];
@@ -261,6 +313,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
   };
 
   rawDocs.forEach((rawDoc) => {
+    if (isDeletedUser(rawDoc)) return;
     const savedCustom = findSavedCustomPerms(rawDoc, persistentPerms);
     const rawTimestamp = getDocTimestamp(rawDoc);
     const savedTimestamp = getDocTimestamp(savedCustom);
@@ -436,6 +489,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
   });
 
   combinedStaff.forEach((official) => {
+    if (isDeletedUser(official)) return;
     const cleanId = String(official.id || '').toLowerCase();
     const cleanUnderscore = cleanId.replace(/\./g, '_');
     const cleanDot = cleanId.replace(/_/g, '.');
@@ -498,6 +552,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
 
   // ضمان وجود الحسابات الخارجية المعتمدة (مثل حساب test وحسابات الجهات الخارجية المضافة) في قائمة الحسابات دائماً
   DEFAULT_EXTERNAL_ACCOUNTS.forEach((defAcc) => {
+    if (isDeletedUser(defAcc)) return;
     const cleanDefUser = defAcc.username.toLowerCase();
     const alreadyExists = baseDocs.some(
       (u) =>
@@ -546,6 +601,7 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
 
   // إضافة أي حسابات جهات خارجية أخرى مخصصة مسجلة في custom_user_perms إن لم تكن مضافة بعد
   Object.entries(persistentPerms).forEach(([k, savedCustom]: [string, any]) => {
+    if (deletedMap[String(k).toLowerCase()] || isDeletedUser(savedCustom)) return;
     if (savedCustom && typeof savedCustom === 'object') {
       const isExt = savedCustom.accountType === 'external' || savedCustom.isExternalEntity === true || Boolean(savedCustom.externalEntity);
       if (isExt) {
@@ -590,13 +646,15 @@ function buildMergedUsersList(remoteDocs: any[] = []): any[] {
     }
   });
 
-  if (typeof window !== 'undefined' && baseDocs.length > 0) {
+  const finalDocs = baseDocs.filter((u) => !isDeletedUser(u));
+
+  if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(baseDocs));
+      localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(finalDocs));
     } catch (_) { }
   }
 
-  return baseDocs;
+  return finalDocs;
 }
 
 function getSecondaryAuth() {
@@ -1037,6 +1095,10 @@ function UsersContent() {
   const [resettingUser, setResettingUser] = useState<string | null>(null);
   const [confirmResetUser, setConfirmResetUser] = useState<any | null>(null);
   const [resetNewPassword, setResetNewPassword] = useState('11112222');
+
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<any | null>(null);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
+  const [deletedUsersMap, setDeletedUsersMap] = useState<Record<string, any>>(() => getLocalDeletedUsersMap());
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
@@ -1594,6 +1656,118 @@ function UsersContent() {
     }
   };
 
+  // حذف المستخدم نهائياً من قاعدة البيانات وFirebase Auth وكافة سجلات الصلاحيات
+  const handleDeleteUser = async (userToDelete: any) => {
+    if (!userToDelete) return;
+    setIsDeletingUser(true);
+    try {
+      const uId = String(userToDelete.id || userToDelete.uid || '').trim();
+      const uName = String(userToDelete.username || '').trim();
+      const uEmail = String(userToDelete.email || '').trim();
+      const displayName = userToDelete.name || userToDelete.displayName || uName || 'المستخدم';
+
+      // 1. استدعاء مسار الخادم الداخلي لحذف الحساب من Firebase Auth وقاعدة البيانات
+      try {
+        let token = '';
+        try {
+          token = await auth.currentUser?.getIdToken() || '';
+        } catch (_) { }
+
+        await fetch('/api/admin/users', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            action: 'delete',
+            userId: uId,
+            username: uName,
+            email: uEmail,
+            name: displayName,
+            actorUid: user?.uid || 'admin',
+          }),
+        });
+      } catch (e) {
+        console.warn('API user delete error, falling back to direct Firestore cleanup:', e);
+      }
+
+      // 2. تنظيف وحذف مباشر من Firestore عبر الـ SDK لضمان الاستجابة اللحظية
+      try {
+        if (uId) await deleteDoc(doc(db, 'users_login', uId)).catch(() => {});
+        if (uName && uName !== uId) await deleteDoc(doc(db, 'users_login', uName)).catch(() => {});
+
+        // حذف من وثيقة custom_user_perms المركزية
+        const customRef = doc(db, 'system_settings', 'custom_user_perms');
+        const deletePayload: Record<string, any> = {};
+        if (uId) deletePayload[uId.toLowerCase()] = deleteField();
+        if (uName) deletePayload[uName.toLowerCase()] = deleteField();
+        await updateDoc(customRef, deletePayload).catch(() => {});
+
+        // تثبيت الحذف في system_settings/deleted_users
+        const deletedRef = doc(db, 'system_settings', 'deleted_users');
+        const nowTs = Date.now();
+        const deletedPayload: Record<string, any> = {
+          updatedAt: serverTimestamp(),
+        };
+        if (uId) deletedPayload[uId.toLowerCase()] = nowTs;
+        if (uName) deletedPayload[uName.toLowerCase()] = nowTs;
+        if (uEmail) deletedPayload[uEmail.toLowerCase()] = nowTs;
+        await setDoc(deletedRef, deletedPayload, { merge: true }).catch(() => {});
+      } catch (err) {
+        console.error('Direct firestore deletion cleanup error:', err);
+      }
+
+      // 3. تنظيف الكاشات المحلية
+      markUserDeletedLocally(uId, uName, uEmail);
+      if (uId) removePersistentUserPerms(uId);
+      if (uName) removePersistentUserPerms(uName);
+
+      // 4. تحديث الذاكرة والواجهة تفاعلياً
+      const newDeletedMap = { ...deletedUsersMap };
+      const now = Date.now();
+      if (uId) newDeletedMap[uId.toLowerCase()] = now;
+      if (uName) newDeletedMap[uName.toLowerCase()] = now;
+      if (uEmail) newDeletedMap[uEmail.toLowerCase()] = now;
+      setDeletedUsersMap(newDeletedMap);
+
+      setUsers((prev) =>
+        prev.filter((u) => {
+          const id = String(u.id || u.uid || '').toLowerCase();
+          const uname = String(u.username || '').toLowerCase();
+          const mail = String(u.email || '').toLowerCase();
+          return id !== uId.toLowerCase() && uname !== uName.toLowerCase() && mail !== uEmail.toLowerCase();
+        })
+      );
+
+      // تسجيل العملية في سجل النشاطات العام
+      await logActivity(
+        profile || user,
+        'حذف حساب مستخدم نهائياً',
+        `تم حذف حساب المستخدم (${displayName} - ${uName || uId}) نهائياً من قاعدة البيانات وإلغاء صلاحياته`,
+        {
+          targetUserId: uId,
+          targetUserName: displayName,
+          targetUsername: uName,
+          employeeName: displayName,
+          category: 'إدارة الحسابات والصلاحيات'
+        }
+      ).catch(() => {});
+
+      showToast(`تم حذف حساب (${displayName}) نهائياً من قاعدة البيانات`, 'success');
+      setConfirmDeleteUser(null);
+      if (editingUser && (editingUser.id === uId || editingUser.username === uName || editingUser.uid === uId)) {
+        setShowModal(false);
+        setEditingUser(null);
+      }
+    } catch (err: any) {
+      console.error('Failed to delete user:', err);
+      showToast('حدث خطأ أثناء حذف الحساب: ' + (err.message || 'يرجى المحاولة مجدداً'), 'error');
+    } finally {
+      setIsDeletingUser(false);
+    }
+  };
+
   // Helper to match a log to a user (both actions performed by the user and operations on/for the user)
   // دالة تطبيع الحروف العربية لمنع أي تباين في الهمزات والتاء المربوطة والألف
   const normalizeArabicText = (s: any): string => {
@@ -1927,6 +2101,23 @@ function UsersContent() {
       console.warn('custom_user_perms listener notice:', err);
     });
 
+    // 1-ب. مزامنة فورية لسجل الحسابات المحذوفة لمنع عودتها إطلاقاً
+    const unsubDeleted = onSnapshot(doc(db, 'system_settings', 'deleted_users'), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() || {};
+        setDeletedUsersMap(data);
+        if (typeof window !== 'undefined') {
+          try {
+            const merged = { ...getLocalDeletedUsersMap(), ...data };
+            localStorage.setItem(DELETED_USERS_STORE_KEY, JSON.stringify(merged));
+          } catch (_) {}
+        }
+        setUsers((prev) => buildMergedUsersList(prev, data));
+      }
+    }, (err) => {
+      console.warn('deleted_users listener notice:', err);
+    });
+
     const unsub = onSnapshot(
       collection(db, 'users_login'),
       (s) => {
@@ -1949,6 +2140,7 @@ function UsersContent() {
     return () => {
       unsub();
       unsubCustomPerms();
+      unsubDeleted();
     };
   }, [user, fetchUsersFromServer]);
 
@@ -3057,6 +3249,14 @@ function UsersContent() {
                             >
                               <Key className="w-4 h-4" />
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteUser(u)}
+                              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-700/50 hover:bg-rose-600 hover:text-white text-slate-600 dark:text-slate-300 transition-colors shadow-sm group"
+                              title="حذف هذا الحساب نهائياً من قاعدة البيانات"
+                            >
+                              <Trash2 className="w-4 h-4 text-rose-500 group-hover:text-white" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -3910,8 +4110,21 @@ function UsersContent() {
               )}
 
               <div className="flex items-center justify-between p-4 px-6 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 shrink-0">
-                <div className="text-xs text-slate-400 font-bold">
-                  الصلاحيات المحددة: <strong className="text-indigo-600 dark:text-indigo-400">{Object.keys(userPermissions).length}</strong> صفحة | الإشعارات المفعلة: <strong className="text-amber-500">{Object.values(userNotifications).filter(Boolean).length}</strong>
+                <div className="flex items-center gap-3">
+                  {editingUser && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteUser(editingUser)}
+                      className="px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-xs flex items-center gap-1.5 border border-rose-500/20 transition-colors"
+                      title="حذف هذا الحساب نهائياً من قاعدة البيانات"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>حذف هذا الحساب نهائياً</span>
+                    </button>
+                  )}
+                  <div className="text-xs text-slate-400 font-bold">
+                    الصلاحيات المحددة: <strong className="text-indigo-600 dark:text-indigo-400">{Object.keys(userPermissions).length}</strong> صفحة | الإشعارات المفعلة: <strong className="text-amber-500">{Object.values(userNotifications).filter(Boolean).length}</strong>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-3">
@@ -4395,6 +4608,85 @@ function UsersContent() {
                 className="px-5 py-2 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30"
               >
                 تحديث كلمة المرور
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* نافذة تأكيد حذف الحساب نهائياً من قاعدة البيانات */}
+      {mounted && confirmDeleteUser && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-3" dir="rtl">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 border-2 border-rose-500/50 rounded-3xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
+            <div className="flex items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="p-3 rounded-2xl bg-rose-500/15 text-rose-500 border border-rose-500/30">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-rose-600 dark:text-rose-400">
+                  تأكيد حذف الحساب نهائياً من قاعدة البيانات
+                </h3>
+                <p className="text-xs text-slate-400 font-bold">
+                  سيتم حذف الحساب بالكامل وإلغاء صلاحياته ومنع دخوله إلى النظام
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 space-y-2 text-xs">
+              <div className="flex justify-between items-center text-slate-700 dark:text-slate-200">
+                <span className="text-slate-400">اسم الموظف / الحساب:</span>
+                <strong className="font-black text-sm text-rose-600 dark:text-rose-300">
+                  {confirmDeleteUser.name || confirmDeleteUser.displayName || 'بدون اسم'}
+                </strong>
+              </div>
+              <div className="flex justify-between items-center text-slate-700 dark:text-slate-200">
+                <span className="text-slate-400">اسم المستخدم (Username):</span>
+                <code className="font-mono font-bold bg-white/40 dark:bg-slate-800/60 px-2 py-0.5 rounded text-amber-500">
+                  {confirmDeleteUser.username || confirmDeleteUser.id}
+                </code>
+              </div>
+              <div className="flex justify-between items-center text-slate-700 dark:text-slate-200">
+                <span className="text-slate-400">الجهة / التشكيل:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100">
+                  {confirmDeleteUser.externalEntity || confirmDeleteUser.department || confirmDeleteUser.workplace || 'غير محدد'}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-slate-700 dark:text-slate-200">
+                <span className="text-slate-400">نوع الحساب:</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                  confirmDeleteUser.accountType === 'external' ? 'bg-amber-500/20 text-amber-500' : 'bg-blue-500/20 text-blue-500'
+                }`}>
+                  {confirmDeleteUser.accountType === 'external' ? 'حساب جهة خارجية' : 'حساب كادر داخلي'}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+              <span>
+                تنبيه أمني: هذا الإجراء سيقوم بحذف الحساب من Firebase Auth وحذفه من جدول المستخدمين (users_login) وتصفير صلاحياته في قاعدة البيانات بشكل نهائي.
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isDeletingUser}
+                onClick={() => setConfirmDeleteUser(null)}
+                className="px-5 py-2.5 rounded-xl text-xs font-black bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingUser}
+                onClick={() => handleDeleteUser(confirmDeleteUser)}
+                className="px-6 py-2.5 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/30 flex items-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+              >
+                {isDeletingUser && <div className="w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />}
+                <Trash2 className="w-4 h-4" />
+                <span>{isDeletingUser ? 'جاري الحذف النهائي...' : 'تأكيد الحذف نهائياً'}</span>
               </button>
             </div>
           </div>

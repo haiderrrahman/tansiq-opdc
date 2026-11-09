@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { db as clientDb } from '@/lib/firebase';
-import { collection as clientCollection, getDocs as clientGetDocs, getDoc as clientGetDoc, doc as clientDoc, setDoc as clientSetDoc, updateDoc as clientUpdateDoc } from 'firebase/firestore';
+import { collection as clientCollection, getDocs as clientGetDocs, getDoc as clientGetDoc, doc as clientDoc, setDoc as clientSetDoc, updateDoc as clientUpdateDoc, deleteDoc as clientDeleteDoc } from 'firebase/firestore';
 import { isCoordinationDepartment, isProgrammerRole } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import {
@@ -186,12 +186,41 @@ export async function GET(req: NextRequest) {
       } catch (_) {}
     }
 
+    // قراءة قائمة الحسابات المحذوفة نهائياً لمنع استرجاعها من البذور
+    let deletedUsersMap: Record<string, any> = {};
+    try {
+      const adminDb = getAdminDb();
+      const delSnap = await adminDb.collection('system_settings').doc('deleted_users').get();
+      if (delSnap.exists) {
+        deletedUsersMap = delSnap.data() || {};
+      }
+    } catch (_) {
+      try {
+        const snap = await clientGetDoc(clientDoc(clientDb, 'system_settings', 'deleted_users'));
+        if (snap.exists()) {
+          deletedUsersMap = snap.data() || {};
+        }
+      } catch (_) {}
+    }
+
+    const isDeletedUser = (u: any): boolean => {
+      const uUser = String(u.username || '').toLowerCase().trim();
+      const uId = String(u.id || '').toLowerCase().trim();
+      const uUid = String(u.uid || '').toLowerCase().trim();
+      return Boolean(
+        (uUser && deletedUsersMap[uUser]) ||
+        (uId && deletedUsersMap[uId]) ||
+        (uUid && deletedUsersMap[uUid])
+      );
+    };
+
     if (!users || users.length === 0) {
-      users = buildSeededUsersFromStaff();
+      users = buildSeededUsersFromStaff().filter((u) => !isDeletedUser(u));
     } else {
-      // ضمان وجود الحسابات الخارجية الافتراضية إذا لم تكن مسجلة بعد في users_login
+      // ضمان وجود الحسابات الخارجية الافتراضية إذا لم تكن مسجلة بعد في users_login ولم تكن محذوفة
       DEFAULT_EXTERNAL_ACCOUNTS.forEach((defAcc) => {
         const cleanDef = defAcc.username.toLowerCase();
+        if (isDeletedUser(defAcc)) return;
         const exists = users.some((u: any) =>
           String(u.id || '').toLowerCase() === cleanDef ||
           String(u.uid || '').toLowerCase() === cleanDef ||
@@ -201,6 +230,7 @@ export async function GET(req: NextRequest) {
           users.push(defAcc);
         }
       });
+      users = users.filter((u) => !isDeletedUser(u));
     }
 
     const getDocTime = (d: any): number => {
@@ -704,6 +734,112 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (action === 'delete') {
+      const userId = String(body.userId || body.uid || body.id || '').trim();
+      const username = normalizeUsername(body.username || body.userId || '');
+      const userEmail = body.email || (username ? `${username}@opdc.local` : '');
+
+      if (!userId && !username) {
+        throw new Error('معرف الحساب أو اسم المستخدم مطلوب للحذف.');
+      }
+
+      // 1. حذف الحساب من Firebase Auth إذا كان متاحاً
+      if (adminAuth) {
+        if (userId) {
+          try {
+            await adminAuth.deleteUser(userId);
+          } catch (err: any) {
+            console.warn('[DELETE user] Auth deleteUser by uid error:', err?.message);
+          }
+        }
+        if (userEmail) {
+          try {
+            const foundUser = await adminAuth.getUserByEmail(userEmail);
+            if (foundUser?.uid && foundUser.uid !== userId) {
+              await adminAuth.deleteUser(foundUser.uid);
+            }
+          } catch (err: any) {
+            console.warn('[DELETE user] Auth deleteUser by email error:', err?.message);
+          }
+        }
+      }
+
+      // 2. حذف وثائق users_login من Firestore
+      if (adminDb) {
+        try {
+          if (userId) await adminDb.collection('users_login').doc(userId).delete();
+          if (username && username !== userId) await adminDb.collection('users_login').doc(username).delete();
+
+          // حذف أي وثائق مسجلة بنفس اسم المستخدم
+          if (username) {
+            const snap = await adminDb.collection('users_login').where('username', '==', username).get();
+            for (const d of snap.docs) {
+              await d.ref.delete();
+            }
+          }
+        } catch (dbErr) {
+          console.warn('[DELETE user] adminDb delete error:', dbErr);
+        }
+
+        // حذف الصلاحيات المخصصة من custom_user_perms
+        try {
+          const sysRef = adminDb.collection('system_settings').doc('custom_user_perms');
+          const snap = await sysRef.get();
+          if (snap.exists) {
+            const data = snap.data() || {};
+            if (username && data[username]) delete data[username];
+            if (userId && data[userId]) delete data[userId];
+            await sysRef.set(data);
+          }
+        } catch (_) {}
+
+        // تسجيل الحساب في قائمة الحسابات المحذوفة نهائياً لمنع ظهوره ثانية
+        try {
+          const delRef = adminDb.collection('system_settings').doc('deleted_users');
+          const key = (username || userId).toLowerCase();
+          const delPayload: Record<string, any> = {
+            [key]: {
+              deletedAt: new Date().toISOString(),
+              deletedBy: adminUser.uid,
+              name: body.name || username,
+              uid: userId,
+              username: username,
+            }
+          };
+          if (userId && userId.toLowerCase() !== key) {
+            delPayload[userId.toLowerCase()] = delPayload[key];
+          }
+          await delRef.set(delPayload, { merge: true });
+        } catch (delErr) {
+          console.warn('[DELETE user] Failed to record in deleted_users:', delErr);
+        }
+
+        // تسجيل العملية في activity_logs
+        try {
+          await adminDb.collection('activity_logs').add({
+            action: 'delete_user',
+            user: adminUser.uid || 'admin',
+            userName: adminUser.uid || 'مدير النظام',
+            details: `تم حذف حساب المستخدم (${body.name || username || userId}) نهائياً من قاعدة البيانات`,
+            createdAt: new Date().toISOString(),
+            timestamp: Date.now(),
+          });
+        } catch (_) {}
+      }
+
+      // الحذف المباشر عبر Client SDK كضمان إضافي
+      try {
+        if (userId) await clientDeleteDoc(clientDoc(clientDb, 'users_login', userId));
+        if (username && username !== userId) await clientDeleteDoc(clientDoc(clientDb, 'users_login', username));
+      } catch (_) {}
+
+      return NextResponse.json({
+        ok: true,
+        success: true,
+        message: `تم حذف حساب المستخدم «${body.name || username}» نهائياً بنجاح.`,
+      });
+    }
+
     if (action === 'syncMorningStatus') {
       const divPermMappings = [
         { divId: 'admin', permKey: 'admin_morning_status' },
@@ -771,5 +907,29 @@ export async function POST(req: NextRequest) {
       message = 'اسم المستخدم مسجل مسبقاً في النظام، يرجى اختيار اسم مستخدم آخر.';
     }
     return NextResponse.json({ ok: false, message }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => ({}));
+    const url = new URL(req.url);
+    const userId = url.searchParams.get('userId') || url.searchParams.get('uid') || body.userId || body.uid || body.id;
+    const username = url.searchParams.get('username') || body.username;
+
+    const fakeReq = new NextRequest(req.url, {
+      method: 'POST',
+      headers: req.headers,
+      body: JSON.stringify({
+        action: 'delete',
+        userId,
+        username,
+        email: body.email,
+        name: body.name,
+      }),
+    });
+    return POST(fakeReq);
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, message: err?.message || 'فشل حذف الحساب' }, { status: 500 });
   }
 }
