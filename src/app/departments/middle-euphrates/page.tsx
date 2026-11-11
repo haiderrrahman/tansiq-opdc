@@ -17,6 +17,7 @@ import AdminSecurity from '../southern/components/AdminSecurity';
 import ProductsMovement from '../southern/components/ProductsMovement';
 import FactoriesDepts from '../southern/components/FactoriesDepts';
 import StationsGenerators from '../southern/components/StationsGenerators';
+import BranchCategoryReportsDirectory from '../southern/components/BranchCategoryReportsDirectory';
 
 const DEPARTMENTS = ['بابل', 'الديوانية', 'كربلاء المقدسة', 'النجف الاشرف', 'المثنى'];
 const PERMISSION_KEY = 'middle_euphrates_follow_up';
@@ -238,8 +239,8 @@ function MiddleEuphratesContent() {
                         href="/departments/middle-euphrates?tab=u_tech_middle" 
                         theme={theme} 
                         badge="المتابعة الفنية" 
-                        count={4} 
-                        countLabel="فروع متابعة" 
+                        count={9} 
+                        countLabel="مواقف شهرية" 
                         title={getLiveUnitTitle(orgChartData, 'u_tech_middle', 'وحدة المتابعة الفنية لهيأة توزيع الفرات الأوسط')} 
                         icon={<Wrench className="w-8 h-8 sm:w-12 sm:h-12 text-slate-400"/>} 
                         desc={getLiveUnitDesc(orgChartData, 'u_tech_middle', 'المتابعة الفنية لفروع الفرات الأوسط')} 
@@ -370,19 +371,35 @@ function MiddleEuphratesContent() {
             />
         )}
 
-        {!unauthorizedTab && ['u_depots_middle', 'u_tech_middle'].includes(activeTab) && canViewTab(activeTab) && (
+        {!unauthorizedTab && activeTab === 'u_tech_middle' && canViewTab('u_tech_middle') && (
+          <Panel theme={theme}>
+            <BranchCategoryReportsDirectory
+              category="tech_middle"
+              categoryTitle="وحدة المتابعة الفنية لهيأة توزيع الفرات الأوسط"
+              categoryIcon={<Wrench className="w-6 h-6 text-teal-400" />}
+              accentColor="cyan"
+              dbUser={dbUser}
+              DEPARTMENTS={DEPARTMENTS}
+              theme={theme}
+              permissionKey="u_tech_middle"
+              collectionPrefix={COLLECTION_PREFIX}
+            />
+          </Panel>
+        )}
+
+        {!unauthorizedTab && activeTab === 'u_depots_middle' && canViewTab('u_depots_middle') && (
             <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-3">
                         <div className="h-12 w-12 rounded-2xl bg-teal-500/20 border border-teal-500/50 flex items-center justify-center">
-                            {activeTab === 'u_depots_middle' ? <Warehouse className="w-6 h-6 text-teal-400" /> : <Wrench className="w-6 h-6 text-teal-400" />}
+                            <Warehouse className="w-6 h-6 text-teal-400" />
                         </div>
                         <div>
                             <h3 className="text-xl font-black text-slate-800 dark:text-white">
-                                {activeTab === 'u_depots_middle' ? 'وحدة متابعة المستودعات' : 'وحدة المتابعة الفنية لهيأة توزيع الفرات الأوسط'}
+                                وحدة متابعة المستودعات
                             </h3>
                             <p className="text-xs text-slate-400 font-bold mt-0.5">
-                                {activeTab === 'u_depots_middle' ? 'متابعة حركة المستودعات والمنافذ التوزيعية في محافظات النجف، كربلاء، بابل، الديوانية' : 'متابعة الخطط والمواقف الفنية والتشغيلية لمحافظات الفرات الأوسط'}
+                                متابعة حركة المستودعات والمنافذ التوزيعية في محافظات النجف، كربلاء، بابل، الديوانية
                             </p>
                         </div>
                     </div>

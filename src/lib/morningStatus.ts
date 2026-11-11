@@ -1319,7 +1319,7 @@ export function listenDailyMorningStatus(
 
     // جلب فوري عند التحميل + مزامنة دورية صامتة كل 3.5 ثوانٍ لضمان التحديث الآلي المستمر أولاً بأول
     syncLiveFromServerAndStorage();
-    const pollInterval = setInterval(syncLiveFromServerAndStorage, 3500);
+    const pollInterval = setInterval(syncLiveFromServerAndStorage, 60000);
     unsubs.push(() => clearInterval(pollInterval));
 
     const handleVisibilityOrFocus = () => {
@@ -1552,7 +1552,7 @@ export function listenDivisionMorningStatus(
     };
 
     syncDivisionFromServer();
-    const divInterval = setInterval(syncDivisionFromServer, 5000);
+    const divInterval = setInterval(syncDivisionFromServer, 60000);
     unsubs.push(() => clearInterval(divInterval));
 
     const handleLocalSaved = (e: any) => {

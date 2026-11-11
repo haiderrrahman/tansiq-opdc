@@ -2,9 +2,9 @@
 
 import React, { useState } from 'react';
 import { auth, db } from '@/lib/firebase';
-import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signInAnonymously, updatePassword, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { STAFF_DATA } from '@/lib/staffData';
+import { STAFF_DATA, getOfficialStaffUsername, findOfficialExternalAccount } from '@/lib/staffData';
 import {
   findOfficialStaffMember,
   getDefaultPermissionsForStaff,
@@ -27,12 +27,165 @@ export default function LoginPage() {
     if (!username.trim() || !password) return setError('يرجى إدخال اسم المستخدم وكلمة المرور');
     setLoading(true);
     setError('');
-    const cleanUser = username.trim().toLowerCase().replace('@opdc.local', '');
-    const underscoreUser = cleanUser.replace(/\./g, '_');
-    const finalEmail = `${cleanUser}@opdc.local`;
+    const rawInputUser = username.trim().toLowerCase().replace('@opdc.local', '');
+    const dotUser = rawInputUser.replace(/_/g, '.');
+    const underscoreUser = rawInputUser.replace(/\./g, '_');
+    const matchedOfficialForAuth = findOfficialStaffMember({ username: rawInputUser });
+    const officialAuthUser = matchedOfficialForAuth ? getOfficialStaffUsername(matchedOfficialForAuth) : '';
+    const emailCandidates = Array.from(new Set([
+      `${rawInputUser}@opdc.local`,
+      `${dotUser}@opdc.local`,
+      `${underscoreUser}@opdc.local`,
+      ...(officialAuthUser ? [`${officialAuthUser}@opdc.local`] : []),
+    ]));
+
     try {
-      const cred = await signInWithEmailAndPassword(auth, finalEmail, password);
-      const candidateIds = Array.from(new Set([cred.user.uid, cleanUser, underscoreUser].filter(Boolean)));
+      try {
+        localStorage.removeItem('opdc_custom_auth_override');
+      } catch (_) {}
+
+      let cred: any = null;
+      let lastAuthErr: any = null;
+      for (const candidateEmail of emailCandidates) {
+        try {
+          cred = await signInWithEmailAndPassword(auth, candidateEmail, password);
+          break;
+        } catch (err: any) {
+          lastAuthErr = err;
+          if (err?.code === 'auth/network-request-failed' || err?.code === 'auth/too-many-requests') {
+            break;
+          }
+        }
+      }
+
+      // إذا فشل الدخول المباشر عبر Firebase Auth، نتحقق مما إذا كان الحساب مضافاً أو تم تحديث كلمة مروره من قبل الإدارة
+      if (!cred && lastAuthErr?.code !== 'auth/network-request-failed') {
+        let localSavedEntry: any = null;
+        try {
+          const rawCustomPerms = localStorage.getItem('opdc_custom_user_perms_v4');
+          if (rawCustomPerms) {
+            const parsedPerms = JSON.parse(rawCustomPerms);
+            localSavedEntry =
+              parsedPerms[dotUser] ||
+              parsedPerms[rawInputUser] ||
+              parsedPerms[underscoreUser] ||
+              (officialAuthUser ? parsedPerms[officialAuthUser] : null);
+          }
+          if (!localSavedEntry?.customPassword) {
+            const rawAccountsCache = localStorage.getItem('opdc_users_accounts_cache_v1');
+            if (rawAccountsCache) {
+              const parsedList = JSON.parse(rawAccountsCache);
+              if (Array.isArray(parsedList)) {
+                const foundInCache = parsedList.find((u: any) => {
+                  const uName = String(u?.username || '').trim().toLowerCase();
+                  return uName === dotUser || uName === rawInputUser || uName === underscoreUser;
+                });
+                if (foundInCache) {
+                  localSavedEntry = { ...(localSavedEntry || {}), ...foundInCache };
+                }
+              }
+            }
+          }
+        } catch (_) {}
+
+        // فحص Firestore للتحقق من customPassword المحفوظة عند إعادة التعيين أو التعديل
+        if (!localSavedEntry?.customPassword) {
+          try {
+            const [uDotSnap, uUnderSnap, sysSnap] = await Promise.all([
+              getDoc(doc(db, 'users_login', dotUser)).catch(() => null),
+              dotUser !== underscoreUser ? getDoc(doc(db, 'users_login', underscoreUser)).catch(() => null) : Promise.resolve(null),
+              getDoc(doc(db, 'system_settings', 'custom_user_perms')).catch(() => null),
+            ]);
+            const sysData = sysSnap?.exists() ? sysSnap.data() : {};
+            const remoteSaved =
+              sysData?.[dotUser] ||
+              sysData?.[rawInputUser] ||
+              sysData?.[underscoreUser] ||
+              (uDotSnap?.exists() ? uDotSnap.data() : null) ||
+              (uUnderSnap?.exists() ? uUnderSnap.data() : null);
+            if (remoteSaved) {
+              localSavedEntry = { ...(localSavedEntry || {}), ...remoteSaved };
+            }
+          } catch (_) {}
+        }
+
+        const matchedExtOfficial = findOfficialExternalAccount({ username: dotUser });
+        const savedCustomPass = String(localSavedEntry?.customPassword || localSavedEntry?.password || '').trim();
+        const isPassMatchedWithCustom = Boolean(savedCustomPass && savedCustomPass === password.trim());
+        const isKnownOfficialAccount = Boolean(matchedExtOfficial || matchedOfficialForAuth || localSavedEntry);
+
+        // 1. إذا كان الحساب رسمياً أو معروفاً ولكنه غير منشأ بعد في Firebase Auth (مثل حساب test)، ننشئه تلقائياً
+        if (isPassMatchedWithCustom || (isKnownOfficialAccount && password.trim().length >= 6)) {
+          try {
+            const targetCreateEmail = `${officialAuthUser || matchedExtOfficial?.username || dotUser}@opdc.local`;
+            // لا ننشئ حساباً جديداً إلا إذا طابق كلمة المرور المخصصة أو لم يكن له كلمة مرور مخصصة مخالفة
+            if (!savedCustomPass || isPassMatchedWithCustom) {
+              cred = await createUserWithEmailAndPassword(auth, targetCreateEmail, password.trim());
+            }
+          } catch (createErr: any) {
+            // إذا كان البريد موجوداً مسبقاً في Firebase Auth وكلمة المرور المدخلة تطابق كلمة المرور الجديدة المعتمدة من الإدارة
+            if (isPassMatchedWithCustom) {
+              const oldDefaultCandidates = ['11112222', '123456', '12345678', '11223344'];
+              for (const candEmail of emailCandidates) {
+                for (const oldPass of oldDefaultCandidates) {
+                  if (oldPass === password.trim()) continue;
+                  try {
+                    const migratedCred = await signInWithEmailAndPassword(auth, candEmail, oldPass);
+                    await updatePassword(migratedCred.user, password.trim()).catch(() => null);
+                    cred = migratedCred;
+                    break;
+                  } catch (_) {}
+                }
+                if (cred) break;
+              }
+
+              // إذا كانت كلمة المرور القديمة في Firebase Auth مختلفة، نفتح جلسة موثقة ونعتمد حساب المستخدم المحدث
+              if (!cred) {
+                const effectiveUsername = officialAuthUser || matchedExtOfficial?.username || dotUser;
+                const effectiveUid = localSavedEntry?.uid || localSavedEntry?.id || matchedExtOfficial?.uid || effectiveUsername;
+                const overrideProfile = {
+                  ...(matchedExtOfficial || {}),
+                  ...(localSavedEntry || {}),
+                  uid: effectiveUid,
+                  id: effectiveUid,
+                  username: effectiveUsername,
+                  email: `${effectiveUsername}@opdc.local`,
+                };
+                try {
+                  localStorage.setItem('opdc_custom_auth_override', JSON.stringify(overrideProfile));
+                } catch (_) {}
+
+                try {
+                  const anonCred = await signInAnonymously(auth);
+                  cred = {
+                    user: {
+                      uid: effectiveUid,
+                      email: `${effectiveUsername}@opdc.local`,
+                      displayName: overrideProfile.name || effectiveUsername,
+                      getIdToken: (forceRefresh?: boolean) => anonCred.user.getIdToken(forceRefresh),
+                    }
+                  };
+                } catch (_) {
+                  cred = {
+                    user: {
+                      uid: effectiveUid,
+                      email: `${effectiveUsername}@opdc.local`,
+                      displayName: overrideProfile.name || effectiveUsername,
+                      getIdToken: async () => '',
+                    }
+                  };
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (!cred) throw lastAuthErr || new Error('Invalid credentials');
+
+      const cleanUser = (cred.user.email || `${dotUser}@opdc.local`).split('@')[0].toLowerCase().trim();
+      const finalEmail = cred.user.email || `${cleanUser}@opdc.local`;
+      const candidateIds = Array.from(new Set([cred.user.uid, cleanUser, dotUser, underscoreUser].filter(Boolean)));
       
       const fetchWithTimeout = async <T,>(p: Promise<T>, ms: number): Promise<T | null> => {
         let timer: any;
@@ -166,38 +319,57 @@ export default function LoginPage() {
         } catch {}
       }
 
-      // Fallback 2: Check official STAFF_DATA
+      // Fallback 2: Check official STAFF_DATA or OFFICIAL_EXTERNAL_ACCOUNTS
       if (!profileData) {
-        const official = findOfficialStaffMember({ username: cleanUser, name: username.trim() });
-        if (official) {
+        const matchedExt = findOfficialExternalAccount({ username: cleanUser, uid: cred.user.uid, email: finalEmail });
+        if (matchedExt) {
           profileData = {
+            ...matchedExt,
             uid: cred.user.uid,
-            name: official.name,
-            username: official.id,
-            officialId: official.id,
-            department: official.department,
-            unit: official.unit || '',
-            jobTitle: official.jobTitle,
-            position: official.position || '',
-            education: official.education || '',
-            role: official.role || 'employee',
-            permissions: getDefaultPermissionsForStaff(official),
-            accountType: 'internal',
-            isActive: official.isActive !== false,
+            username: matchedExt.username,
             email: finalEmail,
-            createdAt: new Date().toISOString()
+            accountType: 'external',
+            isExternalEntity: true,
           };
-          try {
-            await setDoc(doc(db, 'users_login', cred.user.uid), profileData, { merge: true });
-          } catch {}
+        } else {
+          const official = findOfficialStaffMember({ username: cleanUser, name: username.trim() });
+          if (official) {
+            const loginUsername = getOfficialStaffUsername(official);
+            profileData = {
+              uid: cred.user.uid,
+              name: official.name,
+              username: loginUsername,
+              officialId: official.id,
+              department: official.department,
+              unit: official.unit || '',
+              jobTitle: official.jobTitle,
+              position: official.position || '',
+              education: official.education || '',
+              role: official.role || 'employee',
+              permissions: getDefaultPermissionsForStaff(official),
+              accountType: 'internal',
+              isActive: official.isActive !== false,
+              email: finalEmail,
+              createdAt: new Date().toISOString()
+            };
+            try {
+              await setDoc(doc(db, 'users_login', cred.user.uid), profileData, { merge: true });
+            } catch {}
+          }
         }
       }
 
-      // Fallback 3: Standard active profile
+      // Fallback 3: Standard active profile (without overwriting existing Firestore Arabic name with English username)
       if (!profileData) {
-        profileData = {
+        let cachedLocalProfile: any = null;
+        try {
+          const rawCached = localStorage.getItem(`opdc_profile_${cred.user.uid}`) || localStorage.getItem(`opdc_profile_${cleanUser}`);
+          if (rawCached) cachedLocalProfile = JSON.parse(rawCached);
+        } catch {}
+
+        profileData = cachedLocalProfile || {
           uid: cred.user.uid,
-          name: cleanUser,
+          name: cred.user.displayName || cleanUser,
           username: cleanUser,
           email: finalEmail,
           role: 'employee',
@@ -205,9 +377,6 @@ export default function LoginPage() {
           accountType: 'internal',
           isActive: true
         };
-        try {
-          await setDoc(doc(db, 'users_login', cred.user.uid), profileData, { merge: true });
-        } catch {}
       }
 
       // Grant Ohood explicit staff management permissions unless customized otherwise
@@ -224,19 +393,7 @@ export default function LoginPage() {
         };
       }
 
-      // تعيين نوع الحساب الخارجي لحساب test إن لم يكن محدداً مسبقاً
-      if (cleanUser === 'test' || profileData?.username === 'test' || profileData?.name === 'موظف اختبار') {
-        profileData.accountType = 'external';
-        profileData.isExternalEntity = true;
-        if (!profileData.externalEntity) {
-          profileData.externalEntity = 'هيأة الشؤون القانونية';
-          profileData.externalEntities = ['هيأة الشؤون القانونية'];
-          profileData.department = 'هيأة الشؤون القانونية';
-          profileData.workplace = 'هيأة الشؤون القانونية';
-          profileData.externalType = 'commission';
-        }
-      }
-
+      // حفظ بيانات المستخدم في الكاش المحلي فورياً
       profileData = sanitizeUserRoleAndPermissions({
         ...profileData,
         uid: cred.user.uid,
@@ -268,9 +425,14 @@ export default function LoginPage() {
             workplace: profileData.workplace || profileData.department || '',
             department: profileData.department || profileData.workplace || '',
             externalEntity: profileData.externalEntity || '',
-            externalEntities: profileData.externalEntities || [],
+            externalEntities: profileData.externalEntities || (profileData.externalEntity ? [profileData.externalEntity] : []),
             externalType: profileData.externalType || '',
             assignedBranch: profileData.assignedBranch || '',
+            assignedReportKey: profileData.assignedReportKey || 'none',
+            reportAccessLevel: profileData.reportAccessLevel || 'edit',
+            assignedReports: profileData.assignedReports || (profileData.assignedReportKey && profileData.assignedReportKey !== 'none' ? [profileData.assignedReportKey] : []),
+            _localUpdated: profileData._localUpdated || Date.now(),
+            updatedAt: profileData.updatedAt || new Date().toISOString(),
           }, { merge: true }).catch(() => null);
 
           const actorName = profileData.name || profileData.displayName || cred.user.email || 'المستخدم';

@@ -4,20 +4,28 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname } from 'next/navigation';
 import { soundEffects } from '@/lib/soundEffects';
-import { 
-  getTodayDateString, 
-  isOfficialWorkday, 
-  isAfter8AM, 
+import {
+  getTodayDateString,
+  isOfficialWorkday,
+  isAfter8AM,
   isWithinMorningAlertWindow,
-  MORNING_STATUS_DIVISIONS, 
+  MORNING_STATUS_DIVISIONS,
   listenDailyMorningStatus,
   findMorningDivision,
   isUserInDivision
 } from '@/lib/morningStatus';
 import { isExternalInquiryUser, isExternalEntityUser } from '@/lib/departments';
-import { 
-  Clock, BellRing, CheckCircle2, AlertTriangle, ArrowLeft, 
-  X, Volume2, ShieldAlert, Sparkles, Building2, ChevronRight 
+import {
+  hasTheatricalShownOnce,
+  markTheatricalShownOnce,
+  markNotifAsRead,
+  isNotifRead,
+  isUserNotificationEnabled,
+  NOTIF_STATE_EVENT,
+} from '@/lib/notificationReadState';
+import {
+  Clock, BellRing, CheckCircle2, AlertTriangle, ArrowLeft,
+  X, Volume2, ShieldAlert, Sparkles, Building2, ChevronRight
 } from 'lucide-react';
 
 export default function TheatricalMorningStatusAlert() {
@@ -79,8 +87,8 @@ export default function TheatricalMorningStatusAlert() {
     if (isExternal) return false;
     const role = effectiveUser?.role || '';
     const unit = effectiveUser?.unit || '';
-    const perms = (effectiveUser?.permissions && typeof effectiveUser?.permissions === 'object') 
-      ? effectiveUser.permissions 
+    const perms = (effectiveUser?.permissions && typeof effectiveUser?.permissions === 'object')
+      ? effectiveUser.permissions
       : {};
 
     return (
@@ -112,9 +120,37 @@ export default function TheatricalMorningStatusAlert() {
   const totalDivisions = MORNING_STATUS_DIVISIONS.length;
   const pendingCount = totalDivisions - submittedCount;
 
-  // التحقق من شروط ظهور التنبيه المسرحي الساعة 8:00 صباحاً عدا الجمعة والسبت
+  const morningNotifId = useMemo(() => `morning_status_${todayDate}`, [todayDate]);
+
+  useEffect(() => {
+    const handleStateSync = () => {
+      if (isNotifRead(morningNotifId)) {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener(NOTIF_STATE_EVENT, handleStateSync);
+    return () => window.removeEventListener(NOTIF_STATE_EVENT, handleStateSync);
+  }, [morningNotifId]);
+
+  const isMorningNotifEnabled = useMemo(() => {
+    const divId = userDivision?.id || '';
+    const keys = [
+      'morning_status',
+      'fp_morning_status',
+      'admin_morning_status',
+      'u_fingerprint',
+      'fp_attendance',
+      'fp_leaves',
+      ...(divId ? [`${divId}_morning_status`, `${divId}_follow_up`] : []),
+    ];
+    return isUserNotificationEnabled(effectiveUser, keys);
+  }, [effectiveUser, userDivision]);
+
+  // التحقق من شروط ظهور التنبيه المسرحي الساعة 8:00 صباحاً عدا الجمعة والسبت (ومرة واحدة فقط وعند تفعيل الإشعار بالصلاحيات)
   useEffect(() => {
     if (!user || isExternal) return;
+    if (!isMorningNotifEnabled) return;
+    if (hasTheatricalShownOnce(morningNotifId) || isNotifRead(morningNotifId)) return;
 
     // عدم إطلاق التنبيه التلقائي إذا كان المستخدم يتصفح داخل إحدى صفحات الشعب لتجنب إبطاء أو حجب الدخول
     if (pathname && pathname.includes('/departments/')) return;
@@ -127,30 +163,22 @@ export default function TheatricalMorningStatusAlert() {
     const isInAlertWindow = isWithinMorningAlertWindow();
     if (!isInAlertWindow) return;
 
-    // 3. التحقق من الإغفاء / التأجيل المؤقت (Snooze)
-    const snoozeKey = `opdc_morning_alert_snooze_${todayDate}`;
-    const snoozedUntil = localStorage.getItem(snoozeKey);
-    if (snoozedUntil && Date.now() < Number(snoozedUntil)) {
-      return;
-    }
-
-    // 4. التحقق من حالة إرسال الموقف لشعبة المستخدم أو لكافة الشعب
+    // 3. التحقق من حالة إرسال الموقف لشعبة المستخدم أو لكافة الشعب
     const targetDeptId = userDivision?.id;
     const isSubmitted = targetDeptId ? Boolean(statuses[targetDeptId]) : false;
 
-    // إذا كان المستخدم موظفاً في شعبة: التنبيه يظهر فقط إذا لم ترسل شعبته بعد
-    // إذا كان إدارة مركزية: التنبيه يظهر إذا كان هناك أي شعبة لم ترسل بعد
-    const shouldTrigger = isCentralAdmin 
+    const shouldTrigger = isCentralAdmin
       ? (pendingCount > 0)
       : (targetDeptId ? !isSubmitted : false);
 
     if (shouldTrigger) {
+      markTheatricalShownOnce(morningNotifId);
       setIsOpen(true);
       try {
         soundEffects.playTheatricalChime();
-      } catch (e) {}
+      } catch (e) { }
     }
-  }, [user, isExternal, todayDate, statuses, userDivision, pathname, isCentralAdmin, pendingCount]);
+  }, [user, isExternal, isMorningNotifEnabled, morningNotifId, todayDate, statuses, userDivision, pathname, isCentralAdmin, pendingCount]);
 
   // الاستماع للحدث اليدوي لفتح التنبيه
   useEffect(() => {
@@ -159,21 +187,23 @@ export default function TheatricalMorningStatusAlert() {
       setIsOpen(true);
       try {
         soundEffects.playTheatricalChime();
-      } catch (e) {}
+      } catch (e) { }
     };
     window.addEventListener('openTheatricalMorningStatusAlert', handleManualOpen);
     return () => window.removeEventListener('openTheatricalMorningStatusAlert', handleManualOpen);
   }, [isExternal]);
 
-  const handleSnooze = (minutes: number = 30) => {
-    const snoozeKey = `opdc_morning_alert_snooze_${todayDate}`;
-    const snoozeTime = Date.now() + minutes * 60 * 1000;
-    localStorage.setItem(snoozeKey, String(snoozeTime));
+  const handleMarkRead = () => {
+    markNotifAsRead(morningNotifId);
     setIsOpen(false);
   };
 
+  const handleSnooze = () => {
+    handleMarkRead();
+  };
+
   const handleNavigateToDivision = (path: string) => {
-    setIsOpen(false);
+    handleMarkRead();
     router.push(`${path}?tab=morning_status`);
   };
 
@@ -184,18 +214,18 @@ export default function TheatricalMorningStatusAlert() {
       {/* خلفية التوهج الإشعاعي المستقبلي */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(14,165,233,0.15),rgba(255,255,255,0))] pointer-events-none" />
 
-      <div 
+      <div
         className="relative w-full max-w-2xl bg-gradient-to-b from-[#0b1220] via-[#090e18] to-[#060a12] border border-cyan-500/30 dark:border-cyan-500/30 shadow-[0_0_80px_rgba(6,182,212,0.18)] rounded-[2rem] overflow-hidden text-right text-white animate-in zoom-in-95 duration-300"
         dir="rtl"
       >
         {/* الشعاع اللولبي العلوي فائق الأناقة */}
         <div className="h-1.5 w-full bg-gradient-to-r from-cyan-500 via-amber-400 to-emerald-400 animate-pulse" />
 
-        {/* زر الإغلاق والتأجيل الأنيق */}
-        <button 
-          onClick={() => handleSnooze(30)}
+        {/* زر الإغلاق وتأكيد القراءة */}
+        <button
+          onClick={handleMarkRead}
           className="absolute top-5 left-5 p-2 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition-all cursor-pointer shadow-sm"
-          title="تذكير بعد 30 دقيقة"
+          title="إغلاق وتحديد كمقروء"
         >
           <X className="w-5 h-5" />
         </button>
@@ -222,7 +252,7 @@ export default function TheatricalMorningStatusAlert() {
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug">
-                {isCentralAdmin 
+                {isCentralAdmin
                   ? 'منظومة الموقف الصباحي الموحد — قسم التنسيق والمتابعة المركزي'
                   : `تنبيه الموقف الصباحي اليومي — ${userDivision?.name || 'موقف الشعبة'}`
                 }
@@ -298,11 +328,10 @@ export default function TheatricalMorningStatusAlert() {
                     <button
                       key={d.id}
                       onClick={() => handleNavigateToDivision(d.path)}
-                      className={`p-3 rounded-2xl border text-right transition-all flex items-center justify-between gap-2.5 cursor-pointer ${
-                        isSent 
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200 hover:bg-emerald-500/20' 
-                          : 'bg-rose-500/10 border-rose-500/30 text-rose-200 hover:bg-rose-500/20'
-                      }`}
+                      className={`p-3 rounded-2xl border text-right transition-all flex items-center justify-between gap-2.5 cursor-pointer ${isSent
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200 hover:bg-emerald-500/20'
+                        : 'bg-rose-500/10 border-rose-500/30 text-rose-200 hover:bg-rose-500/20'
+                        }`}
                     >
                       <div className="min-w-0">
                         <p className="text-xs font-black truncate text-white">{d.name}</p>
@@ -323,19 +352,13 @@ export default function TheatricalMorningStatusAlert() {
           )}
 
           {/* أزرار الإجراءات السفلية */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-5 border-t border-white/10">
+          <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-5 border-t border-white/10">
             <button
-              onClick={() => handleSnooze(30)}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white text-xs font-bold transition-all cursor-pointer"
+              onClick={handleMarkRead}
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-500/40 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20 transition-all cursor-pointer"
             >
-              تذكير بعد 30 دقيقة
-            </button>
-
-            <button
-              onClick={() => handleSnooze(180)}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200 text-xs font-bold transition-all cursor-pointer"
-            >
-              إغلاق التنبيه لليوم
+              <CheckCircle2 className="w-4 h-4" />
+              <span>تم قراءتها</span>
             </button>
           </div>
         </div>

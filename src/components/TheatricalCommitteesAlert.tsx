@@ -26,6 +26,13 @@ import { useRouter } from 'next/navigation';
 import { normalizeDepartmentName, isSameDepartment, isExecutiveMarginRole } from '@/lib/departments';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 import { CommitteeItem } from '@/lib/committeesReports';
+import {
+  hasTheatricalShownOnce,
+  markTheatricalShownOnce,
+  markNotifAsRead,
+  isNotifRead,
+  NOTIF_STATE_EVENT,
+} from '@/lib/notificationReadState';
 
 const normalizeStatus = (status: any) => {
   const s = String(status || '').trim();
@@ -97,9 +104,12 @@ export default function TheatricalCommitteesAlert() {
     const isNotificationEnabled = Boolean(
       notifs['committees'] || 
       notifs['committees_alert'] || 
-      perms['committees_alert'] === true || 
-      perms['committees_alert'] === 'view' || 
-      perms['committees_alert'] === 'edit'
+      notifs['u_investigative_committees'] ||
+      notifs['logistics_follow_up'] ||
+      perms['committees_alert'] === true ||
+      perms['committees_alert'] === 'view' ||
+      perms['committees_alert'] === 'edit' ||
+      perms['committees_alert'] === 'delete'
     );
 
     // إذا لم يكن الإشعار مفعلاً صراحة في الصلاحيات للمستخدم فلا يظهر التنبيه
@@ -107,15 +117,15 @@ export default function TheatricalCommitteesAlert() {
       return false;
     }
 
-    // خاص حصراً بموظفي شعبة المتابعة اللوجستية
+    // خاص بموظفي شعبة المتابعة اللوجستية أو من يملك صلاحية اللجان
     const isLogisticsStaff = isSameDepartment(currentDept, 'شعبة المتابعة اللوجستية') || isSameDepartment(currentDept, 'اللوجستية');
-    const hasCommitteesAccess = perms['committees'] === 'view' || perms['committees'] === 'edit' || perms['committees'] === true;
+    const hasCommitteesAccess = perms['committees'] === 'view' || perms['committees'] === 'edit' || perms['committees'] === 'delete' || perms['committees'] === true;
 
-    if (profile?.isProgrammer === true) {
+    if (profile?.isProgrammer === true || currentRole === 'admin' || currentRole === 'programmer') {
       return true;
     }
 
-    return isLogisticsStaff && hasCommitteesAccess;
+    return (isLogisticsStaff || hasCommitteesAccess) && hasCommitteesAccess;
   }, [user, currentRole, currentDept, profile?.permissions, user?.permissions, profile?.notifications, user?.notifications, profile?.isProgrammer]);
 
   // استماع لبيانات اللجان من Firestore مع fallback إلى seedCommitteesRaw
@@ -149,24 +159,39 @@ export default function TheatricalCommitteesAlert() {
     });
   }, [committees]);
 
-  // إطلاق الإشعار المسرحي تلقائياً عند وجود لجان غير مكتملة ولم يُلغَ في الجلسة الحالية
+  const currentCycleNotifId = useMemo(() => {
+    const today = new Date();
+    const day = today.getDate();
+    const cycleNumber = Math.floor((day - 1) / 10) + 1;
+    return `comm_10day_${today.getFullYear()}_${today.getMonth() + 1}_cycle_${cycleNumber}`;
+  }, []);
+
+  useEffect(() => {
+    const handleStateSync = () => {
+      if (isNotifRead(currentCycleNotifId)) {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener(NOTIF_STATE_EVENT, handleStateSync);
+    return () => window.removeEventListener(NOTIF_STATE_EVENT, handleStateSync);
+  }, [currentCycleNotifId]);
+
+  // إطلاق الإشعار المسرحي تلقائياً لمرة واحدة فقط عند وجود لجان غير مكتملة ولم يُقرأ أو يظهر سابقاً
   useEffect(() => {
     if (!isAuthorized) return;
     if (incompleteCommittees.length === 0) return;
 
     if (typeof window !== 'undefined') {
-      const dismissed = sessionStorage.getItem('opdc_theatrical_committees_dismissed');
-      // إذا لم يتم تأجيله اليوم في هذه الجلسة
-      if (!dismissed) {
-        // تأخير طفيف 1.5 ثانية لإعطاء انطباع مسرحي مبهر بعد تحميل الواجهة
+      if (!hasTheatricalShownOnce(currentCycleNotifId) && !isNotifRead(currentCycleNotifId)) {
         const timer = setTimeout(() => {
+          markTheatricalShownOnce(currentCycleNotifId);
           setIsOpen(true);
           soundEffects.playTheatricalChime();
-        }, 1500);
+        }, 1200);
         return () => clearTimeout(timer);
       }
     }
-  }, [isAuthorized, incompleteCommittees.length]);
+  }, [isAuthorized, incompleteCommittees.length, currentCycleNotifId]);
 
   // السماح بفتح الإشعار يدوياً عبر CustomEvent من أي مكان في النظام للمخولين فقط
   useEffect(() => {
@@ -180,10 +205,8 @@ export default function TheatricalCommitteesAlert() {
   }, [isAuthorized]);
 
   const handleDismiss = () => {
+    markNotifAsRead([currentCycleNotifId, `comm_10day_seed_${new Date().getMonth() + 1}`]);
     setIsOpen(false);
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem('opdc_theatrical_committees_dismissed', 'true');
-    }
   };
 
   const handleGoToCommittees = () => {
@@ -407,9 +430,10 @@ export default function TheatricalCommitteesAlert() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-800 flex-shrink-0">
             <button
               onClick={handleDismiss}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-all active:scale-95"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 transition-all active:scale-95 shadow-lg shadow-emerald-600/20 cursor-pointer"
             >
-              تأجيل التذكير لاحقاً
+              <Check className="w-4 h-4" />
+              <span>تم قراءتها</span>
             </button>
 
             <div className="flex items-center gap-2.5 w-full sm:w-auto">

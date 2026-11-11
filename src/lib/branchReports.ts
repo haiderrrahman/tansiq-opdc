@@ -1,4 +1,4 @@
-import { getBaselineDocsForReport } from './branchReportBaseline';
+import { getBaselineDocsForReport, getPermanentStoredDocs } from './branchReportBaseline';
 
 export type ReportField = {
   name: string;
@@ -14,7 +14,7 @@ export type BranchReportConfig = {
   key: string;
   title: string;
   subtitle?: string;
-  category: 'admin' | 'products' | 'factories' | 'stations' | 'depots' | 'electricity' | 'hse';
+  category: 'admin' | 'products' | 'factories' | 'stations' | 'depots' | 'electricity' | 'hse' | 'tech_middle';
   period: 'monthly' | 'weekly' | 'quarterly' | 'daily' | 'bimonthly';
   allowedDivisions?: ('south' | 'central' | 'middle' | 'western')[];
   dbCollection: string;
@@ -685,164 +685,73 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
     totalFields: ['fuelOilAllocated', 'fuelOilSupplied', 'fuelOilStock', 'fuelOilCapacity', 'gasOilAllocated', 'gasOilSupplied', 'gasOilStock', 'gasOilCapacity'],
   },
   {
-    key: 'hse_general_and_injuries',
-    category: 'hse',
+    key: 'hse_monthly_performance_report',
+    category: 'admin',
     period: 'monthly',
     allowedDivisions: ['western'],
-    title: 'موقف تقييم الأداء الشهري للصحة والسلامة والبيئة - الإحصائية العامة والإصابات',
-    subtitle: 'Sf – 4.5.1-01: إحصائيات العاملين، ساعات العمل، الحوادث والإصابات، المخاطر الكامنة',
-    dbCollection: 'rep_hse_general_and_injuries',
+    title: 'موقف الصحة والسلامة والبيئة (HSE) - تقرير تقييم الأداء الشهري',
+    subtitle: 'Sf – 4.5.1-01: الموقف الموحد الشامل (الصفحات 1 إلى 8 + المذكرة) مع الإرفاق التراكمي للملفات',
+    dbCollection: 'rep_hse_monthly_performance',
     fields: [
       branchField,
-      { name: 'entityType', label: 'الجهة', type: 'select', options: ['الشركة', 'المقاول', 'الكلي'], aliases: ['الجهة', 'نوع الجهة', 'التصنيف'] },
-      { name: 'employeesCount', label: 'عدد العاملين', type: 'number', total: true, aliases: ['عدد العاملين', 'العاملين'] },
-      { name: 'monthWorkHours', label: 'ساعات العمل خلال الشهر', type: 'number', total: true, aliases: ['ساعات العمل خلال هذا الشهر', 'ساعات العمل'] },
-      { name: 'accumulatedYearHours', label: 'ساعات العمل المتراكمة للعام', type: 'number', total: true, aliases: ['عدد ساعات العمل المتراكمة منذ بداية العام', 'ساعات العمل المتراكمة'] },
-      { name: 'hoursSinceLastLti', label: 'ساعات العمل منذ آخر إصابة LTI', type: 'number', total: true, aliases: ['ساعات العمل منذ آخر إصابة', 'ساعات العمل منذ اخر اصابة'] },
-      { name: 'fatalitiesWorkSite', label: 'الوفيات داخل الموقع', type: 'number', total: true, aliases: ['عدد الوفيات (داخل موقع العمل)', 'الوفيات داخل الموقع'] },
-      { name: 'fatalitiesRoad', label: 'الوفيات بحادث طريق', type: 'number', total: true, aliases: ['عدد الوفيات (نتيجة حادث طريق)', 'وفيات الطريق'] },
-      { name: 'ltiInjuries', label: 'إصابات مهنية بوقت ضائع LTI', type: 'number', total: true, aliases: ['عدد الإصابات المهنية بوقت ضائع', 'إصابات بوقت ضائع'] },
-      { name: 'firstAidInjuries', label: 'إسعافات أولية FAO', type: 'number', total: true, aliases: ['عدد الإصابات التي تستدعي إسعافات أولية', 'إسعافات أولية'] },
-      { name: 'medicalTreatmentInjuries', label: 'معالجة طبية MTO', type: 'number', total: true, aliases: ['عدد الإصابات التي تستدعي معالجة طبية', 'معالجة طبية'] },
-      { name: 'restrictedWorkInjuries', label: 'أعمال بقدرة محدودة', type: 'number', total: true, aliases: ['أعمال ذات قدرة محدودة', 'قدرة محدودة'] },
-      { name: 'occupationalIllness', label: 'أمراض مهنية بوقت ضائع', type: 'number', total: true, aliases: ['أمراض مهنية بوقت ضائع', 'امراض مهنية'] },
-      { name: 'occupationalIllnessNoLostTime', label: 'أمراض مهنية بدون وقت ضائع', type: 'number', total: true, aliases: ['أمراض مهنية بالعمل بدون وقت ضائع', 'امراض بدون وقت ضائع'] },
-      { name: 'fireIncidents', label: 'حرائق محدودة', type: 'number', total: true, aliases: ['عدد الحرائق المحدودة', 'حرائق محدودة'] },
-      { name: 'majorFires', label: 'حرائق جسيمة', type: 'number', total: true, aliases: ['عدد الحرائق الجسيمة', 'حرائق جسيمة'] },
-      { name: 'explosions', label: 'انفجارات', type: 'number', total: true, aliases: ['عدد الانفجارات', 'انفجارات'] },
-      { name: 'nearMissReports', label: 'مخاطر كامنة Near Miss', type: 'number', total: true, aliases: ['عدد المخاطر الكامنة خلال هذا الشهر / العام', 'المخاطر الكامنة'] },
-      { name: 'unsafeActs', label: 'أفعال غير آمنة', type: 'number', total: true, aliases: ['عدد الأفعال الغير آمنة خلال الشهر', 'أفعال غير آمنة'] },
-      { name: 'unsafeConditions', label: 'ظروف غير آمنة', type: 'number', total: true, aliases: ['عدد الظروف الغير آمنة خلال الشهر', 'ظروف غير آمنة'] },
-      { name: 'safetyMeetings', label: 'اجتماعات السلامة', type: 'number', total: true, aliases: ['عدد اجتماعات السلامة الأسبوعية', 'اجتماعات السلامة'] },
-      { name: 'safetyInspections', label: 'جولات التفتيش', type: 'number', total: true, aliases: ['عدد جولات التفتيش', 'جولات التفتيش'] },
-      notesField,
-    ],
-    totalFields: ['employeesCount', 'monthWorkHours', 'accumulatedYearHours', 'hoursSinceLastLti', 'fatalitiesWorkSite', 'fatalitiesRoad', 'ltiInjuries', 'firstAidInjuries', 'medicalTreatmentInjuries', 'restrictedWorkInjuries', 'occupationalIllness', 'occupationalIllnessNoLostTime', 'fireIncidents', 'majorFires', 'explosions', 'nearMissReports', 'unsafeActs', 'unsafeConditions', 'safetyMeetings', 'safetyInspections'],
-  },
-  {
-    key: 'hse_training_transport',
-    category: 'hse',
-    period: 'monthly',
-    allowedDivisions: ['western'],
-    title: 'موقف التدريب وتصاريح العمل وسلامة النقل على الطريق (HSE)',
-    subtitle: 'Sf – 4.5.1-01: موضوعات التدريب وساعاته، تصاريح العمل، أسطول السيارات وحوادث الطريق',
-    dbCollection: 'rep_hse_training_transport',
-    fields: [
-      branchField,
-      { name: 'trainingTopics', label: 'موضوعات التدريب', type: 'number', total: true, aliases: ['عدد موضوعات السلامة والصحة المهنية التي تم التدريب عليها', 'موضوعات التدريب'] },
-      { name: 'traineesCount', label: 'عدد المتدربين', type: 'number', total: true, aliases: ['عدد المتدربين على موضوعات السلامة والصحة المهنية', 'المتدربين'] },
-      { name: 'trainingHours', label: 'ساعات التدريب', type: 'number', total: true, aliases: ['عدد ساعات التدريب خلال هذا الشهر', 'ساعات التدريب'] },
-      { name: 'hotWorkPermits', label: 'تصاريح العمل الحار', type: 'number', total: true, aliases: ['عدد تصاريح العمل الحار', 'تصاريح العمل الحار'] },
-      { name: 'coldWorkPermits', label: 'تصاريح العمل البارد', type: 'number', total: true, aliases: ['عدد تصاريح العمل البارد', 'تصاريح العمل البارد'] },
-      { name: 'confinedSpaceCerts', label: 'تصاريح الأماكن المحصورة', type: 'number', total: true, aliases: ['عدد تصاريح الدخول إلى الأماكن المحصورة', 'الأماكن المحصورة'] },
-      { name: 'carAccidents', label: 'حوادث السيارات', type: 'number', total: true, aliases: ['عدد حوادث السيارات', 'حوادث السيارات'] },
-      { name: 'totalCars', label: 'إجمالي السيارات', type: 'number', total: true, aliases: ['عدد السيارات (الخفيفة والثقيلة)', 'السيارات'] },
-      { name: 'kilometersCovers', label: 'الكيلومترات المقطوعة', type: 'number', total: true, aliases: ['عدد الكيلومترات المقطوعة بواسطة السيارات (لنقل الأشخاص)', 'الكيلومترات المقطوعة'] },
-      { name: 'maintenanceCars', label: 'سيارات تمت صيانتها', type: 'number', total: true, aliases: ['عدد السيارات التي تم عمل صيانة دورية لها', 'صيانة دورية'] },
-      { name: 'inspectionChecklists', label: 'استخدام قائمة التفتيش', type: 'number', total: true, aliases: ['عدد السيارات التي تم استخدام قائمة التفتيش لها', 'قائمة التفتيش'] },
-      { name: 'totalDrivers', label: 'عدد السائقين', type: 'number', total: true, aliases: ['عدد السائقين', 'السائقين'] },
-      { name: 'driversMedicalExam', label: 'كشف طبي دوري', type: 'number', total: true, aliases: ['عدد السائقين الذين وقع عليهم الكشف الطبي الدوري الكامل', 'كشف طبي للسائقين'] },
-      { name: 'defensiveDrivingTrained', label: 'تدريب قيادة دفاعية', type: 'number', total: true, aliases: ['عدد السائقين الذين تم تدريبهم على مبادئ القيادة الدفاعية', 'قيادة دفاعية'] },
-      notesField,
-    ],
-    totalFields: ['trainingTopics', 'traineesCount', 'trainingHours', 'hotWorkPermits', 'coldWorkPermits', 'confinedSpaceCerts', 'carAccidents', 'totalCars', 'kilometersCovers', 'maintenanceCars', 'inspectionChecklists', 'totalDrivers', 'driversMedicalExam', 'defensiveDrivingTrained'],
-  },
-  {
-    key: 'hse_environmental_data',
-    category: 'hse',
-    period: 'monthly',
-    allowedDivisions: ['western'],
-    title: 'موقف الأنشطة المؤثرة على البيئة والمخلفات والانسكابات (HSE)',
-    subtitle: 'Sf – 4.5.1-01: استهلاك الوقود والكهرباء والماء، النفايات الخطرة وغير الخطرة، الانسكابات',
-    dbCollection: 'rep_hse_environmental_data',
-    fields: [
-      branchField,
-      { name: 'fuelConsumedLtr', label: 'الوقود المستهلك (لتر)', type: 'number', total: true, aliases: ['كمية الوقود المستهلك (لتر)', 'الوقود المستهلك'] },
-      { name: 'chemicalsUsedTon', label: 'المواد الكيمياوية (طن)', type: 'number', total: true, aliases: ['كمية المواد الكيمياوية المستخدمة في العمليات (طن)', 'المواد الكيمياوية'] },
-      { name: 'freshWaterConsumedLtr', label: 'الماء الصافي المستهلك (لتر)', type: 'number', total: true, aliases: ['كمية الماء الصافي المستهلكة (لتر)', 'الماء المستهلك'] },
-      { name: 'treatedWaterDisposedM3', label: 'مياه مطروحة معالجة (م3)', type: 'number', total: true, aliases: ['كمية المياه المطروحة بعد المعالجة (متر مكعب)', 'المياه المطروحة'] },
-      { name: 'electricityConsumedKwh', label: 'الكهرباء (ك.و/ساعة)', type: 'number', total: true, aliases: ['الكهرباء المستهلكة (كيلو واط /ساعة)', 'الكهرباء المستهلكة'] },
-      { name: 'nonHazardousWasteTon', label: 'نفايات غير خطرة (طن)', type: 'number', total: true, aliases: ['النفايات غير الخطرة المتولدة (طن)', 'نفايات غير خطرة'] },
-      { name: 'hazardousWasteTon', label: 'نفايات خطرة (طن)', type: 'number', total: true, aliases: ['النفايات الخطرة الناتجة (طن)', 'نفايات خطرة'] },
-      { name: 'spillsAmount', label: 'الانسكابات نفط/كيمياوي (لتر/كغم)', type: 'number', total: true, aliases: ['كمية الانسكابات (نفط/مواد كيمياوية ) (لتر) (كغم)', 'الانسكابات'] },
-      { name: 'contaminatedAreaM2', label: 'المساحة الملوثة (م2)', type: 'number', total: true, aliases: ['حجم المساحة الملوثة بسبب الانسكابات (نفط/مواد كيمياوية ) متر', 'المساحة الملوثة'] },
-      { name: 'environmentalStudiesCount', label: 'الدراسات البيئية', type: 'number', total: true, aliases: ['عدد الدراسات البيئية (شهريا)', 'الدراسات البيئية'] },
-      { name: 'calibratedMeasuringDevices', label: 'أجهزة قياس بيئية معايرة', type: 'number', total: true, aliases: ['عدد القياسات البيئية المقاسة بالأجهزة', 'قياسات بيئية'] },
-      notesField,
-    ],
-    totalFields: ['fuelConsumedLtr', 'chemicalsUsedTon', 'freshWaterConsumedLtr', 'treatedWaterDisposedM3', 'electricityConsumedKwh', 'nonHazardousWasteTon', 'hazardousWasteTon', 'spillsAmount', 'contaminatedAreaM2', 'environmentalStudiesCount', 'calibratedMeasuringDevices'],
-  },
-  {
-    key: 'hse_fires_log',
-    category: 'hse',
-    period: 'monthly',
-    allowedDivisions: ['western'],
-    title: 'سجل حرائق الشركات والمنشآت النفطية (HSE)',
-    subtitle: 'Sf – 4.5.1-01: جدول توثيق حوادث الحرائق والأضرار ونسبة توفر أجهزة السلامة',
-    dbCollection: 'rep_hse_fires_log',
-    fields: [
-      branchField,
-      { name: 'companyName', label: 'الشركة / المنشأة', type: 'text', aliases: ['شركة', 'اسم الشركة', 'المنشأة'] },
-      { name: 'fireDate', label: 'تاريخ الحريق', type: 'text', aliases: ['تاريخ الحريق', 'التاريخ'] },
-      { name: 'fireLocation', label: 'موقع الحريق', type: 'text', aliases: ['موقع الحريق', 'الموقع'] },
-      { name: 'fireCause', label: 'سبب الحريق', type: 'textarea', aliases: ['سبب الحريق', 'السبب'] },
-      { name: 'fireDescription', label: 'وصف الحريق', type: 'textarea', aliases: ['وصف الحريق', 'الوصف'] },
-      { name: 'extinguishingMaterials', label: 'مواد الإطفاء المستخدمة', type: 'text', aliases: ['مواد الإطفاء المستخدمة لإطفاء الحريق', 'مواد الإطفاء'] },
-      { name: 'fireDamages', label: 'الأضرار التي حصلت', type: 'textarea', aliases: ['أضرار التي حصلت بسبب الحريق', 'الأضرار', 'الاضرار'] },
-      { name: 'safetyEquipmentAvailability', label: 'نسبة توفر أجهزة السلامة', type: 'text', aliases: ['نسبة توفر أجهزة السلامة لإطفاء الحريق', 'توفر أجهزة السلامة'] },
-      { name: 'humanCasualties', label: 'الإصابات البشرية', type: 'text', aliases: ['الإصابات البشرية', 'الاصابات البشرية'] },
-      { name: 'recommendations', label: 'التوصيات', type: 'textarea', aliases: ['التوصيات', 'المقترحات'] },
+      { name: 'empCount', label: 'عدد العاملين', type: 'text' },
+      { name: 'monthWorkHours', label: 'ساعات العمل خلال الشهر', type: 'text' },
+      { name: 'accumWorkHours', label: 'ساعات العمل المتراكمة للعام', type: 'text' },
+      { name: 'completedTablesCount', label: 'الجداول المرفقة والمكتملة', type: 'text' },
       notesField,
     ],
   },
   {
-    key: 'hse_work_injuries',
-    category: 'hse',
+    key: 'tankers_calibration_activity_monthly',
+    category: 'tech_middle',
     period: 'monthly',
-    allowedDivisions: ['western'],
-    title: 'سجل الحوادث وإصابات العمل (HSE)',
-    subtitle: 'Sf – 4.5.1-01: تفاصيل الإصابات المهنية وأيام العطل والتوصيات لمنع التكرار',
-    dbCollection: 'rep_hse_work_injuries',
+    allowedDivisions: ['middle'],
+    title: 'الموقف الشهري نشاط التكيل الحوضيات الحكومية والاهلية',
+    subtitle: 'متابعة نشاط تكييل ومعايرة الحوضيات الحكومية والأهلية في فروع الفرات الأوسط',
+    dbCollection: 'rep_tankers_calibration_activity_monthly',
     fields: [
       branchField,
-      { name: 'companyName', label: 'الشركة / القسم', type: 'text', aliases: ['شركة', 'الشركة', 'القسم'] },
-      { name: 'accidentDate', label: 'تاريخ الحادث', type: 'text', aliases: ['تاريخ الحادث', 'التاريخ'] },
-      { name: 'accidentCauseDesc', label: 'سبب الحادث ووصفه', type: 'textarea', aliases: ['سبب الحادث ووصفه', 'السبب والوصف'] },
-      { name: 'accidentLocation', label: 'موقع الحادث', type: 'text', aliases: ['موقع الحادث', 'الموقع'] },
-      { name: 'damages', label: 'الأضرار', type: 'textarea', aliases: ['الأضرار', 'الاضرار'] },
-      { name: 'injuredName', label: 'اسم المصاب', type: 'text', aliases: ['اسم المصاب', 'المصاب'] },
-      { name: 'injuryType', label: 'نوع الإصابة', type: 'text', aliases: ['نوع الإصابة', 'نوع الاصابة'] },
-      { name: 'injuryBodyPart', label: 'نوع الإصابة بالنسبة للجسم', type: 'text', aliases: ['نوع الإصابة بالنسبة للجسم', 'موضع الإصابة'] },
-      { name: 'lostWorkDays', label: 'أيام العطل / الوقت الضائع', type: 'number', total: true, aliases: ['أيام العطل', 'ايام العطل', 'أيام الغياب'] },
-      { name: 'recommendations', label: 'التوصيات لمنع التكرار', type: 'textarea', aliases: ['التوصيات لمنع تكرار الحادث', 'التوصيات'] },
+      { name: 'govTankersCount', label: 'عدد الحوضيات الحكومية المكيّلة', type: 'number', total: true, aliases: ['عدد الحوضيات الحكومية المكيلة', 'عدد الحوضيات الحكومية', 'الحوضيات الحكومية', 'الحكومية', 'حكومي'] },
+      { name: 'privateTankersCount', label: 'عدد الحوضيات الأهلية المكيّلة', type: 'number', total: true, aliases: ['عدد الحوضيات الأهلية المكيلة', 'عدد الحوضيات الاهلية المكيلة', 'عدد الحوضيات الأهلية', 'عدد الحوضيات الاهلية', 'الحوضيات الأهلية', 'الحوضيات الاهلية', 'الأهلية', 'الاهلية', 'أهلي', 'اهلي'] },
+      { name: 'totalCalibratedTankers', label: 'المجموع الكلي للحوضيات المكيّلة', type: 'number', total: true, aliases: ['المجموع الكلي', 'المجموع', 'إجمالي الحوضيات المكيلة', 'العدد الكلي'] },
+      { name: 'calibrationRevenue', label: 'المبالغ المتحققة من التكييل', type: 'number', total: true, aliases: ['المبالغ المتحققة من التكييل', 'مبلغ التكييل', 'الإيرادات المتحققة', 'المبلغ المتحقق', 'المبالغ', 'الإيرادات'] },
       notesField,
     ],
-    totalFields: ['lostWorkDays'],
+    totalFields: ['govTankersCount', 'privateTankersCount', 'totalCalibratedTankers', 'calibrationRevenue'],
   },
   {
-    key: 'hse_pipelines_incidents',
-    category: 'hse',
+    key: 'gov_tankers_maintenance_monthly',
+    category: 'tech_middle',
     period: 'monthly',
-    allowedDivisions: ['western'],
-    title: 'سجل حوادث خطوط الأنابيب النفطية والتسريب (HSE)',
-    subtitle: 'Sf – 4.5.1-01: حوادث الأنابيب، التخريب، السرقة، التآكل، الكميات المتسربة ومساحة التلوث',
-    dbCollection: 'rep_hse_pipelines_incidents',
+    allowedDivisions: ['middle'],
+    title: 'الموقف الشهري صيانة وادامة الحوضيات الحكومية',
+    subtitle: 'متابعة أعمال الصيانة والإدامة للحوضيات الحكومية في فروع الفرات الأوسط',
+    dbCollection: 'rep_gov_tankers_maintenance_monthly',
     fields: [
       branchField,
-      { name: 'pipelineName', label: 'اسم الأنبوب', type: 'text', aliases: ['اسم الأنبوب', 'الأنبوب', 'اسم الانبوب'] },
-      { name: 'productType', label: 'نوع المنتوج', type: 'text', aliases: ['نوع المنتوج', 'المنتوج'] },
-      { name: 'incidentDate', label: 'تاريخ الحادث', type: 'text', aliases: ['تاريخ الحادث', 'التاريخ'] },
-      { name: 'incidentLocation', label: 'موقع الحادث', type: 'text', aliases: ['موقع الحادث', 'الموقع'] },
-      { name: 'incidentType', label: 'نوع الحادث (تخريب/سرقة/تآكل)', type: 'select', options: ['تخريب', 'سرقة', 'تآكل', 'عارض فني', 'أخرى'], aliases: ['نوع الحادث (تخريب/سرقة/تأكل)', 'نوع الحادث'] },
-      { name: 'spilledQuantityBarrels', label: 'الكمية المتسربة أو المسروقة (برميل)', type: 'number', total: true, aliases: ['الكمية المتسربة أو المسروقة (برميل)', 'الكمية المتسربة'] },
-      { name: 'pollutionAreaM2', label: 'مساحة التلوث (م2)', type: 'number', total: true, aliases: ['مساحة التلوث (م2)', 'مساحة التلوث'] },
-      { name: 'repairDate', label: 'تاريخ التصليح وإعادة الضخ', type: 'text', aliases: ['تاريخ التصليح وإعادة الضخ', 'تاريخ التصليح'] },
-      { name: 'proceduresTaken', label: 'الإجراءات المتخذة', type: 'textarea', aliases: ['الإجراءات المتخذة', 'الاجراءات المتخذة'] },
+      { name: 'tankerType', label: 'صنف وسعة الحوضية', type: 'text', aliases: ['صنف وسعة الحوضية', 'صنف الحوضية', 'نوع الحوضية', 'السعة', 'فئة السعة'] },
+      { name: 'totalGovTankers', label: 'العدد الكلي للحوضيات الحكومية', type: 'number', total: true, aliases: ['العدد الكلي للحوضيات الحكومية', 'عدد الحوضيات الكلي', 'العدد الكلي', 'الكلي'] },
+      { name: 'workingTankers', label: 'عدد الحوضيات العاملة', type: 'number', total: true, aliases: ['عدد الحوضيات العاملة', 'الحوضيات العاملة', 'العاملة', 'الصالحة'] },
+      { name: 'maintainedTankers', label: 'عدد الحوضيات التي تمت صيانتها وإدامتها', type: 'number', total: true, aliases: ['عدد الحوضيات التي تمت صيانتها وإدامتها', 'عدد الحوضيات التي تمت صيانتها', 'عدد الحوضيات قيد الصيانة', 'المصانة', 'صيانة وادامة', 'صيانة وإدامة'] },
+      { name: 'stoppedTankers', label: 'عدد الحوضيات العاطلة', type: 'number', total: true, aliases: ['عدد الحوضيات العاطلة', 'الحوضيات العاطلة', 'العاطلة', 'المتوقفة'] },
+      { name: 'maintenanceExpenses', label: 'مبالغ الصيانة والإدامة', type: 'number', total: true, aliases: ['مبالغ الصيانة والإدامة', 'كلفة الصيانة', 'مبلغ الصيانة', 'المصروفات'] },
       notesField,
     ],
-    totalFields: ['spilledQuantityBarrels', 'pollutionAreaM2'],
+    totalFields: ['totalGovTankers', 'workingTankers', 'maintainedTankers', 'stoppedTankers', 'maintenanceExpenses'],
   },
 ];
+
+export const MIDDLE_TECH_UNIT_REPORT_KEYS = [
+  'detained_staff_monthly',
+  'tankers_calibration_activity_monthly',
+  'packaged_oils_sales_monthly',
+  'damaged_oils_sales_monthly',
+  'field_tours_monthly',
+  'committees_monthly',
+  'oil_revenues_calibration_monthly',
+  'advanced_staff_monthly',
+  'gov_tankers_maintenance_monthly',
+] as const;
 
 export const CATEGORY_TITLES: Record<string, string> = {
   stations: 'محطات التعبئة والمولدات',
@@ -852,24 +761,43 @@ export const CATEGORY_TITLES: Record<string, string> = {
   depots: 'وحدة متابعة المستودعات والشركات الناقلة',
   electricity: 'وحدة متابعة محطات الكهرباء',
   hse: 'الصحة والسلامة والبيئة (HSE)',
+  tech_middle: 'وحدة المتابعة الفنية لهيأة توزيع الفرات الأوسط',
 };
 
 export const REPORTS_BY_KEY = Object.fromEntries(BRANCH_REPORTS.map((r) => [r.key, r]));
 export const getReportsByCategory = (category: BranchReportConfig['category'], division?: string) => {
+  const normDiv = division
+    ? division.replace(/^western_/, 'western').replace(/^south_/, 'south').replace(/^southern$/, 'south').replace(/^middle_euphrates$/, 'middle').replace(/^middle_/, 'middle').replace(/^central_/, 'central')
+    : undefined;
+
+  if (category === 'tech_middle') {
+    const titleOverrides: Record<string, string> = {
+      detained_staff_monthly: 'موقف الموظفين المعتقلين والموقوفين',
+      committees_monthly: 'الموقف الشهري للجان',
+    };
+    return MIDDLE_TECH_UNIT_REPORT_KEYS
+      .map((key) => REPORTS_BY_KEY[key])
+      .filter((r): r is BranchReportConfig => Boolean(r))
+      .map((r) => (titleOverrides[r.key] ? { ...r, title: titleOverrides[r.key] } : r));
+  }
+
   let list = BRANCH_REPORTS.filter((r) => {
     if (category === 'depots') {
       return r.category === 'depots' || r.key === 'weekly_quantities';
     }
     return r.category === category;
   });
-  if (division) {
-    const normDiv = division.replace(/^western_/, 'western').replace(/^south_/, 'south').replace(/^middle_/, 'middle').replace(/^central_/, 'central');
+
+  if (normDiv === 'middle' && (category === 'admin' || category === 'products')) {
+    const movedSet = new Set<string>(MIDDLE_TECH_UNIT_REPORT_KEYS);
+    list = list.filter((r) => !movedSet.has(r.key));
+  }
+
+  if (division && normDiv) {
     list = list.filter((r) => !r.allowedDivisions || r.allowedDivisions.includes(normDiv as any) || r.allowedDivisions.includes(division as any));
   } else {
-    // إذا لم يتم تحديد الشعبة، تستبعد المواقف المحصورة بشعبة معينة ما لم تكن مطلوبة حصراً
-    if (category !== 'hse') {
-      list = list.filter((r) => !r.allowedDivisions);
-    }
+    // إذا لم يتم تحديد الشعبة، تستبعد المواقف المحصورة بشعبة معينة
+    list = list.filter((r) => !r.allowedDivisions);
   }
   return list;
 };
@@ -971,37 +899,57 @@ export function getDivisionReportRows(
   const candidateNames = getCandidateCollectionNames(prefix, report);
   const map = new Map<string, any>();
 
+  const processItem = (item: any) => {
+    if (!item || item.isReportMeta) return;
+    const isSynthetic = Boolean(item.isOfficialBaseline || String(item.id || '').startsWith('base_'));
+    const m = String(item.month || item.periodMonth || item.reportMonth || '');
+    const w = String(item.weekId || '');
+    if (isSynthetic && (m.startsWith('2026-10') || m.startsWith('2026-11') || w.startsWith('2026-10') || w.startsWith('2026-11'))) {
+      return;
+    }
+    const id = item.id || `${item.branch || ''}_${item.product || ''}_${item.weekId || item.month || ''}_${JSON.stringify(item)}`;
+    if (!map.has(id)) {
+      map.set(id, item);
+    }
+  };
+
   if (records) {
     candidateNames.forEach((name) => {
       const list = records[name];
       if (Array.isArray(list) && list.length > 0) {
-        list.forEach((item) => {
-          if (!item || item.isReportMeta) return;
-          const isSynthetic = Boolean(item.isOfficialBaseline || String(item.id || '').startsWith('base_'));
-          const m = String(item.month || item.periodMonth || item.reportMonth || '');
-          const w = String(item.weekId || '');
-          if (isSynthetic && (m.startsWith('2026-10') || m.startsWith('2026-11') || w.startsWith('2026-10') || w.startsWith('2026-11'))) {
-            return;
-          }
-          const id = item.id || `${item.branch || ''}_${item.product || ''}_${item.weekId || item.month || ''}_${JSON.stringify(item)}`;
-          if (!map.has(id)) {
-            map.set(id, item);
-          }
-        });
+        list.forEach(processItem);
       }
     });
   }
 
-  // في حال لم تتوفر سجلات بعد في مجموعات السحابة، يعتمد فورياً على السجلات الأساسية الرسمية المعتمدة
+  // فحص واسترجاع البيانات المدخلة في المتصفح والتخزين الدائم لضمان استرجاع مدخلات الشعب الأربعة فوراً
+  if (typeof window !== 'undefined') {
+    candidateNames.forEach((name) => {
+      // 1. التخزين الدائم
+      try {
+        const permDocs = getPermanentStoredDocs(name);
+        if (Array.isArray(permDocs) && permDocs.length > 0) {
+          permDocs.forEach(processItem);
+        }
+      } catch {}
+
+      // 2. الكاش المحلي المباشر
+      try {
+        const raw = localStorage.getItem(`opdc_shared_raw_${name}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            parsed.forEach(processItem);
+          }
+        }
+      } catch {}
+    });
+  }
+
+  // في حال لم تتوفر سجلات بعد، يعتمد فورياً على السجلات الأساسية الرسمية المعتمدة
   if (map.size === 0) {
     const baseDocs = getBaselineDocsForReport(prefix, report);
-    baseDocs.forEach((item) => {
-      if (!item || item.isReportMeta) return;
-      const id = item.id || `${item.branch || ''}_${item.product || ''}_${item.weekId || item.month || ''}_${JSON.stringify(item)}`;
-      if (!map.has(id)) {
-        map.set(id, item);
-      }
-    });
+    baseDocs.forEach(processItem);
   }
 
   return Array.from(map.values());

@@ -396,6 +396,9 @@ export default function Home() {
       workplace: isExt ? activeExternalEntity : (primarySource.workplace || primarySource.department || ''),
       department: isExt ? activeExternalEntity : (primarySource.department || primarySource.workplace || ''),
       assignedBranch: effectiveBranch,
+      assignedReportKey: primarySource?.assignedReportKey || secondarySource?.assignedReportKey || profile?.assignedReportKey || user?.assignedReportKey || 'none',
+      reportAccessLevel: primarySource?.reportAccessLevel || secondarySource?.reportAccessLevel || profile?.reportAccessLevel || user?.reportAccessLevel || 'edit',
+      assignedReports: primarySource?.assignedReports || secondarySource?.assignedReports || (primarySource?.assignedReportKey && primarySource.assignedReportKey !== 'none' ? [primarySource.assignedReportKey] : []),
       permissions: resolvedPerms,
       notifications: resolvedNotifs,
       permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized || Object.keys(resolvedPerms || {}).length > 0),
@@ -495,7 +498,7 @@ export default function Home() {
     { id: 'tankers', name: 'شعبة متابعة الحوضيات', subtitle: 'مسؤول الشعبة: السيد محمد أحمد كاظم', badge: 'أسطول النقل', count: 'متابعة حركة الحوضيات', btnLabel: 'دخول للشعبة', icon: <Truck className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-rose-600 dark:text-rose-400', iconBg: 'bg-rose-500/20', link: '/departments/tankers', show: canAccessTankers },
     { id: 'private-transport', name: 'شعبة النقل الأهلي', subtitle: 'مسؤول الشعبة: السيد ياسر مهدي صادق', badge: 'النقل الخاص', count: 'الشركات والخطوط الأهلية', btnLabel: 'دخول للشعبة', icon: <Bus className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-yellow-600 dark:text-yellow-400', iconBg: 'bg-yellow-500/20', link: '/departments/private-transport', show: canAccessPrivateTrans },
     { id: 'central', name: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد', subtitle: 'مسؤول الشعبة: السيد حازم عامر جعفر', badge: '5 وحدات • 24 موقف رسمي', count: 'مقر وهيأة بغداد (4 أقسام مواقف)', btnLabel: 'دخول للشعبة', icon: <Target className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-fuchsia-600 dark:text-fuchsia-400', iconBg: 'bg-fuchsia-500/20', link: '/departments/central', show: canAccessCentral },
-    { id: 'western', name: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', subtitle: 'مسؤول الشعبة: السيد علي جبار سلمان', badge: 'وحدتان • 34 موقف رسمي', count: '5 فروع توزيعية (5 أقسام مواقف بما فيها HSE)', btnLabel: 'دخول للشعبة', icon: <Map className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-orange-600 dark:text-orange-400', iconBg: 'bg-orange-500/20', link: '/departments/western', show: canAccessWestern },
+    { id: 'western', name: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى', subtitle: 'مسؤول الشعبة: السيد علي جبار سلمان', badge: 'وحدتان • 23 موقف رسمي', count: '5 فروع توزيعية (4 تصنيفات مواقف شاملاً HSE)', btnLabel: 'دخول للشعبة', icon: <Map className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-orange-600 dark:text-orange-400', iconBg: 'bg-orange-500/20', link: '/departments/western', show: canAccessWestern },
     { id: 'middle-euphrates', name: 'شعبة متابعة فروع الفرات الأوسط', subtitle: 'مسؤول الشعبة: السيد محمد محسن هاشم', badge: 'وحدتان • 24 موقف رسمي', count: '4 فروع توزيعية (4 أقسام مواقف)', btnLabel: 'دخول للشعبة', icon: <Droplets className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-teal-600 dark:text-teal-400', iconBg: 'bg-teal-500/20', link: '/departments/middle-euphrates', show: canAccessMiddle },
     { id: 'southern', name: 'شعبة متابعة المنطقة الجنوبية وفرع واسط', subtitle: 'مسؤول الشعبة: السيد محمد رضى فاضل', badge: 'وحدتان • 24 موقف رسمي', count: '4 فروع توزيعية (4 أقسام مواقف)', btnLabel: 'دخول للشعبة', icon: <MapPin className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-emerald-600 dark:text-emerald-400', iconBg: 'bg-emerald-500/20', link: '/departments/southern', show: canAccessSouthern },
     { id: 'performance', name: 'وحدة الجودة وتقييم الأداء المؤسسي', subtitle: 'مسؤول الوحدة: بدون مسؤول', badge: 'وحدة رأسية • الجودة والتقييم', count: 'المؤشرات والتقارير الإحصائية', btnLabel: 'دخول للوحدة', icon: <TrendingUp className="w-8 h-8 sm:w-10 sm:h-10 shrink-0" />, iconColor: 'text-emerald-600 dark:text-emerald-400', iconBg: 'bg-emerald-500/20', link: '/departments/performance', show: canAccessPerformance },
@@ -815,8 +818,28 @@ export default function Home() {
     );
 
     let portalSubtitle = 'بوابة المواقف والمتابعة المخصصة';
-    if (isSingleCard && externalCards[0].id === 'inquiries') {
-      portalSubtitle = 'مكتب الاستعلامات والمتابعة';
+    if (isSingleCard) {
+      if (externalCards[0].id === 'inquiries') {
+        portalSubtitle = 'مكتب الاستعلامات والمتابعة';
+      } else if (externalCards[0].id === 'logistics_committees') {
+        portalSubtitle = 'متابعة اللجان التحقيقية والدائمية';
+      } else if (externalCards[0].id === 'reports_minister') {
+        portalSubtitle = 'تقارير مكتب السيد الوزير';
+      } else if (externalCards[0].id === 'reports_deputy') {
+        portalSubtitle = 'تقارير مكتب السيد وكيل الوزارة';
+      } else if (externalCards[0].id === 'logistics_generators') {
+        portalSubtitle = 'متابعة حصص المولدات السكنية';
+      } else if (externalCards[0].id === 'western_hse') {
+        portalSubtitle = 'متابعة تقييم الأداء الشهري للسلامة والبيئة (HSE)';
+      } else if (externalCards[0].id === 'fuel_reports') {
+        portalSubtitle = 'تقارير حركة المشتقات النفطية والوقود';
+      } else if (externalCards[0].id === 'tankers_system') {
+        portalSubtitle = 'نظام ومواقف حركة الحوضيات';
+      } else if (externalCards[0].id === 'private_transport') {
+        portalSubtitle = 'مواقف واعتماد النقل الأهلي';
+      } else if (externalCards[0].id.includes('position')) {
+        portalSubtitle = 'بوابة المواقف والمتابعة الميدانية';
+      }
     } else if (externalCards.every(c => c.id.includes('position'))) {
       portalSubtitle = 'بوابة المواقف والمتابعة الميدانية';
     }

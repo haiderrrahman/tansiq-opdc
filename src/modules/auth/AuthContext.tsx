@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
-import { STAFF_DATA } from '@/lib/staffData';
+import { STAFF_DATA, getOfficialStaffUsername, findOfficialExternalAccount } from '@/lib/staffData';
 import {
   findOfficialStaffMember,
   getDefaultPermissionsForStaff,
@@ -24,12 +24,35 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     let active = true;
     let profileListenerUnsub: (() => void) | null = null;
 
-    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+    const unsub = onAuthStateChanged(auth, async (rawFirebaseUser) => {
       if (!active) return;
       if (profileListenerUnsub) {
         profileListenerUnsub();
         profileListenerUnsub = null;
       }
+
+      let customOverride: any = null;
+      if (typeof window !== 'undefined') {
+        try {
+          const rawOverride = localStorage.getItem('opdc_custom_auth_override');
+          if (rawOverride) customOverride = JSON.parse(rawOverride);
+        } catch (_) {}
+      }
+
+      let firebaseUser: any = rawFirebaseUser;
+      if ((!rawFirebaseUser || rawFirebaseUser.isAnonymous) && customOverride?.username) {
+        const overrideUsername = String(customOverride.username).trim().toLowerCase();
+        const overrideUid = String(customOverride.uid || customOverride.id || overrideUsername).trim();
+        firebaseUser = {
+          uid: overrideUid,
+          email: customOverride.email || `${overrideUsername}@opdc.local`,
+          displayName: customOverride.name || overrideUsername,
+          isAnonymous: false,
+          getIdToken: (forceRefresh?: boolean) =>
+            rawFirebaseUser ? rawFirebaseUser.getIdToken(forceRefresh) : Promise.resolve(''),
+        };
+      }
+
       if (!firebaseUser) {
         setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized'); return;
       }
@@ -317,48 +340,65 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           }
         } catch (_) {}
 
-        // Fallback 2: Check official STAFF_DATA if not in Firestore yet
+        // Fallback 2: Check official STAFF_DATA or OFFICIAL_EXTERNAL_ACCOUNTS if not in Firestore yet
         if (!data && cleanUsername) {
-          const official = findOfficialStaffMember({ username: cleanUsername, name: firebaseUser.displayName });
-          if (official) {
+          const matchedExt = findOfficialExternalAccount({ username: cleanUsername, uid: firebaseUser.uid, email: firebaseUser.email });
+          if (matchedExt) {
             data = {
+              ...matchedExt,
               uid: firebaseUser.uid,
-              name: official.name,
-              username: official.id,
-              officialId: official.id,
-              department: official.department,
-              unit: official.unit || '',
-              jobTitle: official.jobTitle,
-              position: official.position || '',
-              education: official.education || '',
-              role: official.role || 'employee',
-              permissions: getDefaultPermissionsForStaff(official),
-              accountType: 'internal',
-              isActive: official.isActive !== false,
+              username: matchedExt.username,
               email: firebaseUser.email,
-              createdAt: new Date().toISOString()
+              accountType: 'external',
+              isExternalEntity: true,
             };
-            try {
-              await setDoc(doc(db, 'users_login', firebaseUser.uid), data, { merge: true });
-            } catch {}
+          } else {
+            const official = findOfficialStaffMember({ username: cleanUsername, name: firebaseUser.displayName });
+            if (official) {
+              const loginUsername = getOfficialStaffUsername(official);
+              data = {
+                uid: firebaseUser.uid,
+                name: official.name,
+                username: loginUsername,
+                officialId: official.id,
+                department: official.department,
+                unit: official.unit || '',
+                jobTitle: official.jobTitle,
+                position: official.position || '',
+                education: official.education || '',
+                role: official.role || 'employee',
+                permissions: getDefaultPermissionsForStaff(official),
+                accountType: 'internal',
+                isActive: official.isActive !== false,
+                email: firebaseUser.email,
+                createdAt: new Date().toISOString()
+              };
+              try {
+                await setDoc(doc(db, 'users_login', firebaseUser.uid), data, { merge: true });
+              } catch {}
+            }
           }
         }
 
-        // Fallback 3: Standard active profile if user authenticated successfully
+        // Fallback 3: Standard active profile if user authenticated successfully (preserving cached profile if available)
         if (!data) {
-          data = {
-            uid: firebaseUser.uid,
-            name: firebaseUser.displayName || cleanUsername || 'موظف',
-            username: cleanUsername,
-            email: firebaseUser.email,
-            role: 'employee',
-            permissions: {},
-            accountType: 'internal',
-            isActive: true
-          };
-          try {
-            await setDoc(doc(db, 'users_login', firebaseUser.uid), data, { merge: true });
-          } catch {}
+          if (hasImmediateCache && cachedRaw) {
+            try {
+              data = JSON.parse(cachedRaw);
+            } catch {}
+          }
+          if (!data) {
+            data = {
+              uid: firebaseUser.uid,
+              name: firebaseUser.displayName || cleanUsername || 'موظف',
+              username: cleanUsername,
+              email: firebaseUser.email,
+              role: 'employee',
+              permissions: {},
+              accountType: 'internal',
+              isActive: true
+            };
+          }
         }
 
         // Grant Ohood explicit staff management permissions unless customized otherwise

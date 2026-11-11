@@ -11,6 +11,14 @@ import {
   Briefcase, Users, BookOpen, ClipboardList, ShieldCheck, ExternalLink, Lightbulb
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import {
+  hasTheatricalShownOnce,
+  markTheatricalShownOnce,
+  markNotifAsRead,
+  isNotifRead,
+  isUserNotificationEnabled,
+  NOTIF_STATE_EVENT,
+} from '@/lib/notificationReadState';
 
 interface ProfileAlertItem {
   id: string;
@@ -113,64 +121,65 @@ const CATEGORY_MAP: Record<string, { label: string; icon: any; color: string; ba
   }
 };
 
+const PROFILE_TYPE_NOTIF_KEYS: Record<string, string[]> = {
+  instructions_circulars: ['instructions_circulars', 'admin_instructions', 'director_instructions', 'logistics_instructions_circulars', 'southern_instructions_circulars', 'middle_euphrates_instructions_circulars', 'central_instructions_circulars', 'western_instructions_circulars', 'tankers_instructions_circulars', 'private_transport_instructions_circulars', 'performance_instructions_circulars'],
+  forms: ['forms', 'admin_forms', 'director_forms', 'logistics_forms', 'southern_forms', 'middle_euphrates_forms', 'central_forms', 'western_forms', 'tankers_forms', 'private_transport_forms', 'performance_forms'],
+  committees: ['committees', 'committees_alert', 'u_investigative_committees', 'performance_committees'],
+  courses: ['performance_courses', 'courses', 'performance_spss'],
+  bonuses_title: ['performance_bonuses', 'bonuses_title', 'performance_spss'],
+  missions: ['fp_missions', 'u_fingerprint', 'missions', 'admin_and_it'],
+  leaves: ['fp_leaves', 'u_fingerprint', 'leaves', 'morning_status'],
+  time_offs: ['fp_time_offs', 'u_fingerprint', 'time_offs'],
+  attendance: ['fp_attendance', 'u_fingerprint', 'attendance', 'morning_status'],
+  overtime: ['fp_overtime', 'u_fingerprint', 'overtime'],
+  work_duties: ['fp_work_duties', 'u_fingerprint', 'work_duties'],
+  absences: ['fp_absences', 'u_fingerprint', 'absences', 'morning_status'],
+  sick_leaves: ['fp_sick_leaves', 'u_fingerprint', 'sick_leaves', 'morning_status'],
+  suggestions: ['suggestions', 'performance_spss'],
+};
+
 export default function TheatricalProfileAlert() {
   const { user, profile } = useAuth() as any;
   const router = useRouter();
   const [activeAlert, setActiveAlert] = useState<ProfileAlertItem | null>(null);
-  // auto_mark_alert_seen: تسجيل دائم فور أول ظهور حتى لو لم يضغط الموظف
-  useEffect(() => {
-    if (activeAlert?.id && typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('theatrical_alert_auto_' + activeAlert.id, 'true');
-        localStorage.setItem('theatrical_attendance_dismissed_permanent', 'true');
-      } catch (e) {}
-    }
-  }, [activeAlert?.id]);
-  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
-  const [seenKeys, setSeenKeys] = useState<Set<string>>(new Set());
+  const effectiveUser = profile || user || {};
 
   const currentUid = user?.uid || '';
   const currentName = (profile?.name || user?.displayName || user?.name || '').trim();
   const currentEmail = (user?.email || '').toLowerCase().trim();
 
-  // Load dismissed alert IDs from localStorage to prevent spamming within the same session
+  // إغلاق الإشعار المسرحي فوراً إذا تمت قراءته من زر الإشعارات
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem('opdc_theatrical_profile_dismissed');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) {
-            setDismissedIds(parsed);
-          }
-        }
-      } catch (e) {
-        console.warn('Error loading dismissed profile alerts:', e);
+    const handleStateSync = () => {
+      if (activeAlert?.id && isNotifRead(activeAlert.id)) {
+        setActiveAlert(null);
       }
-    }
-  }, []);
+    };
+    window.addEventListener(NOTIF_STATE_EVENT, handleStateSync);
+    return () => window.removeEventListener(NOTIF_STATE_EVENT, handleStateSync);
+  }, [activeAlert?.id]);
+
+  const isTypeNotificationAllowed = React.useCallback((typeKey: string) => {
+    const keys = PROFILE_TYPE_NOTIF_KEYS[typeKey] || [typeKey];
+    return isUserNotificationEnabled(effectiveUser, keys);
+  }, [effectiveUser]);
 
   const triggerAlert = React.useCallback((item: ProfileAlertItem) => {
-    if (dismissedIds.includes(item.id) || seenKeys.has(item.id)) return;
-    
+    if (hasTheatricalShownOnce(item.id) || isNotifRead(item.id)) return;
+    if (!isTypeNotificationAllowed(item.type)) return;
+
+    markTheatricalShownOnce(item.id);
     setActiveAlert(item);
-    setSeenKeys(prev => new Set(prev).add(item.id));
     try {
       soundEffects.playTheatricalChime();
     } catch (e) {
       console.warn("Sound chime warning:", e);
     }
-  }, [dismissedIds, seenKeys]);
+  }, [isTypeNotificationAllowed]);
 
   const handleDismiss = () => {
     if (!activeAlert) return;
-    const newDismissed = [...dismissedIds, activeAlert.id];
-    setDismissedIds(newDismissed);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('opdc_theatrical_profile_dismissed', JSON.stringify(newDismissed));
-      } catch {}
-    }
+    markNotifAsRead(activeAlert.id);
     setActiveAlert(null);
   };
 
@@ -208,8 +217,7 @@ export default function TheatricalProfileAlert() {
 
         if (isSelfCreated) continue;
 
-        // Check if dismissed
-        if (dismissedIds.includes(doc.id)) continue;
+        if (hasTheatricalShownOnce(doc.id) || isNotifRead(doc.id)) continue;
 
         triggerAlert({
           id: doc.id,
@@ -225,7 +233,7 @@ export default function TheatricalProfileAlert() {
     }, (err) => console.warn('Employee records alert watcher:', err));
 
     return () => unsub();
-  }, [user, currentUid, currentName, currentEmail, dismissedIds, triggerAlert]);
+  }, [user, currentUid, currentName, currentEmail, triggerAlert]);
 
   // 2. Listen to central employee records (announcements, circulars, courses, bonuses)
   useEffect(() => {
@@ -253,7 +261,7 @@ export default function TheatricalProfileAlert() {
 
         if (isSelfCreated) continue;
 
-        if (dismissedIds.includes(doc.id)) continue;
+        if (hasTheatricalShownOnce(doc.id) || isNotifRead(doc.id)) continue;
 
         triggerAlert({
           id: doc.id,
@@ -269,7 +277,7 @@ export default function TheatricalProfileAlert() {
     }, (err) => console.warn('Central employee records alert watcher:', err));
 
     return () => unsub();
-  }, [user, currentUid, currentName, currentEmail, dismissedIds, triggerAlert]);
+  }, [user, currentUid, currentName, currentEmail, triggerAlert]);
 
   // 3. Listen to department staff committees assignments
   useEffect(() => {
@@ -293,7 +301,7 @@ export default function TheatricalProfileAlert() {
           ));
 
         if (!matchesUser) continue;
-        if (dismissedIds.includes(doc.id)) continue;
+        if (hasTheatricalShownOnce(doc.id) || isNotifRead(doc.id)) continue;
 
         triggerAlert({
           id: doc.id,
@@ -309,7 +317,7 @@ export default function TheatricalProfileAlert() {
     }, (err) => console.warn('Staff committees alert watcher:', err));
 
     return () => unsub();
-  }, [user, currentUid, currentName, dismissedIds, triggerAlert]);
+  }, [user, currentUid, currentName, triggerAlert]);
 
   if (!activeAlert) return null;
 
@@ -409,9 +417,10 @@ export default function TheatricalProfileAlert() {
           <button
             type="button"
             onClick={handleDismiss}
-            className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs sm:text-sm transition-all active:scale-95 border border-slate-700/50"
+            className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 border border-emerald-500/50 shadow-lg shadow-emerald-600/20 cursor-pointer"
           >
-            تم الاطلاع والاعتزاز
+            <CheckCircle2 className="w-4 h-4" />
+            <span>تم قراءتها</span>
           </button>
 
           <button

@@ -9,15 +9,38 @@ import { Mail, Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, Che
 import { useRouter } from 'next/navigation';
 import { normalizeDepartmentName, isSameDepartment, getDepartmentPageRoute, isExecutiveMarginRole, getEntityNoun } from '@/lib/departments';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
+import {
+    hasTheatricalShownOnce,
+    markTheatricalShownOnce,
+    markNotifAsRead,
+    isNotifRead,
+    isUserNotificationEnabled,
+    NOTIF_STATE_EVENT,
+} from '@/lib/notificationReadState';
+
+function getDeptMailNotifKeys(deptName: string): string[] {
+    const d = (deptName || '').trim();
+    const keys = ['admin_incoming_mail', 'admin_archive', 'incoming_mail'];
+    if (d.includes('لوجست') || d.includes('لجان')) keys.push('logistics_archive', 'archive', 'logistics_follow_up', 'logistics_incoming_mail');
+    if (d.includes('الإدارة') || d.includes('الحاسبة')) keys.push('admin_archive', 'u_incoming', 'admin_and_it', 'u_archive');
+    if (d.includes('المركزية') || d.includes('بغداد')) keys.push('central_archive', 'central_follow_up', 'central_incoming_mail');
+    if (d.includes('الغربية') || d.includes('كركوك') || d.includes('ديالى')) keys.push('western_archive', 'western_follow_up', 'western_incoming_mail');
+    if (d.includes('الفرات') || d.includes('الأوسط')) keys.push('middle_euphrates_archive', 'middle_euphrates_follow_up', 'middle_euphrates_incoming_mail');
+    if (d.includes('الجنوبية') || d.includes('واسط') || d.includes('البصرة')) keys.push('southern_archive', 'southern_follow_up', 'southern_incoming_mail');
+    if (d.includes('الأهلي') || d.includes('النقل')) keys.push('private_transport_archive', 'private_transport_incoming_mail', 'private_transport');
+    if (d.includes('الحوضيات')) keys.push('tankers_archive', 'tankers_incoming_mail', 'tankers_follow_up', 'u_tankers_archive');
+    if (d.includes('تقييم') || d.includes('الأداء')) keys.push('performance_archive', 'performance_spss');
+    if (d.includes('مكتب') || d.includes('المدير')) keys.push('director_incoming_mail', 'manager_mail', 'department_followup');
+    return keys;
+}
 
 export default function TheatricalMailAlert() {
     const { user, profile } = useAuth() as any;
     const router = useRouter();
     const [activeAlertMail, setActiveAlertMail] = useState<any | null>(null);
-    const [dismissedMailIds, setDismissedMailIds] = useState<string[]>([]);
     const [showAttachmentPreview, setShowAttachmentPreview] = useState(false);
 
-    // التحقق من الحساب والأدوار (المبرمج ومدير القسم والوكلاء حصراً للتهميش)
+    const effectiveUser = profile || user || {};
     const currentRole = profile?.role || user?.role || '';
     const currentName = profile?.name || user?.displayName || '';
     const currentUid = user?.uid;
@@ -26,16 +49,16 @@ export default function TheatricalMailAlert() {
     const isDirectorOrDeputy = isExecutiveMarginRole(currentRole);
     const isBranchManager = ['branch_manager', 'deputy_branch_manager', 'مسؤول شعبة', 'مسؤول الشعبة', 'وكيل مسؤول شعبة', 'وكيل شعبة'].includes(currentRole);
 
+    // إذا تم تحديد الإشعار كمقروء من زر الإشعارات، يُغلق التنبيه المسرحي فوراً
     useEffect(() => {
-        if (typeof window !== 'undefined') {
-            const stored = sessionStorage.getItem('opdc_theatrical_dismissed');
-            if (stored) {
-                try {
-                    setDismissedMailIds(JSON.parse(stored));
-                } catch {}
+        const handleStateSync = () => {
+            if (activeAlertMail?.id && isNotifRead(activeAlertMail.id)) {
+                setActiveAlertMail(null);
             }
-        }
-    }, []);
+        };
+        window.addEventListener(NOTIF_STATE_EVENT, handleStateSync);
+        return () => window.removeEventListener(NOTIF_STATE_EVENT, handleStateSync);
+    }, [activeAlertMail?.id]);
 
     useEffect(() => {
         if (!user) return;
@@ -44,10 +67,10 @@ export default function TheatricalMailAlert() {
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const allMail = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
 
-            // البحث عن بريد يستوجب إشعاراً مسرحياً للمستخدم الحالي
+            // البحث عن بريد يستوجب إشعاراً مسرحياً للمستخدم الحالي (بشرط تفعيل الإشعار بالصلاحيات وظهوره لمرة واحدة فقط)
             for (const m of allMail as any[]) {
-                // إذا تم تأجيله في هذه الجلسة مسبقاً نتخطاه
-                if (dismissedMailIds.includes(m.id)) continue;
+                // إذا ظهر سابقاً لمرة واحدة أو تمت قراءته نتخطاه نهائياً
+                if (hasTheatricalShownOnce(m.id) || isNotifRead(m.id)) continue;
 
                 // ── المرحلة 1: بريد وارد جديد بوحدة الوارد بانتظار تهميش مدير القسم ──
                 const isAwaitingDeptMargin = 
@@ -56,7 +79,7 @@ export default function TheatricalMailAlert() {
                     (m.type === 'وارد' && !m.directorMargin && !m.stage);
 
                 if (isAwaitingDeptMargin) {
-                    if (isDirectorOrDeputy) {
+                    if (isDirectorOrDeputy && isUserNotificationEnabled(effectiveUser, ['manager_mail', 'department_followup', 'director_incoming_mail', 'dept_margin'])) {
                         triggerAlert(m, 'director');
                         return;
                     }
@@ -69,7 +92,7 @@ export default function TheatricalMailAlert() {
                     !m.managerSignature;
 
                 if (isAwaitingDirectorSignature) {
-                    if (isDirectorOrDeputy) {
+                    if (isDirectorOrDeputy && isUserNotificationEnabled(effectiveUser, ['manager_mail', 'department_followup', 'director_outgoing_mail', 'director_incoming_mail'])) {
                         triggerAlert(m, 'director_outgoing_sign');
                         return;
                     }
@@ -82,7 +105,7 @@ export default function TheatricalMailAlert() {
                     isBranchManager && currentDept && 
                     isSameDepartment(m.sourceDepartment, currentDept);
 
-                if (isEmployeeDraftForSupervisor) {
+                if (isEmployeeDraftForSupervisor && isUserNotificationEnabled(effectiveUser, getDeptMailNotifKeys(currentDept))) {
                     triggerAlert(m, 'branch_employee_draft');
                     return;
                 }
@@ -92,7 +115,7 @@ export default function TheatricalMailAlert() {
                     (m.stage === 'ready_for_outgoing_issuance' || (m.isApprovedByManager && !m.isIssued)) &&
                     (currentDept === 'الإدارة والحاسبة' || ['admin', 'programmer', 'manager'].includes(currentRole));
 
-                if (isReadyForAdminIssuance) {
+                if (isReadyForAdminIssuance && isUserNotificationEnabled(effectiveUser, ['u_outgoing', 'admin_archive', 'admin_and_it', 'u_incoming'])) {
                     triggerAlert(m, 'admin_outgoing_issuance');
                     return;
                 }
@@ -107,7 +130,15 @@ export default function TheatricalMailAlert() {
 
                 const myReadReceipt = Array.isArray(m.readReceipts) && m.readReceipts.some((r: any) => r.userId === currentUid);
 
-                if (isAssignedToMe && !myReadReceipt && m.stage !== 'completed') {
+                if (
+                    isAssignedToMe &&
+                    !myReadReceipt &&
+                    m.stage !== 'completed' &&
+                    isUserNotificationEnabled(effectiveUser, [
+                        'employee_forwarded_mail', 'staff_mail', 'mail_tracking', 'my_mail', 'admin_archive', 'archive',
+                        ...getDeptMailNotifKeys(currentDept)
+                    ])
+                ) {
                     triggerAlert(m, 'employee');
                     return;
                 }
@@ -121,7 +152,7 @@ export default function TheatricalMailAlert() {
 
                     const isForMyStaff = m.targetEmployeeDepartment && isSameDepartment(m.targetEmployeeDepartment, currentDept) && !m.supervisorSeen;
 
-                    if (isForMyDept || isForMyStaff) {
+                    if ((isForMyDept || isForMyStaff) && isUserNotificationEnabled(effectiveUser, getDeptMailNotifKeys(currentDept))) {
                         triggerAlert(m, isForMyStaff ? 'supervisor_staff_mail' : 'branch');
                         return;
                     }
@@ -134,7 +165,7 @@ export default function TheatricalMailAlert() {
                     currentName?.includes('خنساء') || 
                     ['admin', 'programmer'].includes(currentRole);
 
-                if (isArchiveStaff && (m.hasArchiveCopy || m.hasOutgoingArchiveCopy)) {
+                if (isArchiveStaff && (m.hasArchiveCopy || m.hasOutgoingArchiveCopy) && isUserNotificationEnabled(effectiveUser, ['u_archive', 'admin_archive', 'archive'])) {
                     const isUnseenArchiveCopy = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => 
                         f.unit === 'وحدة الأرشفة' && !f.readAt
                     );
@@ -147,31 +178,20 @@ export default function TheatricalMailAlert() {
         });
 
         return () => unsubscribe();
-    }, [user, currentUid, currentName, currentRole, currentDept, dismissedMailIds, isDirectorOrDeputy, isBranchManager, profile]);
+    }, [user, currentUid, currentName, currentRole, currentDept, isDirectorOrDeputy, isBranchManager, profile, effectiveUser]);
 
     const triggerAlert = (mailItem: any, alertType: string) => {
+        markTheatricalShownOnce(mailItem.id);
         setActiveAlertMail({ ...mailItem, _alertType: alertType });
         soundEffects.playTheatricalChime();
     };
 
-    const handleDismiss = () => {
-        if (!activeAlertMail) return;
-        const newDismissed = [...dismissedMailIds, activeAlertMail.id];
-        setDismissedMailIds(newDismissed);
-        if (typeof window !== 'undefined') {
-            sessionStorage.setItem('opdc_theatrical_dismissed', JSON.stringify(newDismissed));
-        }
-        setActiveAlertMail(null);
-    };
-
-    const handleOpenAndMarkRead = async () => {
-        if (!activeAlertMail) return;
-        const mailId = activeAlertMail.id;
-        const mailType = activeAlertMail._alertType;
-
+    const persistMailReadToFirestore = async (mailItem: any) => {
+        if (!mailItem?.id) return;
+        const mailId = mailItem.id;
+        const mailType = mailItem._alertType;
         try {
-            // تسجيل ختم القراءة في Firestore
-            const receipts = Array.isArray(activeAlertMail.readReceipts) ? [...activeAlertMail.readReceipts] : [];
+            const receipts = Array.isArray(mailItem.readReceipts) ? [...mailItem.readReceipts] : [];
             if (!receipts.some((r: any) => r.userId === currentUid)) {
                 receipts.push({
                     userId: currentUid || 'unknown',
@@ -182,8 +202,7 @@ export default function TheatricalMailAlert() {
                 });
             }
 
-            // تحديث قراءة الشعبة إذا كان مسؤول شعبة
-            let updatedForwards = Array.isArray(activeAlertMail.forwardedTo) ? [...activeAlertMail.forwardedTo] : [];
+            let updatedForwards = Array.isArray(mailItem.forwardedTo) ? [...mailItem.forwardedTo] : [];
             if (mailType === 'branch' && currentDept) {
                 updatedForwards = updatedForwards.map(f => {
                     const d = typeof f === 'string' ? f : f.department;
@@ -202,8 +221,27 @@ export default function TheatricalMailAlert() {
         } catch (e) {
             console.error("Failed to update read status:", e);
         }
+    };
 
-        handleDismiss();
+    const handleMarkReadOnly = async () => {
+        if (!activeAlertMail) return;
+        const target = activeAlertMail;
+        markNotifAsRead(target.id);
+        setActiveAlertMail(null);
+        await persistMailReadToFirestore(target);
+    };
+
+    const handleDismiss = () => {
+        handleMarkReadOnly();
+    };
+
+    const handleOpenAndMarkRead = async () => {
+        if (!activeAlertMail) return;
+        const target = activeAlertMail;
+        const mailType = target._alertType;
+        markNotifAsRead(target.id);
+        setActiveAlertMail(null);
+        await persistMailReadToFirestore(target);
 
         // التوجيه إلى الشاشة المناسبة
         if (mailType === 'employee') {
@@ -379,10 +417,11 @@ export default function TheatricalMailAlert() {
                     </button>
 
                     <button
-                        onClick={handleDismiss}
-                        className="w-full sm:w-auto py-3.5 px-6 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm border border-slate-700 hover:border-slate-600 transition-colors"
+                        onClick={handleMarkReadOnly}
+                        className="w-full sm:w-auto py-3.5 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm border border-emerald-500/40 shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
                     >
-                        تأجيل الإشعار
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>تم قراءتها</span>
                     </button>
                 </div>
             </div>

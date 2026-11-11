@@ -727,7 +727,7 @@ export function getDefaultPermissionsForStaff(staffOrUser: any): Record<string, 
  * - تحترم الصلاحيات المخصصة المحفوظة من قبل المبرمج (`permissionsCustomized === true`)
  * - تزيل الصلاحيات المتضخمة التي أضيفت خطأً للموظفين العاديين ومسؤولي الوحدات وتستبدلها بصلاحياتهم الفعلية
  */
-export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: StaffMember): Record<string, 'view' | 'edit'> {
+export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: StaffMember): Record<string, 'view' | 'edit' | 'delete'> {
   if (!userDoc) return {};
   const official = officialArg || findOfficialStaffMember(userDoc);
 
@@ -735,11 +735,13 @@ export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: Staf
     return {};
   }
 
-  const rawPerms: Record<string, 'view' | 'edit'> = {};
-  if (userDoc.permissions && typeof userDoc.permissions === 'object') {
+  const rawPerms: Record<string, 'view' | 'edit' | 'delete'> = {};
+  if (userDoc.permissions && typeof userDoc.permissions === 'object' && !Array.isArray(userDoc.permissions)) {
     Object.entries(userDoc.permissions).forEach(([k, v]) => {
-      if (v === 'view' || v === 'edit') {
+      if (v === 'view' || v === 'edit' || v === 'delete') {
         rawPerms[k] = v;
+      } else if (v === true || v === 'true') {
+        rawPerms[k] = 'edit';
       }
     });
   }
@@ -780,12 +782,13 @@ export function sanitizeUserRoleAndPermissions<T extends Record<string, any>>(us
     const rawRole = String(userDoc.role || '').trim().toLowerCase();
     const isProg = isProgrammerRole(userDoc);
     const cleanRole = isProg ? 'admin' : (rawRole === 'admin' || rawRole === 'programmer' ? 'employee' : (rawRole || 'employee'));
+    const safePerms = (userDoc.permissions && typeof userDoc.permissions === 'object' && !Array.isArray(userDoc.permissions)) ? userDoc.permissions : {};
     return {
       ...userDoc,
       role: cleanRole,
       accountType: 'external',
       isExternalEntity: true,
-      permissions: (userDoc.permissions && typeof userDoc.permissions === 'object') ? userDoc.permissions : {},
+      permissions: safePerms,
       notifications: (userDoc.notifications && typeof userDoc.notifications === 'object') ? userDoc.notifications : {},
       permissionsCustomized: true,
       preservePermissions: true,
@@ -793,11 +796,10 @@ export function sanitizeUserRoleAndPermissions<T extends Record<string, any>>(us
   }
 
   // الحفاظ المطلق على الصلاحيات والإشعارات المخصصة التي حددها المبرمج لأي حساب
-  const hasExistingPerms = Boolean(
-    userDoc.permissions && 
-    typeof userDoc.permissions === 'object' && 
-    Object.keys(userDoc.permissions).length > 0
-  );
+  const official = officialArg || findOfficialStaffMember(userDoc);
+  const rawPerms = (userDoc.permissions && typeof userDoc.permissions === 'object' && !Array.isArray(userDoc.permissions)) ? userDoc.permissions : null;
+  const hasExistingPerms = Boolean(rawPerms && Object.keys(rawPerms).length > 0);
+
   if (userDoc.permissionsCustomized === true || userDoc.preservePermissions === true || hasExistingPerms) {
     const rawRole = String(userDoc.role || '').trim().toLowerCase();
     const isProg = isProgrammerRole(userDoc);
@@ -805,14 +807,13 @@ export function sanitizeUserRoleAndPermissions<T extends Record<string, any>>(us
     return {
       ...userDoc,
       role: cleanRole,
-      permissions: (userDoc.permissions && typeof userDoc.permissions === 'object') ? userDoc.permissions : {},
+      permissions: rawPerms || (official ? getDefaultPermissionsForStaff(official) : {}),
       notifications: (userDoc.notifications && typeof userDoc.notifications === 'object') ? userDoc.notifications : {},
       permissionsCustomized: true,
       preservePermissions: true,
     };
   }
 
-  const official = officialArg || findOfficialStaffMember(userDoc);
   const isProg = isProgrammerRole(userDoc);
 
   const VALID_NON_ADMIN_ROLES = [

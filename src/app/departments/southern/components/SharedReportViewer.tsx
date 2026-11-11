@@ -439,6 +439,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     effectivePerms[`${collectionPrefix}_follow_up`] === 'edit' ||
     effectivePerms['southern_positions'] === 'edit' ||
     effectivePerms['middle_euphrates_positions'] === 'edit' ||
+    effectivePerms['middle_euphrates_admin'] === 'edit' ||
+    effectivePerms['middle_euphrates_products'] === 'edit' ||
+    effectivePerms['u_tech_middle'] === 'edit' ||
     effectivePerms['central_positions'] === 'edit' ||
     effectivePerms['western_positions'] === 'edit' ||
     effectivePerms['western_stations'] === 'edit' ||

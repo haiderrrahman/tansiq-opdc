@@ -105,6 +105,13 @@ class SoundEffectsManager {
     }
 
     /**
+     * نغمة إشعار وارد (Notification Chime)
+     */
+    playNotificationChime() {
+        this.playTheatricalChime();
+    }
+
+    /**
      * الاسم البديل لنغمة النجاح
      */
     playSuccess() {

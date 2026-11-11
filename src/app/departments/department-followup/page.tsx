@@ -278,14 +278,14 @@ function DepartmentFollowupContent() {
                     />
                   )}
 
-                  {/* 4. الموقف الكلي للشعب والتقارير */}
+                  {/* 4. الموقف الشهري الكلي للشعب الأربعة والتقارير */}
                   {canView('national_center_reports') && (
                     <DirectorCard 
                       href="/departments/fuel-reports"
                       icon={<Globe className="w-10 h-10 sm:w-12 sm:h-12 text-blue-400" />}
-                      title="الموقف الكلي للشعب والتقارير"
-                      desc="تقارير السيد الوزير والسيد الوكيل، والمواقف الوقودية، والمستودعات والمحطات، والتحليل الذكي"
-                      btnLabel="عرض الموقف الكلي"
+                      title="الموقف الشهري الكلي للشعب الأربعة"
+                      desc="الموقف الشهري الشامل الموحد لشعب الفرات الأوسط، الجنوبية، المركزية، والغربية، والمواقف الوقودية والمحطات"
+                      btnLabel="عرض الموقف الشهري الكلي"
                       bg="bg-blue-500/15"
                       borderC="border-blue-500/40 hover:border-blue-400"
                       btnColor="bg-blue-500 text-white shadow-blue-500/30"

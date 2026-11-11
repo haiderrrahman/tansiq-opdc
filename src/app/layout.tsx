@@ -1,17 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans_Arabic } from "next/font/google";
 import { AuthProvider } from "@/modules/auth/AuthContext";
 import PwaInstaller from "@/components/PwaInstaller";
 import ClientRuntimeGuard from "@/components/ClientRuntimeGuard";
 import { UIProvider } from "@/components/UIProvider";
 import "./globals.css";
 
-const ibmPlexArabic = IBM_Plex_Sans_Arabic({
-  subsets: ["arabic"],
-  weight: ["300", "400", "500", "600", "700"],
-  display: "swap",
+const ibmPlexArabic = {
   variable: "--font-ibm-plex-arabic",
-});
+};
 
 export const viewport: Viewport = {
   width: "device-width",

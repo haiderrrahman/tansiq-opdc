@@ -10,7 +10,7 @@ import {
 import { 
   BRANCH_REPORTS, DIVISION_PROVINCES, getReportsByCategory, isUserAllowedReport,
   getCandidateCollectionNames, matchesReportPeriod, extractRowMonth, extractRowWeek,
-  isMatchingBranch, type BranchReportConfig 
+  isMatchingBranch, MIDDLE_TECH_UNIT_REPORT_KEYS, type BranchReportConfig 
 } from '@/lib/branchReports';
 import { isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
 import { isCommitteeInDivision } from '@/lib/departments';
@@ -94,10 +94,9 @@ export default function BranchPositionsTab({
   const productsReportsCount = useMemo(() => getReportsByCategory('products', tabPrefix).length, [tabPrefix]);
   const factoriesReportsCount = useMemo(() => getReportsByCategory('factories', tabPrefix).length, [tabPrefix]);
   const stationsReportsCount = useMemo(() => getReportsByCategory('stations', tabPrefix).length, [tabPrefix]);
-  const hseReportsCount = useMemo(() => getReportsByCategory('hse', tabPrefix).length, [tabPrefix]);
   const totalReportsCount = isCentral
     ? (adminReportsCount + productsReportsCount + factoriesReportsCount)
-    : (adminReportsCount + productsReportsCount + factoriesReportsCount + stationsReportsCount + (isWestern ? hseReportsCount : 0));
+    : (adminReportsCount + productsReportsCount + factoriesReportsCount + stationsReportsCount);
 
   // فحص ما إذا كان المستخدم مقيداً بمواقف مخصصة
   const isRestricted = useMemo(() => {
@@ -117,18 +116,24 @@ export default function BranchPositionsTab({
   const userProductsCount = useMemo(() => getReportsByCategory('products', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'products')).length, [dbUser, tabPrefix]);
   const userFactoriesCount = useMemo(() => getReportsByCategory('factories', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'factories')).length, [dbUser, tabPrefix]);
   const userStationsCount = useMemo(() => getReportsByCategory('stations', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'stations')).length, [dbUser, tabPrefix]);
-  const userHseCount = useMemo(() => getReportsByCategory('hse', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'hse')).length, [dbUser, tabPrefix]);
   const userTotalCount = isCentral
     ? (userAdminCount + userProductsCount + userFactoriesCount)
-    : (userAdminCount + userProductsCount + userFactoriesCount + userStationsCount + (isWestern ? userHseCount : 0));
+    : (userAdminCount + userProductsCount + userFactoriesCount + userStationsCount);
 
   // المواقف المعنية بهذه الشعبة
   const applicableReports = useMemo(() => {
+    const movedMiddleSet = new Set<string>(MIDDLE_TECH_UNIT_REPORT_KEYS);
     return BRANCH_REPORTS.filter((report) => {
       if (report.allowedDivisions && !report.allowedDivisions.includes(normalizedPrefix as any)) {
         return false;
       }
-      if (normalizedPrefix === 'central' && (report.category === 'stations' || report.category === 'electricity' || report.category === 'hse')) {
+      if (report.category === 'tech_middle' || report.category === 'depots' || report.category === 'electricity') {
+        return false;
+      }
+      if (normalizedPrefix === 'middle' && movedMiddleSet.has(report.key)) {
+        return false;
+      }
+      if (normalizedPrefix === 'central' && report.category === 'stations') {
         return false;
       }
       return true;
@@ -268,7 +273,6 @@ export default function BranchPositionsTab({
       products: { total: 0, completed: 0, pct: 0 },
       factories: { total: 0, completed: 0, pct: 0 },
       stations: { total: 0, completed: 0, pct: 0 },
-      hse: { total: 0, completed: 0, pct: 0 },
     };
 
     let totalApplicable = 0;
@@ -313,6 +317,8 @@ export default function BranchPositionsTab({
       let isComplete = false;
       if (report.key === 'committees_monthly') {
         isComplete = rows.length > 0;
+      } else if (report.key === 'hse_monthly_performance_report') {
+        isComplete = periodRows.length > 0 || evaluationMeta.month === '2026-10';
       } else if (isRestricted && cleanUserBranch) {
         isComplete = periodRows.some(r => isMatchingBranch(r.branch, cleanUserBranch));
       } else if (provinces.length <= 1) {
@@ -349,7 +355,7 @@ export default function BranchPositionsTab({
       id: 'admin',
       permKey: `${tabPrefix}_admin`,
       title: 'الإدارة والأمن',
-      desc: 'اللجان، الجولات، المشاريع، الكوادر، والعمليات الإدارية',
+      desc: 'اللجان، الجولات، المشاريع، الكوادر، السلامة والبيئة HSE، والعمليات الإدارية والأمنية',
       reportsCount: isRestricted ? userAdminCount : adminReportsCount,
       completedCount: complianceData.catStats['admin']?.completed || 0,
       completionPct: complianceData.catStats['admin']?.pct || 0,
@@ -360,7 +366,7 @@ export default function BranchPositionsTab({
       hoverBorder: 'hover:border-teal-500/50 hover:shadow-teal-500/10',
       bottomSummary: isRestricted 
         ? `مخصص لك: ${userAdminCount} من ${adminReportsCount} موقف` 
-        : `عداد: ${adminReportsCount} مواقف رسمية (اللجان، الجولات، المشاريع...)`,
+        : `عداد: ${adminReportsCount} مواقف رسمية (اللجان، الجولات، المشاريع، السلامة والبيئة HSE...)`,
     },
     {
       id: 'products',
@@ -413,23 +419,6 @@ export default function BranchPositionsTab({
         ? `مخصص لك: ${userStationsCount} من ${stationsReportsCount} موقف` 
         : `عداد: ${stationsReportsCount} مواقف رسمية (محطات وتجهيز الطاقة الكهربائية...)`,
     },
-    ...(isWestern ? [{
-      id: 'hse',
-      permKey: `western_hse`,
-      title: 'الصحة والسلامة والبيئة (HSE)',
-      desc: 'تقرير تقييم الأداء الشهري للصحة والسلامة والبيئة، إحصائيات الحوادث، والبيئة والحرائق',
-      reportsCount: isRestricted ? userHseCount : hseReportsCount,
-      completedCount: complianceData.catStats['hse']?.completed || 0,
-      completionPct: complianceData.catStats['hse']?.pct || 0,
-      icon: <ShieldAlert className="w-8 h-8 sm:w-12 sm:h-12" />,
-      color: 'emerald',
-      badgeBg: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
-      iconBoxBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-      hoverBorder: 'hover:border-emerald-500/50 hover:shadow-emerald-500/10',
-      bottomSummary: isRestricted 
-        ? `مخصص لك: ${userHseCount} من ${hseReportsCount} موقف` 
-        : `عداد: ${hseReportsCount} مواقف رسمية (تقييم الأداء الشهري، السلامة، الحرائق...)`,
-    }] : []),
   ];
 
   return (
@@ -528,7 +517,7 @@ export default function BranchPositionsTab({
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono">
-              {isCentral ? 3 : (isWestern ? 5 : 4)}
+              {isCentral ? 3 : 4}
             </span>
             <span className="text-xs font-bold text-teal-600 dark:text-teal-400">تصنيفات رئيسية</span>
           </div>

@@ -27,7 +27,8 @@ import {
   getDefaultReportMonth, getDefaultWeeklyPeriod, getDefaultWeeklyWeekNumber, getDefaultWeeklyMonth,
   type BranchReportConfig, type ReportField 
 } from '@/lib/branchReports';
-import { getBaselineDocsForCollection, isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
+import { getBaselineDocsForCollection, getPermanentStoredDocs, isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
+import { isSupervisoryRole } from '@/lib/departments';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 import { printDetailedTablePdf } from '@/lib/generateInfographicPdf';
 import { logActivity } from '@/lib/activityLog';
@@ -76,7 +77,9 @@ function FuelReportsContent() {
   const activeReport = BRANCH_REPORTS.find((r) => r.key === activeReportKey) || null;
 
   const effectiveUser = profile || user || {};
-  const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role);
+  const isLeadership = 
+    isSupervisoryRole(effectiveUser?.role) ||
+    ['admin', 'programmer', 'department_manager', 'dept_manager', 'director', 'manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role);
   const canAccess = isLeadership || effectiveUser?.permissions?.['national_center_reports'] === 'view' || effectiveUser?.permissions?.['national_center_reports'] === 'edit';
 
   const [theme, setTheme] = useState('dark');
@@ -97,57 +100,137 @@ function FuelReportsContent() {
   useEffect(() => {
     const unsubs: (() => void)[] = [];
 
-    // تهيئة فورية من السجلات الأساسية المعتمدة لمنع تصفير مؤشرات الموقف الوطني
+    // 1. تهيئة فورية شاملة من التخزين الدائم والكاش وسجلات الأساس لكافة الشعب الأربعة لمنع أي تصفير
     const initialRecords: Record<string, any[]> = {};
     DIVISION_PREFIXES.forEach((prefix) => {
       BRANCH_REPORTS.forEach((report) => {
         const candidateNames = getCandidateCollectionNames(prefix, report);
         candidateNames.forEach((collectionName) => {
+          const combinedDocs: any[] = [];
+
+          // أ. السجلات المحفوظة في التخزين الدائم
+          try {
+            const permDocs = getPermanentStoredDocs(collectionName);
+            if (Array.isArray(permDocs) && permDocs.length > 0) {
+              combinedDocs.push(...permDocs);
+            }
+          } catch {}
+
+          // ب. الكاش المحلي المباشر في المتصفح
+          if (typeof window !== 'undefined') {
+            try {
+              const raw = localStorage.getItem(`opdc_shared_raw_${collectionName}`);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                  const cleaned = parsed.filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d)));
+                  combinedDocs.push(...cleaned);
+                }
+              }
+            } catch {}
+          }
+
+          // ج. السجلات الأساسية المعتمدة
           const baseDocs = getBaselineDocsForCollection(collectionName);
           if (baseDocs.length > 0) {
-            initialRecords[collectionName] = baseDocs;
+            combinedDocs.push(...baseDocs);
+          }
+
+          if (combinedDocs.length > 0) {
+            const dedupMap = new Map<string, any>();
+            combinedDocs.forEach((d) => {
+              if (!d || d.isReportMeta) return;
+              const id = d.id || `${d.branch || ''}_${d.product || ''}_${d.weekId || d.month || ''}_${JSON.stringify(d)}`;
+              if (!dedupMap.has(id)) dedupMap.set(id, d);
+            });
+            initialRecords[collectionName] = Array.from(dedupMap.values());
           }
         });
       });
     });
+
     if (Object.keys(initialRecords).length > 0) {
       setRecords((prev) => ({ ...initialRecords, ...prev }));
     }
 
+    // 2. تجميع أسماء المجموعات المعيارية والنشطة لكل شعبة لتفادي إرهاق السحابة (RESOURCE_EXHAUSTED)
+    const activeCollections = new Set<string>();
     DIVISION_PREFIXES.forEach((prefix) => {
       BRANCH_REPORTS.forEach((report) => {
-        const candidateNames = getCandidateCollectionNames(prefix, report);
-        candidateNames.forEach((collectionName) => {
-          try {
-            // استخدام المرجع المباشر دون قيد ترتيب على timestamp لتفادي حجب السجلات التي لا تحوي timestamp
-            const colRef = collection(db, collectionName);
-            const unsub = onSnapshot(
-              colRef,
-              (snap) => {
-                const docs = snap.docs
-                  .filter((d) => !d.id.startsWith('meta_'))
-                  .map((d) => ({ id: d.id, ...d.data() }))
-                  .filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d)));
-
-                setRecords((prev) => ({
-                  ...prev,
-                  [collectionName]: docs,
-                }));
-                setLastSyncTime(new Date());
-              },
-              (err) => {
-                console.warn(`[fuel-reports] Error on collection ${collectionName}:`, err);
-              }
-            );
-            unsubs.push(unsub);
-          } catch (err) {
-            console.warn(`[fuel-reports] Failed subscribing to ${collectionName}:`, err);
-          }
-        });
+        activeCollections.add(getCollectionName(prefix, report));
+        activeCollections.add(`${prefix}_${report.dbCollection}`);
+        if (report.key && report.key !== report.dbCollection) {
+          activeCollections.add(`${prefix}_${report.key}`);
+        }
       });
     });
 
-    return () => unsubs.forEach((u) => u());
+    activeCollections.forEach((collectionName) => {
+      try {
+        const colRef = collection(db, collectionName);
+        const unsub = onSnapshot(
+          colRef,
+          (snap) => {
+            const docs = snap.docs
+              .filter((d) => !d.id.startsWith('meta_'))
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d)));
+
+            if (docs.length > 0 && typeof window !== 'undefined') {
+              try {
+                localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(docs));
+              } catch {}
+            }
+
+            setRecords((prev) => ({
+              ...prev,
+              [collectionName]: docs,
+            }));
+            setLastSyncTime(new Date());
+          },
+          (err) => {
+            console.warn(`[fuel-reports] Error on collection ${collectionName}:`, err);
+          }
+        );
+        unsubs.push(unsub);
+      } catch (err) {
+        console.warn(`[fuel-reports] Failed subscribing to ${collectionName}:`, err);
+      }
+    });
+
+    // 3. الاستماع اللحظي لأي حفظ أو تعديل صادر من أي من الشعب الأربعة مباشرة
+    const handleReportSaved = (e: any) => {
+      const colName = e?.detail?.collectionName;
+      if (colName) {
+        const permDocs = getPermanentStoredDocs(colName);
+        let rawDocs: any[] = [];
+        try {
+          const raw = localStorage.getItem(`opdc_shared_raw_${colName}`);
+          if (raw) rawDocs = JSON.parse(raw) || [];
+        } catch {}
+        const merged = [...(e?.detail?.record ? [e.detail.record] : []), ...permDocs, ...rawDocs];
+        const dedup = new Map<string, any>();
+        merged.forEach((item) => {
+          if (!item || item.isReportMeta) return;
+          const id = item.id || `${item.branch || ''}_${item.product || ''}_${item.weekId || item.month || ''}_${JSON.stringify(item)}`;
+          if (!dedup.has(id)) dedup.set(id, item);
+        });
+        setRecords((prev) => ({
+          ...prev,
+          [colName]: Array.from(dedup.values()),
+        }));
+        setLastSyncTime(new Date());
+      }
+    };
+
+    window.addEventListener('opdc_report_saved', handleReportSaved);
+    window.addEventListener('storage', handleReportSaved);
+
+    return () => {
+      unsubs.forEach((u) => u());
+      window.removeEventListener('opdc_report_saved', handleReportSaved);
+      window.removeEventListener('storage', handleReportSaved);
+    };
   }, []);
 
   const hasUserSelectedMonthRef = React.useRef(false);
@@ -202,15 +285,28 @@ function FuelReportsContent() {
             return isMatchingBranch(row.branch, province);
           });
 
+          // التقارير المتعددة القيود (المشاريع، الجولات، المعامل، الشركات الموقوفة، المخابز، HSE، إلخ) تحتفظ بكافة قيودها
+          const isMultiItemReport = [
+            'projects_monthly', 'field_tours_monthly', 'advanced_staff_monthly',
+            'detained_staff_monthly', 'factories_monthly', 'bakeries_white_oil_monthly',
+            'stopped_quantities_monthly', 'stopped_quantities_companies_monthly',
+            'hse_monthly_performance_report', 'western_protests_monthly'
+          ].includes(report.key);
+
           let hasDuplicateWarning = false;
-          if (entries.length > 1) {
-            hasDuplicateWarning = true;
-            entries.sort((a, b) => {
-              const ta = a.timestamp?.seconds || a.updatedAt?.seconds || 0;
-              const tb = b.timestamp?.seconds || b.updatedAt?.seconds || 0;
-              return tb - ta;
+          if (!isMultiItemReport && entries.length > 1) {
+            const seenKeys = new Set<string>();
+            const uniqueEntries: any[] = [];
+            entries.forEach((e) => {
+              const k = `${e.branch || ''}_${e.product || e.projectName || e.subject || e.id || ''}`;
+              if (!seenKeys.has(k)) {
+                seenKeys.add(k);
+                uniqueEntries.push(e);
+              } else {
+                hasDuplicateWarning = true;
+              }
             });
-            entries = [entries[0]];
+            entries = uniqueEntries;
           }
 
           const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
@@ -239,6 +335,42 @@ function FuelReportsContent() {
           });
           return { division: DIVISION_LABELS[prefix], branch: province, count: entries.length, values, entries, hasDuplicateWarning };
         });
+
+        // احتساب أي قيود مسجلة في الشعبة لفرع أو موقع إضافي لم يطابق قائمة المحافظات الأساسية لمنع ضياع أي سجل
+        const unmatchedEntries = periodRows.filter(
+          (row) => !provinces.some((p) => isMatchingBranch(row.branch, p))
+        );
+        if (unmatchedEntries.length > 0) {
+          const unmatchedMap = new Map<string, any[]>();
+          unmatchedEntries.forEach((r) => {
+            const b = String(r.branch || 'أخرى / عام').trim();
+            if (!unmatchedMap.has(b)) unmatchedMap.set(b, []);
+            unmatchedMap.get(b)!.push(r);
+          });
+          unmatchedMap.forEach((uList, bName) => {
+            const values: Record<string, any> = {};
+            dataFields.forEach((field) => {
+              const isPercent = isPercentageField(field);
+              if (numericKeys.includes(field.name) || field.type === 'number' || isPercent) {
+                if (isPercent) {
+                  values[field.name] = Math.round((uList.reduce((sum, row) => sum + toNumber(getReportRowValue(row, field)), 0) / uList.length) * 10) / 10;
+                } else {
+                  values[field.name] = uList.reduce((sum, row) => sum + toNumber(getReportRowValue(row, field)), 0);
+                }
+              } else {
+                values[field.name] = Array.from(new Set(uList.map((row) => String(getReportRowValue(row, field) ?? '').trim()).filter(Boolean))).slice(0, 4).join(' / ');
+              }
+            });
+            branchRows.push({
+              division: DIVISION_LABELS[prefix],
+              branch: bName,
+              count: uList.length,
+              values,
+              entries: uList,
+              hasDuplicateWarning: false
+            });
+          });
+        }
 
         const totalValues: Record<string, any> = {};
         dataFields.forEach((field) => {

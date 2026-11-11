@@ -16,6 +16,15 @@ import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import TheatricalCommitteesAlert from '@/components/TheatricalCommitteesAlert';
 import TheatricalProfileAlert from '@/components/TheatricalProfileAlert';
 import TheatricalMorningStatusAlert from '@/components/TheatricalMorningStatusAlert';
+import {
+  hasTheatricalShownOnce,
+  markTheatricalShownOnce,
+  markNotifAsRead,
+  isNotifRead,
+  getReadNotifIds,
+  NOTIF_STATE_EVENT,
+} from '@/lib/notificationReadState';
+import { soundEffects } from '@/lib/soundEffects';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
 import { compressAvatarFile } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
@@ -215,6 +224,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       workplace: isExt ? activeExternalEntity : (primarySource.workplace || primarySource.department || ''),
       department: isExt ? activeExternalEntity : (primarySource.department || primarySource.workplace || ''),
       assignedBranch: effectiveBranch,
+      assignedReportKey: primarySource?.assignedReportKey || secondarySource?.assignedReportKey || profile?.assignedReportKey || user?.assignedReportKey || 'none',
+      reportAccessLevel: primarySource?.reportAccessLevel || secondarySource?.reportAccessLevel || profile?.reportAccessLevel || user?.reportAccessLevel || 'edit',
+      assignedReports: primarySource?.assignedReports || secondarySource?.assignedReports || (primarySource?.assignedReportKey && primarySource.assignedReportKey !== 'none' ? [primarySource.assignedReportKey] : []),
       permissions: resolvedPerms,
       notifications: resolvedNotifs,
       permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized || Object.keys(resolvedPerms || {}).length > 0),
@@ -491,10 +503,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('readNotifs');
-        if (stored) setReadNotifs(JSON.parse(stored));
+        setReadNotifs(getReadNotifIds());
         const storedHistory = localStorage.getItem('notifsHistory');
         if (storedHistory) setHistoryNotifs(JSON.parse(storedHistory));
+
+        const handleSyncRead = () => {
+            setReadNotifs(getReadNotifIds());
+        };
+        window.addEventListener(NOTIF_STATE_EVENT, handleSyncRead);
+        return () => window.removeEventListener(NOTIF_STATE_EVENT, handleSyncRead);
     }
   }, []);
 
@@ -516,8 +533,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     
     if (previousNotifsRef.current.length > 0 && newNotifs.length > 0) {
         setToastNotif(newNotifs[0]);
+        try {
+            soundEffects.playNotificationChime();
+        } catch (_) {}
     }
-    
+
     if (notifications.length > 0 || previousNotifsRef.current.length === 0) {
         previousNotifsRef.current = notifications;
     }
@@ -527,16 +547,29 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (toastNotif) {
           const timer = setTimeout(() => {
               setToastNotif(null);
-          }, 4000);
+          }, 4500);
           return () => clearTimeout(timer);
       }
   }, [toastNotif]);
 
   // التحقق الحصري من تفعيل زر الإشعار المستقل (🔔) في الصلاحيات للمستخدم
   const isNotificationEnabledForKeys = useCallback((keys: string | string[]) => {
+      const role = String(effectiveUser?.role || dbUserData?.role || profile?.role || '').toLowerCase();
+      const username = String(effectiveUser?.username || dbUserData?.username || profile?.username || '').toLowerCase();
+      if (role === 'admin' || role === 'programmer' || username.includes('haider') || username.includes('arkan')) {
+          return true;
+      }
+
       const userNotifs = effectiveUser?.notifications || dbUserData?.notifications || profile?.notifications || {};
+      const userPerms = effectiveUser?.permissions || dbUserData?.permissions || profile?.permissions || {};
       const keyList = Array.isArray(keys) ? keys : [keys];
-      return keyList.some(k => Boolean(userNotifs[k] === true || userNotifs[k] === 'true'));
+
+      return keyList.some(k => {
+          if (!k) return false;
+          if (userNotifs[k] === true || userNotifs[k] === 'true') return true;
+          if (userNotifs[k] === false || userNotifs[k] === 'false') return false;
+          return Boolean(userPerms[k] && userPerms[k] !== 'none');
+      });
   }, [effectiveUser, dbUserData, profile]);
 
   const getDeptMailNotifKeys = useCallback((deptName: string): string[] => {
@@ -580,24 +613,27 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (n.type === 'dept_margin') return isNotificationEnabledForKeys(['manager_mail', 'department_followup', 'director_incoming_mail', 'dept_margin']);
       if (n.type === 'mail' && n.id?.startsWith('exec_mail_')) return isNotificationEnabledForKeys(['director_incoming_mail', 'manager_mail', 'department_followup']);
       if (n.type === 'mail') return isNotificationEnabledForKeys(getDeptMailNotifKeys(n.dept || ''));
-      if (n.type === 'emp_assigned') return isNotificationEnabledForKeys(['employee_forwarded_mail', 'staff_mail', 'mail_tracking', 'my_mail', 'admin_archive', 'archive']);
-      if (n.type === 'weekly' || n.type === 'monthly') return isNotificationEnabledForKeys([`${n.dept}`, 'positions']);
-      if (n.broadcastType === 'committee_update' || n.type === 'committee_alert') {
-        const isExecLead = ['department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(currentRole) || isExecutiveMarginRole(currentRole);
-        const isLeadOrAdmin = currentRole === 'admin' || currentRole === 'programmer' || isExecLead;
-        const userPerms = effectiveUser?.permissions || dbUserData?.permissions || profile?.permissions || {};
-        const hasCommPerm = Boolean(userPerms['committees'] || userPerms['u_investigative_committees'] || userPerms['archive']);
-        return isLeadOrAdmin || hasCommPerm || isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees']);
+      if (n.type === 'emp_assigned') return isNotificationEnabledForKeys(['employee_forwarded_mail', 'staff_mail', 'mail_tracking', 'my_mail', 'admin_archive', 'archive', ...getDeptMailNotifKeys(n.dept || '')]);
+      if (n.type === 'weekly' || n.type === 'monthly') {
+        const extraKeys = Array.isArray(n.notifPermKeys) ? n.notifPermKeys : [];
+        return isNotificationEnabledForKeys([`${n.dept}`, 'positions', 'branch_all', ...extraKeys]);
+      }
+      if (n.broadcastType === 'report_update' || n.type === 'report_update') {
+        const repKeys = Array.isArray(n.notifPermKeys) ? n.notifPermKeys : [n.reportKey, 'positions', 'branch_all'].filter(Boolean);
+        return isNotificationEnabledForKeys(repKeys);
+      }
+      if (n.broadcastType === 'committee_update' || n.type === 'committee_alert' || n.type === 'committee_reminder') {
+        return isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees', 'logistics_follow_up']);
       }
       if (n.type === 'leave_approval_fp') return isNotificationEnabledForKeys(['u_fingerprint', 'fp_leaves', 'fp_morning_status', 'admin_and_it']);
       if (n.type === 'leave_approval_division') return isNotificationEnabledForKeys(['morning_status', 'fp_leaves', 'leaves', `${getDivisionKeyFromWorkplace(n.dept)}_morning_status`]);
-      if (n.broadcastType === 'stationery') return isNotificationEnabledForKeys(['admin_stationery', 'stationery']);
-      if (n.broadcastType === 'form') return isNotificationEnabledForKeys(['forms', 'admin_forms', 'director_forms']);
-      if (n.broadcastType === 'circular') return isNotificationEnabledForKeys(['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars']);
-      if (n.type === 'inquiry') return isNotificationEnabledForKeys(['inquiries', 'central_inquiries', 'central_follow_up']);
+      if (n.broadcastType === 'stationery') return isNotificationEnabledForKeys(['admin_stationery', 'stationery', 'u_papers', 'admin_and_it', `${getDivisionKeyFromWorkplace(n.dept)}_stationery`]);
+      if (n.broadcastType === 'form') return isNotificationEnabledForKeys(['forms', 'admin_forms', 'director_forms', `${getDivisionKeyFromWorkplace(n.dept)}_forms`]);
+      if (n.broadcastType === 'circular') return isNotificationEnabledForKeys(['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars', `${getDivisionKeyFromWorkplace(n.dept)}_instructions_circulars`]);
+      if (n.type === 'inquiry') return isNotificationEnabledForKeys(['inquiries', 'central_inquiries', 'admin_inquiries', 'central_follow_up']);
       if (n.type === 'ban_lift') return isNotificationEnabledForKeys(['private_transport_ban_lift', 'unit_bans', 'private_transport']);
       return true;
-  }, [isNotificationEnabledForKeys, getDeptMailNotifKeys]);
+  }, [isNotificationEnabledForKeys, getDeptMailNotifKeys, dbUserData, profile, effectiveUser]);
 
   // ضمان أن أحدث إشعار يكون دائماً في البداية مع تصفية الإشعارات المفعلة صراحة للمستخدم
   const displayNotifs = React.useMemo(() => {
@@ -605,28 +641,38 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       return [...raw].filter(n => isNotifAllowed(n)).sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a));
   }, [historyNotifs, notifications, isNotifAllowed]);
 
-  const markAsRead = (id: string) => {
-      setReadNotifs(prev => {
-          if (prev.includes(id)) return prev;
-          const newRead = [...prev, id];
-          localStorage.setItem('readNotifs', JSON.stringify(newRead));
-          return newRead;
-      });
-  };
+  const markAsRead = useCallback((id: string) => {
+      if (!id) return;
+      const merged = markNotifAsRead(id);
+      setReadNotifs(merged);
+      setToastNotif((prev: any) => (prev && prev.id === id ? null : prev));
+  }, []);
 
   const markAllAsRead = (e?: React.MouseEvent) => {
       if (e) e.stopPropagation();
       const allIds = displayNotifs.map((n: any) => n.id).filter(Boolean);
-      setReadNotifs(prev => {
-          const merged = Array.from(new Set([...prev, ...allIds]));
-          try {
-              localStorage.setItem('readNotifs', JSON.stringify(merged));
-          } catch (err) {
-              console.error('Failed to save read notifications', err);
-          }
-          return merged;
-      });
+      const merged = markNotifAsRead(allIds);
+      setReadNotifs(merged);
+      setToastNotif(null);
   };
+
+  // إطلاق الإشعار المسرحي الموحد لمرة واحدة ومرة واحدة فقط لأي إشعار مفعل في الصلاحيات ولم يُعرض أو يُقرأ بعد
+  useEffect(() => {
+      if (!displayNotifs || displayNotifs.length === 0) return;
+      const timer = setTimeout(() => {
+          const nextUnseen = displayNotifs.find(
+              (n: any) => n?.id && !isNotifRead(n.id) && !hasTheatricalShownOnce(n.id)
+          );
+          if (nextUnseen) {
+              markTheatricalShownOnce(nextUnseen.id);
+              setToastNotif(nextUnseen);
+              try {
+                  soundEffects.playTheatricalChime();
+              } catch {}
+          }
+      }, 650);
+      return () => clearTimeout(timer);
+  }, [displayNotifs, readNotifs]);
 
   useEffect(() => {
     if (!user) return;
@@ -761,10 +807,30 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 const dayOfMonth = today.getDate();
 
                 const reportBranchesWithPerms = [
-                    { dept: 'المتابعة المركزية', perm: 'central_positions' },
-                    { dept: 'متابعة الغربية وكركوك', perm: 'western_positions' },
-                    { dept: 'شعبة متابعة الفرات الاوسط', perm: 'middle_euphrates_positions' },
-                    { dept: 'شعبة متابعة الجنوبية وواسط', perm: 'southern_positions' }
+                    {
+                        dept: 'المتابعة المركزية',
+                        perm: 'central_positions',
+                        divId: 'central',
+                        subKeys: ['central_admin', 'central_products', 'central_factories', 'u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans']
+                    },
+                    {
+                        dept: 'متابعة الغربية وكركوك',
+                        perm: 'western_positions',
+                        divId: 'western',
+                        subKeys: ['western_admin', 'western_products', 'western_factories', 'western_stations', 'hse_monthly_performance_report', 'u_depots_west', 'u_tech_west']
+                    },
+                    {
+                        dept: 'شعبة متابعة الفرات الاوسط',
+                        perm: 'middle_euphrates_positions',
+                        divId: 'middle-euphrates',
+                        subKeys: ['middle_positions', 'middle_euphrates_admin', 'middle_euphrates_products', 'middle_euphrates_factories', 'middle_euphrates_stations', 'u_tech_middle']
+                    },
+                    {
+                        dept: 'شعبة متابعة الجنوبية وواسط',
+                        perm: 'southern_positions',
+                        divId: 'southern',
+                        subKeys: ['southern_admin', 'southern_products', 'southern_factories', 'southern_stations', 'u_tech_south', 'u_depots_south']
+                    }
                 ];
 
                 // 1. المواقف الأسبوعية للشعب الأربعة: أوقاتها أيام 8 و 15 و 22 و 1 بالشهر
@@ -779,14 +845,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     const isExactDay = dayOfMonth === targetDay;
                     const scheduleDate = new Date(today.getFullYear(), today.getMonth(), targetDay, 8, 0, 0);
 
-                    reportBranchesWithPerms.forEach(({ dept, perm }) => {
-                        const isMyBranch = userDepts.some(d => isSameDepartment(d, dept)) || perms[perm];
-                        const isWeeklyNotifEnabled = isNotificationEnabledForKeys([perm, `${perm}_alert`, 'positions']);
+                    reportBranchesWithPerms.forEach(({ dept, perm, divId, subKeys }) => {
+                        const branchRepKeys = (Array.isArray(BRANCH_REPORTS) ? BRANCH_REPORTS : ((BRANCH_REPORTS as any)[divId] || [])).map((r: any) => r.key).filter(Boolean);
+                        const allNotifKeys = [perm, `${perm}_alert`, 'positions', 'branch_all', ...subKeys, ...branchRepKeys];
+                        const hasAnySubPerm = allNotifKeys.some(k => Boolean(perms[k]));
+                        const isWeeklyNotifEnabled = isNotificationEnabledForKeys(allNotifKeys);
+                        const isMyBranch = userDepts.some(d => isSameDepartment(d, dept)) || hasAnySubPerm || isWeeklyNotifEnabled;
                         if (isMyBranch && isWeeklyNotifEnabled) {
                             notifs.push({
                                 id: `weekly_${dept}_${today.getFullYear()}_${today.getMonth() + 1}_day_${targetDay}`,
                                 type: 'weekly',
                                 dept: dept,
+                                notifPermKeys: allNotifKeys,
                                 title: isExactDay 
                                     ? `تذكير: الموقف الأسبوعي (يوم ${targetDay} بالشهر)` 
                                     : `متابعة: الموقف الأسبوعي (تاريخ ${targetDay} بالشهر)`,
@@ -804,14 +874,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     const isExactDay = dayOfMonth === 15;
                     const monthlyDate = new Date(today.getFullYear(), today.getMonth(), 15, 8, 0, 0);
 
-                    reportBranchesWithPerms.forEach(({ dept, perm }) => {
-                        const isMyBranch = userDepts.some(d => isSameDepartment(d, dept)) || perms[perm];
-                        const isMonthlyNotifEnabled = isNotificationEnabledForKeys([perm, `${perm}_alert`, 'positions']);
+                    reportBranchesWithPerms.forEach(({ dept, perm, divId, subKeys }) => {
+                        const branchRepKeys = (Array.isArray(BRANCH_REPORTS) ? BRANCH_REPORTS : ((BRANCH_REPORTS as any)[divId] || [])).map((r: any) => r.key).filter(Boolean);
+                        const allNotifKeys = [perm, `${perm}_alert`, 'positions', 'branch_all', ...subKeys, ...branchRepKeys];
+                        const hasAnySubPerm = allNotifKeys.some(k => Boolean(perms[k]));
+                        const isMonthlyNotifEnabled = isNotificationEnabledForKeys(allNotifKeys);
+                        const isMyBranch = userDepts.some(d => isSameDepartment(d, dept)) || hasAnySubPerm || isMonthlyNotifEnabled;
                         if (isMyBranch && isMonthlyNotifEnabled) {
                             notifs.push({
                                 id: `monthly_${dept}_${today.getFullYear()}_${today.getMonth() + 1}`,
                                 type: 'monthly',
                                 dept: dept,
+                                notifPermKeys: allNotifKeys,
                                 title: isExactDay 
                                     ? `تذكير: الموقف الشهري (يوم 15 بالشهر)`
                                     : `متابعة: الموقف الشهري (تاريخ 15 بالشهر)`,
@@ -911,12 +985,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         )
                     );
 
-                    const isCommitteesNotifEnabled = 
-                        isLeadershipOrAdmin || 
-                        isLogisticsStaff || 
-                        isSupervisingStaff || 
-                        isConcernedEntity || 
-                        isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees', 'logistics_committees']);
+                    const isCommitteesNotifEnabled = isNotificationEnabledForKeys([
+                        'committees',
+                        'committees_alert',
+                        'u_investigative_committees',
+                        'logistics_committees',
+                        'logistics_follow_up'
+                    ]);
 
                     if (isCommitteesNotifEnabled && (isLogisticsStaff || isSupervisingStaff || isLeadershipOrAdmin || isConcernedEntity || !!perms['committees'])) {
                         bNotifs.push({
@@ -929,6 +1004,33 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                             message: b.message || 'تمت إضافة أو تحديث موقف لجنة تحقيقية لمتابعة أعمالها.',
                             timestamp: bTimeMs,
                             dept: b.supervisingDivisionName || 'شعبة المتابعة اللوجستية'
+                        });
+                    }
+                    return;
+                }
+
+                if (b.type === 'report_update' || b.broadcastType === 'report_update') {
+                    const repPermKeys = [
+                        b.reportKey,
+                        b.unitKey,
+                        b.categoryKey,
+                        b.divisionPerm,
+                        'positions',
+                        'branch_all'
+                    ].filter(Boolean);
+                    if (isNotificationEnabledForKeys(repPermKeys)) {
+                        bNotifs.push({
+                            id: `broadcast_report_${b.id}`,
+                            type: 'report_update',
+                            broadcastType: 'report_update',
+                            reportKey: b.reportKey,
+                            notifPermKeys: repPermKeys,
+                            tab: b.tab || 'positions',
+                            targetUrl: b.targetUrl || '',
+                            title: b.title || 'تحديث موقف وتقرير',
+                            message: b.message || 'تم رفع أو تحديث بيانات الموقف بنجاح.',
+                            timestamp: bTimeMs,
+                            dept: b.department || b.dept || ''
                         });
                     }
                     return;
@@ -1233,6 +1335,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         localStorage.removeItem('opdc_cached_name');
         localStorage.removeItem('opdc_cached_photo');
         localStorage.removeItem('opdc_last_user');
+        localStorage.removeItem('opdc_custom_auth_override');
         localStorage.removeItem('currentRole');
         if (currentUid) sessionStorage.removeItem(`opdc_session_logged_${currentUid}`);
       }
@@ -1553,9 +1656,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      )}
                     {canView(divisionConfig.permission.replace('_follow_up', '_positions')) && (
                        <>
-                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=positions`} icon={<FileSpreadsheet className="w-5 h-5"/>} label="المواقف" active={currentTab === 'positions' || ['admin', 'products', 'factories', 'stations', 'hse'].includes(currentTab)} />
+                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=positions`} icon={<FileSpreadsheet className="w-5 h-5"/>} label="المواقف" active={currentTab === 'positions' || ['admin', 'products', 'factories', 'stations'].includes(currentTab)} />
                            {/* القوائم الفرعية للمواقف */}
-                           {['positions', 'admin', 'products', 'factories', 'stations', 'hse'].includes(currentTab) && (
+                           {['positions', 'admin', 'products', 'factories', 'stations'].includes(currentTab) && (
                                <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
                                    {canView(divisionConfig.permission.replace('_follow_up', '_admin')) && (
                                        <NavItem theme={theme} href={`${divisionConfig.path}?tab=admin`} icon={<ShieldCheck className="w-4 h-4"/>} label="الإدارية والأمنية" active={currentTab === 'admin'} />
@@ -1568,9 +1671,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                    )}
                                    {divisionConfig.path !== '/departments/central' && canView(divisionConfig.permission.replace('_follow_up', '_stations')) && (
                                        <NavItem theme={theme} href={`${divisionConfig.path}?tab=stations`} icon={<Zap className="w-4 h-4"/>} label="المحطات والمولدات" active={currentTab === 'stations'} />
-                                   )}
-                                   {isWestern && (canView('western_hse') || canView('western_positions')) && (
-                                       <NavItem theme={theme} href="/departments/western?tab=hse" icon={<ShieldAlert className="w-4 h-4 text-emerald-400"/>} label="الصحة والسلامة والبيئة" active={currentTab === 'hse'} />
                                    )}
                                </div>
                            )}
@@ -2228,31 +2328,85 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       <AnimatePresence>
          {toastNotif && (
             <motion.div
-               initial={{ y: -100, opacity: 0 }}
-               animate={{ y: 20, opacity: 1 }}
-               exit={{ y: -100, opacity: 0 }}
-               className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] w-[90%] max-w-sm pointer-events-auto"
+               initial={{ opacity: 0 }}
+               animate={{ opacity: 1 }}
+               exit={{ opacity: 0 }}
+               className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md pointer-events-auto"
+               dir="rtl"
             >
-               <div 
-                  onClick={() => {
-                     setToastNotif(null);
-                     markAsRead(toastNotif.id);
-                     if (toastNotif.targetUrl) {
-                         router.push(toastNotif.targetUrl);
-                     } else {
-                         setShowNotifications(true);
-                     }
-                  }}
-                  className="bg-white/95 backdrop-blur-xl dark:bg-slate-900/95 shadow-2xl rounded-3xl p-4 border border-slate-200 dark:border-slate-700 flex items-start gap-4 cursor-pointer hover:scale-[1.02] transition-transform"
+               <motion.div
+                  initial={{ scale: 0.9, y: 24, opacity: 0 }}
+                  animate={{ scale: 1, y: 0, opacity: 1 }}
+                  exit={{ scale: 0.92, y: 16, opacity: 0 }}
+                  transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+                  className="relative w-full max-w-md rounded-3xl overflow-hidden bg-slate-900 border-2 border-indigo-500/40 shadow-[0_0_50px_-10px_rgba(99,102,241,0.45)] p-6 text-right"
                >
-                  <div className={`p-2.5 rounded-full flex-shrink-0 ${toastNotif.type === 'mail' ? 'bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : toastNotif.type === 'weekly' ? 'bg-indigo-100 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : toastNotif.type === 'monthly' ? 'bg-purple-100 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : toastNotif.broadcastType === 'stationery' ? 'bg-purple-100 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300' : toastNotif.broadcastType === 'committee_update' ? 'bg-cyan-100 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300 shadow-sm' : toastNotif.type === 'broadcast' ? 'bg-amber-100 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                      {toastNotif.type === 'mail' ? <Mail className="w-5 h-5"/> : toastNotif.type === 'weekly' || toastNotif.type === 'monthly' ? <FileText className="w-5 h-5"/> : toastNotif.broadcastType === 'stationery' ? <Package className="w-5 h-5"/> : toastNotif.broadcastType === 'committee_update' ? <ShieldCheck className="w-5 h-5 animate-pulse text-cyan-500"/> : toastNotif.type === 'broadcast' ? <Megaphone className="w-5 h-5"/> : <Bell className="w-5 h-5"/>}
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                     <div className="flex items-center gap-3">
+                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border shadow-inner ${toastNotif.type === 'mail' ? 'bg-rose-500/20 text-rose-400 border-rose-500/40' : toastNotif.type === 'weekly' ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/40' : toastNotif.type === 'monthly' ? 'bg-purple-500/20 text-purple-400 border-purple-500/40' : toastNotif.broadcastType === 'stationery' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' : toastNotif.broadcastType === 'committee_update' ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'}`}>
+                           {toastNotif.type === 'mail' ? <Mail className="w-6 h-6"/> : toastNotif.type === 'weekly' || toastNotif.type === 'monthly' || toastNotif.type === 'report_update' ? <FileText className="w-6 h-6"/> : toastNotif.broadcastType === 'stationery' ? <Package className="w-6 h-6"/> : toastNotif.broadcastType === 'committee_update' ? <ShieldCheck className="w-6 h-6 animate-pulse text-cyan-400"/> : toastNotif.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <Bell className="w-6 h-6"/>}
+                        </div>
+                        <div>
+                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 mb-1">
+                              🔔 إشعار مسرحي (يظهر لمرة واحدة فقط)
+                           </span>
+                           <h4 className="font-black text-base text-white leading-snug">{toastNotif.title}</h4>
+                        </div>
+                     </div>
+                     <button
+                        type="button"
+                        onClick={() => {
+                           markAsRead(toastNotif.id);
+                           setToastNotif(null);
+                        }}
+                        className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+                        title="تم قراءتها وإغلاق"
+                     >
+                        <X className="w-4 h-4" />
+                     </button>
                   </div>
-                  <div className="flex-1">
-                     <h4 className="font-black text-sm text-slate-800 dark:text-white mb-1">{toastNotif.title}</h4>
-                     <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">{toastNotif.message}</p>
+
+                  <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 mb-5">
+                     <p className="text-xs sm:text-sm font-bold text-slate-200 leading-relaxed">{toastNotif.message}</p>
+                     {toastNotif.dept && (
+                        <p className="mt-2 text-[11px] font-black text-indigo-400">الجهة / التشكيل: {toastNotif.dept}</p>
+                     )}
                   </div>
-               </div>
+
+                  <div className="flex items-center gap-2.5">
+                     <button
+                        type="button"
+                        onClick={() => {
+                           const n = toastNotif;
+                           markAsRead(n.id);
+                           setToastNotif(null);
+                           if (n.targetUrl) router.push(n.targetUrl);
+                           else if (n.type === 'dept_margin') router.push('/departments/department-followup?tab=manager_mail');
+                           else if (n.type === 'emp_assigned') router.push('/employee-profile?tab=employee_forwarded_mail');
+                           else if (n.type === 'committee_reminder') router.push('/departments/logistics?tab=committees&smartCategory=uncompleted');
+                           else if (n.type === 'mail') setShowInbox(true);
+                           else if (n.type === 'inquiry') router.push('/departments/central?tab=inquiries');
+                           else if (n.type === 'weekly' || n.type === 'monthly' || n.type === 'report_update') router.push(`${getDeptRoute(n.dept)}?tab=positions`);
+                           else setShowNotifications(true);
+                        }}
+                        className="flex-1 py-3 px-4 rounded-xl font-black text-xs sm:text-sm text-white bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95"
+                     >
+                        <span>فتح والاطلاع</span>
+                        <ArrowRight className="w-4 h-4" />
+                     </button>
+                     <button
+                        type="button"
+                        onClick={() => {
+                           markAsRead(toastNotif.id);
+                           setToastNotif(null);
+                        }}
+                        className="py-3 px-4 rounded-xl font-black text-xs sm:text-sm text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                     >
+                        <CheckCheck className="w-4 h-4" />
+                        <span>تم قراءتها</span>
+                     </button>
+                  </div>
+               </motion.div>
             </motion.div>
          )}
       </AnimatePresence>
@@ -2331,12 +2485,33 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                  <div className="z-10 flex-1">
                                      <div className="flex items-center justify-between mb-1 gap-2">
                                          <h4 className={`font-black text-sm ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'text-amber-600 dark:text-amber-400' : n.type === 'mail' ? 'text-rose-700 dark:text-rose-300' : n.type === 'weekly' ? 'text-indigo-700 dark:text-indigo-300' : n.type === 'monthly' ? 'text-purple-700 dark:text-purple-300' : n.broadcastType === 'committee_update' ? 'text-cyan-700 dark:text-cyan-300' : n.type === 'broadcast' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{n.title}</h4>
-                                         {n.timestamp && (
-                                             <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 whitespace-nowrap">
-                                                 <Clock className="w-3 h-3 opacity-60" />
-                                                 {formatNotifTime(n.timestamp)}
-                                             </span>
-                                         )}
+                                         <div className="flex items-center gap-1.5">
+                                             {n.timestamp && (
+                                                 <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 whitespace-nowrap">
+                                                     <Clock className="w-3 h-3 opacity-60" />
+                                                     {formatNotifTime(n.timestamp)}
+                                                 </span>
+                                             )}
+                                             {!isRead ? (
+                                                 <button
+                                                     type="button"
+                                                     onClick={(e) => {
+                                                         e.stopPropagation();
+                                                         markAsRead(n.id);
+                                                     }}
+                                                     className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1 transition-all active:scale-95"
+                                                     title="تحديد كمقروء"
+                                                 >
+                                                     <CheckCheck className="w-3 h-3" />
+                                                     <span>تم قراءتها</span>
+                                                 </button>
+                                             ) : (
+                                                 <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-200/70 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                                                     <CheckCheck className="w-3 h-3 text-emerald-500" />
+                                                     <span>تم القراءة</span>
+                                                 </span>
+                                             )}
+                                         </div>
                                      </div>
                                      <p className="text-xs font-bold text-slate-600 dark:text-slate-400 leading-relaxed">{n.message}</p>
                                  </div>

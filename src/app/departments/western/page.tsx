@@ -277,8 +277,8 @@ function WesternContent() {
                       <HomeCard href="/departments/western?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
-                  {(canViewTab('western_admin') || canViewTab('western_products') || canViewTab('western_factories') || canViewTab('western_stations') || canViewTab('western_hse')) && (
-                      <HomeCard href="/departments/western?tab=positions" theme={theme} badge="34 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={34} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات، والسلامة والبيئة HSE" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
+                  {(canViewTab('western_admin') || canViewTab('western_products') || canViewTab('western_factories') || canViewTab('western_stations')) && (
+                      <HomeCard href="/departments/western?tab=positions" theme={theme} badge="23 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={23} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن (شاملاً موقف الصحة والسلامة والبيئة الموحد HSE)، حركة المنتجات، المعامل، والمحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
                   {(canViewTab('western_incoming_mail') || canViewTab('western_outgoing_mail') || canViewTab('western_archive') || canViewTab('western_admin')) && (
                       <HomeCard href="/departments/western?tab=admin_archive" theme={theme} badge="الأرشيف المركزي" count={counts.archive} countLabel="كتاب وأرشيف" title="الإدارة والأرشفة" desc="البريد الوارد، البريد الصادر، الأرشفة والمراسلات" icon={<FolderArchive className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} />
@@ -357,21 +357,6 @@ function WesternContent() {
         {activeTab === 'products' && canViewTab('western_products') && <Panel theme={theme}><ProductsMovement dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_products" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'factories' && canViewTab('western_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
         {activeTab === 'stations' && canViewTab('western_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
-        {activeTab === 'hse' && (canViewTab('western_hse') || canViewTab('western_positions') || isLeadership || isProgrammer) && (
-          <Panel theme={theme}>
-            <BranchCategoryReportsDirectory
-              category="hse"
-              categoryTitle="الصحة والسلامة والبيئة (HSE)"
-              categoryIcon={<ShieldAlert className="w-6 h-6 text-emerald-400" />}
-              accentColor="emerald"
-              dbUser={dbUser}
-              DEPARTMENTS={DEPARTMENTS}
-              theme={theme}
-              permissionKey="western_hse"
-              collectionPrefix={COLLECTION_PREFIX}
-            />
-          </Panel>
-        )}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('western_stationery') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">

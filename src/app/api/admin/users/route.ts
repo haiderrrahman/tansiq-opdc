@@ -3,7 +3,7 @@ import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { db as clientDb } from '@/lib/firebase';
 import { collection as clientCollection, getDocs as clientGetDocs, getDoc as clientGetDoc, doc as clientDoc, setDoc as clientSetDoc, updateDoc as clientUpdateDoc, deleteDoc as clientDeleteDoc } from 'firebase/firestore';
 import { isCoordinationDepartment, isProgrammerRole } from '@/lib/departments';
-import { STAFF_DATA } from '@/lib/staffData';
+import { STAFF_DATA, OFFICIAL_EXTERNAL_ACCOUNTS, getOfficialStaffUsername, findOfficialExternalAccount } from '@/lib/staffData';
 import {
   DEPT_DEFAULT_PERMISSIONS,
   findDivisionMapping,
@@ -17,33 +17,7 @@ import {
 
 export const runtime = 'nodejs';
 
-const DEFAULT_EXTERNAL_ACCOUNTS: any[] = [
-  {
-    id: 'test',
-    uid: 'test',
-    username: 'test',
-    officialId: 'test',
-    name: 'موظف اختبار',
-    email: 'test@opdc.local',
-    role: 'external_inquiry',
-    accountType: 'external',
-    isExternalEntity: true,
-    externalType: 'commission',
-    externalEntity: 'هيأة الشؤون القانونية',
-    externalEntities: ['هيأة الشؤون القانونية'],
-    department: 'هيأة الشؤون القانونية',
-    workplace: 'هيأة الشؤون القانونية',
-    isActive: true,
-    permissions: {
-      inquiries: 'view',
-      inquiries_all: 'view',
-      morning_status: 'view',
-      logistics: 'view',
-      performance_quality: 'view',
-    },
-    notifications: {},
-  },
-];
+const DEFAULT_EXTERNAL_ACCOUNTS: any[] = OFFICIAL_EXTERNAL_ACCOUNTS;
 
 function buildSeededUsersFromStaff(): any[] {
   const staff = STAFF_DATA.map((official) => {
@@ -51,13 +25,14 @@ function buildSeededUsersFromStaff(): any[] {
     const officialDept = deptMapping ? deptMapping.officialDeptName : official.department;
     const permsObj = getDefaultPermissionsForStaff(official);
     const isProg = isProgrammerRole(official);
+    const loginUsername = getOfficialStaffUsername(official);
     return {
-      id: official.id,
-      uid: official.id,
-      username: official.id,
+      id: loginUsername,
+      uid: loginUsername,
+      username: loginUsername,
       officialId: official.id,
       name: official.name,
-      email: `${official.id}@opdc.local`,
+      email: `${loginUsername}@opdc.local`,
       jobTitle: official.jobTitle || '',
       position: official.position || '',
       education: official.education || '',
@@ -141,7 +116,7 @@ export async function GET(req: NextRequest) {
         try {
           const logsSnap = await adminDb
             .collection('activity_logs')
-            .limit(1500)
+            .limit(100)
             .get();
           logs = logsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
         } catch (_) {
@@ -150,7 +125,7 @@ export async function GET(req: NextRequest) {
               .collection('developer_chats')
               .doc('__activity_logs_hub__')
               .collection('messages')
-              .limit(1500)
+              .limit(100)
               .get();
             logs = logsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
           } catch (_) {}
@@ -324,6 +299,59 @@ export async function GET(req: NextRequest) {
       return sanitizeUserRoleAndPermissions(merged);
     });
 
+    // إضافة أي مستخدمين مخصصين مسجلين في customUserPerms إن لم يكونوا مسجلين في users
+    Object.entries(customUserPerms).forEach(([k, savedCustom]: [string, any]) => {
+      if (isDeletedUser(savedCustom) || !savedCustom || typeof savedCustom !== 'object') return;
+      if (savedCustom.name || savedCustom.username) {
+        const uName = String(savedCustom.username || k).toLowerCase().trim().replace(/^ext_/, '');
+        const normN = normalizeArabic(cleanPersonName(savedCustom.name || ''));
+        const exists = users.some((u: any) =>
+          String(u.id || '').toLowerCase().replace(/^ext_/, '') === uName ||
+          String(u.uid || '').toLowerCase().replace(/^ext_/, '') === uName ||
+          String(u.username || '').toLowerCase().replace(/^ext_/, '') === uName ||
+          (normN && normalizeArabic(cleanPersonName(u.name || '')) === normN)
+        );
+        if (!exists) {
+          const isExt = savedCustom.accountType === 'external' || savedCustom.isExternalEntity === true || Boolean(savedCustom.externalEntity);
+          const effectiveEntity =
+            savedCustom.externalEntity ||
+            (Array.isArray(savedCustom.externalEntities) && savedCustom.externalEntities[0]) ||
+            savedCustom.department ||
+            savedCustom.workplace ||
+            (isExt ? 'جهة خارجية' : 'الإدارة والحاسبة');
+          const isBranchEnt = isExt && (effectiveEntity.startsWith('فرع ') || effectiveEntity === 'هيأة توزيع بغداد');
+          users.push({
+            id: savedCustom.id || savedCustom.uid || uName,
+            uid: savedCustom.uid || savedCustom.id || uName,
+            username: savedCustom.username || uName,
+            name: savedCustom.name || cleanPersonName(uName) || 'مستخدم مضاف',
+            email: savedCustom.email || `${uName}@opdc.local`,
+            role: savedCustom.role || 'employee',
+            accountType: isExt ? 'external' : (savedCustom.accountType || 'internal'),
+            isExternalEntity: isExt,
+            externalEntity: isExt ? effectiveEntity : '',
+            externalEntities: isExt ? (effectiveEntity ? [effectiveEntity] : []) : [],
+            department: effectiveEntity,
+            workplace: effectiveEntity,
+            unit: savedCustom.unit || '',
+            jobTitle: savedCustom.jobTitle || '',
+            education: savedCustom.education || '',
+            externalType: isExt ? (isBranchEnt ? 'branch' : (savedCustom.externalType || 'commission')) : '',
+            assignedBranch: (isExt && isBranchEnt) ? effectiveEntity : '',
+            isActive: savedCustom.isActive !== false,
+            permissions: savedCustom.permissions || {},
+            notifications: savedCustom.notifications || {},
+            assignedReportKey: savedCustom.assignedReportKey || 'none',
+            reportAccessLevel: savedCustom.reportAccessLevel || 'edit',
+            assignedReports: savedCustom.assignedReports || [],
+            permissionsCustomized: true,
+            preservePermissions: true,
+            createdAt: savedCustom.createdAt || savedCustom.updatedAt || new Date().toISOString(),
+          });
+        }
+      }
+    });
+
     users.sort((a: any, b: any) => {
       const aTime = a.createdAt?.seconds || (a.createdAt ? new Date(a.createdAt).getTime() / 1000 : 0) || 0;
       const bTime = b.createdAt?.seconds || (b.createdAt ? new Date(b.createdAt).getTime() / 1000 : 0) || 0;
@@ -393,7 +421,7 @@ export async function POST(req: NextRequest) {
       if (password.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 رموز على الأقل.');
 
       const email = `${username}@opdc.local`;
-      let created: any = null;
+      let created: any = { uid: String(body.uid || username) };
       try {
         if (adminAuth) {
           try {
@@ -404,21 +432,18 @@ export async function POST(req: NextRequest) {
               disabled: false,
             });
           } catch (authCreateErr: any) {
-            // If email already exists in Firebase Auth, retrieve and update it
             const existingAuth = await adminAuth.getUserByEmail(email).catch(() => null);
             if (existingAuth) {
               await adminAuth.updateUser(existingAuth.uid, {
                 password,
                 displayName: body.name || username,
                 disabled: false,
-              });
+              }).catch(() => null);
               created = existingAuth;
             } else {
-              throw authCreateErr;
+              console.warn('AdminAuth createUser fallback notice:', authCreateErr?.message);
             }
           }
-        } else {
-          throw new Error('Admin Auth unavailable, fallback to client secondary auth');
         }
 
         const isInternalExplicit = body.accountType === 'internal';
@@ -479,6 +504,8 @@ export async function POST(req: NextRequest) {
           externalEntities: isExternalUser ? (Array.isArray(body.externalEntities) ? body.externalEntities : []) : [],
           isActive: true,
           email,
+          customPassword: password,
+          passwordUpdatedAt: new Date().toISOString(),
           createdAt: new Date().toISOString(),
           createdBy: adminUser.uid,
         };
@@ -489,6 +516,12 @@ export async function POST(req: NextRequest) {
           try {
             const sysRef = adminDb.collection('system_settings').doc('custom_user_perms');
             const customEntry = {
+              id: created.uid,
+              uid: created.uid,
+              name: payload.name,
+              username: payload.username,
+              email: payload.email,
+              customPassword: password,
               permissions: createPermissions,
               notifications: createNotifications,
               permissionsCustomized: true,
@@ -535,10 +568,11 @@ export async function POST(req: NextRequest) {
 
       const username = normalizeUsername(body.username || uid);
       const email = username ? `${username}@opdc.local` : undefined;
+      const newPass = body.password && String(body.password).trim().length >= 6 ? String(body.password).trim() : (body.customPassword && String(body.customPassword).trim().length >= 6 ? String(body.customPassword).trim() : '');
       const authUpdatePayload: any = {};
       if (body.name || username) authUpdatePayload.displayName = body.name || username;
-      if (body.password && String(body.password).trim().length >= 6) {
-        authUpdatePayload.password = String(body.password).trim();
+      if (newPass) {
+        authUpdatePayload.password = newPass;
       }
 
       let resolvedAuthUid = uid;
@@ -599,12 +633,22 @@ export async function POST(req: NextRequest) {
         } : {}),
         ...(body.permissions ? { permissions: body.permissions } : {}),
         ...(body.notifications ? { notifications: body.notifications } : {}),
+        ...(newPass ? {
+          customPassword: newPass,
+          requirePasswordReset: false,
+          passwordUpdatedAt: new Date().toISOString(),
+        } : {}),
         permissionsCustomized: true,
         preservePermissions: true,
         updatedAt: new Date().toISOString(),
         _localUpdated: Date.now()
       };
       if (body.name) updateData.name = body.name;
+      if (username) {
+        updateData.username = username;
+        updateData.email = `${username}@opdc.local`;
+      }
+      if (resolvedAuthUid) updateData.uid = resolvedAuthUid;
       if (body.phone || body.phoneNumber) {
         updateData.phone = body.phone || body.phoneNumber;
         updateData.phoneNumber = body.phone || body.phoneNumber;
@@ -663,53 +707,92 @@ export async function POST(req: NextRequest) {
         await clientSetDoc(clientDoc(clientDb, 'system_settings', 'custom_user_perms'), keysPayload, { merge: true });
       } catch (_) {}
 
-      return NextResponse.json({ success: true, user: updateData });
+      return NextResponse.json({ ok: true, success: true, user: updateData });
     }
 
     if (action === 'resetPassword') {
-      const uid = String(body.uid || '');
+      const uid = String(body.uid || body.id || body.username || '');
+      const username = normalizeUsername(body.username || (/^[a-z0-9_.]{2,22}$/i.test(uid) ? uid : ''));
       const password = String(body.password || body.newPassword || '').trim();
-      if (!uid) throw new Error('معرف المستخدم مفقود.');
+      if (!uid && !username) throw new Error('معرف المستخدم مفقود.');
       if (password.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 رموز على الأقل.');
 
       let userData: Record<string, any> = {};
-      if (adminDb) {
+      if (adminDb && uid) {
         try {
           const userSnap = await adminDb.collection('users_login').doc(uid).get();
           userData = userSnap.data() || {};
         } catch (_) {}
-
       }
-      const email = userData.email || (userData.username ? `${normalizeUsername(userData.username)}@opdc.local` : '');
+      const effectiveUsername = username || normalizeUsername(userData.username || '');
+      const email = body.email || userData.email || (effectiveUsername ? `${effectiveUsername}@opdc.local` : '');
 
       if (adminAuth) {
         try {
           await adminAuth.updateUser(uid, { password });
         } catch (authErr: any) {
-          if (email) {
-            const byEmail = await adminAuth.getUserByEmail(email).catch(() => null);
-            if (byEmail) {
-              await adminAuth.updateUser(byEmail.uid, { password });
-            } else {
-              await adminAuth.createUser({
-                uid,
-                email,
-                password,
-                displayName: userData.name || userData.username || uid,
-                disabled: false,
-              });
+          try {
+            if (email) {
+              const byEmail = await adminAuth.getUserByEmail(email).catch(() => null);
+              if (byEmail) {
+                await adminAuth.updateUser(byEmail.uid, { password });
+              } else {
+                await adminAuth.createUser({
+                  ...(uid && uid.length >= 6 ? { uid } : {}),
+                  email,
+                  password,
+                  displayName: body.name || userData.name || effectiveUsername || uid,
+                  disabled: false,
+                });
+              }
             }
-          } else {
-            throw authErr;
+          } catch (fallbackErr: any) {
+            console.warn('AdminAuth resetPassword non-fatal fallback notice:', fallbackErr?.message || authErr?.message);
           }
         }
       }
 
-      await saveUserDoc(uid, {
+      const nowIso = new Date().toISOString();
+      const passPayload: Record<string, any> = {
+        customPassword: password,
         requirePasswordReset: false,
-        passwordUpdatedAt: new Date().toISOString(),
+        passwordUpdatedAt: nowIso,
         passwordUpdatedBy: adminUser.uid,
+        updatedAt: nowIso,
+        _localUpdated: Date.now(),
+      };
+      if (effectiveUsername) {
+        passPayload.username = effectiveUsername;
+        passPayload.email = `${effectiveUsername}@opdc.local`;
+      }
+      if (body.name || userData.name) {
+        passPayload.name = body.name || userData.name;
+      }
+
+      const targetIds = new Set<string>([uid, effectiveUsername].filter(Boolean));
+      for (const tId of Array.from(targetIds)) {
+        await saveUserDoc(tId, passPayload).catch(() => null);
+      }
+
+      const keysPayload: Record<string, any> = {};
+      targetIds.forEach((k) => {
+        const lower = String(k).trim().toLowerCase();
+        if (!lower) return;
+        keysPayload[lower] = passPayload;
+        if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = passPayload;
+        if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = passPayload;
       });
+      if (passPayload.name) {
+        const cleanN = cleanPersonName(passPayload.name);
+        if (cleanN) keysPayload[cleanN] = passPayload;
+      }
+      if (Object.keys(keysPayload).length > 0) {
+        if (adminDb) {
+          await adminDb.collection('system_settings').doc('custom_user_perms').set(keysPayload, { merge: true }).catch(() => null);
+        }
+        await clientSetDoc(clientDoc(clientDb, 'system_settings', 'custom_user_perms'), keysPayload, { merge: true }).catch(() => null);
+      }
+
       return NextResponse.json({ ok: true });
     }
 

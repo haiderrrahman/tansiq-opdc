@@ -1,5 +1,6 @@
 export interface StaffMember {
   id: string;
+  username?: string;
   name: string;
   jobTitle: string;
   position: string;
@@ -23,6 +24,27 @@ export interface StaffMember {
   stage?: string;
   bonusDate?: string;
   neededCourses?: string;
+}
+
+const STAFF_AUTH_USERNAME_OVERRIDES: Record<string, string> = {
+  wisam_hamdi: 'wasim.hamd',
+  'wisam.hamdi': 'wasim.hamd',
+  'wasim_hamd': 'wasim.hamd',
+};
+
+export function getOfficialStaffUsername(memberOrId: StaffMember | string | any): string {
+  if (!memberOrId) return '';
+  if (typeof memberOrId === 'object' && memberOrId.username && !/[\u0600-\u06FF]/.test(String(memberOrId.username))) {
+    const u = String(memberOrId.username).trim().toLowerCase();
+    if (STAFF_AUTH_USERNAME_OVERRIDES[u]) return STAFF_AUTH_USERNAME_OVERRIDES[u];
+    if (u.includes('.')) return u;
+  }
+  const rawId = typeof memberOrId === 'string'
+    ? memberOrId
+    : String(memberOrId.officialId || memberOrId.id || memberOrId.username || '');
+  const clean = rawId.trim().toLowerCase();
+  if (STAFF_AUTH_USERNAME_OVERRIDES[clean]) return STAFF_AUTH_USERNAME_OVERRIDES[clean];
+  return clean.replace(/_/g, '.');
 }
 
 export const STAFF_DATA: StaffMember[] = [
@@ -79,7 +101,7 @@ export const STAFF_DATA: StaffMember[] = [
   { id: "hazim_aamir", name: "حازم عامر جعفر", jobTitle: "معاون رئيس مبرمجين انظمة", position: "وكيل مدير قسم ثاني / مسؤول شعبة المتابعة المركزية", education: "بكالوريوس", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "", role: "deputy_manager_2" },
   { id: "ali_jasim", name: "علي جاسم محمد", jobTitle: "رئيس مهندسين اقدم", position: "وكيل مسؤول الشعبة / مسؤول وحدة المتابعة الفنية في مقر الشركة", education: "بكالوريوس", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "وحدة المتابعة الفنية", role: "deputy_branch_manager" },
   { id: "warkaa_ali", name: "وركاء علي عبد الحسن", jobTitle: "رئيس مهندسين", position: "بانتظار اصدار امر تولي مهام مسؤولية وحدة المتابعة الفنية لهيأة توزيع بغداد", education: "بكالوريوس", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "وحدة المتابعة الفنية", role: "unit_manager" },
-  { id: "wisam_hamdi", name: "وسام حمدي هارون", jobTitle: "معاون مهندس", position: "مسؤول وحدة متابعة نشاط النقل الثقيل", education: "بكالوريوس", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "وحدة متابعة نشاط النقل الثقيل", role: "unit_manager" },
+  { id: "wisam_hamdi", username: "wasim.hamd", name: "وسام حمدي هارون", jobTitle: "معاون مهندس", position: "مسؤول وحدة متابعة نشاط النقل الثقيل", education: "بكالوريوس", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "وحدة متابعة نشاط النقل الثقيل", role: "unit_manager" },
   { id: "ali_muayed", name: "علي مؤيد كاظم", jobTitle: "رئيس ملاحظين", position: "", education: "دبلوم", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "", role: "employee" },
   { id: "noori_sabah", name: "نوري صباح جعفر", jobTitle: "معاون مدير", position: "", education: "اعدادية", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "", role: "employee" },
   { id: "alaa_shaboot", name: "علاء شبوط كاظم", jobTitle: "معاون مدير", position: "بانتظار اصدار امر تولي مهام وحدة متابعة المستودعات والشركات الناقلة الاهلية", education: "اعدادية", department: "شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد", unit: "وحدة متابعة المستودعات", role: "unit_manager" },
@@ -133,3 +155,415 @@ export const STAFF_DATA: StaffMember[] = [
     }
   }
 ];
+
+export const OFFICIAL_EXTERNAL_ACCOUNTS: any[] = [
+  {
+    id: 'ruaa',
+    uid: 'MWQcf9ePlGMPxI6sMJ2XG4',
+    username: 'ruaa',
+    officialId: 'ruaa',
+    name: 'رؤى',
+    email: 'ruaa@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون القانونية',
+    externalEntities: ['هيأة الشؤون القانونية'],
+    department: 'هيأة الشؤون القانونية',
+    workplace: 'هيأة الشؤون القانونية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'zainb.abd',
+    uid: 'bKXi4Pk3nCePm6aFzOZTQm',
+    username: 'zainb.abd',
+    officialId: 'zainb.abd',
+    name: 'زينب عبد',
+    email: 'zainb.abd@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون القانونية',
+    externalEntities: ['هيأة الشؤون القانونية'],
+    department: 'هيأة الشؤون القانونية',
+    workplace: 'هيأة الشؤون القانونية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'moh.waled',
+    uid: 'XJghF5oHkeNBBNnyNEboC7',
+    username: 'moh.waled',
+    officialId: 'moh.waled',
+    name: 'محمد وليد',
+    email: 'moh.waled@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون القانونية',
+    externalEntities: ['هيأة الشؤون القانونية'],
+    department: 'هيأة الشؤون القانونية',
+    workplace: 'هيأة الشؤون القانونية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'ali.khilf',
+    uid: 'YcupuH3E9DhTo0nrapIG09A',
+    username: 'ali.khilf',
+    officialId: 'ali.khilf',
+    name: 'علي خلف',
+    email: 'ali.khilf@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون القانونية',
+    externalEntities: ['هيأة الشؤون القانونية'],
+    department: 'هيأة الشؤون القانونية',
+    workplace: 'هيأة الشؤون القانونية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'muner',
+    uid: 'VcM4EnuTNwMR3oMAEJoN2',
+    username: 'muner',
+    officialId: 'muner',
+    name: 'منير',
+    email: 'muner@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون القانونية',
+    externalEntities: ['هيأة الشؤون القانونية'],
+    department: 'هيأة الشؤون القانونية',
+    workplace: 'هيأة الشؤون القانونية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'yaser.jamal',
+    uid: 'Uz1yZJ0j0OfdJs7yTyJIzlEUcu',
+    username: 'yaser.jamal',
+    officialId: 'yaser.jamal',
+    name: 'ياسر جمال',
+    email: 'yaser.jamal@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون القانونية',
+    externalEntities: ['هيأة الشؤون القانونية'],
+    department: 'هيأة الشؤون القانونية',
+    workplace: 'هيأة الشؤون القانونية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'delin',
+    uid: 'wBR7hWDhzuSfAzS4U9W6qC',
+    username: 'delin',
+    officialId: 'delin',
+    name: 'ديلين',
+    email: 'delin@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'branch',
+    externalEntity: 'فرع كركوك',
+    externalEntities: ['فرع كركوك'],
+    assignedBranch: 'فرع كركوك',
+    department: 'فرع كركوك',
+    workplace: 'فرع كركوك',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'musab',
+    uid: 'tsC2MDZk0lWSuSSCvwoKn52',
+    username: 'musab',
+    officialId: 'musab',
+    name: 'مصعب',
+    email: 'musab@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون القانونية',
+    externalEntities: ['هيأة الشؤون القانونية'],
+    department: 'هيأة الشؤون القانونية',
+    workplace: 'هيأة الشؤون القانونية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'janan.ali',
+    uid: 'janan.ali',
+    username: 'janan.ali',
+    officialId: 'janan.ali',
+    name: 'جنان علي',
+    email: 'janan.ali@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون القانونية',
+    externalEntities: ['هيأة الشؤون القانونية'],
+    department: 'هيأة الشؤون القانونية',
+    workplace: 'هيأة الشؤون القانونية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'qasim.ahmed',
+    uid: 'qasim.ahmed',
+    username: 'qasim.ahmed',
+    officialId: 'qasim.ahmed',
+    name: 'قاسم أحمد',
+    email: 'qasim.ahmed@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة المواد',
+    externalEntities: ['هيأة المواد'],
+    department: 'هيأة المواد',
+    workplace: 'هيأة المواد',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'mohamed.esa',
+    uid: 'mohamed.esa',
+    username: 'mohamed.esa',
+    officialId: 'mohamed.esa',
+    name: 'محمد عيسى',
+    email: 'mohamed.esa@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة الشؤون المالية',
+    externalEntities: ['هيأة الشؤون المالية'],
+    department: 'هيأة الشؤون المالية',
+    workplace: 'هيأة الشؤون المالية',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'faris.kadim',
+    uid: 'faris.kadim',
+    username: 'faris.kadim',
+    officialId: 'faris.kadim',
+    name: 'فارس كاظم',
+    email: 'faris.kadim@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'قسم العلاقات والإعلام المركزي',
+    externalEntities: ['قسم العلاقات والإعلام المركزي'],
+    department: 'قسم العلاقات والإعلام المركزي',
+    workplace: 'قسم العلاقات والإعلام المركزي',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'ali.yousf',
+    uid: 'ali.yousf',
+    username: 'ali.yousf',
+    officialId: 'ali.yousf',
+    name: 'علي يوسف',
+    email: 'ali.yousf@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'قسم العلاقات والإعلام المركزي',
+    externalEntities: ['قسم العلاقات والإعلام المركزي'],
+    department: 'قسم العلاقات والإعلام المركزي',
+    workplace: 'قسم العلاقات والإعلام المركزي',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'adel',
+    uid: 'adel',
+    username: 'adel',
+    officialId: 'adel',
+    name: 'عادل',
+    email: 'adel@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة التجهيز',
+    externalEntities: ['هيأة التجهيز'],
+    department: 'هيأة التجهيز',
+    workplace: 'هيأة التجهيز',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+  {
+    id: 'abdalzeiz',
+    uid: 'abdalzeiz',
+    username: 'abdalzeiz',
+    officialId: 'abdalzeiz',
+    name: 'عبد العزيز',
+    email: 'abdalzeiz@opdc.local',
+    role: 'external_inquiry',
+    accountType: 'external',
+    isExternalEntity: true,
+    externalType: 'commission',
+    externalEntity: 'هيأة التفتيش',
+    externalEntities: ['هيأة التفتيش'],
+    department: 'هيأة التفتيش',
+    workplace: 'هيأة التفتيش',
+    isActive: true,
+    permissions: {
+      inquiries: 'view',
+      inquiries_all: 'view',
+      morning_status: 'view',
+      logistics: 'view',
+      performance_quality: 'view',
+    },
+    notifications: {},
+  },
+];
+
+export function findOfficialExternalAccount(userOrKey: any): any | undefined {
+  if (!userOrKey) return undefined;
+  const candidates: string[] = [];
+  if (typeof userOrKey === 'string') {
+    candidates.push(userOrKey);
+  } else if (typeof userOrKey === 'object') {
+    if (userOrKey.username) candidates.push(String(userOrKey.username));
+    if (userOrKey.id) candidates.push(String(userOrKey.id));
+    if (userOrKey.uid) candidates.push(String(userOrKey.uid));
+    if (userOrKey.officialId) candidates.push(String(userOrKey.officialId));
+    if (userOrKey.email) candidates.push(String(userOrKey.email).split('@')[0]);
+    if (userOrKey.name) candidates.push(String(userOrKey.name));
+  }
+
+  for (const raw of candidates) {
+    const clean = String(raw || '').trim().toLowerCase().replace(/^ext_/, '');
+    if (!clean) continue;
+    const dot = clean.replace(/_/g, '.');
+    const under = clean.replace(/\./g, '_');
+    const found = OFFICIAL_EXTERNAL_ACCOUNTS.find((acc) => {
+      const accUser = String(acc.username || '').toLowerCase();
+      const accUid = String(acc.uid || '').toLowerCase();
+      const accName = String(acc.name || '').trim();
+      if (accUser === clean || accUser === dot || accUser === under) return true;
+      if (accUid && clean.length >= 15 && (accUid === clean || clean.startsWith(accUid) || accUid.startsWith(clean))) return true;
+      if (accName && accName === String(raw).trim()) return true;
+      return false;
+    });
+    if (found) return found;
+  }
+  return undefined;
+}

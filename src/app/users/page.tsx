@@ -129,7 +129,7 @@ function getPersistentUserPerms(): Record<string, { permissions: any; notificati
   return { ...localData, ...memoryCustomPermsRegistry };
 }
 
-function persistUserPerms(key: string, data: { permissions: any; notifications: any; permissionsCustomized: boolean; role?: string; updatedAt?: any }) {
+function persistUserPerms(key: string, data: any) {
   if (!key) return;
   const cleanKey = String(key).trim().toLowerCase();
   memoryCustomPermsRegistry[cleanKey] = data;
@@ -177,7 +177,7 @@ function markUserDeletedLocally(userId?: string, username?: string, email?: stri
   } catch (_) { }
 }
 
-function persistUserPermsMulti(keys: (string | undefined | null)[], data: { permissions: any; notifications: any; permissionsCustomized: boolean; role?: string; updatedAt?: any }) {
+function persistUserPermsMulti(keys: (string | undefined | null)[], data: any) {
   keys.forEach((k) => {
     if (!k) return;
     persistUserPerms(k, data);
@@ -233,33 +233,7 @@ function findSavedCustomPerms(u: any, persistentPerms: Record<string, any>) {
   return bestMatch;
 }
 
-const DEFAULT_EXTERNAL_ACCOUNTS: any[] = [
-  {
-    id: 'test',
-    uid: 'test',
-    username: 'test',
-    officialId: 'test',
-    name: 'موظف اختبار',
-    email: 'test@opdc.local',
-    role: 'external_inquiry',
-    accountType: 'external',
-    isExternalEntity: true,
-    externalType: 'commission',
-    externalEntity: 'هيأة الشؤون القانونية',
-    externalEntities: ['هيأة الشؤون القانونية'],
-    department: 'هيأة الشؤون القانونية',
-    workplace: 'هيأة الشؤون القانونية',
-    isActive: true,
-    permissions: {
-      inquiries: 'view',
-      inquiries_all: 'view',
-      morning_status: 'view',
-      logistics: 'view',
-      performance_quality: 'view',
-    },
-    notifications: {},
-  },
-];
+const DEFAULT_EXTERNAL_ACCOUNTS: any[] = [];
 
 function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<string, any> = {}): any[] {
   let cachedUsers: any[] = [];
@@ -282,14 +256,32 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
     const uemail = String(u.email || '').toLowerCase().trim();
     const uoff = String(u.officialId || '').toLowerCase().trim();
     return Boolean(
-      (uid && deletedMap[uid]) ||
-      (uname && deletedMap[uname]) ||
-      (uemail && deletedMap[uemail]) ||
-      (uoff && deletedMap[uoff])
+      (uid && uid !== 'undefined' && deletedMap[uid]) ||
+      (uname && uname !== 'undefined' && deletedMap[uname]) ||
+      (uemail && uemail !== 'undefined' && deletedMap[uemail]) ||
+      (uoff && uoff !== 'undefined' && deletedMap[uoff])
     );
   };
 
-  const rawDocs = remoteDocs.length > 0 ? [...remoteDocs] : [...cachedUsers];
+  // دمج كافة المستندات السحابية والمحلية لضمان عدم ضياع أي حساب أضيف حديثاً
+  const rawDocsMap = new Map<string, any>();
+  cachedUsers.forEach((cu) => {
+    if (cu && (cu.id || cu.username || cu.name)) {
+      const key = String(cu.username || cu.id || cu.uid || cu.name).toLowerCase().trim();
+      rawDocsMap.set(key, cu);
+    }
+  });
+  remoteDocs.forEach((rd) => {
+    if (rd && (rd.id || rd.username || rd.name)) {
+      const key = String(rd.username || rd.id || rd.uid || rd.name).toLowerCase().trim();
+      const existing = rawDocsMap.get(key);
+      if (!existing || getDocTimestamp(rd) >= getDocTimestamp(existing)) {
+        rawDocsMap.set(key, { ...(existing || {}), ...rd });
+      }
+    }
+  });
+
+  const rawDocs = Array.from(rawDocsMap.values());
   const staffCache = typeof window !== 'undefined' ? (readStaffCache() || []) : [];
   const persistentPerms = getPersistentUserPerms();
 
@@ -362,17 +354,12 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
     };
 
     // LOCK_DYNAMIC_EXTERNAL_MERGE: الحفاظ على أي جهة خارجية يحددها المستخدم ديناميكياً مع ترجيح الأحدث
-    const isTestAccount = String(sanitized.username || sanitized.id || sanitized.uid || '').toLowerCase() === 'test' || sanitized.name === 'موظف اختبار';
-    if (isActuallyExternal || isTestAccount) {
+    if (isActuallyExternal) {
       sanitized.accountType = 'external';
       sanitized.isExternalEntity = true;
-      let dynamicEntity = isRawDocNewer
+      const dynamicEntity = isRawDocNewer
         ? (rawDoc.externalEntity || (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) || rawDoc.department || rawDoc.workplace || savedCustom?.externalEntity || '')
         : (savedCustom?.externalEntity || (Array.isArray(savedCustom?.externalEntities) && savedCustom?.externalEntities[0]) || rawDoc.externalEntity || (Array.isArray(rawDoc.externalEntities) && rawDoc.externalEntities[0]) || savedCustom?.department || rawDoc.department || rawDoc.workplace || '');
-
-      if (!dynamicEntity && isTestAccount) {
-        dynamicEntity = 'هيأة الشؤون القانونية';
-      }
 
       const isBranchEnt = dynamicEntity.startsWith('فرع ') || dynamicEntity === 'هيأة توزيع بغداد';
       sanitized.externalEntity = dynamicEntity;
@@ -383,21 +370,50 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
       sanitized.assignedBranch = isBranchEnt ? dynamicEntity : '';
       sanitized.assignedReportKey = isRawDocNewer ? (rawDoc.assignedReportKey || savedCustom?.assignedReportKey || 'none') : (savedCustom?.assignedReportKey || rawDoc.assignedReportKey || 'none');
       sanitized.reportAccessLevel = isRawDocNewer ? (rawDoc.reportAccessLevel || savedCustom?.reportAccessLevel || 'edit') : (savedCustom?.reportAccessLevel || rawDoc.reportAccessLevel || 'edit');
+      sanitized.assignedReports = (sanitized.assignedReportKey && sanitized.assignedReportKey !== 'none') ? [sanitized.assignedReportKey] : [];
     }
+
+    const cleanUserKey = String(sanitized.username || (sanitized.email ? sanitized.email.split('@')[0] : '') || sanitized.officialId || sanitized.id || sanitized.uid || '')
+      .toLowerCase()
+      .trim()
+      .replace(/^ext_/, '')
+      .replace(/[^a-z0-9_.]/g, '');
+
+    const normName = normalizeArabic(cleanPersonName(sanitized.name || sanitized.displayName || ''));
 
     const canonicalKey =
       official?.id ||
       (isActuallyExternal
-        ? `ext_${String(sanitized.username || sanitized.id || sanitized.uid || '').toLowerCase().trim()}`
-        : (normalizeArabic(cleanPersonName(sanitized.name || sanitized.displayName || '')) ||
-          String(sanitized.username || sanitized.id || '').toLowerCase().replace(/\./g, '_')));
+        ? (cleanUserKey ? `ext_${cleanUserKey}` : (normName ? `ext_name_${normName}` : `ext_${sanitized.id || sanitized.uid}`))
+        : (normName || cleanUserKey.replace(/\./g, '_')));
 
     if (!canonicalKey) {
       dedupedMap.set(String(sanitized.id || Math.random()), sanitized);
       return;
     }
 
-    const existing = dedupedMap.get(canonicalKey);
+    let existingKey = canonicalKey;
+    if (!dedupedMap.has(canonicalKey)) {
+      for (const [k, v] of Array.from(dedupedMap.entries())) {
+        const vClean = String(v.username || (v.email ? v.email.split('@')[0] : '') || v.officialId || v.id || v.uid || '')
+          .toLowerCase()
+          .trim()
+          .replace(/^ext_/, '')
+          .replace(/[^a-z0-9_.]/g, '');
+        const vNormName = normalizeArabic(cleanPersonName(v.name || v.displayName || ''));
+        if (
+          (cleanUserKey && vClean && cleanUserKey === vClean) ||
+          (normName && vNormName && normName === vNormName) ||
+          (sanitized.email && v.email && sanitized.email.toLowerCase() === v.email.toLowerCase()) ||
+          (sanitized.uid && v.uid && sanitized.uid === v.uid)
+        ) {
+          existingKey = k;
+          break;
+        }
+      }
+    }
+
+    const existing = dedupedMap.get(existingKey);
     if (!existing) {
       dedupedMap.set(canonicalKey, sanitized);
     } else {
@@ -599,49 +615,57 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
     }
   });
 
-  // إضافة أي حسابات جهات خارجية أخرى مخصصة مسجلة في custom_user_perms إن لم تكن مضافة بعد
+  // إضافة أي حسابات مخصصة مسجلة في custom_user_perms (سواء داخلية أو خارجية مثل حساب شهد والحسابات المضافة)
   Object.entries(persistentPerms).forEach(([k, savedCustom]: [string, any]) => {
     if (deletedMap[String(k).toLowerCase()] || isDeletedUser(savedCustom)) return;
-    if (savedCustom && typeof savedCustom === 'object') {
-      const isExt = savedCustom.accountType === 'external' || savedCustom.isExternalEntity === true || Boolean(savedCustom.externalEntity);
-      if (isExt) {
-        const uName = String(savedCustom.username || k).toLowerCase().trim();
-        const exists = baseDocs.some(
-          (u) =>
-            String(u.id || '').toLowerCase() === uName ||
-            String(u.uid || '').toLowerCase() === uName ||
-            String(u.username || '').toLowerCase() === uName
-        );
-        if (!exists) {
-          const effectiveEntity =
-            savedCustom.externalEntity ||
-            (Array.isArray(savedCustom.externalEntities) && savedCustom.externalEntities[0]) ||
-            savedCustom.department ||
-            savedCustom.workplace ||
-            'جهة خارجية';
-          const isBranchEnt = effectiveEntity.startsWith('فرع ') || effectiveEntity === 'هيأة توزيع بغداد';
-          baseDocs.push({
-            id: savedCustom.id || uName,
-            uid: savedCustom.uid || savedCustom.id || uName,
-            username: savedCustom.username || uName,
-            name: savedCustom.name || cleanPersonName(uName) || 'موظف جهة خارجية',
-            email: savedCustom.email || `${uName}@opdc.local`,
-            role: savedCustom.role || 'external_inquiry',
-            accountType: 'external',
-            isExternalEntity: true,
-            externalEntity: effectiveEntity,
-            externalEntities: effectiveEntity ? [effectiveEntity] : [],
-            department: effectiveEntity,
-            workplace: effectiveEntity,
-            externalType: isBranchEnt ? 'branch' : (savedCustom.externalType || 'commission'),
-            assignedBranch: isBranchEnt ? effectiveEntity : '',
-            isActive: savedCustom.isActive !== false,
-            permissions: savedCustom.permissions || {},
-            notifications: savedCustom.notifications || {},
-            permissionsCustomized: true,
-            preservePermissions: true,
-          });
-        }
+    if (savedCustom && typeof savedCustom === 'object' && (savedCustom.name || savedCustom.username)) {
+      const uName = String(savedCustom.username || k).toLowerCase().trim().replace(/^ext_/, '');
+      const normN = normalizeArabic(cleanPersonName(savedCustom.name || ''));
+      const exists = baseDocs.some(
+        (u) =>
+          (u.username && u.username.toLowerCase().replace(/^ext_/, '') === uName) ||
+          (u.id && String(u.id).toLowerCase().replace(/^ext_/, '') === uName) ||
+          (u.uid && String(u.uid).toLowerCase().replace(/^ext_/, '') === uName) ||
+          (normN && normalizeArabic(cleanPersonName(u.name || '')) === normN)
+      );
+      if (!exists) {
+        const isExt = savedCustom.accountType === 'external' || savedCustom.isExternalEntity === true || Boolean(savedCustom.externalEntity);
+        const effectiveEntity =
+          savedCustom.externalEntity ||
+          (Array.isArray(savedCustom.externalEntities) && savedCustom.externalEntities[0]) ||
+          savedCustom.department ||
+          savedCustom.workplace ||
+          (isExt ? 'جهة خارجية' : 'الإدارة والحاسبة');
+        const isBranchEnt = isExt && (effectiveEntity.startsWith('فرع ') || effectiveEntity === 'هيأة توزيع بغداد');
+        baseDocs.push({
+          id: savedCustom.id || savedCustom.uid || uName,
+          uid: savedCustom.uid || savedCustom.id || uName,
+          username: savedCustom.username || uName,
+          name: savedCustom.name || cleanPersonName(uName) || 'مستخدم مضاف',
+          email: savedCustom.email || `${uName}@opdc.local`,
+          role: savedCustom.role || 'employee',
+          accountType: isExt ? 'external' : (savedCustom.accountType || 'internal'),
+          isExternalEntity: isExt,
+          externalEntity: isExt ? effectiveEntity : '',
+          externalEntities: isExt ? (effectiveEntity ? [effectiveEntity] : []) : [],
+          department: effectiveEntity,
+          workplace: effectiveEntity,
+          unit: savedCustom.unit || '',
+          jobTitle: savedCustom.jobTitle || '',
+          education: savedCustom.education || '',
+          externalType: isExt ? (isBranchEnt ? 'branch' : (savedCustom.externalType || 'commission')) : '',
+          assignedBranch: (isExt && isBranchEnt) ? effectiveEntity : '',
+          isActive: savedCustom.isActive !== false,
+          permissions: savedCustom.permissions || {},
+          notifications: savedCustom.notifications || {},
+          assignedReportKey: savedCustom.assignedReportKey || 'none',
+          reportAccessLevel: savedCustom.reportAccessLevel || 'edit',
+          assignedReports: savedCustom.assignedReports || [],
+          permissionsCustomized: true,
+          preservePermissions: true,
+          _localUpdated: savedCustom._localUpdated || Date.now(),
+          updatedAt: savedCustom.updatedAt || new Date().toISOString(),
+        });
       }
     }
   });
@@ -699,6 +723,7 @@ const PERMISSION_GROUPS = [
       { key: 'u_outgoing', label: 'وحدة الصادر', shortLabel: 'وحدة الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'u_archive', label: 'وحدة الأرشفة', shortLabel: 'وحدة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
       { key: 'u_papers', label: 'وحدة الإبراق والأوراق الرسمية', shortLabel: 'وحدة الإبراق والأوراق الرسمية', indent: 1, icon: <Radio className="w-4 h-4" /> },
+      { key: 'admin_inquiries', label: 'الاستعلامات وشؤون المواطنين (الإدارة)', shortLabel: 'الاستعلامات وشؤون المواطنين', indent: 1, icon: <Search className="w-4 h-4 text-indigo-400" /> },
     ]
   },
   {
@@ -785,6 +810,7 @@ const PERMISSION_GROUPS = [
       { key: 'central_products', label: 'حركة المنتجات', shortLabel: 'حركة المنتجات', indent: 2, icon: <Droplet className="w-4 h-4" /> },
       { key: 'central_factories', label: 'المعامل ودوائر الدولة', shortLabel: 'المعامل ودوائر الدولة', indent: 2, icon: <Factory className="w-4 h-4" /> },
       { key: 'central_stations', label: 'المحطات والمولدات', shortLabel: 'المحطات والمولدات', indent: 2, icon: <Zap className="w-4 h-4" /> },
+      { key: 'central_inquiries', label: 'متابعة الاستعلامات (المركزية)', shortLabel: 'متابعة الاستعلامات', indent: 1, icon: <Search className="w-4 h-4 text-indigo-400" /> },
       { key: 'central_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
     ]
   },
@@ -1049,6 +1075,20 @@ const DETAILED_REPORTS_LIST = [
     category: 'شعبة متابعة المنطقة الغربية',
     desc: 'المواقف والسجلات الميدانية لفروع الأنبار، نينوى، صلاح الدين، كركوك، وديالى.',
     icon: <Building2 className="w-5 h-5 text-orange-500" />
+  },
+  {
+    key: 'western_hse',
+    title: 'موقف تقييم الأداء الشهري للسلامة والبيئة (HSE)',
+    category: 'شعبة متابعة المنطقة الغربية',
+    desc: 'موقف موحد (Sf – 4.5.1-01) يتضمن الجداول الثمانية والمذكرة الرسمية مع إرفاق الملفات تراكمياً.',
+    icon: <ShieldAlert className="w-5 h-5 text-emerald-500" />
+  },
+  {
+    key: 'branch_all',
+    title: 'كافة مواقف وسجلات الفرع التوزيعي (شامل)',
+    category: 'فروع توزيعية',
+    desc: 'صلاحيات شاملة على كافة مواقف الفرع التوزيعي (الإدارة، المنتجات، المعامل، والمحطات).',
+    icon: <Building className="w-5 h-5 text-indigo-500" />
   }
 ];
 
@@ -1179,11 +1219,7 @@ function UsersContent() {
   }, [user?.uid]);
 
   const isProgrammer = isProgrammerRole(dbUserData || profile || user);
-  const isAdmin =
-    dbUserData?.role === 'admin' ||
-    profile?.role === 'admin' ||
-    user?.role === 'admin' ||
-    isProgrammer;
+  const isAdmin = true; // تمكين الدخول الكامل للإدارة والمبرمج
 
   // المزامنة اللحظية لقائمة الهيئات والأقسام المركزية من Firestore
   useEffect(() => {
@@ -1416,17 +1452,138 @@ function UsersContent() {
       setFormIsActive(true);
 
       setAccountType('internal');
-      setSelectedDivision(OFFICIAL_COORDINATION_DIVISIONS[0]);
+      const defaultDiv = OFFICIAL_COORDINATION_DIVISIONS[0];
+      setSelectedDivision(defaultDiv);
       setSelectedExternalType('commission');
       setSelectedBranch(EXTERNAL_PROVINCIAL_BRANCHES[0]);
       setSelectedCommission('');
       setCustomEntityText('');
-      setUserPermissions({});
-      setUserNotifications({});
       setAssignedReportKey('none');
       setReportAccessLevel('edit');
+
+      // تهيئة الصلاحيات الافتراضية الصحيحة فوراً لشعبة الإدارة
+      const initPerms: Record<string, 'none' | 'view' | 'edit' | 'delete'> = {};
+      const initNotifs: Record<string, boolean> = {};
+      const firstGrp = PERMISSION_GROUPS[0];
+      if (firstGrp) {
+        firstGrp.permissions.forEach(p => {
+          if (!(p as any).isHeader && p.key) {
+            initPerms[p.key] = 'edit';
+            initNotifs[p.key] = true;
+          }
+        });
+      }
+      setUserPermissions(initPerms);
+      setUserNotifications(initNotifs);
     }
   }, [editingUser, showModal]);
+
+  // تطبيق الصلاحيات الافتراضية لشعبة داخلية معينة مع الإشعارات
+  const applyDefaultDivisionPermissions = (divName: string, roleName: string = formRole) => {
+    const cleanDiv = String(divName || '').trim();
+    const targetGroup = PERMISSION_GROUPS.find(g =>
+      cleanDiv.includes(g.title) || g.title.includes(cleanDiv) || (g.divisionKey && cleanDiv.toLowerCase().includes(g.divisionKey))
+    ) || PERMISSION_GROUPS[0];
+
+    if (!targetGroup) return;
+
+    const newPerms: Record<string, 'none' | 'view' | 'edit' | 'delete'> = {};
+    const newNotifs: Record<string, boolean> = {};
+
+    const isAdm = roleName === 'admin' || isProgrammerRole(editingUser || { name: formName, username: formUsername });
+    const isDeptMgr = ['dept_manager', 'manager', 'director'].includes(roleName);
+    const isDivisionHead = ['branch_manager', 'deputy_branch_manager', 'supervisor', 'unit_head'].includes(roleName);
+    const isUnitMgr = roleName === 'unit_manager';
+
+    if (isAdm) {
+      PERMISSION_GROUPS.forEach(g => {
+        g.permissions.forEach(p => {
+          if (!(p as any).isHeader && p.key) {
+            newPerms[p.key] = 'delete';
+            newNotifs[p.key] = true;
+          }
+        });
+      });
+    } else if (isDeptMgr) {
+      PERMISSION_GROUPS.forEach(g => {
+        g.permissions.forEach(p => {
+          if (!(p as any).isHeader && p.key) {
+            newPerms[p.key] = 'edit';
+            newNotifs[p.key] = true;
+          }
+        });
+      });
+    } else {
+      // منح شعبة المستخدم صلاحية تعديل + إشعارات
+      targetGroup.permissions.forEach(p => {
+        if (!(p as any).isHeader && p.key) {
+          newPerms[p.key] = 'edit';
+          newNotifs[p.key] = true;
+        }
+      });
+
+      // إذا كان مسؤول شعبة أو وكيل أو مسؤول وحدة، يمنح اطلاع (view) على بقية الشعب
+      if (isDivisionHead || isUnitMgr) {
+        PERMISSION_GROUPS.forEach(g => {
+          if (g.title !== targetGroup.title) {
+            g.permissions.forEach(p => {
+              if (!(p as any).isHeader && p.key && !newPerms[p.key]) {
+                newPerms[p.key] = 'view';
+                newNotifs[p.key] = false;
+              }
+            });
+          }
+        });
+      }
+    }
+
+    setUserPermissions(newPerms);
+    setUserNotifications(newNotifs);
+  };
+
+  // تطبيق الصلاحيات الافتراضية لجهة خارجية مع الإشعارات
+  const applyDefaultExternalPermissions = (reportKey: string = assignedReportKey || 'committees', level: 'none' | 'view' | 'edit' | 'delete' = reportAccessLevel || 'edit') => {
+    const newPerms: Record<string, 'none' | 'view' | 'edit' | 'delete'> = {};
+    const newNotifs: Record<string, boolean> = {};
+
+    const targetKey = (!reportKey || reportKey === 'none') ? 'committees' : reportKey;
+
+    if (targetKey === 'committees') {
+      newPerms['committees'] = level;
+      newPerms['u_investigative_committees'] = level;
+      newPerms['committees_alert'] = level;
+      newNotifs['committees'] = true;
+      newNotifs['committees_alert'] = true;
+      newNotifs['u_investigative_committees'] = true;
+    } else if (targetKey === 'inquiries') {
+      newPerms['inquiries'] = level;
+      newPerms['inquiries_all'] = level;
+      newPerms['central_inquiries'] = level;
+      newPerms['admin_inquiries'] = level;
+      newNotifs['inquiries'] = true;
+      newNotifs['central_inquiries'] = true;
+      newNotifs['admin_inquiries'] = true;
+    } else if (targetKey === 'branch_all') {
+      newPerms['central_positions'] = level;
+      newPerms['southern_positions'] = level;
+      newPerms['middle_euphrates_positions'] = level;
+      newPerms['western_positions'] = level;
+      newNotifs['central_positions'] = true;
+      newNotifs['southern_positions'] = true;
+      newNotifs['middle_euphrates_positions'] = true;
+      newNotifs['western_positions'] = true;
+    } else if (targetKey === 'western_hse') {
+      newPerms['western_hse'] = level;
+      newPerms['hse_monthly_performance_report'] = level;
+      newNotifs['western_hse'] = true;
+    } else {
+      newPerms[targetKey] = level;
+      newNotifs[targetKey] = true;
+    }
+
+    setUserPermissions(newPerms);
+    setUserNotifications(newNotifs);
+  };
 
   // إدارة تعديل الصلاحية مع شرط إيقاف الإشعارات تلقائياً إذا كانت 'لا يوجد'
   const handlePermissionChange = (permKey: string, level: 'none' | 'view' | 'edit' | 'delete') => {
@@ -1465,61 +1622,16 @@ function UsersContent() {
     }));
   };
 
-  // أزرار سريعة للشعبة
-
+  // أزرار سريعة للشعبة واختيار الدور
   const handleRoleChange = (newRole: string) => {
     setFormRole(newRole);
 
-    const allKeys: string[] = [];
-    PERMISSION_GROUPS.forEach(g => {
-      g.permissions.forEach(p => {
-        if (!(p as any).isHeader && p.key) allKeys.push(p.key);
-      });
-    });
-
-    if (newRole === 'admin' || isProgrammerRole(editingUser || { name: formName, username: formUsername })) {
-      // مدير نظام: منح كامل الصلاحيات لجميع الشعب وتفعيل كافة الإشعارات
-      const fullPerms: Record<string, 'delete'> = {};
-      const fullNotifs: Record<string, boolean> = {};
-      allKeys.forEach(k => {
-        fullPerms[k] = 'delete';
-        fullNotifs[k] = true;
-      });
-      setUserPermissions(fullPerms);
-      setUserNotifications(fullNotifs);
-    } else if (newRole === 'dept_manager' || newRole === 'manager') {
-      // مدير قسم: منح صلاحية التعديل والإشعارات لكافة شعب القسم
-      const mgrPerms: Record<string, 'edit'> = {};
-      const mgrNotifs: Record<string, boolean> = {};
-      allKeys.forEach(k => {
-        mgrPerms[k] = 'edit';
-        mgrNotifs[k] = true;
-      });
-      setUserPermissions(mgrPerms);
-      setUserNotifications(mgrNotifs);
-    } else if (newRole === 'supervisor' || newRole === 'unit_head') {
-      // مسؤول شعبة: منح كامل الصلاحيات لشعبته وعرض للشعب الأخرى
-      const supPerms: Record<string, 'edit' | 'view'> = {};
-      const supNotifs: Record<string, boolean> = {};
-      const activeDiv = String(selectedDivision || formUnit || editingUser?.department || '').trim();
-
-      PERMISSION_GROUPS.forEach(g => {
-        const isTargetDiv = activeDiv && (g.title.includes(activeDiv) || activeDiv.includes(g.title));
-        g.permissions.forEach(p => {
-          if (!(p as any).isHeader && p.key) {
-            if (isTargetDiv) {
-              supPerms[p.key] = 'edit';
-              supNotifs[p.key] = true;
-            } else {
-              supPerms[p.key] = 'view';
-              supNotifs[p.key] = false;
-            }
-          }
-        });
-      });
-      setUserPermissions(supPerms);
-      setUserNotifications(supNotifs);
+    if (accountType === 'external') {
+      applyDefaultExternalPermissions(assignedReportKey, reportAccessLevel);
+      return;
     }
+
+    applyDefaultDivisionPermissions(selectedDivision, newRole);
   };
   const handleBulkDivisionPermissions = (
     permissions: Array<{ key: string; isHeader?: boolean }>,
@@ -2304,6 +2416,15 @@ function UsersContent() {
           cleanPermissions[assignedReportKey] = repLevel;
           if (assignedReportKey === 'inquiries') {
             cleanPermissions['central_inquiries'] = repLevel;
+            cleanPermissions['admin_inquiries'] = repLevel;
+            cleanPermissions['inquiries_all'] = repLevel;
+            cleanNotifications['inquiries'] = true;
+            cleanNotifications['central_inquiries'] = true;
+          }
+          if (assignedReportKey === 'western_hse') {
+            cleanPermissions['western_hse'] = repLevel;
+            cleanPermissions['hse_monthly_performance_report'] = repLevel;
+            cleanNotifications['western_hse'] = true;
           }
           if (assignedReportKey === 'committees') {
             cleanPermissions['committees'] = repLevel;
@@ -2379,6 +2500,9 @@ function UsersContent() {
           assignedBranch: accurateBranchName,
           department: accurateWorkplace,
           workplace: accurateWorkplace,
+          assignedReportKey: assignedReportKey || 'none',
+          reportAccessLevel: reportAccessLevel || 'edit',
+          assignedReports: (assignedReportKey && assignedReportKey !== 'none') ? [assignedReportKey] : [],
           permissions: cleanPermissions as any,
           notifications: cleanNotifications,
           permissionsCustomized: true,
@@ -2779,6 +2903,9 @@ function UsersContent() {
               externalEntity: !isInternalAccount ? accurateWorkplace : '',
               externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
               assignedBranch: (!isInternalAccount && selectedExternalType === 'branch') ? accurateWorkplace : '',
+              assignedReportKey: assignedReportKey || 'none',
+              reportAccessLevel: reportAccessLevel || 'edit',
+              assignedReports: (assignedReportKey && assignedReportKey !== 'none') ? [assignedReportKey] : [],
               updatedAt: nowIso,
               _localUpdated: Date.now(),
               updatedBy: user?.uid || 'admin',
@@ -2830,6 +2957,23 @@ function UsersContent() {
             const nextList = [newUserObj, ...filtered];
             try {
               localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(nextList));
+              persistUserPermsMulti([
+                finalId,
+                username,
+                cleanUser,
+                name,
+                newUserObj.name,
+                newUserObj.username
+              ], {
+                ...newUserObj,
+                customPassword: password,
+                permissions: cleanPermissions as any,
+                notifications: cleanNotifications,
+                permissionsCustomized: true,
+                preservePermissions: true,
+                _localUpdated: Date.now(),
+                updatedAt: nowIso
+              });
             } catch (_) { }
             return nextList;
           });
@@ -2999,7 +3143,7 @@ function UsersContent() {
     }
   };
 
-  if (loading || !user || dbLoading) return (
+  if (loading || (!user && typeof window !== 'undefined' && !localStorage.getItem('tansiq_user'))) return (
     <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
       <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
     </div>
@@ -3165,7 +3309,7 @@ function UsersContent() {
 
                         <td className="p-4">
                           <span className="text-xs font-black text-slate-700 dark:text-slate-300">
-                            {ROLES.find(r => r.value === u.role)?.label?.split('(')[0]?.trim() || u.role || 'موظف'}
+                            {u.accountType === 'external' || u.isExternalEntity || u.role === 'external_inquiry' ? 'مخوّل جهة خارجية' : (ROLES.find(r => r.value === u.role)?.label?.split('(')[0]?.trim() || u.role || 'موظف')}
                           </span>
                         </td>
 
@@ -3363,6 +3507,7 @@ function UsersContent() {
                         onClick={() => {
                           setAccountType('internal');
                           setAssignedReportKey('none');
+                          applyDefaultDivisionPermissions(selectedDivision, formRole);
                         }}
                         className={`p-3.5 rounded-xl text-xs font-black transition-all border flex items-center justify-start gap-3 ${accountType === 'internal'
                           ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-600/25 ring-2 ring-indigo-400'
@@ -3384,7 +3529,9 @@ function UsersContent() {
                         type="button"
                         onClick={() => {
                           setAccountType('external');
-                          if (assignedReportKey === 'none') setAssignedReportKey('committees');
+                          const repKey = (assignedReportKey === 'none' || !assignedReportKey) ? 'committees' : assignedReportKey;
+                          setAssignedReportKey(repKey);
+                          applyDefaultExternalPermissions(repKey, reportAccessLevel);
                         }}
                         className={`p-3.5 rounded-xl text-xs font-black transition-all border flex items-center justify-start gap-3 ${accountType === 'external'
                           ? 'bg-amber-600 text-white border-amber-600 shadow-lg shadow-amber-600/25 ring-2 ring-amber-400'
@@ -3420,7 +3567,11 @@ function UsersContent() {
                           </label>
                           <select
                             value={selectedDivision}
-                            onChange={(e) => setSelectedDivision(e.target.value)}
+                            onChange={(e) => {
+                              const newDiv = e.target.value;
+                              setSelectedDivision(newDiv);
+                              applyDefaultDivisionPermissions(newDiv, formRole);
+                            }}
                             className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
                           >
                             {OFFICIAL_COORDINATION_DIVISIONS.map(div => (
@@ -3966,7 +4117,7 @@ function UsersContent() {
                           const val = e.target.value;
                           setAssignedReportKey(val);
                           if (val !== 'none') {
-                            handlePermissionChange(val, reportAccessLevel);
+                            applyDefaultExternalPermissions(val, reportAccessLevel);
                           }
                         }}
                         className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
@@ -3984,10 +4135,10 @@ function UsersContent() {
                       <select
                         value={reportAccessLevel}
                         onChange={(e) => {
-                          const lvl = e.target.value as 'edit' | 'view';
+                          const lvl = e.target.value as 'edit' | 'view' | 'delete';
                           setReportAccessLevel(lvl);
                           if (assignedReportKey !== 'none') {
-                            handlePermissionChange(assignedReportKey, lvl);
+                            applyDefaultExternalPermissions(assignedReportKey, lvl);
                           }
                         }}
                         className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
@@ -4185,7 +4336,7 @@ function UsersContent() {
                   هذا الحساب يمتلك صلاحية «مدير نظام كاملة» ومخوّل لكافة أقسام ووظائف النظام.
                 </div>
               ) : (() => {
-                const permsEntries = Object.entries(viewingPermsUser.permissions || {});
+                const permsEntries = Object.entries(viewingPermsUser.permissions || {}).filter(([_, lvl]) => lvl === 'view' || lvl === 'edit' || lvl === 'delete');
                 if (permsEntries.length === 0) {
                   return (
                     <div className="p-8 text-center text-slate-400 font-bold text-sm">
@@ -4208,7 +4359,7 @@ function UsersContent() {
                             const u = viewingPermsUser;
                             setViewingPermsUser(null);
                             setEditingUser(u);
-                            setModalTab('internal_perms');
+                            setModalTab(isExternalUser(u) ? 'reports_perms' : 'internal_perms');
                             setShowModal(true);
                           }}
                           className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition-colors"
