@@ -1,5 +1,6 @@
 "use client";
 
+import { enrichErrorMessage } from '@/lib/smartErrors';
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -112,7 +113,7 @@ import {
 } from '@/lib/syncEngine';
 import { isStaffInDivision } from '@/lib/morningStatus';
 import { readStaffCache } from '@/lib/qualityRoster';
-import { ActionSet, levelFromActions, normalizeActions } from '@/lib/permissionActions';
+import { ActionSet, levelFromActions, normalizeActions, getUserActions, PERM_ACTIONS } from '@/lib/permissionActions';
 import PermissionsMatrix from '@/components/PermissionsMatrix';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
@@ -1021,6 +1022,16 @@ const LEGACY_PERM_TITLES: Record<string, string> = {
 
 const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap(g => g.permissions).filter(p => !(p as any).isHeader);
 
+/* أنماط موحّدة لنافذة الحساب: حقول كبيرة وواضحة لضعاف البصر */
+const UX = {
+  card: 'p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700',
+  h: 'text-lg font-black text-slate-900 dark:text-white mb-4',
+  label: 'block text-base font-bold text-slate-900 dark:text-slate-100 mb-1.5',
+  opt: 'text-sm font-normal text-slate-600 dark:text-slate-400',
+  hint: 'text-sm text-slate-600 dark:text-slate-400 mt-1.5 leading-6',
+  input: 'w-full h-12 bg-white dark:bg-slate-950 border-2 border-slate-300 dark:border-slate-600 rounded-xl px-4 text-base font-bold text-slate-900 dark:text-white focus:outline-none focus:border-petrol-600 dark:focus:border-petrol-400',
+};
+
 const ROLES = [
   { value: 'employee', label: 'موظف' },
   { value: 'unit_manager', label: 'مسؤول وحدة' },
@@ -1186,7 +1197,7 @@ function UsersContent() {
   // Modal states
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
-  const [modalTab, setModalTab] = useState<'basic' | 'internal_perms' | 'reports_perms'>('basic');
+  const [modalTab, setModalTab] = useState<'basic' | 'login' | 'internal_perms' | 'notifs' | 'reports_perms'>('basic');
 
   // Tab 1: Account classification & identity
   const [accountType, setAccountType] = useState<'internal' | 'external'>('internal');
@@ -2350,6 +2361,7 @@ function UsersContent() {
   }, [user, fetchUsersFromServer]);
 
   const showToast = (text: string, type: 'success' | 'error') => {
+    if (type === 'error') text = enrichErrorMessage(text);
     setToast({ text, type });
     setTimeout(() => setToast(null), 3500);
   };
@@ -2418,7 +2430,7 @@ function UsersContent() {
 
       if (!username) {
         const err = 'اسم المستخدم مطلوب (أحرف إنجليزية صغيرة وأرقام)';
-        setModalTab('basic');
+        setModalTab('login');
         setModalError(err);
         showToast(err, 'error');
         setSaving(false);
@@ -2427,7 +2439,7 @@ function UsersContent() {
 
       if (!editingUser && (!password || password.length < 6)) {
         const err = 'كلمة المرور مطلوبة وتتكون من 6 خانات على الأقل للحساب الجديد';
-        setModalTab('basic');
+        setModalTab('login');
         setModalError(err);
         showToast(err, 'error');
         setSaving(false);
@@ -2457,7 +2469,7 @@ function UsersContent() {
               ? `رقم الهاتف مسجّل مسبقاً لحساب: ${dupPhone.name || dupPhone.username}`
               : '';
         if (dupErr) {
-          setModalTab('basic');
+          setModalTab(dupUser ? 'login' : 'basic');
           setModalError(dupErr);
           showToast(dupErr, 'error');
           setSaving(false);
@@ -3701,11 +3713,13 @@ function UsersContent() {
             </div>
 
             {/* التبويبات */}
-            <div role="tablist" aria-label="أقسام الحساب" className="grid grid-cols-3 gap-1 sm:gap-2 p-2 sm:p-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0">
+            <div role="tablist" aria-label="أقسام الحساب" className="grid grid-cols-5 gap-1 sm:gap-2 p-2 sm:p-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0">
               {([
-                { id: 'basic', n: 1, label: 'البيانات', full: 'البيانات ونوع الحساب', icon: <User className="w-5 h-5" aria-hidden />, badge: null },
-                { id: 'internal_perms', n: 2, label: 'الصلاحيات', full: 'الصفحات والأزرار والإشعارات', icon: <ShieldCheck className="w-5 h-5" aria-hidden />, badge: Object.keys(userPermissions).filter(k => userPermissions[k] && userPermissions[k] !== 'none').length || null },
-                { id: 'reports_perms', n: 3, label: 'المواقف', full: 'المواقف والتقارير المخصصة', icon: <FileSpreadsheet className="w-5 h-5" aria-hidden />, badge: assignedReportKey !== 'none' ? '✓' : null },
+                { id: 'basic', n: 1, label: 'البيانات', full: 'البيانات', icon: <User className="w-5 h-5" aria-hidden />, badge: null },
+                { id: 'login', n: 2, label: 'الدخول', full: 'الدخول والحالة', icon: <Key className="w-5 h-5" aria-hidden />, badge: formIsActive ? null : '!' },
+                { id: 'internal_perms', n: 3, label: 'الصلاحيات', full: 'الصلاحيات', icon: <ShieldCheck className="w-5 h-5" aria-hidden />, badge: Object.keys(userPermissions).filter(k => userPermissions[k] && userPermissions[k] !== 'none').length || null },
+                { id: 'notifs', n: 4, label: 'الإشعارات', full: 'الإشعارات', icon: <Bell className="w-5 h-5" aria-hidden />, badge: Object.entries(userNotifications).filter(([k, v]) => v && userPermissions[k] && userPermissions[k] !== 'none').length || null },
+                { id: 'reports_perms', n: 5, label: 'المواقف', full: 'المواقف', icon: <FileSpreadsheet className="w-5 h-5" aria-hidden />, badge: assignedReportKey !== 'none' ? '✓' : null },
               ] as const).map(t => {
                 const on = modalTab === t.id;
                 return (
@@ -3715,7 +3729,7 @@ function UsersContent() {
                     role="tab"
                     aria-selected={on}
                     onClick={() => setModalTab(t.id as any)}
-                    className={`min-h-[3.25rem] px-2 sm:px-4 rounded-xl flex items-center justify-center gap-2 border-2 font-black text-sm sm:text-base ${on
+                    className={`relative min-h-[3.5rem] px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 border-2 font-black text-sm sm:text-base ${on
                       ? 'bg-petrol-700 text-white border-petrol-700'
                       : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-petrol-400'
                       }`}
@@ -3725,7 +3739,7 @@ function UsersContent() {
                     <span className="sm:hidden">{t.label}</span>
                     <span className="hidden sm:inline truncate">{t.full}</span>
                     {t.badge !== null && (
-                      <span className={`px-2 py-0.5 rounded-full text-xs ${on ? 'bg-white/20' : 'bg-petrol-100 text-petrol-900 dark:bg-petrol-900/60 dark:text-petrol-100'}`}>{t.badge}</span>
+                      <span className={`absolute -top-2 -left-1 sm:static px-1.5 sm:px-2 py-0.5 rounded-full text-xs ${on ? 'bg-gold-400 text-petrol-950' : 'bg-petrol-700 text-white dark:bg-petrol-300 dark:text-petrol-950'}`}>{t.badge}</span>
                     )}
                   </button>
                 );
@@ -3735,314 +3749,286 @@ function UsersContent() {
             <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 overflow-hidden">
               <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-6 custom-scrollbar">
 
-                {/* ===== التبويب الأول: البيانات الأساسية ونوع الحساب ===== */}
-                <div className={modalTab === 'basic' ? 'space-y-6 animate-in fade-in duration-200' : 'hidden'}>
-
-                  {/* الخيار الأساسي الحاسم: نوع الحساب (داخلي بالقسم / جهة خارجية) */}
-                  <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border-2 border-indigo-200 dark:border-indigo-800/80">
-                    <label className="block text-xs font-black text-indigo-900 dark:text-indigo-200 mb-2">
-                      ⭐ تحديد نوع الحساب ونطاق العمل الأساسي (إلزامي لمنع خلط الموظفين مع الفروع):
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAccountType('internal');
-                          setAssignedReportKey('none');
-                          applyDefaultDivisionPermissions(selectedDivision, formRole);
-                        }}
-                        className={`p-3.5 rounded-xl text-xs font-black transition-all border flex items-center justify-start gap-3 ${accountType === 'internal'
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-600/25 ring-2 ring-indigo-400'
-                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
-                          }`}
-                      >
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${accountType === 'internal' ? 'bg-white/20 text-white' : 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600'}`}>
-                          <Building className="w-4 h-4" />
-                        </div>
-                        <div className="text-right">
-                          <div className="font-black text-sm">🏛️ موظف داخلي - قسم التنسيق والمتابعة المركزي</div>
-                          <div className={`text-[10px] mt-0.5 ${accountType === 'internal' ? 'text-indigo-100' : 'text-slate-400'}`}>
-                            ينتمي حصراً لشعب ووحدات القسم الرسمية الـ 10 (لا ينسب لأي فرع خارجي إطلاقاً)
-                          </div>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAccountType('external');
-                          const repKey = (assignedReportKey === 'none' || !assignedReportKey) ? 'committees' : assignedReportKey;
-                          setAssignedReportKey(repKey);
-                          applyDefaultExternalPermissions(repKey, reportAccessLevel);
-                        }}
-                        className={`p-3.5 rounded-xl text-xs font-black transition-all border flex items-center justify-start gap-3 ${accountType === 'external'
-                          ? 'bg-amber-600 text-white border-amber-600 shadow-lg shadow-amber-600/25 ring-2 ring-amber-400'
-                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400'
-                          }`}
-                      >
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${accountType === 'external' ? 'bg-white/20 text-white' : 'bg-amber-100 dark:bg-amber-900/50 text-amber-600'}`}>
-                          <Globe className="w-4 h-4" />
-                        </div>
-                        <div className="text-right">
-                          <div className="font-black text-sm">🌐 جهة خارجية - هيأة أو فرع توزيعي</div>
-                          <div className={`text-[10px] mt-0.5 ${accountType === 'external' ? 'text-amber-100' : 'text-slate-400'}`}>
-                            فروع المحافظات التوزيعية الـ 15 أو هيئات مقر الشركة (التفتيش، القانونية، العمليات...)
-                          </div>
-                        </div>
-                      </button>
+                {/* ===== 1) البيانات: نوع الحساب والانتماء والمعلومات الوظيفية ===== */}
+                <div className={modalTab === 'basic' ? 'space-y-6' : 'hidden'}>
+                  <section className={UX.card}>
+                    <h3 className={UX.h}>نوع الحساب</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="نوع الحساب">
+                      {([
+                        { id: 'internal', title: 'موظف في القسم', desc: 'ضمن شعب ووحدات قسم التنسيق والمتابعة', icon: <Building className="w-6 h-6" aria-hidden />, tone: 'petrol' },
+                        { id: 'external', title: 'جهة خارجية', desc: 'فرع توزيعي أو هيأة أو قسم في الشركة', icon: <Globe className="w-6 h-6" aria-hidden />, tone: 'gold' },
+                      ] as const).map(o => {
+                        const on = accountType === o.id;
+                        return (
+                          <button
+                            key={o.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            onClick={() => {
+                              if (o.id === 'internal') {
+                                setAccountType('internal');
+                                setAssignedReportKey('none');
+                                applyDefaultDivisionPermissions(selectedDivision, formRole);
+                              } else {
+                                setAccountType('external');
+                                const repKey = (assignedReportKey === 'none' || !assignedReportKey) ? 'committees' : assignedReportKey;
+                                setAssignedReportKey(repKey);
+                                applyDefaultExternalPermissions(repKey, reportAccessLevel);
+                              }
+                            }}
+                            className={`p-4 rounded-2xl border-2 flex items-center gap-4 text-right ${on
+                              ? (o.tone === 'gold' ? 'border-gold-500 bg-gold-50 dark:bg-gold-900/30' : 'border-petrol-600 bg-petrol-50 dark:bg-petrol-900/40')
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-400'}`}
+                          >
+                            <span className={`w-12 h-12 shrink-0 rounded-xl flex items-center justify-center ${o.tone === 'gold' ? 'bg-gold-100 text-gold-800 dark:bg-gold-900/50 dark:text-gold-200' : 'bg-petrol-100 text-petrol-800 dark:bg-petrol-900/60 dark:text-petrol-100'}`}>{o.icon}</span>
+                            <span className="flex-1 min-w-0">
+                              <span className="block text-lg font-black text-slate-900 dark:text-white">{o.title}</span>
+                              <span className="block text-sm text-slate-700 dark:text-slate-300">{o.desc}</span>
+                            </span>
+                            <span className={`w-6 h-6 shrink-0 rounded-full border-2 flex items-center justify-center ${on ? 'border-petrol-700 bg-petrol-700 dark:border-petrol-300 dark:bg-petrol-300' : 'border-slate-400'}`} aria-hidden>
+                              {on && <Check className="w-4 h-4 text-white dark:text-petrol-950" />}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  </div>
+                  </section>
 
-                  {/* بيانات الانتماء حسب نوع الحساب */}
                   {accountType === 'internal' ? (
-                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-4">
-                      <div className="flex items-center gap-2">
-                        <Building className="w-4 h-4 text-indigo-500" />
-                        <h4 className="text-xs font-black text-slate-800 dark:text-white">
-                          انتماء موظف قسم التنسيق والمتابعة المركزي:
-                        </h4>
-                      </div>
+                    <section className={UX.card}>
+                      <h3 className={UX.h}>مكان العمل داخل القسم</h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                            الشعبة الرسمية داخل القسم
-                          </label>
+                          <label htmlFor="f-division" className={UX.label}>الشعبة</label>
                           <select
+                            id="f-division"
                             value={selectedDivision}
                             onChange={(e) => {
                               const newDiv = e.target.value;
                               setSelectedDivision(newDiv);
                               applyDefaultDivisionPermissions(newDiv, formRole);
                             }}
-                            className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                            className={UX.input}
                           >
                             {OFFICIAL_COORDINATION_DIVISIONS.map(div => (
                               <option key={div} value={div}>{div}</option>
                             ))}
                           </select>
+                          <p className={UX.hint}>تغيير الشعبة يضبط صلاحياتها الافتراضية تلقائياً.</p>
                         </div>
-
                         <div>
-                          <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                            الوحدة التابع لها داخل الشعبة (اختياري)
-                          </label>
-                          <input
-                            name="unit"
-                            value={formUnit}
-                            onChange={(e) => setFormUnit(e.target.value)}
-                            placeholder="مثال: وحدة المتابعة الفنية، وحدة البصمة..."
-                            className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                          />
+                          <label htmlFor="f-unit" className={UX.label}>الوحدة <span className={UX.opt}>(اختياري)</span></label>
+                          <input id="f-unit" name="unit" value={formUnit} onChange={(e) => setFormUnit(e.target.value)} placeholder="مثال: وحدة البصمة" className={UX.input} />
                         </div>
                       </div>
-                      <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/20">
-                        ✓ تم قفل هذا الحساب كموظف رسمي داخل قسم التنسيق والمتابعة، ولن ينسب لأي فرع خارجي ولن تفرض عليه أي تسمية غير حقيقية مثل متابعة الاستعلامات.
-                      </p>
-                    </div>
+                    </section>
                   ) : (
-                    <div className="p-4 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 space-y-4">
-                      <div className="flex items-center gap-2">
-                        <Globe className="w-4 h-4 text-amber-500" />
-                        <h4 className="text-xs font-black text-slate-800 dark:text-white">
-                          تحديد الهيأة أو الفرع الخارجي:
-                        </h4>
+                    <section className={UX.card}>
+                      <h3 className={UX.h}>الجهة الخارجية</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4" role="radiogroup" aria-label="طريقة تحديد الجهة">
+                        {([
+                          { id: 'commission', label: 'من قائمة الجهات والفروع' },
+                          { id: 'custom', label: 'جهة أخرى أكتبها بنفسي' },
+                        ] as const).map(o => {
+                          const on = o.id === 'custom' ? selectedExternalType === 'custom' : selectedExternalType !== 'custom';
+                          return (
+                            <button key={o.id} type="button" role="radio" aria-checked={on} onClick={() => setSelectedExternalType(o.id)}
+                              className={`h-12 px-4 rounded-xl border-2 text-base font-bold flex items-center gap-2 ${on ? 'border-gold-500 bg-gold-50 text-gold-900 dark:bg-gold-900/30 dark:text-gold-100' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                              <span className={`w-5 h-5 rounded-full border-2 ${on ? 'border-gold-600 bg-gold-500' : 'border-slate-400'}`} aria-hidden />
+                              {o.label}
+                            </button>
+                          );
+                        })}
                       </div>
 
-                      <div className="flex items-center gap-4 flex-wrap">
-                        <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
-                          <input
-                            type="radio"
-                            name="ext_type"
-                            checked={selectedExternalType === 'commission' || selectedExternalType === 'branch'}
-                            onChange={() => setSelectedExternalType('commission')}
-                            className="text-amber-600 focus:ring-0"
-                          />
-                          <span>الهيئات والاقسام المركزية والفروع التوزيعية في الشركة</span>
-                        </label>
-                        <label className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer">
-                          <input
-                            type="radio"
-                            name="ext_type"
-                            checked={selectedExternalType === 'custom'}
-                            onChange={() => setSelectedExternalType('custom')}
-                            className="text-amber-600 focus:ring-0"
-                          />
-                          <span>جهة مخصصة أخرى</span>
-                        </label>
-                      </div>
-
-                      {selectedExternalType !== 'custom' && (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <label className="text-xs font-black text-slate-700 dark:text-slate-300">
-                              اختر الهيأة أو القسم المركزي أو الفرع التوزيعي في الشركة:
-                            </label>
+                      {selectedExternalType !== 'custom' ? (
+                        <div>
+                          <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
+                            <label htmlFor="f-commission" className={UX.label + ' !mb-0'}>الجهة أو الفرع <span className="text-rose-700 dark:text-rose-300">*</span></label>
                             <button
                               type="button"
-                              onClick={() => {
-                                setShowCommissionsManager(true);
-                                setCommissionSearchQuery('');
-                                setEditingCommissionIndex(null);
-                              }}
-                              className="inline-flex items-center gap-1.5 text-xs font-black text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 bg-amber-100 dark:bg-amber-900/40 hover:bg-amber-200 dark:hover:bg-amber-900/60 px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 shadow-sm transition-all"
-                              title="تعديل، حذف، أو إضافة هيئات وأقسام وفروع توزيعية"
+                              onClick={() => { setShowCommissionsManager(true); setCommissionSearchQuery(''); setEditingCommissionIndex(null); }}
+                              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg border-2 border-slate-300 dark:border-slate-600 text-sm font-bold text-slate-800 dark:text-slate-100 hover:border-gold-500"
                             >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              <span>تعديل وحذف الهيئات والأقسام والفروع ({headquartersCommissions.length})</span>
+                              <Edit3 className="w-4 h-4" aria-hidden /> إدارة القائمة ({headquartersCommissions.length})
                             </button>
                           </div>
                           <select
+                            id="f-commission"
                             value={selectedCommission}
                             onChange={(e) => setSelectedCommission(e.target.value)}
-                            className={`w-full bg-white dark:bg-slate-950 border rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none transition-all ${!selectedCommission ? 'border-amber-500/80 ring-2 ring-amber-500/30 text-amber-600 dark:text-amber-400' : 'border-slate-200 dark:border-slate-700 focus:border-amber-500'
-                              }`}
+                            aria-invalid={!selectedCommission}
+                            className={`${UX.input} ${!selectedCommission ? '!border-gold-500' : ''}`}
                           >
-                            <option value="">-- اختر الهيأة أو القسم المركزي أو الفرع التوزيعي (إلزامي) --</option>
+                            <option value="">— اختر الجهة —</option>
                             {headquartersCommissions.map(c => (
                               <option key={c} value={c}>{c}</option>
                             ))}
                           </select>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                            💡 يمكنك النقر على زر <span className="font-bold text-amber-600 dark:text-amber-400">تعديل وحذف الهيئات والأقسام والفروع</span> لتصحيح أي اسم خطأ أو حذف الأسماء المكررة أو إضافة أي قسم أو فرع توزيعي جديد.
-                          </p>
+                          <p className={UX.hint}>لتصحيح اسم أو إضافة فرع جديد استخدم «إدارة القائمة».</p>
                         </div>
-                      )}
-
-                      {selectedExternalType === 'custom' && (
+                      ) : (
                         <div>
-                          <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                            اكتب اسم الجهة الخارجية بدقة:
-                          </label>
-                          <input
-                            type="text"
-                            value={customEntityText}
-                            onChange={(e) => setCustomEntityText(e.target.value)}
-                            placeholder="مثال: قسم شؤون المواطنين، مكتب التفتيش المركزي..."
-                            className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
-                          />
+                          <label htmlFor="f-custom-entity" className={UX.label}>اسم الجهة <span className="text-rose-700 dark:text-rose-300">*</span></label>
+                          <input id="f-custom-entity" type="text" value={customEntityText} onChange={(e) => setCustomEntityText(e.target.value)} placeholder="مثال: مكتب التفتيش المركزي" className={UX.input} />
                         </div>
                       )}
-                    </div>
+                    </section>
                   )}
 
-                  {/* الحقول الأساسية: الاسم، اسم المستخدم، كلمة المرور، الدور، العنوان الوظيفي */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">الاسم الكامل للموظف</label>
-                      <input
-                        name="name"
-                        value={formName}
-                        onChange={(e) => setFormName(e.target.value)}
-                        placeholder="الاسم الثلاثي أو الرباعي"
-                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">اسم المستخدم (لاتيني للدخول)</label>
-                      <input
-                        name="username"
-                        value={formUsername}
-                        onChange={(e) => setFormUsername(e.target.value.toLowerCase().trim())}
-                        placeholder="مثال: ahmed_ali"
-                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono"
-                        dir="ltr"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                        {editingUser ? 'تغيير كلمة المرور (اتركها فارغة للإبقاء على الحالية)' : 'كلمة المرور (6 رموز على الأقل)'}
-                      </label>
-                      <div className="relative">
-                        <input
-                          name="password"
-                          type={showPassword ? 'text' : 'password'}
-                          minLength={6}
-                          value={formPassword}
-                          onChange={(e) => setFormPassword(e.target.value)}
-                          placeholder={editingUser ? '•••••••• (اترك الحقل فارغاً إذا لم ترغب بالتغيير)' : 'أدخل كلمة المرور'}
-                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono"
-                          dir="ltr"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
-                        >
-                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
+                  <section className={UX.card}>
+                    <h3 className={UX.h}>المعلومات الشخصية والوظيفية</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="sm:col-span-2">
+                        <label htmlFor="f-name" className={UX.label}>الاسم الكامل <span className="text-rose-700 dark:text-rose-300">*</span></label>
+                        <input id="f-name" name="name" value={formName} onChange={(e) => setFormName(e.target.value)} placeholder="الاسم الثلاثي أو الرباعي" className={UX.input} autoComplete="off" />
+                      </div>
+                      <div>
+                        <label htmlFor="f-job" className={UX.label}>العنوان الوظيفي</label>
+                        <input id="f-job" name="jobTitle" value={formJobTitle} onChange={(e) => setFormJobTitle(e.target.value)} placeholder="مثال: مهندس أقدم" className={UX.input} />
+                      </div>
+                      <div>
+                        <label htmlFor="f-edu" className={UX.label}>التحصيل الدراسي</label>
+                        <input id="f-edu" name="education" value={formEducation} onChange={(e) => setFormEducation(e.target.value)} placeholder="مثال: بكالوريوس هندسة" className={UX.input} />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="f-phone" className={UX.label}>رقم الهاتف</label>
+                        <div className="relative">
+                          <input id="f-phone" name="phone" type="tel" inputMode="tel" value={formPhone} onChange={(e) => setFormPhone(e.target.value)} placeholder="07701234567" className={`${UX.input} font-mono pr-12`} dir="ltr" />
+                          <Phone className="w-5 h-5 text-slate-500 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
+                        </div>
                       </div>
                     </div>
+                  </section>
+                </div>
 
-                    <div>
-                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">المنصب / الصلاحية الإدارية</label>
-                      <select
-                        name="role"
-                        value={formRole}
-                        onChange={(e) => handleRoleChange(e.target.value)}
-                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                      >
-                        {ROLES.filter(r => r.value !== 'admin' || isProgrammerRole(editingUser || { name: formName, username: formUsername })).map(r => (
-                          <option key={r.value} value={r.value}>{r.label}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">حالة الحساب</label>
-                      <select
-                        name="isActive"
-                        value={formIsActive ? 'true' : 'false'}
-                        onChange={(e) => setFormIsActive(e.target.value === 'true')}
-                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                      >
-                        <option value="true">نشط</option>
-                        <option value="false">موقوف</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">العنوان الوظيفي</label>
-                      <input
-                        name="jobTitle"
-                        value={formJobTitle}
-                        onChange={(e) => setFormJobTitle(e.target.value)}
-                        placeholder="مثال: رئيس مهندسين اقدم، مبرمج، معاون مدير..."
-                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">التحصيل الدراسي</label>
-                      <input
-                        name="education"
-                        value={formEducation}
-                        onChange={(e) => setFormEducation(e.target.value)}
-                        placeholder="مثال: بكالوريوس هندسة، دبلوم، ماجستير..."
-                        className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
-                        <span>رقم الهاتف / الموبايل للموظف (للتواصل الإداري السريع)</span>
-                        <span className="text-[10px] font-bold text-amber-500">ميزة جديدة 📞</span>
-                      </label>
-                      <div className="relative">
+                {/* ===== 2) الدخول: اسم المستخدم وكلمة المرور والدور والحالة ===== */}
+                <div className={modalTab === 'login' ? 'space-y-6' : 'hidden'}>
+                  <section className={UX.card}>
+                    <h3 className={UX.h}>بيانات الدخول</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="f-username" className={UX.label}>اسم المستخدم <span className="text-rose-700 dark:text-rose-300">*</span></label>
                         <input
-                          name="phone"
-                          type="tel"
-                          value={formPhone}
-                          onChange={(e) => setFormPhone(e.target.value)}
-                          placeholder="مثال: 07701234567 أو 07801234567"
-                          className="w-full bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-white focus:outline-none focus:border-amber-500 font-mono pr-10"
+                          id="f-username"
+                          name="username"
+                          value={formUsername}
+                          onChange={(e) => setFormUsername(e.target.value.toLowerCase().trim())}
+                          placeholder="ahmed_ali"
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          className={`${UX.input} font-mono`}
                           dir="ltr"
                         />
-                        <Phone className="w-4 h-4 text-amber-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <p className={UX.hint}>حروف إنجليزية صغيرة وأرقام. يدخل به الموظف: <span className="font-mono" dir="ltr">{formUsername || 'username'}</span></p>
+                      </div>
+                      <div>
+                        <label htmlFor="f-password" className={UX.label}>
+                          {editingUser ? 'كلمة مرور جديدة' : 'كلمة المرور'} {!editingUser && <span className="text-rose-700 dark:text-rose-300">*</span>}
+                          {editingUser && <span className={UX.opt}> (اتركها فارغة للإبقاء على الحالية)</span>}
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="f-password"
+                            name="password"
+                            type={showPassword ? 'text' : 'password'}
+                            minLength={6}
+                            value={formPassword}
+                            onChange={(e) => setFormPassword(e.target.value)}
+                            placeholder={editingUser ? 'بدون تغيير' : '6 رموز على الأقل'}
+                            autoComplete="new-password"
+                            className={`${UX.input} font-mono pl-24`}
+                            dir="ltr"
+                          />
+                          <div className="absolute left-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                            <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                              className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                              {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                            </button>
+                            <button type="button" title="توليد كلمة مرور" aria-label="توليد كلمة مرور"
+                              onClick={() => {
+                                const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+                                let out = '';
+                                for (let i = 0; i < 8; i++) out += chars[Math.floor(Math.random() * chars.length)];
+                                setFormPassword(out);
+                                setShowPassword(true);
+                              }}
+                              className="h-9 w-9 rounded-lg flex items-center justify-center text-gold-800 dark:text-gold-200 hover:bg-gold-50 dark:hover:bg-gold-900/30">
+                              <Key className="w-5 h-5" />
+                            </button>
+                          </div>
+                        </div>
+                        {formPassword && (
+                          <p className={`text-sm font-bold mt-1.5 ${formPassword.length < 6 ? 'text-rose-700 dark:text-rose-300' : formPassword.length < 10 ? 'text-gold-800 dark:text-gold-200' : 'text-emerald-800 dark:text-emerald-200'}`}>
+                            {formPassword.length < 6 ? `قصيرة — تحتاج ${6 - formPassword.length} رموز أخرى` : formPassword.length < 10 ? 'مقبولة' : 'قوية'}
+                          </p>
+                        )}
                       </div>
                     </div>
-                  </div>
+                  </section>
+
+                  <section className={UX.card}>
+                    <h3 className={UX.h}>الدور وحالة الحساب</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="f-role" className={UX.label}>الدور الإداري</label>
+                        <select id="f-role" name="role" value={formRole} onChange={(e) => handleRoleChange(e.target.value)} className={UX.input}>
+                          {ROLES.filter(r => r.value !== 'admin' || isProgrammerRole(editingUser || { name: formName, username: formUsername })).map(r => (
+                            <option key={r.value} value={r.value}>{r.label}</option>
+                          ))}
+                        </select>
+                        <p className={UX.hint}>تغيير الدور يقترح صلاحيات مناسبة له.</p>
+                      </div>
+                      <div>
+                        <span className={UX.label}>حالة الحساب</span>
+                        <input type="hidden" name="isActive" value={formIsActive ? 'true' : 'false'} />
+                        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="حالة الحساب">
+                          <button type="button" role="radio" aria-checked={formIsActive} onClick={() => setFormIsActive(true)}
+                            className={`h-12 rounded-xl border-2 text-base font-black flex items-center justify-center gap-2 ${formIsActive ? 'border-emerald-600 bg-emerald-50 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" aria-hidden /> نشط
+                          </button>
+                          <button type="button" role="radio" aria-checked={!formIsActive} onClick={() => setFormIsActive(false)}
+                            className={`h-12 rounded-xl border-2 text-base font-black flex items-center justify-center gap-2 ${!formIsActive ? 'border-rose-600 bg-rose-50 text-rose-900 dark:bg-rose-900/40 dark:text-rose-100' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                            <Lock className="w-4 h-4" aria-hidden /> موقوف
+                          </button>
+                        </div>
+                        <p className={UX.hint}>الحساب الموقوف لا يستطيع الدخول، وتبقى بياناته وصلاحياته محفوظة.</p>
+                      </div>
+                    </div>
+                  </section>
+
+                  {editingUser && (() => {
+                    const keys = [editingUser.id || editingUser.uid || editingUser.username, editingUser.id, editingUser.uid, editingUser.username].filter(Boolean);
+                    const today = keys.map((k: any) => userLogsStats.todayCounts[k] || 0).find(Boolean) || 0;
+                    const total = keys.map((k: any) => userLogsStats.totalCounts[k] || 0).find(Boolean) || 0;
+                    return (
+                      <section className={UX.card}>
+                        <h3 className={UX.h}>النشاط والأمان</h3>
+                        <div className="grid grid-cols-2 gap-3 mb-4">
+                          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                            <div className="text-sm font-bold text-slate-700 dark:text-slate-300">عمليات اليوم</div>
+                            <div className="text-3xl font-black text-slate-900 dark:text-white mt-1">{today}</div>
+                          </div>
+                          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                            <div className="text-sm font-bold text-slate-700 dark:text-slate-300">كل العمليات المسجلة</div>
+                            <div className="text-3xl font-black text-slate-900 dark:text-white mt-1">{total}</div>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" onClick={() => { setViewingLogsUser(editingUser); setShowLogsModal(true); }}
+                            className="h-11 px-4 rounded-xl border-2 border-slate-300 dark:border-slate-600 text-base font-bold text-slate-800 dark:text-slate-100 hover:border-petrol-500 flex items-center gap-2">
+                            <Activity className="w-5 h-5" aria-hidden /> سجل الدخول والعمليات
+                          </button>
+                          <button type="button" onClick={() => setConfirmResetUser(editingUser)}
+                            className="h-11 px-4 rounded-xl border-2 border-slate-300 dark:border-slate-600 text-base font-bold text-gold-900 dark:text-gold-100 hover:border-gold-500 flex items-center gap-2">
+                            <Key className="w-5 h-5" aria-hidden /> إعادة تعيين كلمة المرور
+                          </button>
+                        </div>
+                      </section>
+                    );
+                  })()}
                 </div>
 
                 {/* ===== التبويب الثاني: صلاحيات الصفحات والأزرار ===== */}
@@ -4064,26 +4050,95 @@ function UsersContent() {
                   />
                 </div>
 
+                {/* ===== 4) الإشعارات: جرس لكل صفحة ممنوحة في مكان واحد ===== */}
+                <div className={modalTab === 'notifs' ? 'space-y-5' : 'hidden'}>
+                  {(() => {
+                    const titleOf = (k: string) =>
+                      ALL_PERMISSIONS.find(p => p.key === k)?.label
+                      || DETAILED_REPORTS_LIST.find(r => r.key === k)?.title
+                      || LEGACY_PERM_TITLES[k] || k;
+                    const granted = Object.keys(userPermissions).filter(k => userPermissions[k] && userPermissions[k] !== 'none' && !['u_investigative_committees', 'committees_alert'].includes(k));
+                    const groups = PERMISSION_GROUPS
+                      .map(g => ({ title: g.title, keys: g.permissions.filter((p: any) => !p.isHeader && granted.includes(p.key)).map((p: any) => p.key) }))
+                      .filter(g => g.keys.length > 0);
+                    const inGroups = new Set(groups.flatMap(g => g.keys));
+                    const rest = granted.filter(k => !inGroups.has(k));
+                    if (rest.length) groups.push({ title: 'المواقف والصفحات الأخرى', keys: rest });
+                    const onCount = granted.filter(k => userNotifications[k]).length;
+                    return (
+                      <>
+                        <section className={UX.card}>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                              <h3 className={UX.h + ' !mb-1'}>الإشعارات</h3>
+                              <p className="text-base text-slate-700 dark:text-slate-300">يصل للموظف تنبيه في الجرس (ومنبثق عند الدخول) فقط للصفحات المفعّل جرسها.</p>
+                            </div>
+                            <div className="text-center px-5 py-3 rounded-xl bg-gold-50 dark:bg-gold-900/30 shrink-0">
+                              <div className="text-3xl font-black text-gold-900 dark:text-gold-100">{onCount}<span className="text-lg text-slate-600 dark:text-slate-300"> / {granted.length}</span></div>
+                              <div className="text-sm font-bold text-gold-900 dark:text-gold-200">مفعّل</div>
+                            </div>
+                          </div>
+                          {granted.length > 0 && (
+                            <div className="flex flex-wrap gap-2 mt-4">
+                              <button type="button" onClick={() => granted.forEach(k => handleSetNotification(k, true))}
+                                className="h-11 px-4 rounded-xl bg-gold-500 hover:bg-gold-600 text-petrol-950 text-base font-black flex items-center gap-2">
+                                <Bell className="w-5 h-5" aria-hidden /> تفعيل الكل
+                              </button>
+                              <button type="button" onClick={() => granted.forEach(k => handleSetNotification(k, false))}
+                                className="h-11 px-4 rounded-xl border-2 border-slate-300 dark:border-slate-600 text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                                <BellOff className="w-5 h-5" aria-hidden /> إيقاف الكل
+                              </button>
+                            </div>
+                          )}
+                        </section>
+
+                        {granted.length === 0 ? (
+                          <div className="p-10 text-center rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-600 text-lg font-bold text-slate-700 dark:text-slate-300">
+                            امنح صفحات من تبويب «الصلاحيات» أولاً، ثم فعّل إشعاراتها هنا.
+                          </div>
+                        ) : groups.map(g => (
+                          <section key={g.title} className={UX.card}>
+                            <h3 className="text-base font-black text-petrol-800 dark:text-petrol-200 mb-3">{g.title}</h3>
+                            <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+                              {g.keys.map((k: string) => {
+                                const on = Boolean(userNotifications[k]);
+                                return (
+                                  <li key={k} className="flex items-center justify-between gap-3 py-3">
+                                    <span className="text-base font-bold text-slate-900 dark:text-white min-w-0">{titleOf(k)}</span>
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={on}
+                                      aria-label={`إشعار ${titleOf(k)}`}
+                                      onClick={() => handleSetNotification(k, !on)}
+                                      className={`relative shrink-0 w-16 h-9 rounded-full transition-colors ${on ? 'bg-gold-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+                                    >
+                                      <span className={`absolute top-1 w-7 h-7 rounded-full bg-white shadow flex items-center justify-center transition-all ${on ? 'left-1' : 'left-8'}`}>
+                                        {on ? <Bell className="w-4 h-4 text-gold-700" aria-hidden /> : <BellOff className="w-4 h-4 text-slate-500" aria-hidden />}
+                                      </span>
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </section>
+                        ))}
+                      </>
+                    );
+                  })()}
+                </div>
+
                 {/* ===== التبويب الثالث: صلاحيات المواقف الشهرية والتقارير المخصصة ===== */}
-                <div className={modalTab === 'reports_perms' ? 'space-y-6 animate-in fade-in duration-200' : 'hidden'}>
-                  <div className="p-4 rounded-2xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60">
-                    <div className="flex items-center gap-2">
-                      <FileSpreadsheet className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                      <h4 className="text-sm font-black text-slate-800 dark:text-white">
-                        المواقف الشهرية والتقارير المخصصة للجهات الخارجية والفروع
-                      </h4>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      خصص التقارير والمواقف المحددة للمستخدم الخارجي (مع مستوى الصلاحية وزر الإشعار لكل موقف)، دون انقطاع النصوص أو تمرير عشوائي.
-                    </p>
-                  </div>
+                <div className={modalTab === 'reports_perms' ? 'space-y-6' : 'hidden'}>
+                  <section className={UX.card}>
+                    <h3 className={UX.h + ' !mb-1'}>المواقف والتقارير المخصصة</h3>
+                    <p className="text-base text-slate-700 dark:text-slate-300">للجهات الخارجية والفروع: حدد الموقف الرئيسي ومستوى الوصول، ثم عدّل كل موقف على حدة.</p>
+                  </section>
 
                   {/* الموقف الرئيسي المخصص */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+                  <div className={`grid grid-cols-1 sm:grid-cols-3 gap-4 ${UX.card}`}>
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                        الموقف الرئيسي المخصص للحساب:
-                      </label>
+                      <label className={UX.label}>الموقف الرئيسي</label>
                       <select
                         value={assignedReportKey}
                         onChange={(e) => {
@@ -4093,7 +4148,7 @@ function UsersContent() {
                             applyDefaultExternalPermissions(val, reportAccessLevel);
                           }
                         }}
-                        className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                        className={UX.input}
                       >
                         {ASSIGNED_REPORT_OPTIONS.map(opt => (
                           <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -4102,9 +4157,7 @@ function UsersContent() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                        مستوى الوصول الافتراضي
-                      </label>
+                      <label className={UX.label}>مستوى الوصول</label>
                       <select
                         value={reportAccessLevel}
                         onChange={(e) => {
@@ -4114,7 +4167,7 @@ function UsersContent() {
                             applyDefaultExternalPermissions(assignedReportKey, lvl);
                           }
                         }}
-                        className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                        className={UX.input}
                       >
                         <option value="edit">تعديل وإضافة (بدون حذف)</option>
                         <option value="delete">حذف وإلغاء (شامل)</option>
@@ -4142,7 +4195,7 @@ function UsersContent() {
                             <div className="flex items-center justify-between gap-2 mb-1.5">
                               <div className="flex items-center gap-2">
                                 {rep.icon}
-                                <h5 className="text-xs sm:text-sm font-black text-slate-800 dark:text-white break-words">
+                                <h5 className="text-base font-black text-slate-900 dark:text-white break-words">
                                   {rep.title}
                                 </h5>
                               </div>
@@ -4150,7 +4203,7 @@ function UsersContent() {
                                 {rep.category}
                               </span>
                             </div>
-                            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-relaxed break-words">
+                            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed break-words">
                               {rep.desc}
                             </p>
                           </div>
@@ -4161,7 +4214,7 @@ function UsersContent() {
                               <button
                                 type="button"
                                 onClick={() => handlePermissionChange(rep.key, 'none')}
-                                className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'none'
+                                className={`px-3 py-2 text-sm font-black rounded-md transition-all ${curLevel === 'none'
                                   ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
                                   : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                                   }`}
@@ -4171,7 +4224,7 @@ function UsersContent() {
                               <button
                                 type="button"
                                 onClick={() => handlePermissionChange(rep.key, 'view')}
-                                className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'view'
+                                className={`px-3 py-2 text-sm font-black rounded-md transition-all ${curLevel === 'view'
                                   ? 'bg-blue-600 text-white shadow-sm'
                                   : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                                   }`}
@@ -4181,7 +4234,7 @@ function UsersContent() {
                               <button
                                 type="button"
                                 onClick={() => handlePermissionChange(rep.key, 'edit')}
-                                className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'edit'
+                                className={`px-3 py-2 text-sm font-black rounded-md transition-all ${curLevel === 'edit'
                                   ? 'bg-amber-600 text-white shadow-sm'
                                   : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                                   }`}
@@ -4192,7 +4245,7 @@ function UsersContent() {
                               <button
                                 type="button"
                                 onClick={() => handlePermissionChange(rep.key, 'delete')}
-                                className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'delete'
+                                className={`px-3 py-2 text-sm font-black rounded-md transition-all ${curLevel === 'delete'
                                   ? 'bg-rose-600 text-white shadow-sm'
                                   : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
                                   }`}
@@ -4206,7 +4259,7 @@ function UsersContent() {
                               type="button"
                               disabled={!hasAccess}
                               onClick={() => handleNotificationToggle(rep.key)}
-                              className={`px-2.5 py-1 rounded-lg text-[10px] font-black flex items-center gap-1.5 border transition-all ${!hasAccess
+                              className={`px-3 py-2 rounded-lg text-sm font-black flex items-center gap-1.5 border transition-all ${!hasAccess
                                 ? 'opacity-30 cursor-not-allowed bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
                                 : notifActive
                                   ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/50 shadow-sm ring-1 ring-amber-400/50'
@@ -4227,8 +4280,8 @@ function UsersContent() {
 
               {/* أخطاء وزر الحفظ */}
               {modalError && (
-                <div className="p-3 mx-6 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-black flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                <div role="alert" className="p-4 mx-4 sm:mx-6 mb-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-100 text-base font-bold flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden />
                   <span>{modalError}</span>
                 </div>
               )}
@@ -4278,41 +4331,40 @@ function UsersContent() {
 
       {/* Modal عرض تفاصيل صلاحيات وإشعارات المستخدم */}
       {mounted && viewingPermsUser && createPortal(
-        <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200" dir="rtl">
-          <div className="w-full max-w-xl max-h-[85vh] overflow-hidden flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl">
-            <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center border border-indigo-500/20">
-                  <ShieldCheck className="w-5 h-5" />
+        <div className="fixed inset-0 z-[9999] bg-black/70 flex items-stretch sm:items-center justify-center sm:p-6" dir="rtl" role="dialog" aria-modal="true" aria-labelledby="perms-view-title">
+          <div className="w-full sm:max-w-2xl h-full sm:h-auto sm:max-h-[88vh] overflow-hidden flex flex-col bg-[var(--bg-app)] dark:bg-slate-950 sm:border border-slate-200 dark:border-slate-700 sm:rounded-3xl shadow-2xl">
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 bg-petrol-800 text-white shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 shrink-0 rounded-xl bg-white/10 text-gold-300 flex items-center justify-center">
+                  <ShieldCheck className="w-6 h-6" aria-hidden />
                 </div>
-                <div>
-                  <h3 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
-                    <span>صلاحيات وإشعارات:</span>
-                    <span className="text-indigo-600 dark:text-indigo-400">{viewingPermsUser.name}</span>
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                <div className="min-w-0">
+                  <h2 id="perms-view-title" className="text-lg sm:text-xl font-black truncate">صلاحيات {viewingPermsUser.name}</h2>
+                  <p className="text-sm text-petrol-100 truncate">
                     {viewingPermsUser.department || viewingPermsUser.workplace || 'بدون تحديد'} {viewingPermsUser.unit ? ` - ${viewingPermsUser.unit}` : ''} ({ROLES.find(r => r.value === viewingPermsUser.role)?.label?.split('(')[0] || 'موظف'})
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setViewingPermsUser(null)}
-                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors"
+                aria-label="إغلاق"
+                className="h-11 w-11 shrink-0 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
               >
-                <X className="w-5 h-5" />
+                <X className="w-6 h-6" aria-hidden />
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-3 flex-1 custom-scrollbar">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-3 flex-1 custom-scrollbar">
               {viewingPermsUser.role === 'admin' ? (
-                <div className="p-6 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-bold text-sm text-center">
+                <div className="p-6 rounded-2xl bg-gold-50 dark:bg-gold-900/30 border-2 border-gold-300 dark:border-gold-700 text-gold-900 dark:text-gold-100 font-bold text-lg text-center">
                   هذا الحساب يمتلك صلاحية «مدير نظام كاملة» ومخوّل لكافة أقسام ووظائف النظام.
                 </div>
               ) : (() => {
                 const permsEntries = Object.entries(viewingPermsUser.permissions || {}).filter(([_, lvl]) => lvl === 'view' || lvl === 'edit' || lvl === 'delete');
                 if (permsEntries.length === 0) {
                   return (
-                    <div className="p-8 text-center text-slate-400 font-bold text-sm">
+                    <div className="p-10 text-center text-slate-700 dark:text-slate-300 font-bold text-lg">
                       لا توجد صلاحيات مخصصة لهذا المستخدم حالياً.
                     </div>
                   );
@@ -4321,11 +4373,11 @@ function UsersContent() {
                 return (
                   <div className="space-y-3">
                     {/* شريط الإجراءات وسرعة التحكم بالصلاحيات */}
-                    <div className="flex items-center justify-between p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60">
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                        إجمالي الصلاحيات المسجلة: <strong className="text-indigo-600 dark:text-indigo-400 font-black">{permsEntries.length}</strong>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                      <span className="text-base font-bold text-slate-800 dark:text-slate-100">
+                        <strong className="text-2xl font-black text-petrol-800 dark:text-petrol-200">{permsEntries.length}</strong> صفحة ممنوحة
                       </span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <button
                           type="button"
                           onClick={() => {
@@ -4335,18 +4387,18 @@ function UsersContent() {
                             setModalTab(isExternalUser(u) ? 'reports_perms' : 'internal_perms');
                             setShowModal(true);
                           }}
-                          className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition-colors"
+                          className="h-11 px-4 rounded-xl bg-petrol-700 hover:bg-petrol-800 text-white font-black text-base flex items-center gap-2"
                         >
-                          <Edit className="w-3 h-3" />
+                          <Edit className="w-5 h-5" aria-hidden />
                           <span>تعديل الصلاحيات</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleResetAllPermissions(viewingPermsUser)}
-                          className="px-3 py-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 border border-rose-500/30 font-black text-xs flex items-center gap-1.5 transition-colors"
-                          title="حذف وتصفير كافة الصلاحيات والإشعارات دفعة واحدة"
+                          className="h-11 px-4 rounded-xl border-2 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 hover:bg-rose-600 hover:text-white hover:border-rose-600 font-black text-base flex items-center gap-2"
+                          title="سحب كل الصلاحيات والإشعارات دفعة واحدة"
                         >
-                          <Trash2 className="w-3 h-3" />
+                          <Trash2 className="w-5 h-5" aria-hidden />
                           <span>تصفير الكل</span>
                         </button>
                       </div>
@@ -4360,41 +4412,39 @@ function UsersContent() {
                         const hasNotif = Boolean(viewingPermsUser.notifications?.[key]);
 
                         return (
-                          <div key={key} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 hover:border-slate-300 dark:hover:border-slate-600 transition-colors">
-                            <div className="flex-1 min-w-0 pl-2">
-                              <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block truncate" title={title}>
-                                {title}
-                              </span>
-                              {!permObj && !repObj && (
-                                <span className="text-[10px] text-slate-400 font-mono block">{key}</span>
-                              )}
+                          <div key={key} className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="text-base font-black text-slate-900 dark:text-white">{title}</div>
+                                {!permObj && !repObj && <div className="text-sm text-slate-600 dark:text-slate-400 font-mono" dir="ltr">{key}</div>}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className={`h-9 px-2.5 rounded-lg text-sm font-bold flex items-center gap-1 ${hasNotif ? 'bg-gold-100 text-gold-900 dark:bg-gold-900/40 dark:text-gold-100' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}>
+                                  {hasNotif ? <Bell className="w-4 h-4" aria-hidden /> : <BellOff className="w-4 h-4" aria-hidden />}
+                                  {hasNotif ? 'إشعار' : 'بلا إشعار'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteSinglePermission(viewingPermsUser, key)}
+                                  className="h-9 w-9 rounded-lg flex items-center justify-center text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white"
+                                  title="سحب هذه الصلاحية"
+                                  aria-label={`سحب صلاحية ${title}`}
+                                >
+                                  <Trash2 className="w-4 h-4" aria-hidden />
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-black ${level === 'delete'
-                                ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30'
-                                : level === 'edit'
-                                ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30'
-                                : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30'
-                                }`}>
-                                {level === 'delete' ? 'حذف شامل 🗑️' : level === 'edit' ? 'تعديل وإضافة' : level === 'view' ? 'عرض فقط' : 'لا يوجد'}
-                              </span>
-                              {hasNotif ? (
-                                <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/15 text-amber-500 border border-amber-500/30 flex items-center gap-1">
-                                  <Bell className="w-3 h-3" /> مفعل
-                                </span>
-                              ) : (
-                                <span className="px-2 py-0.5 rounded text-[10px] font-black bg-slate-200 dark:bg-slate-700 text-slate-400 flex items-center gap-1">
-                                  <BellOff className="w-3 h-3" /> معطل
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteSinglePermission(viewingPermsUser, key)}
-                                className="p-1.5 rounded-lg hover:bg-rose-500/15 text-slate-400 hover:text-rose-600 transition-colors"
-                                title="حذف وإلغاء هذه الصلاحية فوراً"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                            <div className="flex flex-wrap gap-1.5 mt-3">
+                              {(() => {
+                                const acts = getUserActions(viewingPermsUser, key);
+                                return PERM_ACTIONS.map(a => (
+                                  <span key={a.key} className={`px-2.5 py-1 rounded-md text-sm font-bold ${acts[a.key]
+                                    ? 'bg-petrol-100 text-petrol-900 dark:bg-petrol-900/60 dark:text-petrol-100'
+                                    : 'bg-slate-100 text-slate-500 line-through dark:bg-slate-800 dark:text-slate-500'}`}>
+                                    {a.label}
+                                  </span>
+                                ));
+                              })()}
                             </div>
                           </div>
                         );

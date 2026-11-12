@@ -53,7 +53,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ar" dir="rtl" className={ibmPlexArabic.variable}>
+    <html lang="ar" dir="rtl" className={ibmPlexArabic.variable} suppressHydrationWarning>
       <head>
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="preload" href="/fonts/plex-arabic-arabic-400.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
@@ -73,6 +73,14 @@ export default function RootLayout({
                   document.documentElement.classList.add('dark');
                 } else {
                   document.documentElement.classList.remove('dark');
+                }
+                // التجربة المحلية: إزالة أي كاش تطبيق قديم قبل تحميل النظام (يمنع خطأ reading 'call')
+                if ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && navigator.serviceWorker && navigator.serviceWorker.controller) {
+                  navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                  }).then(function () {
+                    return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : null;
+                  }).then(function () { location.reload(); });
                 }
                 var sc = parseFloat(localStorage.getItem('opdc_text_scale') || '1');
                 if (sc >= 0.9 && sc <= 1.5) document.documentElement.style.setProperty('--ui-scale', String(sc));

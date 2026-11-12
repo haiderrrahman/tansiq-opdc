@@ -21,6 +21,7 @@ import {
   hasTheatricalShownOnce,
   markTheatricalShownOnce,
   markNotifAsRead,
+  startReadStateCloudSync,
   isNotifRead,
   getReadNotifIds,
   NOTIF_STATE_EVENT,
@@ -38,6 +39,7 @@ import { isStandaloneMode } from '@/components/PwaInstaller';
 import MorningStatusModal from '@/components/MorningStatusModal';
 import DisplaySettings from '@/components/DisplaySettings';
 
+const SuggestionsBox = dynamic(() => import('@/components/SuggestionsBox'), { ssr: false });
 const DeveloperSupportChat = dynamic(
   () => import('@/components/DeveloperSupportChat'),
   { ssr: false, loading: () => null }
@@ -534,6 +536,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     window.addEventListener('wheel', handleGlobalWheel, { passive: true });
     return () => window.removeEventListener('wheel', handleGlobalWheel);
   }, []);
+
+  // مزامنة حالة "مقروء" مع حساب المستخدم في قاعدة البيانات (تبقى على كل الأجهزة وبعد مسح المتصفح)
+  useEffect(() => {
+    if (!user?.uid) return;
+    return startReadStateCloudSync(user.uid);
+  }, [user?.uid]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1041,7 +1049,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
                     if (isCommitteesNotifEnabled && (isLogisticsStaff || isSupervisingStaff || isLeadershipOrAdmin || isConcernedEntity || !!perms['committees'])) {
                         bNotifs.push({
-                            id: `broadcast_committee_${b.id || Math.random().toString(36).substring(2, 7)}`,
+                            id: `broadcast_committee_${b.id || String(b.title || b.entityName || '').slice(0, 40) + '_' + String(b.createdAt?.seconds || b.timestamp || '')}`,
                             type: 'broadcast',
                             broadcastType: 'committee_update',
                             tab: 'committees',
@@ -2219,6 +2227,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            {/* الجهة اليسرى: زر الوضع الليلي/النهاري + زر تسجيل الخروج */}
            <div className="flex items-center justify-end gap-1 sm:gap-2 flex-shrink-0">
               {/* حجم الخط والتباين */}
+              <SuggestionsBox user={{ ...(effectiveUser || {}), uid: user?.uid }} isProgrammer={isProgrammer} />
               <DisplaySettings compact />
               {/* زر تبديل الوضع الليلي والنهاري */}
               <button onClick={toggleTheme} aria-label={theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي'} className="p-1.5 sm:p-2 rounded-full transition-transform duration-200 flex items-center justify-center border shadow-sm bg-white border-slate-200 text-indigo-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-amber-300 dark:hover:bg-slate-700 active:scale-95" title={theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي'}>

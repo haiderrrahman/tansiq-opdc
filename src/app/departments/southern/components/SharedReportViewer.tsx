@@ -1,5 +1,6 @@
 "use client";
 
+import { enrichErrorMessage } from '@/lib/smartErrors';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { db, storage } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc, getDoc } from 'firebase/firestore';
@@ -300,6 +301,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toast, setToast] = useState<Toast>(null);
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    if (type === 'error') message = enrichErrorMessage(message);
     setToast({ message, type });
     setTimeout(() => setToast(null), 2800);
   };

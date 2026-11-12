@@ -1,5 +1,8 @@
 "use client";
 
+import { doc, onSnapshot, setDoc, arrayUnion } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+
 const READ_NOTIFS_KEY = 'readNotifs';
 const THEATRICAL_SEEN_KEY = 'opdc_theatrical_seen_session_v3';
 export const NOTIF_STATE_EVENT = 'opdc_notif_read_state_changed';
@@ -99,6 +102,7 @@ export function markNotifAsRead(ids: string | string[]): string[] {
     sessionStorage.setItem(THEATRICAL_SEEN_KEY, JSON.stringify(mergedSeen));
 
     window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT, { detail: { readIds: mergedRead } }));
+    pushReadToCloud(idList);
     return mergedRead;
   } catch (e) {
     console.warn('Failed to persist read notifications:', e);
@@ -160,4 +164,59 @@ export function logTheatricalToBell(item: TheatricalBellItem): void {
   } catch (e) {
     console.warn('Failed to log theatrical notification to bell:', e);
   }
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   حفظ حالة "مقروء" في قاعدة البيانات لكل مستخدم:
+   system_settings/notif_read_{uid} → { ids: [...] }
+   بدونها كانت الحالة في المتصفح فقط: تضيع عند مسح بيانات الموقع، ولا تنتقل بين الهاتف والحاسوب.
+   ───────────────────────────────────────────────────────────────────────────── */
+const CLOUD_MAX = 2500;
+let cloudUid: string | null = null;
+
+const cloudRef = (uid: string) => doc(db, 'system_settings', `notif_read_${uid}`);
+
+function pushReadToCloud(ids: string[]) {
+  if (!cloudUid) return;
+  const clean = ids.filter(Boolean).map(String).slice(0, 400);
+  if (clean.length === 0) return;
+  setDoc(cloudRef(cloudUid), { ids: arrayUnion(...clean), updatedAt: Date.now() }, { merge: true }).catch(() => {
+    /* بلا اتصال: تبقى محفوظة محلياً وتُرسل مع أول قراءة لاحقة */
+  });
+}
+
+/** يبدأ المزامنة لهذا المستخدم ويعيد دالة الإيقاف */
+export function startReadStateCloudSync(uid: string): () => void {
+  if (typeof window === 'undefined' || !uid) return () => {};
+  cloudUid = uid;
+  let firstSnap = true;
+  const unsub = onSnapshot(cloudRef(uid), (snap) => {
+    const cloudIds: string[] = Array.isArray(snap.data()?.ids) ? snap.data()!.ids.map(String) : [];
+    const local = getReadNotifIds();
+    const localSet = new Set(local);
+    // 1) ما في السحابة ولا يوجد محلياً → يُضاف محلياً (مع كل الأسماء البديلة)
+    const toAdd = cloudIds.flatMap((i) => expandNotifAliases(i)).filter((i) => !localSet.has(i));
+    if (toAdd.length) {
+      try {
+        localStorage.setItem(READ_NOTIFS_KEY, JSON.stringify([...local, ...toAdd]));
+        window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT));
+      } catch { /* */ }
+    }
+    // 2) أول مزامنة: ما قرأه المستخدم على هذا الجهاز سابقاً ولم يصل للسحابة → يُرفع
+    if (firstSnap) {
+      firstSnap = false;
+      const cloudSet = new Set(cloudIds);
+      const missing = local.filter((i) => !cloudSet.has(i)).slice(-400);
+      if (missing.length) pushReadToCloud(missing);
+      // تقليم القائمة إذا كبرت كثيراً (نُبقي الأحدث)
+      if (cloudIds.length > CLOUD_MAX) {
+        setDoc(cloudRef(uid), { ids: cloudIds.slice(-Math.floor(CLOUD_MAX * 0.7)), updatedAt: Date.now() }, { merge: true }).catch(() => {});
+      }
+    }
+  }, () => { /* بلا اتصال */ });
+  return () => {
+    unsub();
+    if (cloudUid === uid) cloudUid = null;
+  };
 }

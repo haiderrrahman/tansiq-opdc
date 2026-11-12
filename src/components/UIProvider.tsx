@@ -1,6 +1,11 @@
 "use client";
+import { enrichErrorMessage } from '@/lib/smartErrors';
 
 import React, { createContext, useContext, useState, ReactNode } from 'react';
+import dynamic from 'next/dynamic';
+
+// التنبيه الذكي (الإنترنت/الحفظ/الأخطاء) يُحمَّل في المتصفح فقط بعد فتح الصفحة
+const SmartStatus = dynamic(() => import('@/components/SmartStatus'), { ssr: false });
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, AlertTriangle, Info, X, ShieldAlert, Sparkles, HelpCircle } from 'lucide-react';
 
@@ -87,6 +92,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   } | null>(null);
 
   const showAlert = (message: string, type: AlertType = 'info', title?: string) => {
+    if (type === 'error') message = enrichErrorMessage(message);
     setAlertState({ isOpen: true, message, type, title });
     if (type === 'success' || type === 'info') {
       setTimeout(() => {
@@ -150,6 +156,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   return (
     <UIContext.Provider value={{ showAlert, showConfirm, showPrompt }}>
       {children}
+      <SmartStatus />
 
       <AnimatePresence>
         {/* ================= Modern Global Alert Modal ================= */}

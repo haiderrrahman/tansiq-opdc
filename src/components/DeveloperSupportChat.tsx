@@ -280,6 +280,33 @@ function parseMsgTimestamp(createdAt: any): number {
   return isNaN(parsed) ? 0 : parsed;
 }
 
+/** وقت الرسالة: 10:42 ص (بتوقيت الجهاز، يعمل على كل المتصفحات) */
+function formatMsgClock(createdAt: any): string {
+  const ts = parseMsgTimestamp(createdAt);
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleTimeString('ar-IQ', { hour: 'numeric', minute: '2-digit', hour12: true });
+  } catch {
+    const d = new Date(ts);
+    return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
+/** عنوان اليوم بين الرسائل: اليوم / أمس / الثلاثاء 10 تشرين الثاني 2026 */
+function formatMsgDay(ts: number): string {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffDays = Math.round((start(new Date()) - start(d)) / 86400000);
+  if (diffDays === 0) return 'اليوم';
+  if (diffDays === 1) return 'أمس';
+  try {
+    return d.toLocaleDateString('ar-IQ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  } catch {
+    return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  }
+}
+
 // فحص تطابق قائمتين من الرسائل بدقة لمنع إعادة تصيير React غير الضرورية
 function areMessageListsEqual(prev: any[], next: any[]): boolean {
   if (prev === next) return true;
@@ -2966,25 +2993,35 @@ export default function DeveloperSupportChat({
                       </p>
                     </div>
                   ) : (
-                    (isProgrammer ? messages.filter(msg => isMessageForThread(msg, currentTargetThreadId, activeEmpDetails.name)) : messages).map((msg, index) => {
+                    (isProgrammer ? messages.filter(msg => isMessageForThread(msg, currentTargetThreadId, activeEmpDetails.name)) : messages).map((msg, index, arr) => {
+                      const msgTs = parseMsgTimestamp(msg.createdAt);
+                      const prevTs = index > 0 ? parseMsgTimestamp(arr[index - 1]?.createdAt) : 0;
+                      const showDay = Boolean(msgTs) && (index === 0 || new Date(msgTs).toDateString() !== new Date(prevTs).toDateString());
+                      const daySeparator = showDay ? (
+                        <div className="flex justify-center my-3" role="separator" aria-label={formatMsgDay(msgTs)}>
+                          <span className="px-3 py-1 rounded-full bg-black/40 text-sm font-bold text-slate-100">{formatMsgDay(msgTs)}</span>
+                        </div>
+                      ) : null;
                       const isMe = msg.senderId === user?.uid || (isProgrammer && msg.senderRole === 'programmer');
                       const isAi = msg.senderRole === 'assistant' || msg.senderId === 'ai_assistant';
                       const isSystem = msg.senderRole === 'system';
 
                       if (isSystem) {
                         return (
-                          <div key={msg.id || index} className="flex justify-center my-2">
+                          <React.Fragment key={msg.id || index}>{daySeparator}
+                          <div className="flex justify-center my-2">
                             <div className="px-3 py-1.5 rounded-xl bg-[#182920] border border-slate-800 text-[11px] text-emerald-400 font-bold text-center max-w-md">
                               {msg.text}
                             </div>
                           </div>
+                          </React.Fragment>
                         );
                       }
 
                       const currentMsgId = msg.id || `msg_idx_${index}`;
                       return (
+                        <React.Fragment key={currentMsgId}>{daySeparator}
                         <div
-                          key={currentMsgId}
                           className={`group relative flex flex-col ${isMe ? 'items-end' : 'items-start'} my-1.5`}
                           onMouseEnter={() => handleMessageMouseEnter(currentMsgId)}
                           onMouseLeave={() => handleMessageMouseLeave(currentMsgId)}
@@ -3022,7 +3059,7 @@ export default function DeveloperSupportChat({
 
                               {/* نص الرسالة */}
                               {msg.text && (
-                                <p className="text-xs sm:text-sm font-medium leading-relaxed whitespace-pre-wrap select-text">
+                                <p className="text-base font-medium leading-relaxed whitespace-pre-wrap select-text break-words">
                                   {msg.text}
                                 </p>
                               )}
@@ -3118,15 +3155,9 @@ export default function DeveloperSupportChat({
                                     (معدلة)
                                   </span>
                                 )}
-                                <span>
-                                  {msg.createdAt?.toDate 
-                                    ? msg.createdAt.toDate().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })
-                                    : (msg.createdAt instanceof Date 
-                                        ? msg.createdAt.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) 
-                                        : (typeof msg.createdAt === 'string' && msg.createdAt 
-                                            ? new Date(msg.createdAt).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) 
-                                            : ''))}
-                                </span>
+                                <time dateTime={msgTs ? new Date(msgTs).toISOString() : undefined} title={msgTs ? `${formatMsgDay(msgTs)} ${formatMsgClock(msg.createdAt)}` : undefined} className="text-xs text-slate-200 font-sans">
+                                  {formatMsgClock(msg.createdAt)}
+                                </time>
                                 {isMe && (
                                   isMessageReadByRecipient(msg) ? (
                                     <span 
@@ -3200,6 +3231,7 @@ export default function DeveloperSupportChat({
                             )}
                           </div>
                         </div>
+                        </React.Fragment>
                       );
                     })
                   )}

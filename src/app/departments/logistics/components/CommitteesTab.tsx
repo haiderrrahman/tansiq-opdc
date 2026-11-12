@@ -1,6 +1,7 @@
 "use client";
 
 
+import { enrichErrorMessage } from '@/lib/smartErrors';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 
 // EXACT_NAZAHA_OFFICIAL_QUOTAS: الحصص الرقمية الدقيقة الرسمية المعتمدة
@@ -1490,6 +1491,7 @@ export default function CommitteesTab({
   }, [isUserRestrictedToEntity, user?.uid, user?.email, currentDataEntrantName, matchesUserEntity]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    if (type === 'error') message = enrichErrorMessage(message);
     setToastMessage({ message, type });
     setTimeout(() => setToastMessage(null), 3500);
   };

@@ -1,5 +1,6 @@
 "use client";
 
+import { enrichErrorMessage } from '@/lib/smartErrors';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   ShieldAlert, Upload, Printer, FileSpreadsheet, Save, ArrowRight,
@@ -60,6 +61,7 @@ export default function HseMonthlyReportViewer({
   const pageSpecificInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+    if (type === 'error') text = enrichErrorMessage(text);
     setToastMsg({ text, type });
     setTimeout(() => setToastMsg(null), 4000);
   };

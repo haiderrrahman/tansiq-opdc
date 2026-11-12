@@ -1,5 +1,5 @@
-const CACHE_NAME = 'opdc-pwa-cache-v29';
-const DYNAMIC_CACHE = 'opdc-dynamic-v29';
+const CACHE_NAME = 'opdc-pwa-cache-v30';
+const DYNAMIC_CACHE = 'opdc-dynamic-v30';
 
 const ASSETS = [
   '/',
@@ -36,6 +36,12 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+
+  // التجربة المحلية (npm run dev): لا كاش إطلاقاً، لأن ملفات وضع التطوير بلا أرقام نسخ
+  // وتقديمها من الكاش يخلط القديم بالجديد ويسبب خطأ (reading 'call')
+  if (self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1') {
+    return;
+  }
   
   // لا نعمل Cache لطلبات الـ API أو Firebase أو Firestore أو Google APIs
   if (
