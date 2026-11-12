@@ -288,7 +288,8 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
   // Deduplicate docs that refer to the same employee (e.g. haider.hadi vs haider_hadi vs Auth UID)
   // prioritizing the record with permissionsCustomized === true or the most recent updatedAt
   const dedupedMap = new Map<string, any>();
-  const getDocTimestamp = (d: any): number => {
+  // تعريف كدالة (function) حتى تكون متاحة قبل استخدامها أعلاه عند دمج الوثائق
+  function getDocTimestamp(d: any): number {
     if (!d) return 0;
     if (d._localUpdated && typeof d._localUpdated === 'number') return d._localUpdated;
     if (d?.updatedAt?.seconds) return d.updatedAt.seconds * 1000;
@@ -302,7 +303,7 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
       if (!isNaN(t)) return t;
     }
     return 0;
-  };
+  }
 
   rawDocs.forEach((rawDoc) => {
     if (isDeletedUser(rawDoc)) return;
