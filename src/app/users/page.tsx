@@ -98,7 +98,7 @@ import {
   getExactCoordinationDivision, isProgrammerRole
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
-import { logActivity, listenUnifiedActivityLogs } from '@/lib/activityLog';
+import { logActivity, listenUnifiedActivityLogs, formatLogStamp } from '@/lib/activityLog';
 import {
   syncStaffMemberChange,
   runFullSystemSync,
@@ -2151,7 +2151,7 @@ function UsersContent() {
     if (!user) return;
     const unsub = listenUnifiedActivityLogs((unifiedLogs) => {
       setAllRecentLogs(unifiedLogs);
-    });
+    }, { days: 31 });
     return () => unsub();
   }, [user]);
 
@@ -4682,14 +4682,14 @@ function UsersContent() {
                       </div>
 
                       <div className="flex items-center gap-2 text-right sm:text-left shrink-0 self-end sm:self-center">
-                        <div className="text-left font-mono">
-                          <div className="text-xs font-black text-slate-700 dark:text-slate-300">
-                            {formatLogTime(log)}
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            {formatLogDate(log)}
-                          </div>
-                        </div>
+                        {(() => { const st = formatLogStamp(log); return (
+                        <div className="text-right sm:text-left px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800">
+                          <time dateTime={new Date(log._timeMs || Date.now()).toISOString()} className="block text-base font-black text-slate-900 dark:text-white" dir="ltr">
+                            {st.time}
+                          </time>
+                          <div className="text-sm font-bold text-slate-700 dark:text-slate-300">{st.date}</div>
+                          <div className="text-xs text-slate-600 dark:text-slate-400">{st.relative}</div>
+                        </div>); })()}
                       </div>
                     </div>
                   );

@@ -5,7 +5,7 @@ import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, Suspense, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info, MoreVertical } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -476,6 +476,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [viewMailDetails, setViewMailDetails] = useState<any>(null);
   const [readNotifs, setReadNotifs] = useState<string[]>([]);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [historyNotifs, setHistoryNotifs] = useState<any[]>([]);
   const previousNotifsRef = useRef<any[]>([]);
   const mainRef = useRef<HTMLElement>(null);
@@ -2171,7 +2172,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               )}
 
               {/* زر تحديث الصفحة - ظاهر دائماً على الآيفون والكمبيوتر */}
-              <button onClick={() => window.location.reload()} className="flex p-1.5 sm:p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-emerald-400 active:scale-95" title="تحديث النظام">
+              <button onClick={() => window.location.reload()} aria-label="تحديث الصفحة" className="hidden sm:flex p-1.5 sm:p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-emerald-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-emerald-400 active:scale-95" title="تحديث النظام">
                  <RefreshCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
 
@@ -2194,7 +2195,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* زر محادثة حيدر رحمن والمساعد الذكي - ظاهر دائماً على الآيفون والكمبيوتر */}
               <button 
                  onClick={() => setIsChatOpen(true)} 
-                 className={`flex p-1.5 sm:px-3 sm:py-1.5 rounded-full transition-transform duration-200 items-center gap-1.5 border shadow-sm ${
+                 aria-label="محادثة الدعم"
+                 className={`hidden sm:flex p-1.5 sm:px-3 sm:py-1.5 rounded-full transition-transform duration-200 items-center gap-1.5 border shadow-sm ${
                    isProgrammer 
                      ? 'bg-gradient-to-r from-purple-600/20 via-indigo-600/20 to-cyan-600/20 border-purple-500/40 text-purple-700 dark:text-cyan-300 hover:bg-purple-500/30' 
                      : 'bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 text-purple-600 dark:text-cyan-400 hover:bg-purple-50/80'
@@ -2210,8 +2212,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
 
               {/* الإشعارات - ظاهر دائماً على الآيفون والكمبيوتر */}
-              <button onClick={() => setShowNotifications(true)} className="flex relative p-1.5 sm:p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700 active:scale-95" title="الإشعارات">
-                 <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <button onClick={() => setShowNotifications(true)} aria-label={`الإشعارات${unreadNotifs.length ? ` (${unreadNotifs.length} غير مقروء)` : ''}`} className="flex relative p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700 active:scale-95" title="الإشعارات">
+                 <Bell className="w-5 h-5 sm:w-4 sm:h-4" />
                  {unreadNotifs.length > 0 && <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-4 h-4 sm:w-4 sm:h-4 flex items-center justify-center rounded-full animate-bounce">{unreadNotifs.length}</span>}
               </button>
            </div>
@@ -2224,8 +2226,50 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </span>
            </div>
            
-           {/* الجهة اليسرى: زر الوضع الليلي/النهاري + زر تسجيل الخروج */}
-           <div className="flex items-center justify-end gap-1 sm:gap-2 flex-shrink-0">
+           {/* الهاتف: قائمة «المزيد» تجمع الأزرار الثانوية حتى لا يزدحم الشريط العلوي */}
+           <div className="sm:hidden relative flex-shrink-0">
+              <button
+                 type="button"
+                 onClick={() => setMobileMoreOpen((v) => !v)}
+                 aria-expanded={mobileMoreOpen}
+                 aria-label="المزيد: حجم الخط، الوضع الليلي، المحادثة، الاقتراحات، الخروج"
+                 className="h-10 w-10 rounded-full flex items-center justify-center border shadow-sm bg-white border-slate-200 text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100 active:scale-95"
+              >
+                 <MoreVertical className="w-5 h-5" aria-hidden />
+              </button>
+              {mobileMoreOpen && (
+                 <>
+                   <div className="fixed inset-0 z-[60]" onClick={() => setMobileMoreOpen(false)} aria-hidden />
+                   <div role="menu" className="absolute left-0 mt-2 z-[61] w-72 max-w-[calc(100vw-1rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2" dir="rtl">
+                      <div className="flex items-center gap-2 flex-wrap">
+                         <DisplaySettings />
+                         <SuggestionsBox user={{ ...(effectiveUser || {}), uid: user?.uid }} isProgrammer={isProgrammer} compact={false} />
+                      </div>
+                      <button type="button" role="menuitem" onClick={() => { toggleTheme(); setMobileMoreOpen(false); }}
+                         className="w-full h-12 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white">
+                         {theme === 'dark' ? <Sun className="w-5 h-5 text-gold-500" aria-hidden /> : <Moon className="w-5 h-5 text-petrol-700" aria-hidden />}
+                         {theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي'}
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => { setIsChatOpen(true); setMobileMoreOpen(false); }}
+                         className="w-full h-12 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white">
+                         <MessageSquareCode className="w-5 h-5 text-petrol-700 dark:text-petrol-300" aria-hidden />
+                         {isProgrammer ? 'محادثات الموظفين' : 'محادثة الدعم مع المبرمج'}
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => window.location.reload()}
+                         className="w-full h-12 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white">
+                         <RefreshCcw className="w-5 h-5" aria-hidden /> تحديث الصفحة
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => { setMobileMoreOpen(false); handleLogout(); }}
+                         className="w-full h-12 px-4 rounded-xl bg-rose-600 text-white flex items-center gap-3 text-base font-black">
+                         <LogOut className="w-5 h-5" aria-hidden /> تسجيل الخروج
+                      </button>
+                   </div>
+                 </>
+              )}
+           </div>
+
+           {/* الحاسوب والتابلت: زر الوضع الليلي/النهاري + زر تسجيل الخروج */}
+           <div className="hidden sm:flex items-center justify-end gap-1 sm:gap-2 flex-shrink-0">
               {/* حجم الخط والتباين */}
               <SuggestionsBox user={{ ...(effectiveUser || {}), uid: user?.uid }} isProgrammer={isProgrammer} />
               <DisplaySettings compact />
@@ -2783,7 +2827,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         <DeveloperSupportChat isOpen={true} onClose={() => setIsChatOpen(false)} />
       )}
 
-      <div className={`fixed bottom-3 left-1/2 -translate-x-1/2 text-[10px] font-black pointer-events-none z-[100] tracking-[0.2em] uppercase drop-shadow-md print:hidden text-slate-400/70 dark:text-slate-500/50`}>
+      <div className={`hidden lg:block fixed bottom-3 left-1/2 -translate-x-1/2 text-[10px] font-black pointer-events-none z-[100] tracking-[0.2em] uppercase drop-shadow-md print:hidden text-slate-400/70 dark:text-slate-500/50`}>
          Designed by Haider Rahman
       </div>
     </div>

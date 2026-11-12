@@ -14,7 +14,7 @@ import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
 import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression';
 import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { openSystemHelp } from '@/lib/systemGuides';
-import { logActivity, listenUnifiedActivityLogs } from '@/lib/activityLog';
+import { logActivity, listenUnifiedActivityLogs, formatLogStamp } from '@/lib/activityLog';
 import { readStaffCache, buildQualityStaffRoster } from '@/lib/qualityRoster';
 import { STAFF_DATA } from '@/lib/staffData';
 import { printOfficialLeaveForm, getArabicDayName, formatLeaveDateArabic } from '@/lib/officialDocumentTemplates';
@@ -1278,9 +1278,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     ) : (
                         <div className="space-y-3">
                             {filteredEmployeeLogs.map((log: any) => {
-                                const actionDate = log.timestamp?.seconds 
-                                    ? new Date(log.timestamp.seconds * 1000).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' })
-                                    : log.createdAt ? new Date(log.createdAt).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' }) : 'الآن';
+                                const actionDate = formatLogStamp(log).full;
                                 
                                 const act = (log.action || log.activity || '').toLowerCase();
                                 const isLogout = act.includes('خروج');
@@ -1348,8 +1346,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                             <Paperclip className="w-2.5 h-2.5" /> مرفق: {log.attachmentName || 'ملف'}
                                                         </span>
                                                     )}
-                                                    <span className="text-xs text-slate-400 font-mono" dir="ltr">
-                                                        {actionDate}
+                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-sm font-bold text-slate-800 dark:text-slate-100">
+                                                        <Clock className="w-4 h-4" aria-hidden /> {actionDate}
                                                     </span>
                                                 </div>
                                                 <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mt-1.5">

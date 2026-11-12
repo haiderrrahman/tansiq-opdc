@@ -2537,7 +2537,7 @@ export default function DeveloperSupportChat({
 
       {/* زر المحادثة العائم في أسفل الشاشة */}
       {!isOpen && !embedded && (
-        <div className="fixed bottom-20 sm:bottom-24 landscape:bottom-4 lg:bottom-6 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-4 lg:left-6 z-[80] no-print print:hidden">
+        <div className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-24 landscape:bottom-4 lg:bottom-6 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-4 lg:left-6 z-[80] no-print print:hidden">
           <div key={`dev-chat-badge-${pulseKey}`} className="relative">
             {/* حلقات النبض والرادار المشعة تظهر فقط خلال النبضات الثلاث وتختفي تماماً بعدها */}
             {isDevBadgePulsing && (
@@ -2602,7 +2602,7 @@ export default function DeveloperSupportChat({
               ? 'w-full h-full min-h-[640px] bg-[#0b1a12] rounded-3xl border border-slate-800 shadow-2xl flex flex-col overflow-hidden text-slate-100'
               : `fixed z-[90] transition-all duration-300 no-print print:hidden text-slate-100 ${
                   isMinimized 
-                    ? 'bottom-20 landscape:bottom-4 lg:bottom-5 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-5 w-[calc(100dvw-1.5rem)] sm:w-80 h-14 bg-[#112119] border border-emerald-500/40 rounded-2xl shadow-2xl overflow-hidden' 
+                    ? 'bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] landscape:bottom-4 lg:bottom-5 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-5 w-[min(17rem,calc(100dvw-1.5rem))] sm:w-80 h-14 bg-[#112119] border border-emerald-500/40 rounded-2xl shadow-2xl overflow-hidden' 
                     : 'inset-0 sm:inset-auto sm:bottom-6 sm:left-6 max-lg:landscape:inset-0 w-full sm:w-[600px] md:w-[780px] lg:w-[940px] max-lg:landscape:w-full h-[100dvh] sm:h-[700px] max-lg:landscape:h-[100dvh] max-h-[100dvh] sm:max-h-[90dvh] max-lg:landscape:max-h-[100dvh] bg-[#0b1a12] sm:rounded-3xl max-lg:landscape:rounded-none border border-slate-800 sm:shadow-[0_25px_60px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden'
                 }`
           }

@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  where,
 } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef } from 'firebase/storage';
 import { db, auth, storage } from '@/lib/firebase';
@@ -181,6 +182,11 @@ function appendToLocalLogsCache(logItem: Record<string, any>) {
  * تسجيل حركة أو عملية في سجل العمليات العام activity_logs وفي المركز الموحد __activity_logs_hub__
  * يسجل هوية الموظف الصريحة، الشعبة، الإجراء، التفاصيل، والتاريخ بدقة
  */
+/** تاريخ اليوم بتوقيت الجهاز (بغداد) وليس UTC — حتى لا تُسجَّل عمليات ما بعد منتصف الليل باليوم السابق */
+export function localDateKey(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export async function logActivity(
   user: ActivityUser | null | undefined,
   action: string,
@@ -261,7 +267,7 @@ export async function logActivity(
       (extra.isExternalEntity || resolvedUser.isExternalEntity ? 'external' : 'internal');
     const category = inferActivityCategory(action, details || '', extra);
     const nowIso = new Date().toISOString();
-    const todayDate = nowIso.split('T')[0];
+    const todayDate = localDateKey();
     const logId = String(extra.id || `act_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
     const basePayload: Record<string, any> = {
@@ -322,17 +328,8 @@ export async function logActivity(
       }
     );
 
-    // 4. الحفظ عبر السيرفر و Cloud Storage كمسار موازٍ دائم
-    if (typeof window !== 'undefined') {
-      try {
-        const { records: _omitRecords, ...apiPayload } = cleanJsonPayload;
-        fetch('/api/activity-log', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(apiPayload),
-        }).catch(() => {});
-      } catch (_) {}
-    }
+    // (أُلغي الحفظ المكرر عبر السيرفر و Cloud Storage: كان يبطئ كل عملية ولا يضيف شيئاً،
+    //  فالتخزين السحابي غير مفعّل والسيرفر يكتب في نفس المركز أعلاه)
 
     await Promise.allSettled([hubWritePromise, collectionWritePromise]);
   } catch (error) {
@@ -846,10 +843,14 @@ async function collectOperationalBackfillLogs(): Promise<any[]> {
  */
 export function listenUnifiedActivityLogs(
   onUpdate: (logs: any[]) => void,
-  options?: { includeOperationalBackfill?: boolean; maxLimit?: number }
+  options?: { includeOperationalBackfill?: boolean; maxLimit?: number; days?: number }
 ): () => void {
   const includeBackfill = options?.includeOperationalBackfill !== false;
-  const maxLimit = options?.maxLimit || 2500;
+  const maxLimit = options?.maxLimit || 5000;
+  // نجلب سجلات آخر N يوم بالتاريخ (الافتراضي 31 يوماً)، والواجهة تعرض اليوم افتراضياً.
+  // سابقاً كان الجلب limit(2000) بلا ترتيب فيُرجع أقدم السجلات ويُخفي عمليات اليوم.
+  const sinceDays = Math.max(1, options?.days || 31);
+  const sinceKey = localDateKey(new Date(Date.now() - (sinceDays + 1) * 86400000));
 
   let isDisposed = false;
   const localMap = new Map<string, any>();
@@ -928,7 +929,7 @@ export function listenUnifiedActivityLogs(
 
   // 2. الاستماع اللحظي لمركز سجلات العمليات المفتوح (__activity_logs_hub__)
   const unsubHub = onSnapshot(
-    query(collection(db, 'developer_chats', 'activity_logs_hub', 'messages'), limit(2000)),
+    query(collection(db, 'developer_chats', 'activity_logs_hub', 'messages'), where('date', '>=', sinceKey), limit(maxLimit)),
     (snap) => {
       snap.docs.forEach((d) => {
         hubMap.set(d.id, { id: d.id, ...d.data() });
@@ -940,7 +941,7 @@ export function listenUnifiedActivityLogs(
 
   // 3. الاستماع اللحظي الشامل لمجموعة activity_logs القياسية مباشرة
   const unsubPrimary = onSnapshot(
-    query(collection(db, 'activity_logs'), limit(2500)),
+    query(collection(db, 'activity_logs'), where('date', '>=', sinceKey), limit(maxLimit)),
     (snap) => {
       snap.docs.forEach((d) => {
         primaryMap.set(d.id, { id: d.id, ...d.data() });
@@ -985,7 +986,8 @@ export function listenUnifiedActivityLogs(
     } catch (_) {}
   };
 
-  fetchRemoteArchives();
+  // الأرشيف عبر السيرفر/Cloud Storage لم يعد يُجلب: كان يستغرق 8–37 ثانية ويعيد نفس السجلات
+  void fetchRemoteArchives;
 
   // 5. استرجاع وبناء السجلات التشغيلية الفعلية لضمان وجود كافة السجلات القديمة والحالية
   let unsubMorningHub: (() => void) | null = null;
@@ -1095,4 +1097,28 @@ export function listenUnifiedActivityLogs(
     if (unsubMorningHub) unsubMorningHub();
     if (unsubCommHub) unsubCommHub();
   };
+}
+
+/**
+ * تنسيق موحّد وواضح لوقت وتاريخ أي سجل (يعمل على كل المتصفحات، وبأرقام واضحة):
+ *  time: 10:42:05 م   date: الخميس 12/11/2026   relative: منذ 5 دقائق
+ */
+export function formatLogStamp(log: any): { time: string; date: string; relative: string; full: string } {
+  const ms = Number(log?._timeMs) || getActivityLogTimeMs(log) || 0;
+  if (!ms) return { time: '—', date: '—', relative: '', full: '—' };
+  const d = new Date(ms);
+  let time = '';
+  let date = '';
+  try {
+    time = d.toLocaleTimeString('ar-IQ-u-nu-latn', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+    date = d.toLocaleDateString('ar-IQ-u-nu-latn', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+  } catch {
+    const p = (n: number) => String(n).padStart(2, '0');
+    time = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    date = `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
+  }
+  const diff = Math.max(0, Date.now() - ms);
+  const mins = Math.floor(diff / 60000);
+  const relative = mins < 1 ? 'الآن' : mins < 60 ? `منذ ${mins} دقيقة` : mins < 1440 ? `منذ ${Math.floor(mins / 60)} ساعة` : `منذ ${Math.floor(mins / 1440)} يوم`;
+  return { time, date, relative, full: `${date} — ${time}` };
 }

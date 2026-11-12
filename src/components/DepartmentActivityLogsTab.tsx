@@ -17,7 +17,7 @@ import {
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache, buildQualityStaffRoster, isStaffActive, listenQualityStaffRoster } from '@/lib/qualityRoster';
-import { listenUnifiedActivityLogs, getActivityLogTimeMs } from '@/lib/activityLog';
+import { listenUnifiedActivityLogs, getActivityLogTimeMs, formatLogStamp } from '@/lib/activityLog';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { AnimatePresence } from 'motion/react';
@@ -885,9 +885,7 @@ export default function DepartmentActivityLogsTab({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-bold text-slate-700 dark:text-slate-200">
               {filteredLogs.map((log, idx) => {
-                const dateStr = log.timestamp?.seconds 
-                  ? new Date(log.timestamp.seconds * 1000).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' })
-                  : (log.createdAt ? new Date(log.createdAt).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' }) : '-');
+                const dateStr = formatLogStamp(log).full;
                 const isExpanded = expandedLogId === log.id;
 
                 return (
@@ -901,8 +899,8 @@ export default function DepartmentActivityLogsTab({
                       <td className="p-4 text-center text-slate-400 font-mono text-xs">{idx + 1}</td>
                       
                       <td className="p-4 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5 font-mono text-xs text-slate-500 dark:text-slate-400">
-                          <Clock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                        <div className="flex items-center gap-1.5 text-sm font-bold text-slate-800 dark:text-slate-100">
+                          <Clock className="w-4 h-4 flex-shrink-0" aria-hidden />
                           <span>{dateStr}</span>
                         </div>
                       </td>
@@ -1080,7 +1078,7 @@ export default function DepartmentActivityLogsTab({
                             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
                               <div className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
                                 <span className="text-slate-400 font-bold block text-[10px]">التاريخ والوقت</span>
-                                <span className="font-mono font-bold text-slate-700 dark:text-slate-200 text-xs">{dateStr}</span>
+                                <span className="font-bold text-slate-800 dark:text-slate-100 text-sm">{dateStr}</span>
                               </div>
                               <div className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
                                 <span className="text-slate-400 font-bold block text-[10px]">المستخدم (UID)</span>
@@ -1149,7 +1147,7 @@ export default function DepartmentActivityLogsTab({
                 </div>
 
                 <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-2 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 dark:border-slate-800">
-                  <span className="text-xs font-mono text-slate-400 whitespace-nowrap">{dateStr}</span>
+                  <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{dateStr}</span>
                   <button
                     type="button"
                     onClick={() => setDetailModalLog(log)}
