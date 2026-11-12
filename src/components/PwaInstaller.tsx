@@ -113,7 +113,12 @@ export default function PwaInstaller() {
     if (typeof window === "undefined") return;
 
     // تسجيل الـ Service Worker بسلاسة في الخلفية دون إعادة تحميل قسرية تعيق المستخدم
-    if ("serviceWorker" in navigator) {
+    // أثناء التجربة المحلية (npm run dev) لا نسجّل الذاكرة المؤقتة، ونحذف أي نسخة سابقة،
+    // لأن ملفات وضع التطوير بلا أرقام نسخ فتُعرض قديمة بدل التعديلات الجديدة.
+    if (process.env.NODE_ENV !== "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister())).catch(() => {});
+      if ("caches" in window) caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
+    } else if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js")
         .then((reg) => {
           reg.update().catch(() => {});
