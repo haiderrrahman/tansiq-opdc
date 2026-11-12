@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/modules/auth/AuthContext";
 import PwaInstaller from "@/components/PwaInstaller";
 import ClientRuntimeGuard from "@/components/ClientRuntimeGuard";
+import UpdateNotifier from "@/components/UpdateNotifier";
 import { UIProvider } from "@/components/UIProvider";
 import "./globals.css";
 
@@ -101,6 +102,7 @@ export default function RootLayout({
             <ClientRuntimeGuard />
             {children}
             <PwaInstaller />
+            <UpdateNotifier />
           </AuthProvider>
         </UIProvider>
       </body>

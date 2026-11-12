@@ -1,5 +1,5 @@
-const CACHE_NAME = 'opdc-pwa-cache-v28';
-const DYNAMIC_CACHE = 'opdc-dynamic-v28';
+const CACHE_NAME = 'opdc-pwa-cache-v29';
+const DYNAMIC_CACHE = 'opdc-dynamic-v29';
 
 const ASSETS = [
   '/',
@@ -88,47 +88,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // لبقية الصفحات: Network First مع مهلة سريعة للرجوع للكاش إذا كان النت ضعيفاً
-  event.respondWith(
-    new Promise((resolve) => {
-      let resolved = false;
-      const timeoutTimer = setTimeout(() => {
-        if (!resolved) {
-          caches.match(event.request).then((cached) => {
-            if (cached && !resolved) {
-              resolved = true;
-              resolve(cached);
-            }
-          });
-        }
-      }, 1500); // إذا تأخر الاتصال أكثر من 1.5 ثانية، يُعرض الكاش فوراً
+  // طلبات بيانات الصفحات الداخلية (RSC) لا تُخزَّن أبداً: تخزينها يخلط نسخة قديمة من النظام مع الجديدة
+  if (url.searchParams.has('_rsc') || event.request.headers.get('RSC') === '1' || event.request.headers.get('Next-Router-Prefetch')) {
+    return;
+  }
 
-      fetch(event.request)
-        .then((networkResponse) => {
-          clearTimeout(timeoutTimer);
-          if (!resolved) {
-            resolved = true;
-            if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-              const responseToCache = networkResponse.clone();
-              caches.open(DYNAMIC_CACHE).then((cache) => {
-                if (event.request.method === 'GET' && !url.pathname.startsWith('/api')) {
-                  cache.put(event.request, responseToCache).catch(() => {});
-                }
-              });
-            }
-            resolve(networkResponse);
-          }
-        })
-        .catch(() => {
-          clearTimeout(timeoutTimer);
-          if (!resolved) {
-            resolved = true;
-            caches.match(event.request).then((cached) => {
-              if (cached) resolve(cached);
-              else resolve(new Response('Offline', { status: 503 }));
-            });
-          }
-        });
-    })
+  // الصفحات: من الشبكة دائماً، والنسخة المخزنة فقط عند انقطاع الإنترنت تماماً
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    fetch(event.request)
+      .then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+          const responseToCache = networkResponse.clone();
+          caches.open(DYNAMIC_CACHE).then((cache) => cache.put(event.request, responseToCache).catch(() => {}));
+        }
+        return networkResponse;
+      })
+      .catch(() => caches.match(event.request).then((cached) => cached || new Response('Offline', { status: 503 })))
   );
 });
