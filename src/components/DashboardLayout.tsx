@@ -190,6 +190,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const isDesktopView = isLandscape || isLargeScreen;
   
   const effectiveUser = React.useMemo(() => {
+    // المصدر الوحيد للصلاحيات والجهة: الحساب المحلول في AuthContext (نفس منطق صفحة الدخول)
+    // لا ندمج النسخ القديمة من custom_user_perms أو وثائق أخرى حتى لا تعود صلاحيات محذوفة
+    if (profile && profile.uid && !profile.isAnonymous && profile.permissions && typeof profile.permissions === 'object') {
+      return sanitizeUserRoleAndPermissions({ ...(user || {}), ...profile });
+    }
     const profileTime = profile?._localUpdated || (profile?.updatedAt?.seconds ? profile.updatedAt.seconds * 1000 : (profile?.updatedAt ? new Date(profile.updatedAt).getTime() : 0)) || 0;
     const dbTime = dbUserData?._localUpdated || (dbUserData?.updatedAt?.seconds ? dbUserData.updatedAt.seconds * 1000 : (dbUserData?.updatedAt ? new Date(dbUserData.updatedAt).getTime() : 0)) || 0;
 

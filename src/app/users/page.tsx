@@ -2704,18 +2704,20 @@ function UsersContent() {
             editingUser.officialId
           ]);
 
+          // نحذف النسخ القديمة لهذا الحساب من السجل المركزي بدل دمجها (الدمج كان يُبقي الصلاحيات المحذوفة)
+          // المصدر الوحيد للصلاحيات صار وثائق users_login التي تُكتب أدناه
           allKeyCandidates.forEach((k) => {
             if (k) {
               const lower = String(k).trim().toLowerCase();
-              keysPayload[lower] = customData;
-              if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = customData;
-              if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = customData;
+              keysPayload[lower] = deleteField();
+              if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = deleteField();
+              if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = deleteField();
             }
           });
           const cleanN = cleanPersonName(name);
-          if (cleanN) keysPayload[cleanN] = customData;
+          if (cleanN) keysPayload[cleanN] = deleteField();
           const normN = normalizeArabic(cleanN);
-          if (normN) keysPayload[normN] = customData;
+          if (normN) keysPayload[normN] = deleteField();
           await setDoc(sysPermsRef, keysPayload, { merge: true });
         } catch (sysErr) {
           console.warn('System settings custom perms save notice:', sysErr);
@@ -2724,9 +2726,11 @@ function UsersContent() {
         // 2. تحديث كل وثائق الحساب الموجودة فعلاً (+ وثيقة اسم المستخدم) بنفس البيانات حرفياً
         //    لا ننشئ وثائق بمعرّفات وهمية؛ وثيقة الـ UID الحقيقي تُنشأ تلقائياً عند أول دخول للموظف
         const writeTargets: string[] = [];
+        const existingTargets = new Set<string>();
         await Promise.all(Array.from(candidateDocIds).filter(Boolean).map(async (docId) => {
           try {
             const snap = await getDoc(doc(db, 'users_login', docId));
+            if (snap.exists()) existingTargets.add(docId);
             if (snap.exists() || docId === username) writeTargets.push(docId);
           } catch (_) { }
         }));
@@ -2735,7 +2739,12 @@ function UsersContent() {
         let lastWriteError = '';
         await Promise.all(writeTargets.map(async (docId) => {
           try {
-            await setDoc(doc(db, 'users_login', docId), cleanDirectPayload, { merge: true });
+            // updateDoc يستبدل permissions/notifications بالكامل (setDoc+merge كان يدمجها ويُبقي الصلاحيات القديمة)
+            if (existingTargets.has(docId)) {
+              await updateDoc(doc(db, 'users_login', docId), cleanDirectPayload);
+            } else {
+              await setDoc(doc(db, 'users_login', docId), cleanDirectPayload);
+            }
           } catch (e: any) {
             failedTargets.push(docId);
             lastWriteError = `${e?.code || ''} ${e?.message || ''}`.trim();
@@ -2957,6 +2966,8 @@ function UsersContent() {
               adminUpdatedAt: createStamp,
               createdBy: user?.uid || 'admin'
             }, { merge: true });
+            // استبدال الخرائط بالكامل حتى لا تبقى صلاحيات قديمة من حساب سابق بنفس المعرّف
+            await updateDoc(doc(db, 'users_login', finalDocId), { permissions: cleanPermissions as any, notifications: cleanNotifications });
           } catch (wErr) {
             console.warn('Direct users_login setDoc notice:', wErr);
           }
@@ -2973,6 +2984,7 @@ function UsersContent() {
                 adminUpdatedAt: createStamp,
                 createdBy: user?.uid || 'admin'
               }, { merge: true });
+              await updateDoc(doc(db, 'users_login', username), { permissions: cleanPermissions as any, notifications: cleanNotifications });
             } catch (_) { }
           }
 
@@ -3006,14 +3018,17 @@ function UsersContent() {
               updatedBy: user?.uid || 'admin',
             };
             const sysPermsRef = doc(db, 'system_settings', 'custom_user_perms');
+            void customData;
+            // حذف أي نسخة قديمة بنفس الاسم من السجل المركزي (المصدر الوحيد: users_login)
             const keysPayload: Record<string, any> = {
-              [finalDocId]: customData,
-              [username]: customData,
-              [username.toLowerCase().replace(/\./g, '_')]: customData,
-              [username.toLowerCase().replace(/_/g, '.')]: customData,
+              [finalDocId]: deleteField(),
+              [finalDocId.toLowerCase()]: deleteField(),
+              [username]: deleteField(),
+              [username.toLowerCase().replace(/\./g, '_')]: deleteField(),
+              [username.toLowerCase().replace(/_/g, '.')]: deleteField(),
             };
             const normN = normalizeArabic(cleanPersonName(name));
-            if (normN) keysPayload[normN] = customData;
+            if (normN) keysPayload[normN] = deleteField();
             await setDoc(sysPermsRef, keysPayload, { merge: true });
           } catch (sysErr) {
             console.warn('custom_user_perms setDoc notice:', sysErr);
