@@ -6,6 +6,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
+import { adminStamp, legacyStamp } from '@/lib/profileResolver';
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, deleteField, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs, getDoc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, getAuth as getClientAuth } from 'firebase/auth';
 import { initializeApp as initClientApp, getApps as getClientApps } from 'firebase/app';
@@ -671,7 +672,30 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
     }
   });
 
-  const finalDocs = baseDocs.filter((u) => !isDeletedUser(u));
+  // دمج نهائي: صف واحد لكل اسم مستخدم، ويُعرض نفس المصدر الذي يُطبَّق على الموظف عند دخوله
+  // (الأحدث بختم المبرمج adminUpdatedAt، ثم الأحدث زمنياً)
+  const accountKeyOf = (u: any): string => {
+    const uname = String(u?.username || (u?.email ? String(u.email).split('@')[0] : '') || '')
+      .toLowerCase().trim().replace(/^ext_/, '').replace(/\./g, '_');
+    if (uname) return `u:${uname}`;
+    const uid = String(u?.uid || u?.id || '').trim();
+    if (uid) return `id:${uid}`;
+    return `n:${normalizeArabic(cleanPersonName(u?.name || ''))}`;
+  };
+  const rankOf = (u: any) => [adminStamp(u), legacyStamp(u), Object.keys(u?.permissions || {}).length];
+  const uniqueMap = new Map<string, any>();
+  baseDocs.forEach((u) => {
+    if (!u) return;
+    const key = accountKeyOf(u);
+    const prev = uniqueMap.get(key);
+    if (!prev) { uniqueMap.set(key, u); return; }
+    const a = rankOf(u), b = rankOf(prev);
+    const better = a[0] !== b[0] ? a[0] > b[0] : (a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2]);
+    if (better) uniqueMap.set(key, { ...u, uid: u.uid && String(u.uid).length >= 20 ? u.uid : (prev.uid || u.uid) });
+  });
+  const uniqueDocs = Array.from(uniqueMap.values());
+
+  const finalDocs = uniqueDocs.filter((u) => !isDeletedUser(u));
 
   if (typeof window !== 'undefined') {
     try {
@@ -2342,6 +2366,37 @@ function UsersContent() {
         return;
       }
 
+      // منع التكرار: اسم المستخدم، الاسم الكامل، رقم الهاتف (مقارنة بباقي الحسابات الظاهرة)
+      {
+        const normUser = (x: any) => String(x || '').toLowerCase().trim().replace(/^ext_/, '').replace(/\./g, '_');
+        const normPerson = (x: any) => normalizeArabic(cleanPersonName(String(x || '')));
+        const last10 = (x: any) => String(x || '').replace(/\D/g, '').slice(-10);
+        const selfUser = normUser(editingUser?.username || '');
+        const selfIds = new Set([editingUser?.id, editingUser?.uid].filter(Boolean).map(String));
+        const others = users.filter((u) =>
+          !(selfUser && normUser(u.username) === selfUser) &&
+          !selfIds.has(String(u.id || '')) && !selfIds.has(String(u.uid || ''))
+        );
+        const dupUser = others.find((u) => normUser(u.username) === normUser(username));
+        const dupName = name ? others.find((u) => normPerson(u.name) && normPerson(u.name) === normPerson(name)) : undefined;
+        const phoneDigits = last10(formPhone);
+        const dupPhone = phoneDigits.length >= 7 ? others.find((u) => last10(u.phone || u.phoneNumber) === phoneDigits) : undefined;
+        const dupErr = dupUser
+          ? `اسم المستخدم (${username}) مستخدم مسبقاً لحساب: ${dupUser.name || dupUser.username}`
+          : dupName
+            ? `يوجد حساب آخر بنفس الاسم (${dupName.name}) — اسم المستخدم: ${dupName.username || '-'}`
+            : dupPhone
+              ? `رقم الهاتف مسجّل مسبقاً لحساب: ${dupPhone.name || dupPhone.username}`
+              : '';
+        if (dupErr) {
+          setModalTab('basic');
+          setModalError(dupErr);
+          showToast(dupErr, 'error');
+          setSaving(false);
+          return;
+        }
+      }
+
       // تحديد مكان العمل والانتماء بدقة صارمة
       const isInternalAccount = accountType === 'internal';
       let realWorkplace = '';
@@ -2408,6 +2463,8 @@ function UsersContent() {
       if (assignedReportKey && assignedReportKey !== 'none') {
         const explicitLevel = userPermissions[assignedReportKey];
         const repLevel = explicitLevel || reportAccessLevel || 'edit';
+        // جرس الإشعار للموقف كما اختاره المبرمج (افتراضياً مفعّل إذا لم يُحدَّد)
+        const repNotif = userNotifications[assignedReportKey] === undefined ? true : Boolean(userNotifications[assignedReportKey]);
         if (assignedReportKey === 'branch_all') {
           // صلاحيات كاملة على مواقف الفرع
           const detectedB = extractBranchFromWorkplace(realWorkplace);
@@ -2424,30 +2481,45 @@ function UsersContent() {
             cleanPermissions['central_inquiries'] = repLevel;
             cleanPermissions['admin_inquiries'] = repLevel;
             cleanPermissions['inquiries_all'] = repLevel;
-            cleanNotifications['inquiries'] = true;
-            cleanNotifications['central_inquiries'] = true;
+            cleanNotifications['inquiries'] = repNotif;
+            cleanNotifications['central_inquiries'] = repNotif;
+            cleanNotifications['admin_inquiries'] = repNotif;
+            cleanNotifications['inquiries_all'] = repNotif;
           }
           if (assignedReportKey === 'western_hse') {
             cleanPermissions['western_hse'] = repLevel;
             cleanPermissions['hse_monthly_performance_report'] = repLevel;
-            cleanNotifications['western_hse'] = true;
+            cleanNotifications['western_hse'] = repNotif;
+            cleanNotifications['hse_monthly_performance_report'] = repNotif;
           }
           if (assignedReportKey === 'committees') {
             cleanPermissions['committees'] = repLevel;
             cleanPermissions['u_investigative_committees'] = repLevel;
-            cleanNotifications['committees'] = true;
-            cleanNotifications['committees_alert'] = true;
-            cleanNotifications['u_investigative_committees'] = true;
+            cleanNotifications['committees'] = repNotif;
+            cleanNotifications['committees_alert'] = repNotif;
+            cleanNotifications['u_investigative_committees'] = repNotif;
           }
+          if (cleanNotifications[assignedReportKey] === undefined) cleanNotifications[assignedReportKey] = repNotif;
         }
       }
 
-      // تفعيل إشعارات اللجان تلقائياً عند منح صلاحية اللجان
+      // إشعارات اللجان تتبع جرس صلاحية اللجان كما اختاره المبرمج (بدون فرض)
       if (cleanPermissions['committees'] || cleanPermissions['u_investigative_committees']) {
-        cleanNotifications['committees'] = true;
-        cleanNotifications['committees_alert'] = true;
-        cleanNotifications['u_investigative_committees'] = true;
+        const cNotif = cleanNotifications['committees'] !== undefined
+          ? cleanNotifications['committees']
+          : (userNotifications['committees'] !== undefined ? Boolean(userNotifications['committees']) : Boolean(userNotifications['u_investigative_committees']));
+        cleanNotifications['committees'] = cNotif;
+        cleanNotifications['committees_alert'] = cleanNotifications['committees_alert'] !== undefined ? cleanNotifications['committees_alert'] : cNotif;
+        cleanNotifications['u_investigative_committees'] = cNotif;
       }
+
+      // كل صلاحية ممنوحة تحمل قرار إشعار صريح (مفعّل/مطفأ) حتى لا يُفترض التفعيل تلقائياً
+      Object.keys(cleanPermissions).forEach((k) => {
+        if (cleanNotifications[k] === undefined) cleanNotifications[k] = false;
+      });
+      Object.keys(cleanNotifications).forEach((k) => {
+        if (!cleanPermissions[k] && k !== 'committees_alert') delete cleanNotifications[k];
+      });
 
       // حسابات الجهات الخارجية لا تملك صلاحية شعبة المتابعة المركزية إطلاقاً
       if (!isInternalAccount) {
@@ -3129,18 +3201,27 @@ function UsersContent() {
   }, [users]);
 
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    // بحث مرن: يوحّد الهمزات والتاء المربوطة والياء ويتجاهل التشكيل والمسافات الزائدة
+    const normQ = (v: string) => normalizeArabic(String(v || '')).replace(/\s+/g, ' ').trim();
+    const q = normQ(searchQuery);
+    const qCompact = q.replace(/\s+/g, '');
     return users.filter(u => {
-      const uName = safeStr(u.name);
-      const uEmail = safeStr(u.email);
-      const uUsername = safeStr(u.username);
-      const uJobTitle = safeStr(u.jobTitle);
+      const haystack = normQ([
+        safeStr(u.name),
+        safeStr(u.displayName),
+        safeStr(u.email),
+        safeStr(u.username),
+        safeStr(u.jobTitle),
+        safeStr(u.department),
+        safeStr(u.workplace),
+        safeStr(u.externalEntity),
+        safeStr(u.unit),
+        safeStr(u.phone || u.phoneNumber),
+      ].join(' | '));
 
       const matchesSearch = !q ||
-        uName.toLowerCase().includes(q) ||
-        uEmail.toLowerCase().includes(q) ||
-        uUsername.toLowerCase().includes(q) ||
-        uJobTitle.toLowerCase().includes(q);
+        haystack.includes(q) ||
+        (qCompact.length > 1 && haystack.replace(/\s+/g, '').includes(qCompact));
 
       if (!matchesSearch) return false;
 
