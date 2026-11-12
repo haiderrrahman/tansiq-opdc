@@ -129,3 +129,35 @@ export function isUserNotificationEnabled(userObj: any, keys: string | string[])
   });
 }
 
+
+
+/**
+ * تسجيل الإشعار المسرحي في سجل زر الإشعارات (الجرس) حتى يمكن الرجوع إليه وقراءته لاحقاً
+ */
+export const THEATRICAL_BELL_EVENT = 'opdc_theatrical_bell_logged';
+const THEATRICAL_BELL_KEY = 'opdc_theatrical_bell_log_v1';
+
+export type TheatricalBellItem = { id: string; title: string; body?: string; type?: string; targetUrl?: string; timestamp?: number };
+
+export function getTheatricalBellLog(): TheatricalBellItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(THEATRICAL_BELL_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((x) => x && x.id) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function logTheatricalToBell(item: TheatricalBellItem): void {
+  if (typeof window === 'undefined' || !item?.id) return;
+  try {
+    const entry = { ...item, timestamp: item.timestamp || Date.now() };
+    const list = getTheatricalBellLog().filter((x) => x.id !== entry.id);
+    list.unshift(entry);
+    localStorage.setItem(THEATRICAL_BELL_KEY, JSON.stringify(list.slice(0, 60)));
+    window.dispatchEvent(new CustomEvent(THEATRICAL_BELL_EVENT, { detail: entry }));
+  } catch (e) {
+    console.warn('Failed to log theatrical notification to bell:', e);
+  }
+}

@@ -21,8 +21,7 @@ import {
   markNotifAsRead,
   isNotifRead,
   isUserNotificationEnabled,
-  NOTIF_STATE_EVENT,
-} from '@/lib/notificationReadState';
+  NOTIF_STATE_EVENT, logTheatricalToBell } from '@/lib/notificationReadState';
 import {
   Clock, BellRing, CheckCircle2, AlertTriangle, ArrowLeft,
   X, Volume2, ShieldAlert, Sparkles, Building2, ChevronRight
@@ -173,6 +172,7 @@ export default function TheatricalMorningStatusAlert() {
 
     if (shouldTrigger) {
       markTheatricalShownOnce(morningNotifId);
+      logTheatricalToBell({ id: String(morningNotifId), title: 'تذكير الموقف الصباحي', body: isCentralAdmin ? `عدد الشعب التي لم ترسل الموقف: ${pendingCount}` : 'لم يُرسل الموقف الصباحي لشعبتك اليوم بعد', type: 'morning_theatrical' });
       setIsOpen(true);
       try {
         soundEffects.playTheatricalChime();

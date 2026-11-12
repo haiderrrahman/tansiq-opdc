@@ -15,8 +15,7 @@ import {
     markNotifAsRead,
     isNotifRead,
     isUserNotificationEnabled,
-    NOTIF_STATE_EVENT,
-} from '@/lib/notificationReadState';
+    NOTIF_STATE_EVENT, logTheatricalToBell } from '@/lib/notificationReadState';
 
 function getDeptMailNotifKeys(deptName: string): string[] {
     const d = (deptName || '').trim();
@@ -182,6 +181,12 @@ export default function TheatricalMailAlert() {
 
     const triggerAlert = (mailItem: any, alertType: string) => {
         markTheatricalShownOnce(mailItem.id);
+        logTheatricalToBell({
+            id: String(mailItem.id),
+            title: String(mailItem.subject || mailItem.title || 'بريد وارد جديد'),
+            body: String(mailItem.summary || mailItem.body || mailItem.senderDept || mailItem.dept || ''),
+            type: 'mail_theatrical',
+        });
         setActiveAlertMail({ ...mailItem, _alertType: alertType });
         soundEffects.playTheatricalChime();
     };

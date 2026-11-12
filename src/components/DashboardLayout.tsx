@@ -23,6 +23,8 @@ import {
   isNotifRead,
   getReadNotifIds,
   NOTIF_STATE_EVENT,
+  getTheatricalBellLog,
+  THEATRICAL_BELL_EVENT,
 } from '@/lib/notificationReadState';
 import { soundEffects } from '@/lib/soundEffects';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
@@ -475,6 +477,31 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const mainRef = useRef<HTMLElement>(null);
   const [toastNotif, setToastNotif] = useState<any | null>(null);
 
+  // الإشعارات المسرحية (البريد، الملف الشخصي، الموقف الصباحي، تذكير اللجان) تُضاف أيضاً لقائمة زر الإشعارات
+  useEffect(() => {
+    const toBellItem = (it: any) => ({
+      ...it,
+      message: it.body || '',
+      body: it.body || '',
+      timestamp: it.timestamp || Date.now(),
+      localTheatrical: true,
+    });
+    const mergeIn = (items: any[]) => {
+      if (!items || items.length === 0) return;
+      setHistoryNotifs((prev) => {
+        const ids = new Set(prev.map((p: any) => p.id));
+        const additions = items.filter((it) => it?.id && !ids.has(it.id)).map(toBellItem);
+        if (additions.length === 0) return prev;
+        return [...additions, ...prev].sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a)).slice(0, 120);
+      });
+    };
+    mergeIn(getTheatricalBellLog());
+    const onLogged = (e: any) => mergeIn([e?.detail]);
+    window.addEventListener(THEATRICAL_BELL_EVENT, onLogged as EventListener);
+    return () => window.removeEventListener(THEATRICAL_BELL_EVENT, onLogged as EventListener);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // منع تشكيل أو قفل عجلة الماوس بالصعود والنزول فوق الجداول وتمرير الشاشة بسلاسة
   useEffect(() => {
     const handleGlobalWheel = (e: WheelEvent) => {
@@ -510,7 +537,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
         setReadNotifs(getReadNotifIds());
         const storedHistory = localStorage.getItem('notifsHistory');
-        if (storedHistory) setHistoryNotifs(JSON.parse(storedHistory));
+        if (storedHistory) {
+            try {
+                const parsed = JSON.parse(storedHistory);
+                if (Array.isArray(parsed)) {
+                    setHistoryNotifs(prev => {
+                        const map = new globalThis.Map<string, any>();
+                        [...parsed, ...prev].forEach((n: any) => { if (n?.id) map.set(n.id, n); });
+                        return Array.from(map.values()).sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a)).slice(0, 120);
+                    });
+                }
+            } catch (_) {}
+        }
 
         const handleSyncRead = () => {
             setReadNotifs(getReadNotifIds());
@@ -595,16 +633,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   const isNotifAllowed = useCallback((n: any) => {
       if (!n) return false;
+      // الإشعارات المسرحية المسجلة محلياً سبق التحقق من صلاحيتها قبل ظهورها
+      if (n.localTheatrical) return true;
 
-      // استخراج الهيأة الخارجية للمستخدم وتصفية الإشعارات لجهته حصراً
-      const rawEntity = (dbUserData as any)?.externalEntity || (profile as any)?.externalEntity || (effectiveUser as any)?.externalEntity || (dbUserData as any)?.assignedBranch || (profile as any)?.assignedBranch || (dbUserData as any)?.workplace || '';
+      // استخراج الهيأة الخارجية للمستخدم من الحساب المحلول (نفس مصدر صفحة الدخول) وتصفية الإشعارات لجهته حصراً
+      const eu: any = effectiveUser || {};
+      const rawEntity = eu.externalEntity || eu.assignedBranch || (profile as any)?.externalEntity || (dbUserData as any)?.externalEntity || '';
       const userExt = String(rawEntity).trim();
-      const isExt = Boolean(
-        (dbUserData as any)?.accountType === 'external' ||
-        (profile as any)?.accountType === 'external' ||
-        (effectiveUser as any)?.accountType === 'external' ||
-        (userExt && !userExt.includes('التنسيق والمتابعة') && !userExt.includes('قسم التنسيق'))
-      );
+      const isExt = eu.accountType === 'external' || eu.isExternalEntity === true;
+
+      // حساب خارجي بلا جهة محددة لا يستلم إشعارات جهات أخرى
+      if (isExt && !userExt) return false;
 
       if (isExt && userExt) {
         const norm = (s: string) => String(s || '').replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
@@ -2083,7 +2122,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {isExternalUser ? (
                  <div className="flex items-center gap-1.5 p-1 px-2 sm:px-2.5 rounded-full border shadow-sm bg-indigo-50/80 border-indigo-300 dark:bg-indigo-950/40 dark:border-indigo-800">
                     <Building className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                    <p className="text-[10px] sm:text-[11px] font-black text-indigo-950 dark:text-white truncate max-w-[70px] sm:max-w-[130px]">{userExternalEntity || displayFullName}</p>
+                    <div className="flex flex-col leading-tight min-w-0">
+                       <p className="text-[10px] sm:text-[11px] font-black text-indigo-950 dark:text-white truncate max-w-[90px] sm:max-w-[170px]" title={displayFullName}>{displayFullName}</p>
+                       {userExternalEntity && (
+                          <p className="text-[8px] sm:text-[9px] font-bold text-indigo-600 dark:text-indigo-300 truncate max-w-[90px] sm:max-w-[170px]" title={userExternalEntity}>{userExternalEntity}</p>
+                       )}
+                    </div>
                  </div>
               ) : (
                  <div className="flex items-center gap-1.5">

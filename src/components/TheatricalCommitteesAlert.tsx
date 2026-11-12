@@ -31,8 +31,7 @@ import {
   markTheatricalShownOnce,
   markNotifAsRead,
   isNotifRead,
-  NOTIF_STATE_EVENT,
-} from '@/lib/notificationReadState';
+  NOTIF_STATE_EVENT, logTheatricalToBell } from '@/lib/notificationReadState';
 
 const normalizeStatus = (status: any) => {
   const s = String(status || '').trim();
@@ -185,6 +184,7 @@ export default function TheatricalCommitteesAlert() {
       if (!hasTheatricalShownOnce(currentCycleNotifId) && !isNotifRead(currentCycleNotifId)) {
         const timer = setTimeout(() => {
           markTheatricalShownOnce(currentCycleNotifId);
+          logTheatricalToBell({ id: String(currentCycleNotifId), title: 'متابعة اللجان غير المنجزة', body: `عدد اللجان قيد الإنجاز أو المتأخرة: ${incompleteCommittees.length}`, type: 'committees_theatrical', targetUrl: '/departments/logistics?tab=committees' });
           setIsOpen(true);
           soundEffects.playTheatricalChime();
         }, 1200);

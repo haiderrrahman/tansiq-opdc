@@ -17,8 +17,7 @@ import {
   markNotifAsRead,
   isNotifRead,
   isUserNotificationEnabled,
-  NOTIF_STATE_EVENT,
-} from '@/lib/notificationReadState';
+  NOTIF_STATE_EVENT, logTheatricalToBell } from '@/lib/notificationReadState';
 
 interface ProfileAlertItem {
   id: string;
@@ -169,6 +168,7 @@ export default function TheatricalProfileAlert() {
     if (!isTypeNotificationAllowed(item.type)) return;
 
     markTheatricalShownOnce(item.id);
+    logTheatricalToBell({ id: String(item.id), title: String(item.title || 'تحديث في الملف الشخصي'), body: String(item.details || ''), type: 'profile_theatrical', targetUrl: '/employee-profile' });
     setActiveAlert(item);
     try {
       soundEffects.playTheatricalChime();

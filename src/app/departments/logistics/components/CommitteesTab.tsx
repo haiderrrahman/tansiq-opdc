@@ -398,10 +398,17 @@ const COMMITTEES_FIELDS: XlsxField[] = [
 ];
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
+// توحيد الأرقام العربية (٠-٩) والفارسية مع اللاتينية حتى يعمل البحث برقم الإحالة أو الأمر بأي صيغة
+const normalizeSearchDigits = (v: any) => String(v ?? '')
+  .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+  .toLowerCase()
+  .trim();
+
 const safeStringIncludes = (source: any, query: any) => {
   if (source == null) return false;
   if (query == null || query === '') return true;
-  return String(source).toLowerCase().includes(String(query).toLowerCase());
+  return normalizeSearchDigits(source).includes(normalizeSearchDigits(query));
 };
 
 const normalizeStatus = (status: any, committee?: CommitteeItem) => {
@@ -3652,7 +3659,18 @@ export default function CommitteesTab({
         safeStringIncludes(c.headResponse, searchQuery) ||
         safeStringIncludes(c.notes, searchQuery) ||
         safeStringIncludes(c.delayReasons, searchQuery) ||
-        safeStringIncludes(c.monthSection, searchQuery);
+        safeStringIncludes(c.monthSection, searchQuery) ||
+        // رقم وتاريخ كتاب الإحالة (اللجان الدائمية والقضايا المحالة)
+        safeStringIncludes((c as any).referralNumber, searchQuery) ||
+        safeStringIncludes((c as any).referralDate, searchQuery) ||
+        safeStringIncludes((c as any).caseNumber, searchQuery) ||
+        safeStringIncludes((c as any).caseDate, searchQuery) ||
+        safeStringIncludes(extractReferralInfo(c).num, searchQuery) ||
+        (Array.isArray((c as any).subCases) && (c as any).subCases.some((sc: any) =>
+          safeStringIncludes(sc?.caseNumber, searchQuery) ||
+          safeStringIncludes(sc?.referralNumber, searchQuery) ||
+          safeStringIncludes(sc?.subject, searchQuery)
+        ));
 
       if (!matchesSearch) return false;
 
@@ -6107,7 +6125,7 @@ export default function CommitteesTab({
             <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="بحث برقم وتاريخ الأمر، اسم اللجنة، أسماء الرئيس والأعضاء، موضوع اللجنة، الهيأة أو الفرع، أسباب التأخير..."
+              placeholder="بحث برقم الإحالة، رقم وتاريخ الأمر، اسم اللجنة، أسماء الرئيس والأعضاء، موضوع اللجنة، الهيأة أو الفرع، أسباب التأخير..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl pr-11 pl-4 py-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500 shadow-inner"
