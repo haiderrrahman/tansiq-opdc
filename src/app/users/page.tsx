@@ -735,6 +735,8 @@ const PERMISSION_GROUPS = [
       { key: 'admin_instructions', label: 'التعليمات والتعاميم المركزية', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'admin_stationery', label: 'احتياجات الشعبة (الإدارة)', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
       { key: 'admin_archive', label: 'البريد الوارد والصادر (الإدارة)', shortLabel: 'البريد الوارد والصادر', indent: 1, icon: <Archive className="w-4 h-4" /> },
+      { key: 'admin_incoming_mail', label: 'البريد الوارد (الإدارة)', shortLabel: 'البريد الوارد', indent: 2, icon: <Mail className="w-4 h-4 text-indigo-400" /> },
+      { key: 'admin_outgoing_mail', label: 'البريد الصادر (الإدارة)', shortLabel: 'البريد الصادر', indent: 2, icon: <Send className="w-4 h-4 text-teal-400" /> },
       { key: 'u_fingerprint', label: 'وحدة البصمة', shortLabel: 'وحدة البصمة', indent: 1, icon: <Fingerprint className="w-4 h-4" /> },
       { key: 'fp_morning_status', label: 'الموقف الصباحي المركزي لكافة الشعب (البصمة)', shortLabel: 'الموقف الصباحي لكافة الشعب', indent: 2, icon: <Sun className="w-4 h-4 text-amber-400" /> },
       { key: 'fp_attendance', label: 'حضور الموظفين (البصمة)', shortLabel: 'حضور الموظفين', indent: 2, icon: <CheckCircle className="w-4 h-4" /> },
@@ -890,6 +892,9 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'private_transport', label: 'الرئيسية للشعبة (النقل الأهلي)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'private_transport_morning_status', label: 'الموقف الصباحي للشعبة (النقل الأهلي)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
+      { key: 'u_admin', label: 'الوحدة الإدارية (النقل الأهلي)', shortLabel: 'الوحدة الإدارية', indent: 1, icon: <Briefcase className="w-4 h-4" /> },
+      { key: 'u_stats', label: 'وحدة الإحصاء (النقل الأهلي)', shortLabel: 'وحدة الإحصاء', indent: 1, icon: <Table2 className="w-4 h-4" /> },
+      { key: 'u_loading_sites', label: 'مواقع التحميل والتفريغ (النقل الأهلي)', shortLabel: 'مواقع التحميل والتفريغ', indent: 1, icon: <Building className="w-4 h-4 text-indigo-400" /> },
       { key: 'hdr_accreditation', label: 'وحدة الاعتمادية', shortLabel: 'وحدة الاعتمادية', isHeader: true, indent: 1 },
       { key: 'private_transport_reliability', label: 'موقف اعتماد الحوضيات', shortLabel: 'اعتماد الحوضيات', indent: 2, icon: <ShieldCheck className="w-4 h-4 text-emerald-400" /> },
       { key: 'private_transport_accreditation_stations', label: 'اعتماد المحطات الأهلية', shortLabel: 'اعتماد المحطات الأهلية', indent: 2, icon: <Building className="w-4 h-4 text-indigo-400" /> },
@@ -927,6 +932,15 @@ const PERMISSION_GROUPS = [
       { key: 'performance_instructions_circulars', label: 'التعليمات والتعاميم (الجودة)', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'performance_archive', label: 'البريد الوارد والصادر والأرشفة', shortLabel: 'البريد الوارد والصادر', indent: 2, icon: <Archive className="w-4 h-4 text-emerald-400" /> },
       { key: 'performance_stationery', label: 'احتياجات الوحدة', shortLabel: 'احتياجات الوحدة', indent: 2, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
+    ]
+  },
+  {
+    title: 'أدوات مشتركة في كل الشعب',
+    divisionKey: 'shared_tools',
+    permissions: [
+      { key: 'staff_mail', label: 'بريد موظفي الشعبة المحال (يظهر في شعبة الموظف)', shortLabel: 'بريد الموظفين المحال', indent: 0, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'staff_evaluations', label: 'تقييم موظفي الشعبة (يظهر في شعبة الموظف)', shortLabel: 'تقييم الموظفين', indent: 0, icon: <CheckCircle className="w-4 h-4 text-yellow-500" /> },
+      { key: 'staff_activity_log', label: 'سجل حركات موظفي الشعبة (يظهر في شعبة الموظف)', shortLabel: 'سجل حركات الموظفين', indent: 0, icon: <Clock className="w-4 h-4 text-cyan-500" /> },
     ]
   },
   {
@@ -2573,6 +2587,15 @@ function UsersContent() {
         if (!cleanPermissions[k] && k !== 'committees_alert') delete cleanNotifications[k];
       });
 
+      // صلاحية اللجان التحقيقية الداخلية تتبع صلاحية اللجان تماماً (منحاً وسحباً) حتى لا تبقى مفتوحة بعد السحب
+      if (cleanPermissions['committees']) {
+        cleanPermissions['u_investigative_committees'] = cleanPermissions['committees'];
+        cleanNotifications['u_investigative_committees'] = Boolean(cleanNotifications['committees']);
+      } else {
+        delete cleanPermissions['u_investigative_committees'];
+        delete cleanNotifications['u_investigative_committees'];
+      }
+
       // حسابات الجهات الخارجية لا تملك صلاحية شعبة المتابعة المركزية إطلاقاً
       if (!isInternalAccount) {
         delete cleanPermissions.central_follow_up;
@@ -4024,6 +4047,7 @@ function UsersContent() {
                     onSetNotification={handleSetNotification}
                     extraKeys={Object.keys(userPermissions).filter(k =>
                       userPermissions[k] && userPermissions[k] !== 'none' &&
+                      !['u_investigative_committees', 'committees_alert'].includes(k) &&
                       !ALL_PERMISSIONS.some(p => p.key === k) &&
                       !DETAILED_REPORTS_LIST.some(r => r.key === k)
                     )}
