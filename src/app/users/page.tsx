@@ -2289,6 +2289,11 @@ function UsersContent() {
     setModalError(null);
 
     try {
+      // الحفظ يحتاج جلسة Firebase حقيقية؛ الجلسة البديلة (المجهولة) لا تملك صلاحية الكتابة
+      const fbUser = auth.currentUser;
+      if (!fbUser || fbUser.isAnonymous) {
+        throw new Error('جلستك الحالية غير موثقة في Firebase (دخول بديل). سجّل خروج ثم ادخل بكلمة مرورك الأصلية في Firebase، ثم أعد الحفظ.');
+      }
       const form = e.currentTarget;
       const fd = new FormData(form);
       const name = (formName || (fd.get('name') as string) || editingUser?.name || '').trim();
@@ -2654,15 +2659,18 @@ function UsersContent() {
         }));
         if (!writeTargets.includes(username) && username) writeTargets.push(username);
         const failedTargets: string[] = [];
+        let lastWriteError = '';
         await Promise.all(writeTargets.map(async (docId) => {
           try {
             await setDoc(doc(db, 'users_login', docId), cleanDirectPayload, { merge: true });
-          } catch (e) {
+          } catch (e: any) {
             failedTargets.push(docId);
+            lastWriteError = `${e?.code || ''} ${e?.message || ''}`.trim();
+            console.error('[users] save failed for users_login/' + docId, e);
           }
         }));
         if (failedTargets.length > 0 && failedTargets.length === writeTargets.length) {
-          throw new Error('تعذر حفظ التعديلات في قاعدة البيانات. تحقق من الاتصال وأعد المحاولة.');
+          throw new Error(`تعذر حفظ التعديلات في قاعدة البيانات (${lastWriteError || 'سبب غير معروف'}) — حساب الأدمن: ${fbUser.email || fbUser.uid}`);
         }
 
         // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير
