@@ -261,6 +261,9 @@ export default function DivisionMorningStatusSection({
       const map = new Map<string, MorningStaffRecord>();
       // تثبيت كادر الشعبة المعتمد من جدول الملاك كمرجعية حصرية
       defaultStaff.forEach(s => map.set(normalizeArabicText(s.employeeName), { ...s }));
+      // فهرس بمعرّف الموظف: إذا تغيّر الاسم في جدول الملاك تبقى حالة الموظف وملاحظاته ويظهر الاسم الجديد
+      const idToKey = new Map<string, string>();
+      defaultStaff.forEach(s => { if (s.employeeId) idToKey.set(String(s.employeeId), normalizeArabicText(s.employeeName)); });
 
       // مطابقة حالات الدوام والملاحظات السابقة للموظفين المستمرين فقط
       prev.forEach(r => {
@@ -270,7 +273,8 @@ export default function DivisionMorningStatusSection({
             r.employeeName?.includes('انور صبحي') || r.employeeId === 'anwar_subhi' ||
             r.employeeName?.includes('مرتضى نعمه') || r.employeeId === 'murtadha_niema' ||
             r.employeeName?.includes('محمد خالد') || r.employeeId === 'mohammed_khalid') return;
-        const norm = normalizeArabicText(r.employeeName);
+        const byIdKey = r.employeeId ? idToKey.get(String(r.employeeId)) : undefined;
+        const norm = byIdKey || normalizeArabicText(r.employeeName);
         const def = map.get(norm);
         if (def) {
           // إذا لم يكن الموقف مرسلاً بعد وكانت حالة المنتسب السابقة "حضور" بينما جدول الملاك يشير إلى أمومة/5 سنوات/عجز طبي، نعتمد حالة جدول الملاك
