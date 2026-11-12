@@ -291,7 +291,7 @@ function WesternContent() {
         </div>}
 
         {!unauthorizedTab && activeTab === 'morning_status' && (
-          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
             <DivisionMorningStatusSection 
               departmentId="western" 
               departmentName="شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى" 
@@ -302,7 +302,7 @@ function WesternContent() {
 
         {/* موقف اللجان التحقيقية والدائمية للشعبة بتصميم وحدة اللجان الموحد */}
         {!unauthorizedTab && activeTab === 'committees' && (
-          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
             <CommitteesTab 
               dbUser={effectiveUser} 
               user={user} 
@@ -315,28 +315,28 @@ function WesternContent() {
 
         {/* بريد موظفي الشعبة المحال */}
         {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="متابعة الغربية وكركوك" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_evaluations' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="متابعة الغربية وكركوك" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_activity_log' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="متابعة الغربية وكركوك" isDirectorView={false} />
             </div>
         )}
 
         {/* اقتراحات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'suggestions' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى" onBack={() => router.push('/departments/western?tab=home')} />
             </div>
         )}
@@ -360,7 +360,7 @@ function WesternContent() {
         {activeTab === 'stations' && canViewTab('western_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="western_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('western_stationery') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <BroadcastsComponent departmentName="متابعة الغربية وكركوك" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
@@ -375,7 +375,7 @@ function WesternContent() {
         )}
 
         {!unauthorizedTab && ['u_depots_west', 'u_tech_west'].includes(activeTab) && canViewTab(activeTab) && (
-            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6">
+            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50 space-y-6">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-3">
                         <div className="h-12 w-12 rounded-2xl bg-orange-500/20 border border-orange-500/50 flex items-center justify-center">

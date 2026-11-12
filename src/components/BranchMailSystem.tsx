@@ -1520,7 +1520,7 @@ export default function BranchMailSystem({
                 </div>
             )}
 
-            <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
+            <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a1c13]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                 <table className="w-full text-right text-sm">
                     <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
                         <tr>
@@ -1712,7 +1712,7 @@ export default function BranchMailSystem({
                 {showCreateForm && (
                     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-xl overflow-hidden border border-slate-300/60 dark:border-slate-700">
-                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
                                     <Send className="w-5 h-5 text-sky-400"/> 
                                     {isCentralOutgoingUnit ? 'إنشاء كتاب صادر' : 'رفع مسودة كتاب صادر'}
@@ -1788,7 +1788,7 @@ export default function BranchMailSystem({
                 {viewMail && (
                     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-3xl overflow-hidden border border-slate-300/60 dark:border-slate-700 flex flex-col max-h-[90vh]">
-                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><FileText className={`w-5 h-5 ${mode === 'incoming' ? 'text-indigo-400' : 'text-sky-400'}`}/> {mode === 'incoming' ? 'تفاصيل البريد الوارد' : 'تفاصيل البريد الصادر'}</h3>
                                 <div className="flex items-center gap-2">
                                     {isProgrammer && (
@@ -1990,7 +1990,7 @@ export default function BranchMailSystem({
                                                 </span>
                                             </div>
                                             
-                                            <p className="text-sm font-bold text-slate-700 dark:text-slate-300 bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-xl border border-indigo-100 dark:border-indigo-800/20 mb-4 leading-relaxed">
+                                            <p className="text-sm font-bold text-slate-700 dark:text-slate-300 bg-white/50 dark:bg-[#0a1c13]/50 p-4 rounded-xl border border-indigo-100 dark:border-indigo-800/20 mb-4 leading-relaxed">
                                                 {myForward.directive}
                                             </p>
                                             
@@ -2501,7 +2501,7 @@ export default function BranchMailSystem({
                 {showIncomingMailForm && (
                     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_20px_50px_rgb(0,0,0,0.5)] w-full max-w-2xl overflow-hidden border border-slate-300/60 dark:border-slate-700 flex flex-col max-h-[92vh]">
-                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40 shrink-0">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40 shrink-0">
                                 <div className="flex items-center gap-2.5">
                                     <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/30">
                                         <Mail className="w-5 h-5"/>
@@ -2667,7 +2667,7 @@ export default function BranchMailSystem({
                 {showIssueModal && issueMailTarget && (
                     <div className="fixed inset-0 z-[350] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_20px_50px_rgb(0,0,0,0.5)] w-full max-w-lg overflow-hidden border border-slate-300/60 dark:border-slate-700">
-                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
                                     <Send className="w-5 h-5 text-emerald-500" />
                                     منح رقم الصادر وتصدير الكتاب رسمياً

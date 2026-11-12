@@ -3819,9 +3819,9 @@ export default function CommitteesTab({
   const statusPieData = useMemo(() => {
     return [
       { name: 'منجز (مكتمل)', value: stats.completed, color: '#10b981' },
-      { name: 'مستمر (قيد التحقيق)', value: stats.inProgress, color: '#f59e0b' },
+      { name: 'مستمر (قيد التحقيق)', value: stats.inProgress, color: '#c9951a' },
       { name: 'متأخر (تجاوز المدة)', value: stats.delayed, color: '#ef4444' },
-      { name: 'قيد المصادقة', value: stats.pendingApproval, color: '#6366f1' },
+      { name: 'قيد المصادقة', value: stats.pendingApproval, color: '#23855c' },
       { name: 'ملغاة', value: stats.cancelled, color: '#64748b' },
     ].filter((x) => x.value > 0);
   }, [stats.completed, stats.inProgress, stats.delayed, stats.pendingApproval, stats.cancelled]);
@@ -5009,7 +5009,7 @@ export default function CommitteesTab({
       />
 
       {/* لوحة التحكم والإجراءات العلوية للتقارير والطباعة والتصدير */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl p-4 sm:p-5 rounded-3xl border border-slate-200/70 dark:border-slate-800/70 shadow-xl print:hidden">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-xl p-4 sm:p-5 rounded-3xl border border-slate-200/70 dark:border-slate-800/70 shadow-xl print:hidden">
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white flex items-center gap-3">
             <span className="p-2.5 bg-gradient-to-tr from-cyan-600 to-blue-600 text-white rounded-2xl shadow-md shadow-cyan-500/20">
@@ -5337,7 +5337,7 @@ export default function CommitteesTab({
       )}
 
       {/* لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية (Smart Dashboard & KPI Cards) */}
-      <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl rounded-[2.5rem] p-6 shadow-xl border border-slate-200/70 dark:border-slate-800/70">
+      <div className="bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-xl rounded-[2.5rem] p-6 shadow-xl border border-slate-200/70 dark:border-slate-800/70">
         {/* ترويسة رسمية تظهر فقط عند طباعة اللوحة الذكية من المتصفح */}
         <div className="hidden print:flex justify-between items-start border-b-2 border-slate-900 pb-3 mb-4">
           <div className="text-right text-xs font-bold leading-relaxed text-slate-900">
@@ -5786,7 +5786,7 @@ export default function CommitteesTab({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -15, scale: 0.98 }}
               transition={{ duration: 0.25 }}
-              className="relative bg-gradient-to-b from-[#09101f] via-[#0c1529] to-[#070b16] border border-cyan-500/35 rounded-3xl p-5 sm:p-7 shadow-[0_15px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl text-white overflow-hidden"
+              className="relative bg-gradient-to-b from-[#0b1d14] via-[#0f261b] to-[#08150f] border border-cyan-500/35 rounded-3xl p-5 sm:p-7 shadow-[0_15px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl text-white overflow-hidden"
             >
               {/* شريط التوهج النيون العلوي */}
               <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-cyan-400 to-blue-500 shadow-[0_0_15px_rgba(6,182,212,0.8)]" />
@@ -5936,8 +5936,8 @@ export default function CommitteesTab({
                                 : isWarning
                                 ? 'bg-gradient-to-b from-amber-500/35 via-orange-950/90 to-[#221004] border-2 border-amber-400 ring-4 ring-amber-400/40 shadow-[0_0_30px_rgba(245,158,11,0.7)] animate-pulse group-hover/cyl:scale-105'
                                 : isActive
-                                ? 'bg-gradient-to-b from-cyan-500/35 via-blue-950/90 to-[#051a2e] border-2 border-cyan-300 ring-4 ring-cyan-400/40 shadow-[0_0_30px_rgba(6,182,212,0.7)] animate-pulse group-hover/cyl:scale-105'
-                                : 'bg-gradient-to-b from-slate-800/90 via-slate-900/90 to-[#0b0f19] border-2 border-slate-700/80 ring-2 ring-slate-800/60 shadow-inner group-hover/cyl:border-slate-500 group-hover/cyl:scale-105'
+                                ? 'bg-gradient-to-b from-cyan-500/35 via-blue-950/90 to-[#0e251a] border-2 border-cyan-300 ring-4 ring-cyan-400/40 shadow-[0_0_30px_rgba(6,182,212,0.7)] animate-pulse group-hover/cyl:scale-105'
+                                : 'bg-gradient-to-b from-slate-800/90 via-slate-900/90 to-[#0b1912] border-2 border-slate-700/80 ring-2 ring-slate-800/60 shadow-inner group-hover/cyl:border-slate-500 group-hover/cyl:scale-105'
                             } ${isSelectedForDetail ? 'scale-105 ring-offset-2 ring-offset-slate-900 ring-cyan-400' : ''}`}
                           >
                             {/* لمعة زجاجية أعلى الاسطوانة (Specular Rim Reflection) */}
@@ -6080,7 +6080,7 @@ export default function CommitteesTab({
           ) : (
             /* شريط الدعوة الهادئ قبل اختيار أي لجنة */
             <div
-              className="bg-slate-900/40 dark:bg-[#070b14]/70 backdrop-blur-xl border border-dashed border-cyan-500/30 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md text-slate-300"
+              className="bg-slate-900/40 dark:bg-[#07110c]/70 backdrop-blur-xl border border-dashed border-cyan-500/30 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md text-slate-300"
             >
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 shadow-[0_0_15px_rgba(6,182,212,0.3)] animate-pulse">
@@ -6119,7 +6119,7 @@ export default function CommitteesTab({
       </div>
 
       {/* شريط البحث والفلترة الذكية */}
-      <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 shadow-md space-y-3 print:hidden">
+      <div className="bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-xl p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800/60 shadow-md space-y-3 print:hidden">
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
           <div className="relative flex-1">
             <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -6430,7 +6430,7 @@ export default function CommitteesTab({
       {/* شريط التحكم الثابت بالجدول: السلايد الأفقي + التكبير/التصغير وملاءمة الشاشة */}
       {/* هذا الشريط ثابت (Sticky) ليبقى مرئياً دائماً في كافة الواجهات والتبويبات */}
       {/* ========================================================================= */}
-      <div className="sticky top-2 z-30 bg-white/95 dark:bg-[#070b14]/95 backdrop-blur-2xl p-3 sm:p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-2xl flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 print:hidden">
+      <div className="sticky top-2 z-30 bg-white/95 dark:bg-[#07110c]/95 backdrop-blur-2xl p-3 sm:p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-2xl flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 print:hidden">
         {/* سلايد التمرير الأفقي بين الأعمدة الـ 14 */}
         <div className="flex-1 flex items-center gap-3 bg-slate-50 dark:bg-slate-900/90 p-2 px-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-inner">
           <div className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-200 shrink-0">
@@ -6579,9 +6579,9 @@ export default function CommitteesTab({
       {/* يدعم السحب بالماوس (Drag-to-scroll) وترويسة ثابتة وأعمدة مريحة */}
       {/* ========================================================================= */}
       <div
-        className={`bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl rounded-[2.5rem] border border-slate-200/70 dark:border-slate-800/70 shadow-2xl overflow-hidden transition-all print:hidden ${
+        className={`bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-xl rounded-[2.5rem] border border-slate-200/70 dark:border-slate-800/70 shadow-2xl overflow-hidden transition-all print:hidden ${
           isFullscreenTable
-            ? 'fixed inset-2 sm:inset-4 z-[300] bg-white dark:bg-[#070b14] backdrop-blur-3xl p-3 sm:p-5 flex flex-col justify-between shadow-[0_0_80px_rgba(0,0,0,0.85)] border-2 border-slate-700/80'
+            ? 'fixed inset-2 sm:inset-4 z-[300] bg-white dark:bg-[#07110c] backdrop-blur-3xl p-3 sm:p-5 flex flex-col justify-between shadow-[0_0_80px_rgba(0,0,0,0.85)] border-2 border-slate-700/80'
             : ''
         }`}
       >
@@ -6747,7 +6747,7 @@ export default function CommitteesTab({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/50 font-bold bg-white dark:bg-[#070b14]">
+              <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/50 font-bold bg-white dark:bg-[#07110c]">
                 {currentRows.length === 0 ? (
                   <tr>
                     <td colSpan={16} className="p-16 text-center text-slate-400">
@@ -6942,7 +6942,7 @@ export default function CommitteesTab({
                           </td>
 
                           {/* 16. إجراءات (ترتيب عمودي طولي مريح وأنيق ومضغوط) */}
-                          <td className="p-2 text-center sticky left-0 bg-white/95 dark:bg-[#070b14]/95 backdrop-blur-sm z-10 shadow-[-4px_0_12px_rgba(0,0,0,0.12)] border-r border-slate-200/60 dark:border-slate-800/60 w-20 min-w-[76px] max-w-[85px]">
+                          <td className="p-2 text-center sticky left-0 bg-white/95 dark:bg-[#07110c]/95 backdrop-blur-sm z-10 shadow-[-4px_0_12px_rgba(0,0,0,0.12)] border-r border-slate-200/60 dark:border-slate-800/60 w-20 min-w-[76px] max-w-[85px]">
                             <div className="inline-grid grid-cols-2 gap-1 p-1 bg-slate-100/80 dark:bg-slate-900/80 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
                               {/* 1. عرض التفاصيل الكاملة */}
                               <button
@@ -7053,7 +7053,7 @@ export default function CommitteesTab({
                         {isSlideExpanded && (
                           <tr key={`slide-row-${c.id || i}`} className="bg-slate-100/95 dark:bg-slate-900/95 border-y-2 border-cyan-500/50">
                             <td colSpan={16} className="p-4 sm:p-6">
-                              <div className="bg-white dark:bg-[#070b14] rounded-3xl p-5 border border-cyan-500/30 shadow-2xl space-y-4">
+                              <div className="bg-white dark:bg-[#07110c] rounded-3xl p-5 border border-cyan-500/30 shadow-2xl space-y-4">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 gap-3">
                                   <div className="flex items-center gap-3">
                                     <span className="p-2.5 bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 rounded-2xl border border-cyan-500/30">
@@ -7176,9 +7176,9 @@ export default function CommitteesTab({
         </>
       ) : (
         /* ── منظومة اللجان التحقيقية الدائمية وقضاياها (تبويب لكل لجنة وبداخلها قضاياها) ── */
-        <div className={`bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl rounded-[2.5rem] p-6 shadow-xl border border-amber-500/30 space-y-6 transition-all ${
+        <div className={`bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-xl rounded-[2.5rem] p-6 shadow-xl border border-amber-500/30 space-y-6 transition-all ${
           isFullscreenTable
-            ? 'fixed inset-2 sm:inset-4 z-[300] bg-white dark:bg-[#070b14] backdrop-blur-3xl p-4 sm:p-6 overflow-y-auto shadow-[0_0_80px_rgba(0,0,0,0.85)] border-2 border-amber-500/80'
+            ? 'fixed inset-2 sm:inset-4 z-[300] bg-white dark:bg-[#07110c] backdrop-blur-3xl p-4 sm:p-6 overflow-y-auto shadow-[0_0_80px_rgba(0,0,0,0.85)] border-2 border-amber-500/80'
             : ''
         }`}>
           {/* شريط التحكم العلوي المدمج داخل وضع ملء الشاشة للجان الدائمية */}
@@ -9293,7 +9293,7 @@ export default function CommitteesTab({
         {slideDrawerItem && (
           <div className="fixed inset-0 z-[260] flex justify-end bg-black/60 backdrop-blur-sm animate-in fade-in print:hidden">
             <div onClick={() => setSlideDrawerItem(null)} className="flex-1" />
-            <div className="w-full max-w-3xl sm:max-w-4xl lg:max-w-5xl bg-white dark:bg-[#070b14] h-full shadow-2xl flex flex-col border-r border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-300 overflow-hidden">
+            <div className="w-full max-w-3xl sm:max-w-4xl lg:max-w-5xl bg-white dark:bg-[#07110c] h-full shadow-2xl flex flex-col border-r border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-300 overflow-hidden">
               <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-900/90">
                 <div className="flex items-center gap-3">
                   <span className="p-2.5 bg-cyan-600 text-white rounded-2xl shadow-md shadow-cyan-600/30">
@@ -9435,7 +9435,7 @@ export default function CommitteesTab({
         {/* ========================================================================= */}
         {showAuditDiffModal && excelAuditResult && (
           <div className="fixed inset-0 z-[280] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in print:hidden">
-            <div className="bg-white dark:bg-[#070b14] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-4xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+            <div className="bg-white dark:bg-[#07110c] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-4xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
               {/* ترويسة النافذة */}
               <div className="flex justify-between items-center pb-4 border-b border-slate-200 dark:border-slate-800 mb-4">
                 <div className="flex items-center gap-3">
@@ -9665,7 +9665,7 @@ export default function CommitteesTab({
         {/* ========================================================================= */}
         {showAddPermanentModal && (
           <div className="fixed inset-0 z-[280] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in print:hidden">
-            <div className="bg-white dark:bg-[#070b14] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+            <div className="bg-white dark:bg-[#07110c] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
               <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
                 <div className="flex items-center gap-3">
                   <span className="p-3 bg-gradient-to-tr from-cyan-600 to-blue-600 text-white rounded-2xl shadow-lg shadow-cyan-600/20">
@@ -9824,7 +9824,7 @@ export default function CommitteesTab({
         {/* ========================================================================= */}
         {showAddCaseToPermModal && (
           <div className="fixed inset-0 z-[280] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in print:hidden">
-            <div className="bg-white dark:bg-[#070b14] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+            <div className="bg-white dark:bg-[#07110c] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
               <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
                 <div className="flex items-center gap-3">
                   <span className="p-3 bg-gradient-to-tr from-emerald-600 to-teal-600 text-white rounded-2xl shadow-lg shadow-emerald-600/20">
@@ -9995,7 +9995,7 @@ export default function CommitteesTab({
         {/* ========================================================================= */}
         {editingPermanentGroup && (
           <div className="fixed inset-0 z-[290] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in print:hidden">
-            <div className="bg-white dark:bg-[#070b14] border border-amber-500/40 rounded-3xl max-w-2xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+            <div className="bg-white dark:bg-[#07110c] border border-amber-500/40 rounded-3xl max-w-2xl w-full p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
               <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
                 <div className="flex items-center gap-3">
                   <span className="p-3 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-2xl shadow-lg shadow-blue-600/20">

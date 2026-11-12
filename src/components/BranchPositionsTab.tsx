@@ -637,7 +637,7 @@ export default function BranchPositionsTab({
               key={cat.id}
               href={`${baseHref}?tab=${cat.id}`}
               prefetch={true}
-              className={`group relative p-5 sm:p-6 rounded-[2rem] border shadow-lg transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl overflow-hidden text-center flex flex-col justify-between items-center h-full bg-white border-slate-200 dark:bg-[#0a0f1c]/70 dark:border-slate-700/80 ${cat.hoverBorder}`}
+              className={`group relative p-5 sm:p-6 rounded-[2rem] border shadow-lg transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl overflow-hidden text-center flex flex-col justify-between items-center h-full bg-white border-slate-200 dark:bg-[#0a1c13]/70 dark:border-slate-700/80 ${cat.hoverBorder}`}
             >
               {/* توهج خفيف للبطاقة */}
               <div className="absolute top-0 right-0 w-28 h-28 bg-cyan-500/5 rounded-full blur-2xl group-hover:bg-cyan-500/10 transition-colors pointer-events-none" />

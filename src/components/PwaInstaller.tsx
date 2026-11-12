@@ -217,7 +217,7 @@ export default function PwaInstaller() {
       {/* 2. النافذة الرئيسية التفاعلية لتثبيت التطبيق */}
       {isVisible && (
         <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-300 no-print">
-          <div className="relative w-full max-w-2xl bg-white dark:bg-[#0c1427] border-2 border-emerald-500/40 dark:border-emerald-500/30 rounded-[2rem] sm:rounded-3xl shadow-2xl shadow-emerald-950/60 overflow-hidden text-right animate-in zoom-in-95 duration-300">
+          <div className="relative w-full max-w-2xl bg-white dark:bg-[#0e251a] border-2 border-emerald-500/40 dark:border-emerald-500/30 rounded-[2rem] sm:rounded-3xl shadow-2xl shadow-emerald-950/60 overflow-hidden text-right animate-in zoom-in-95 duration-300">
             
             {/* الشريط الزخرفي العلوي */}
             <div className="h-2 w-full bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500" />
@@ -383,7 +383,7 @@ export default function PwaInstaller() {
                 </div>
 
                 {/* محتوى الشرح المخصص للجهاز المحدد */}
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#070d1e] border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0a1b12] border border-slate-200 dark:border-slate-800 space-y-3">
                   
                   {/* أ) ويندوز */}
                   {activeTab === "windows" && (

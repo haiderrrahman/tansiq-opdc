@@ -463,22 +463,22 @@ function InquiriesTracker({
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
-                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
+                <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
                     <span className="text-xs sm:text-sm font-bold text-slate-500 mb-1 text-center">عدد المراجعين</span>
                     <span className="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400">{filteredInquiries.length}</span>
                 </div>
-                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
+                <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
                     <span className="text-xs sm:text-sm font-bold text-slate-500 mb-1 text-center">المنجزة</span>
                     <span className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">{filteredInquiries.filter(i => i.actionTaken === 'نعم').length}</span>
                 </div>
-                <div className="col-span-2 md:col-span-1 bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
+                <div className="col-span-2 md:col-span-1 bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
                     <span className="text-xs sm:text-sm font-bold text-slate-500 mb-1 text-center">الغير منجزة</span>
                     <span className="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400">{filteredInquiries.filter(i => i.actionTaken === 'لا').length}</span>
                 </div>
             </div>
             
             <div className="flex flex-col xl:flex-row gap-4 mb-4">
-                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 flex-1">
+                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a1c13]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 flex-1">
                     <button onClick={() => setFilterType('daily')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'daily' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>اليومي</button>
                     <button onClick={() => setFilterType('weekly')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'weekly' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الأسبوعي</button>
                     <button onClick={() => setFilterType('monthly')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'monthly' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الشهري</button>
@@ -494,7 +494,7 @@ function InquiriesTracker({
                     )}
                 </div>
 
-                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
+                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a1c13]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
                     <span className="px-2 py-2 text-xs font-bold text-slate-500 self-center">حالة الإجراء:</span>
                     <button onClick={() => setStatusFilter('all')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${statusFilter === 'all' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الكل</button>
                     <button onClick={() => setStatusFilter('نعم')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${statusFilter === 'نعم' ? 'bg-emerald-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>إجراء كامل</button>
@@ -523,7 +523,7 @@ function InquiriesTracker({
                         )}
                     </div>
                 ) : (
-                    <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
+                    <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a1c13]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
                         <span className="px-2 py-2 text-xs font-bold text-slate-500 self-center">الجهة:</span>
                         <select value={destinationFilter} onChange={(e) => setDestinationFilter(e.target.value)} className="px-4 py-2 rounded-xl text-xs font-black bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600 outline-none w-48">
                             <option value="all">الكل (كافة الجهات)</option>
@@ -533,7 +533,7 @@ function InquiriesTracker({
                 )}
             </div>
 
-            <div id="inquiries-table-container" className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a0f1c] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
+            <div id="inquiries-table-container" className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a1c13] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
                 <div className="text-center mb-4 hidden print:block" style={{ display: isExporting ? 'block' : 'none' }}>
                     <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول الاستعلامات والمراجعين</h2>
                     <p className="text-sm font-bold text-slate-500 mb-2">وزارة النفط - شركة توزيع المنتجات النفطية</p>
@@ -548,7 +548,7 @@ function InquiriesTracker({
                     {filteredInquiries.length === 0 ? (
                         <tr className="block lg:table-row"><td colSpan={12} className="block lg:table-cell p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
                     ) : filteredInquiries.map((m, i) => (
-                        <tr key={m.id || i} className="block lg:table-row hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border border-slate-200 dark:border-slate-700 lg:border-none mb-4 lg:mb-0 rounded-2xl lg:rounded-none p-4 lg:p-0 bg-white/40 dark:bg-[#0a0f1c]/40 lg:bg-transparent">
+                        <tr key={m.id || i} className="block lg:table-row hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border border-slate-200 dark:border-slate-700 lg:border-none mb-4 lg:mb-0 rounded-2xl lg:rounded-none p-4 lg:p-0 bg-white/40 dark:bg-[#0a1c13]/40 lg:bg-transparent">
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">الاسم:</span>
                                 <div className="font-bold">{m.visitorName}</div>
@@ -794,7 +794,7 @@ function InquiriesTracker({
                 <BasicModal title="تعديل السجل" icon={<PenTool className="w-5 h-5 text-teal-400"/>} onClose={() => setEditInquiry(null)} onSubmit={handleEditSubmit} btnColor="teal">
                     <div>
                         <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">اسم المراجع *</label>
-                        <SmartInput name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
+                        <SmartInput name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -804,7 +804,7 @@ function InquiriesTracker({
                                 name="bookNumber" 
                                 defaultValue={editInquiry?.bookNumber || (editInquiry?.bookNumberDate && !editInquiry.bookNumberDate.includes(' في ') ? editInquiry.bookNumberDate : (editInquiry?.bookNumberDate ? editInquiry.bookNumberDate.split(' في ')[0] : ''))} 
                                 placeholder="مثال: 1234 أو ك/55" 
-                                className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" 
+                                className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" 
                             />
                         </div>
                         <div>
@@ -813,7 +813,7 @@ function InquiriesTracker({
                                 name="bookDate" 
                                 defaultValue={editInquiry?.bookDate || (editInquiry?.bookNumberDate && editInquiry.bookNumberDate.includes(' في ') ? editInquiry.bookNumberDate.split(' في ')[1] : '')} 
                                 placeholder="مثال: 2026/10/15" 
-                                className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" 
+                                className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" 
                             />
                         </div>
                     </div>
@@ -821,7 +821,7 @@ function InquiriesTracker({
                     <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
                         <div className="sm:col-span-2">
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">نوع الهوية *</label>
-                            <select name="visitorIdType" required defaultValue={editInquiry.visitorIdType || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer">
+                            <select name="visitorIdType" required defaultValue={editInquiry.visitorIdType || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer">
                                 <option value="" disabled>اختر نوع الهوية...</option>
                                 <option value="هوية موحدة">هوية موحدة</option>
                                 <option value="جنسية">جنسية</option>
@@ -834,13 +834,13 @@ function InquiriesTracker({
                         </div>
                         <div className="sm:col-span-3">
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الهوية</label>
-                            <SmartInput name="visitorId" numericOnly defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
+                            <SmartInput name="visitorId" numericOnly defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                         </div>
                     </div>
 
                     <div>
                         <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الهاتف (11 رقم) *</label>
-                        <SmartInput name="visitorPhone" required numericOnly maxLength={11} minLength={11} type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
+                        <SmartInput name="visitorPhone" required numericOnly maxLength={11} minLength={11} type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -852,7 +852,7 @@ function InquiriesTracker({
                                         name="destination" 
                                         required 
                                         defaultValue={editInquiry.destination || userEntities[0]} 
-                                        className="w-full h-11 rounded-xl border border-teal-300 dark:border-teal-700 bg-white dark:bg-[#080d19] px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer"
+                                        className="w-full h-11 rounded-xl border border-teal-300 dark:border-teal-700 bg-white dark:bg-[#091810] px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer"
                                     >
                                         {userEntities.map(ent => (
                                             <option key={ent} value={ent}>{ent}</option>
@@ -873,7 +873,7 @@ function InquiriesTracker({
                                     <input type="hidden" name="destination" value={userEntities[0] || userEntity} />
                                 </div>
                             ) : (
-                                <select name="destination" required defaultValue={editInquiry.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer">
+                                <select name="destination" required defaultValue={editInquiry.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer">
                                     <option value="" disabled>اختر الجهة المقصودة...</option>
                                     <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
                                     <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
@@ -895,18 +895,18 @@ function InquiriesTracker({
                         </div>
                         <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة التفصيلية</label>
-                            <SmartInput name="detailedDestination" defaultValue={editInquiry.detailedDestination} placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
+                            <SmartInput name="detailedDestination" defaultValue={editInquiry.detailedDestination} placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
                         </div>
                     </div>
 
                     <div>
                         <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الهدف من المراجعة *</label>
-                        <textarea name="purpose" required defaultValue={editInquiry.purpose} placeholder="الهدف من المراجعة..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 resize-none custom-scrollbar" rows={2} />
+                        <textarea name="purpose" required defaultValue={editInquiry.purpose} placeholder="الهدف من المراجعة..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 resize-none custom-scrollbar" rows={2} />
                     </div>
 
                     <div>
                         <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">ملاحظات (اختياري)</label>
-                        <textarea name="notes" defaultValue={editInquiry.notes} placeholder="ملاحظات (اختياري)..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 resize-none custom-scrollbar" rows={2} />
+                        <textarea name="notes" defaultValue={editInquiry.notes} placeholder="ملاحظات (اختياري)..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 resize-none custom-scrollbar" rows={2} />
                     </div>
                     
                     <div>
@@ -914,7 +914,7 @@ function InquiriesTracker({
                         {editInquiry.visitorIdImage && (
                             <button onClick={(e) => { e.preventDefault(); setViewImage(editInquiry.visitorIdImage); }} className="text-xs text-indigo-500 hover:underline mb-2 flex items-center gap-1 font-bold"><Eye className="w-3.5 h-3.5"/> عرض الصورة الحالية</button>
                         )}
-                        <input type="file" name="visitorIdImage" accept="image/*" className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100 border border-slate-300/70 dark:border-slate-700/80 rounded-xl p-1 bg-white/60 dark:bg-[#080d19]/60" />
+                        <input type="file" name="visitorIdImage" accept="image/*" className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100 border border-slate-300/70 dark:border-slate-700/80 rounded-xl p-1 bg-white/60 dark:bg-[#091810]/60" />
                     </div>
                     
                     {editInquiry.actionTaken !== 'نعم' && (
@@ -943,7 +943,7 @@ function InquiriesTracker({
                 {viewQR && (
                     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                         <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-sm overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
-                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><QrCode className="w-5 h-5 text-indigo-500"/> QR Code للمراجع</h3>
                                 <button onClick={() => setViewQR(null)} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
                             </div>
@@ -1004,7 +1004,7 @@ function InquiriesTracker({
                 {viewNotes && (
                     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                         <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-lg overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
-                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><MessageSquare className="w-5 h-5 text-amber-500"/> الملاحظات الخارجية</h3>
                                 <div className="flex gap-2">
                                     {!viewNotes.chatClosed && <button onClick={closeChat} className="px-3 py-1 bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white rounded-lg text-xs font-bold transition-all">إغلاق المحادثة</button>}
@@ -1029,7 +1029,7 @@ function InquiriesTracker({
                                 )}
                             </div>
                             {!(viewNotes.chatClosed || (viewNotes.actionTaken === 'نعم' && viewNotes.actionTakenTimestamp && (Date.now() - viewNotes.actionTakenTimestamp > 24 * 60 * 60 * 1000))) ? (
-                                <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a0f1c]/50 flex gap-2">
+                                <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a1c13]/50 flex gap-2">
                                     <input value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="اكتب ردك هنا..." className="flex-1 h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-sm font-bold focus:outline-none" onKeyDown={(e) => e.key === 'Enter' && handleReply()} />
                                     <button onClick={handleReply} className="px-6 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"><Send className="w-4 h-4"/></button>
                                 </div>
@@ -1125,10 +1125,10 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
 
       {/* بطاقة النافذة مع حدود صلبة وتناسب تلقائي كامل للموبايل والشاشات المنقسمة */}
       <div
-        className={`relative z-10 bg-white dark:bg-[#0c1322] rounded-t-[2rem] sm:rounded-[2rem] shadow-[0_20px_60px_rgba(0,0,0,0.95)] w-full max-w-lg h-[92dvh] sm:h-auto sm:max-h-[88dvh] flex flex-col overflow-hidden border-t-2 sm:border-2 ${getBorderColor()} ring-1 sm:ring-2 ring-white/10`}
+        className={`relative z-10 bg-white dark:bg-[#0d2117] rounded-t-[2rem] sm:rounded-[2rem] shadow-[0_20px_60px_rgba(0,0,0,0.95)] w-full max-w-lg h-[92dvh] sm:h-auto sm:max-h-[88dvh] flex flex-col overflow-hidden border-t-2 sm:border-2 ${getBorderColor()} ring-1 sm:ring-2 ring-white/10`}
       >
         {/* رأس النافذة - ثابت في الأعلى دائماً مع زر حفظ سريع للموبايل وزر إغلاق */}
-        <div className="px-4 py-3 sm:px-6 sm:py-3.5 border-b-2 border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-100 dark:bg-[#080d19] shrink-0 gap-2">
+        <div className="px-4 py-3 sm:px-6 sm:py-3.5 border-b-2 border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-100 dark:bg-[#091810] shrink-0 gap-2">
           <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-white flex items-center gap-2 truncate">
             {icon} <span>{title}</span>
           </h3>
@@ -1163,7 +1163,7 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
 
         {/* شريط الأزرار السفلي - ثابت ومستقل عن التمرير ومرئي 100% دائماً */}
         <div 
-          className="px-4 py-3 sm:px-6 sm:py-3.5 border-t-2 border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-[#080d19]/95 backdrop-blur-md shrink-0 flex items-center justify-between gap-3 shadow-[0_-10px_25px_rgba(0,0,0,0.25)]"
+          className="px-4 py-3 sm:px-6 sm:py-3.5 border-t-2 border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-[#091810]/95 backdrop-blur-md shrink-0 flex items-center justify-between gap-3 shadow-[0_-10px_25px_rgba(0,0,0,0.25)]"
           style={{
             paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
           }}
@@ -1330,24 +1330,24 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                     <BasicModal title="تسجيل مراجع جديد" icon={<Search className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowInquiryForm(false)} onSubmit={handleAddInquiry} btnColor="indigo">
                         <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">اسم المراجع *</label>
-                            <SmartInput name="visitorName" required defaultValue={inquiryAutofill?.visitorName || ''} placeholder="أدخل اسم المراجع الكامل..." className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
+                            <SmartInput name="visitorName" required defaultValue={inquiryAutofill?.visitorName || ''} placeholder="أدخل اسم المراجع الكامل..." className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
                                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الكتاب (اختياري)</label>
-                                <SmartInput name="bookNumber" defaultValue={inquiryAutofill?.bookNumber || ''} placeholder="مثال: 1234 أو ك/55" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+                                <SmartInput name="bookNumber" defaultValue={inquiryAutofill?.bookNumber || ''} placeholder="مثال: 1234 أو ك/55" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
                             </div>
                             <div>
                                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">تاريخ الكتاب (اختياري)</label>
-                                <SmartInput name="bookDate" defaultValue={inquiryAutofill?.bookDate || ''} placeholder="مثال: 2026/10/15" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+                                <SmartInput name="bookDate" defaultValue={inquiryAutofill?.bookDate || ''} placeholder="مثال: 2026/10/15" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
                             </div>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
                             <div className="sm:col-span-2">
                                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">نوع الهوية *</label>
-                                <select name="visitorIdType" required defaultValue={inquiryAutofill?.visitorIdType || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">
+                                <select name="visitorIdType" required defaultValue={inquiryAutofill?.visitorIdType || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">
                                     <option value="" disabled>اختر نوع الهوية...</option>
                                     <option value="هوية موحدة">هوية موحدة</option>
                                     <option value="جنسية">جنسية</option>
@@ -1360,13 +1360,13 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                             </div>
                             <div className="sm:col-span-3">
                                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الهوية *</label>
-                                <SmartInput name="visitorId" numericOnly required defaultValue={inquiryAutofill?.visitorId || ''} placeholder="رقم الهوية" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
+                                <SmartInput name="visitorId" numericOnly required defaultValue={inquiryAutofill?.visitorId || ''} placeholder="رقم الهوية" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                             </div>
                         </div>
 
                         <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">رقم الهاتف (11 رقم) *</label>
-                            <SmartInput name="visitorPhone" defaultValue={inquiryAutofill?.visitorPhone || ''} numericOnly maxLength={11} minLength={11} required type="tel" placeholder="مثال: 07701234567" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
+                            <SmartInput name="visitorPhone" defaultValue={inquiryAutofill?.visitorPhone || ''} numericOnly maxLength={11} minLength={11} required type="tel" placeholder="مثال: 07701234567" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1378,7 +1378,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                                             name="destination" 
                                             required 
                                             defaultValue={inquiryAutofill?.destination || userEntities[0]} 
-                                            className="w-full h-11 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-[#080d19] px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+                                            className="w-full h-11 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-[#091810] px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
                                         >
                                             {userEntities.map(ent => (
                                                 <option key={ent} value={ent}>{ent}</option>
@@ -1397,7 +1397,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                                         <input type="hidden" name="destination" value={userEntities[0] || userEntity} />
                                     </div>
                                 ) : (
-                                    <select name="destination" required defaultValue={inquiryAutofill?.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">
+                                    <select name="destination" required defaultValue={inquiryAutofill?.destination || ''} className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">
                                         <option value="" disabled>اختر الجهة...</option>
                                         <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
                                         <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
@@ -1419,23 +1419,23 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                             </div>
                             <div>
                                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الجهة التفصيلية</label>
-                                <SmartInput name="detailedDestination" placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
+                                <SmartInput name="detailedDestination" placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-11 rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 px-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
                             </div>
                         </div>
 
                         <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الغرض من المراجعة *</label>
-                            <textarea name="purpose" required placeholder="بيان الغرض من المراجعة..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 custom-scrollbar resize-none" rows={2}></textarea>
+                            <textarea name="purpose" required placeholder="بيان الغرض من المراجعة..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 custom-scrollbar resize-none" rows={2}></textarea>
                         </div>
 
                         <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">ملاحظات (اختياري)</label>
-                            <textarea name="notes" placeholder="ملاحظات إضافية إن وجدت..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#080d19]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 custom-scrollbar resize-none" rows={2}></textarea>
+                            <textarea name="notes" placeholder="ملاحظات إضافية إن وجدت..." className="w-full rounded-xl border border-slate-300/70 dark:border-slate-700/80 bg-white/90 dark:bg-[#091810]/90 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 custom-scrollbar resize-none" rows={2}></textarea>
                         </div>
 
                         <div>
                             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">صورة الهوية (اختياري)</label>
-                            <input type="file" name="visitorIdImage" accept="image/*" className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-900/30 dark:file:text-indigo-400 border border-slate-300/70 dark:border-slate-700/80 rounded-xl p-1 bg-white/60 dark:bg-[#080d19]/60" />
+                            <input type="file" name="visitorIdImage" accept="image/*" className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-900/30 dark:file:text-indigo-400 border border-slate-300/70 dark:border-slate-700/80 rounded-xl p-1 bg-white/60 dark:bg-[#091810]/60" />
                         </div>
 
                         {isUploadingInquiry && <div className="text-center text-indigo-500 font-bold text-xs animate-pulse">جاري الحفظ والرفع...</div>}

@@ -154,13 +154,13 @@ export function UIProvider({ children }: { children: ReactNode }) {
       <AnimatePresence>
         {/* ================= Modern Global Alert Modal ================= */}
         {alertState?.isOpen && (
-          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+          <div role="alertdialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 animate-in fade-in duration-200" dir="rtl">
             <motion.div
               initial={{ opacity: 0, scale: 0.92, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 15 }}
               transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d1424] dark:via-[#090e1a] dark:to-[#050811] rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 text-center overflow-hidden"
+              className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d2419] dark:via-[#0a1912] dark:to-[#06100b] rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 text-center overflow-hidden"
             >
               {/* Radial Glow Halo */}
               {alertState.type === 'success' && <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-16 w-44 h-44 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />}
@@ -170,7 +170,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
 
               <button
                 onClick={() => setAlertState(null)}
-                className="absolute top-4 left-4 p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                aria-label="إغلاق" className="absolute top-4 left-4 p-2 text-slate-600 dark:text-slate-300 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -178,7 +178,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
               <div className="flex justify-center mb-4 mt-2 relative">
                 {alertState.type === 'success' && (
                   <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/30 border border-emerald-500/40 flex items-center justify-center text-emerald-500 shadow-xl shadow-emerald-500/20">
-                    <CheckCircle2 className="w-10 h-10 animate-bounce" />
+                    <CheckCircle2 className="w-10 h-10" />
                   </div>
                 )}
                 {alertState.type === 'error' && (
@@ -202,13 +202,13 @@ export function UIProvider({ children }: { children: ReactNode }) {
                 {alertState.title || (alertState.type === 'success' ? 'تمت العملية بنجاح' : alertState.type === 'error' ? 'تنبيه خطأ' : 'إشعار من النظام')}
               </h3>
 
-              <p className="text-slate-600 dark:text-slate-300 text-sm font-bold leading-relaxed mb-6 whitespace-pre-line">
+              <p className="text-slate-800 dark:text-slate-100 text-lg font-bold leading-8 mb-6 whitespace-pre-line">
                 {alertState.message}
               </p>
 
               <button
                 onClick={() => setAlertState(null)}
-                className="w-full py-3.5 bg-gradient-to-r from-slate-800 to-slate-900 hover:from-slate-700 hover:to-slate-800 text-white rounded-2xl font-black text-sm shadow-lg shadow-black/20 transition-all transform hover:scale-[1.01] active:scale-[0.99]"
+                className="w-full h-14 bg-petrol-700 hover:bg-petrol-800 text-white rounded-2xl font-black text-lg shadow-md active:scale-[0.99]"
               >
                 حسناً، فهمت
               </button>
@@ -218,20 +218,20 @@ export function UIProvider({ children }: { children: ReactNode }) {
 
         {/* ================= Modern Global Confirm Modal ================= */}
         {confirmState?.isOpen && (
-          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+          <div role="alertdialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 animate-in fade-in duration-200" dir="rtl">
             <motion.div
               initial={{ opacity: 0, scale: 0.9, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 15 }}
               transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d1424] dark:via-[#090e1a] dark:to-[#050811] rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.6)] p-6 sm:p-8 border border-slate-200 dark:border-slate-800 text-center overflow-hidden"
+              className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d2419] dark:via-[#0a1912] dark:to-[#06100b] rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.6)] p-6 sm:p-8 border border-slate-200 dark:border-slate-800 text-center overflow-hidden"
             >
               {/* Radial glow */}
               <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-20 w-48 h-48 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
 
               <div className="flex justify-center mb-5">
                 <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-amber-500/20 to-rose-500/20 border border-amber-500/40 flex items-center justify-center text-amber-500 shadow-xl shadow-amber-500/20">
-                  <ShieldAlert className="w-10 h-10 animate-pulse" />
+                  <ShieldAlert className="w-10 h-10" />
                 </div>
               </div>
 
@@ -239,7 +239,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
                 {confirmState.options?.title || 'تأكيد الإجراء'}
               </h3>
 
-              <p className="text-slate-600 dark:text-slate-300 font-bold text-sm sm:text-base mb-7 leading-relaxed whitespace-pre-line">
+              <p className="text-slate-800 dark:text-slate-100 font-bold text-lg mb-7 leading-8 whitespace-pre-line">
                 {confirmState.message}
               </p>
 
@@ -247,14 +247,14 @@ export function UIProvider({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   onClick={handleCancelConfirm}
-                  className="flex-1 py-3.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-2xl font-black text-sm transition-all border border-slate-200 dark:border-slate-700/60"
+                  className="flex-1 h-14 bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-2xl font-black text-lg border-2 border-slate-300 dark:border-slate-600"
                 >
                   {confirmState.options?.cancelText || 'إلغاء'}
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirm}
-                  className="flex-1 py-3.5 bg-gradient-to-r from-amber-500 via-rose-500 to-red-600 hover:from-amber-600 hover:to-red-700 text-white rounded-2xl font-black text-sm shadow-lg shadow-rose-500/30 transition-all transform hover:scale-[1.02] active:scale-[0.98]"
+                  className="flex-1 h-14 bg-rose-700 hover:bg-rose-800 text-white rounded-2xl font-black text-lg shadow-md active:scale-[0.98]"
                 >
                   {confirmState.options?.confirmText || 'تأكيد'}
                 </button>
@@ -265,13 +265,13 @@ export function UIProvider({ children }: { children: ReactNode }) {
 
         {/* ================= Modern Global Prompt Modal ================= */}
         {promptState?.isOpen && (
-          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+          <div role="alertdialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 animate-in fade-in duration-200" dir="rtl">
             <motion.div
               initial={{ opacity: 0, scale: 0.9, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 15 }}
               transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d1424] dark:via-[#090e1a] dark:to-[#050811] rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.6)] p-6 sm:p-8 border border-slate-200 dark:border-slate-800 overflow-hidden text-right"
+              className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d2419] dark:via-[#0a1912] dark:to-[#06100b] rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.6)] p-6 sm:p-8 border border-slate-200 dark:border-slate-800 overflow-hidden text-right"
             >
               <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-20 w-48 h-48 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
 

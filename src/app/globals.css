@@ -2,53 +2,163 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Cairo:wght@400;500;600;700;800&family=Noto+Kufi+Arabic:wght@400;600;700&display=swap');
+/* ==========================================================================
+   نظام التصميم الموحد — هوية نفطية (أخضر وذهبي) بوضوح عالٍ لضعاف البصر
+   - الخط مستضاف داخل النظام (بدون Google) لسرعة الفتح ويعمل على ويندوز 7 وما بعده وماك وiOS وأندرويد
+   - حجم النص قابل للتكبير لكل مستخدم عبر --ui-scale (أزرار A− / A / A+)
+   - أصغر نص في النظام 13px، ونصوص الشرح الباهتة صارت أغمق نهاراً وأفتح ليلاً
+   ========================================================================== */
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/plex-arabic-arabic-400.woff2') format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/plex-arabic-latin-400.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('/fonts/plex-arabic-arabic-500.woff2') format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('/fonts/plex-arabic-latin-500.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('/fonts/plex-arabic-arabic-600.woff2') format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('/fonts/plex-arabic-latin-600.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('/fonts/plex-arabic-arabic-700.woff2') format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('/fonts/plex-arabic-latin-700.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  src: url('/fonts/plex-arabic-arabic-700.woff2') format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  src: url('/fonts/plex-arabic-latin-700.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 900;
+  src: url('/fonts/plex-arabic-arabic-700.woff2') format('woff2');
+  unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC;
+}
+@font-face {
+  font-family: 'OPDC Plex Arabic';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 900;
+  src: url('/fonts/plex-arabic-latin-700.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
 
 :root {
-  --font-arabic-primary: var(--font-ibm-plex-arabic), 'IBM Plex Sans Arabic', 'Cairo', 'Noto Kufi Arabic', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Geeza Pro', 'Almarai', Tahoma, Arial, sans-serif;
+  --ui-scale: 1;
+  --font-arabic-primary: 'OPDC Plex Arabic', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, 'Geeza Pro', 'Arabic UI Text', 'Noto Sans Arabic', Arial, sans-serif;
   --font-monospace: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --sat: env(safe-area-inset-top, 0px);
   --sar: env(safe-area-inset-right, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
 
-  /* نظام الألوان الفاتح الهادئ والمتطور (Calm Future Light Palette) */
-  --bg-app: #f8fafc;
+  /* الوضع النهاري */
+  --bg-app: #f4f7f5;
   --bg-card: #ffffff;
-  --bg-card-subtle: #f1f5f9;
-  --border-card: #e2e8f0;
-  --border-subtle: #edf2f7;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --accent-cyan: #0891b2;
-  --accent-teal: #0d9488;
-  --accent-indigo: #4f46e5;
-  --accent-emerald: #059669;
-  --accent-amber: #d97706;
+  --bg-card-subtle: #eef3f0;
+  --border-card: #d5dfd9;
+  --border-subtle: #e4ebe7;
+  --text-primary: #0d1a14;
+  --text-secondary: #33433b;
+  --text-muted: #4b5c53;
+  --brand: #146b4a;
+  --brand-strong: #0f563c;
+  --gold: #c99a1d;
+  --focus-ring: #c99a1d;
+  --accent-cyan: #0e7490;
+  --accent-teal: #0f766e;
+  --accent-indigo: #146b4a;
+  --accent-emerald: #047857;
+  --accent-amber: #a87a14;
 }
 
 html.dark {
-  /* نظام الألوان الليلي السيبراني المستقبلي (Cyber Obsidian Dark Palette) */
-  --bg-app: #070b14;
-  --bg-card: #0c1220;
-  --bg-card-subtle: #111a2e;
-  --border-card: #1a2744;
-  --border-subtle: #152037;
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --accent-cyan: #06b6d4;
-  --accent-teal: #14b8a6;
-  --accent-indigo: #6366f1;
-  --accent-emerald: #10b981;
-  --accent-amber: #f59e0b;
+  /* الوضع الليلي */
+  --bg-app: #07110c;
+  --bg-card: #0c1a13;
+  --bg-card-subtle: #11231a;
+  --border-card: #1f3a2c;
+  --border-subtle: #183024;
+  --text-primary: #f3f7f5;
+  --text-secondary: #d3ded8;
+  --text-muted: #b2c2b9;
+  --brand: #4aa37b;
+  --brand-strong: #7cc29f;
+  --gold: #e9c65a;
+  --focus-ring: #e9c65a;
+  --accent-cyan: #22d3ee;
+  --accent-teal: #2dd4bf;
+  --accent-indigo: #4aa37b;
+  --accent-emerald: #34d399;
+  --accent-amber: #e9c65a;
 }
 
-/* تصغير وتعديل حجم الخط ليكون ملائماً ومريحاً وأنيقاً لكافة شاشات ومتصفحات النظام */
+/* حجم النص الأساسي (16px) × مقياس المستخدم */
 html {
-  font-size: 14.5px;
-  font-size-adjust: from-font;
+  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale));
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   box-sizing: border-box;
@@ -56,7 +166,8 @@ html {
 
 @media screen and (max-width: 768px) {
   html {
-    font-size: 13.5px;
+    font-size: 15px;
+    font-size: calc(15px * var(--ui-scale));
   }
 }
 
@@ -65,11 +176,7 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* تسريع الاستجابة والتنقل وإلغاء أي تأخيرات حركية ثقيلة تعطل الانتقال */
-*, *::before, *::after {
-  --tw-duration: 150ms;
-}
-
+/* حركات سريعة وخفيفة */
 .transition-all, .transition-colors, .transition-opacity, .transition-transform {
   transition-duration: 150ms !important;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
@@ -79,15 +186,15 @@ html {
   transition-duration: 150ms !important;
 }
 
-/* تطبيق الخط العربي مع دعم وتوافقية تامة لكافة المتصفحات */
-html, body, button, input, select, textarea, optgroup {
-  font-family: var(--font-arabic-primary);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
-/* احترام خطوط الأرقام والبيانات التقنية والأكواد الأحادية المسافة وعدم تشويهها */
-.font-mono,
-code,
-/* توحيد الخط العربي العصري الأنيق لجميع عناصر النظام دون أي استثناء */
+/* خط موحد لكل عناصر النظام */
 *,
 *::before,
 *::after,
@@ -98,53 +205,158 @@ input,
 optgroup,
 select,
 textarea {
-  font-family: var(--font-ibm-plex-arabic), 'IBM Plex Sans Arabic', 'Cairo', 'Noto Kufi Arabic', system-ui, -apple-system, sans-serif !important;
+  font-family: var(--font-arabic-primary) !important;
 }
 
 code,
 kbd,
 samp,
-pre {
-  font-family: var(--font-monospace), monospace !important;
-  font-feature-settings: "tnum" 1, "cv01" 1;
+pre,
+.font-mono {
+  font-family: var(--font-monospace) !important;
+  font-feature-settings: "tnum" 1;
 }
 
-/* تسريع استجابة اللمس على الهواتف وإزالة تأخير النقر */
 button, a, input, select, textarea, [role="button"], .clickable {
   touch-action: manipulation;
 }
 
-/* ضبط خلفية النظام والنص ديناميكياً بدقة تامة في الوضعين الفاتح والليلي */
 html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  min-height: 100vh;
   min-height: 100dvh;
   width: 100%;
   max-width: 100%;
-  max-inline-size: 100dvw;
   overflow-x: hidden;
-  background-color: #f8fafc;
-  color: #0f172a;
-  line-height: 1.5;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "kern" 1;
   font-kerning: normal;
-  transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 html.dark, html.dark body {
-  background-color: #060a12;
-  color: #f8fafc;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
 }
 
 h1, h2, h3, h4, h5, h6 {
   text-wrap: balance;
-  letter-spacing: -0.015em;
   font-weight: 800;
+  line-height: 1.35;
 }
+
+/* ── وضوح النصوص: لا يوجد نص أصغر من 13px ── */
+.text-\[7px\], .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\],
+.text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[12px\], .text-\[13px\] {
+  font-size: 13px !important;
+  font-size: max(13px, 0.8125rem) !important;
+  line-height: 1.5 !important;
+}
+.text-xs {
+  font-size: 13px !important;
+  font-size: max(13px, 0.8125rem) !important;
+  line-height: 1.55 !important;
+}
+.text-\[14px\] { font-size: 0.875rem !important; }
+.text-\[15px\] { font-size: 0.9375rem !important; }
+.text-\[16px\] { font-size: 1rem !important; }
+.text-\[18px\] { font-size: 1.125rem !important; }
+
+/* الأيقونات الصغيرة جداً تُكبّر قليلاً لتبقى واضحة */
+svg.w-2\.5, svg.h-2\.5, svg.w-3, svg.h-3 { min-width: 0.875rem; min-height: 0.875rem; }
+
+/* ── تباين النصوص الباهتة (نهاري): لا تقل عن 4.5:1 ── */
+html:not(.dark) .text-slate-300,
+html:not(.dark) .text-gray-300 { color: #6b7d74; }
+html:not(.dark) .text-slate-400,
+html:not(.dark) .text-gray-400,
+html:not(.dark) .text-zinc-400 { color: #55665d; }
+html:not(.dark) .text-slate-500,
+html:not(.dark) .text-gray-500,
+html:not(.dark) .text-zinc-500 { color: #3f4f47; }
+html:not(.dark) .text-slate-200,
+html:not(.dark) .text-slate-100 { color: #1f2b25; }
+html:not(.dark) .text-indigo-300, html:not(.dark) .text-indigo-400 { color: #0f563c; }
+html:not(.dark) .text-amber-300, html:not(.dark) .text-amber-400, html:not(.dark) .text-yellow-400 { color: #865c14; }
+html:not(.dark) .text-emerald-300, html:not(.dark) .text-emerald-400 { color: #047857; }
+html:not(.dark) .text-sky-300, html:not(.dark) .text-sky-400, html:not(.dark) .text-cyan-300, html:not(.dark) .text-cyan-400 { color: #0e7490; }
+html:not(.dark) .text-teal-300, html:not(.dark) .text-teal-400 { color: #0f766e; }
+html:not(.dark) .text-rose-300, html:not(.dark) .text-rose-400, html:not(.dark) .text-red-400 { color: #be123c; }
+html:not(.dark) .text-purple-300, html:not(.dark) .text-purple-400, html:not(.dark) .text-violet-400 { color: #7e22ce; }
+html:not(.dark) .text-blue-300, html:not(.dark) .text-blue-400 { color: #0f563c; }
+/* النصوص الفاتحة فوق الخلفيات الداكنة (في الوضع النهاري) تبقى فاتحة */
+:root { }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-slate-100, html:not(.dark) .text-slate-100:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #eff3f1; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-slate-200, html:not(.dark) .text-slate-200:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #e0e7e3; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-slate-300, html:not(.dark) .text-slate-300:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #c6d1cb; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-slate-400, html:not(.dark) .text-slate-400:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #a3b2aa; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-slate-500, html:not(.dark) .text-slate-500:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #8e9e96; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-gray-300, html:not(.dark) .text-gray-300:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #c6d1cb; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-gray-400, html:not(.dark) .text-gray-400:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #a3b2aa; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-indigo-200, html:not(.dark) .text-indigo-200:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #aedcc2; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-indigo-300, html:not(.dark) .text-indigo-300:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #7cc29f; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-indigo-400, html:not(.dark) .text-indigo-400:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #4aa37b; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-amber-300, html:not(.dark) .text-amber-300:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #e9c65a; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-amber-400, html:not(.dark) .text-amber-400:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #dfb036; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-emerald-300, html:not(.dark) .text-emerald-300:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #6ee7b7; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-emerald-400, html:not(.dark) .text-emerald-400:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #34d399; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-sky-300, html:not(.dark) .text-sky-300:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #7dd3fc; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-sky-400, html:not(.dark) .text-sky-400:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #38bdf8; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-cyan-300, html:not(.dark) .text-cyan-300:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #67e8f9; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-cyan-400, html:not(.dark) .text-cyan-400:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #22d3ee; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-teal-300, html:not(.dark) .text-teal-300:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #5eead4; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-teal-400, html:not(.dark) .text-teal-400:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #2dd4bf; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-blue-300, html:not(.dark) .text-blue-300:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #7cc29f; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-blue-400, html:not(.dark) .text-blue-400:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #4aa37b; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-rose-300, html:not(.dark) .text-rose-300:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #fda4af; }
+html:not(.dark) :is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) .text-rose-400, html:not(.dark) .text-rose-400:is([class^="bg-slate-700"], [class*=" bg-slate-700"], [class^="bg-slate-800"], [class*=" bg-slate-800"], [class^="bg-slate-900"], [class*=" bg-slate-900"], [class^="bg-slate-950"], [class*=" bg-slate-950"], [class^="bg-indigo-600"], [class*=" bg-indigo-600"], [class^="bg-indigo-700"], [class*=" bg-indigo-700"], [class^="bg-indigo-900"], [class*=" bg-indigo-900"], [class^="bg-emerald-600"], [class*=" bg-emerald-600"], [class^="bg-emerald-700"], [class*=" bg-emerald-700"], [class^="bg-teal-600"], [class*=" bg-teal-600"], [class^="bg-teal-700"], [class*=" bg-teal-700"], [class^="bg-blue-600"], [class*=" bg-blue-600"], [class^="bg-blue-700"], [class*=" bg-blue-700"], [class^="bg-cyber-900"], [class*=" bg-cyber-900"], [class^="bg-cyber-950"], [class*=" bg-cyber-950"], [class^="bg-black"], [class*=" bg-black"], [class^="bg-gray-900"], [class*=" bg-gray-900"]) { color: #fb7185; }
+
+/* ── تباين النصوص الباهتة (ليلي) ── */
+html.dark .text-slate-500, html.dark .dark\:text-slate-500,
+html.dark .text-gray-500, html.dark .dark\:text-gray-500 { color: #a9b9b0; }
+html.dark .text-slate-600, html.dark .dark\:text-slate-600,
+html.dark .text-gray-600, html.dark .dark\:text-gray-600 { color: #9aaba1; }
+html.dark .text-slate-400, html.dark .dark\:text-slate-400,
+html.dark .text-gray-400, html.dark .dark\:text-gray-400 { color: #c3d0c9; }
+html.dark .text-slate-300, html.dark .dark\:text-slate-300 { color: #dbe5df; }
+
+/* النصوص الشفافة جداً */
+.text-white\/30, .text-white\/40 { color: rgba(255, 255, 255, 0.72) !important; }
+.text-white\/50, .text-white\/60 { color: rgba(255, 255, 255, 0.82) !important; }
+
+::placeholder { color: #66776e; opacity: 1; }
+html.dark ::placeholder { color: #93a59b; opacity: 1; }
+
+/* ── مؤشر تركيز واضح لكل الأزرار والحقول (لوحة المفاتيح) ── */
+:focus { outline: none; }
+:focus-visible {
+  outline: 3px solid var(--focus-ring) !important;
+  outline-offset: 2px !important;
+  border-radius: 6px;
+}
+
+/* ── وضع التباين العالي (اختياري لكل مستخدم) ── */
+html.high-contrast { --text-muted: #26332c; }
+html.high-contrast:not(.dark) body { color: #000; }
+html.high-contrast:not(.dark) [class*="text-slate-"],
+html.high-contrast:not(.dark) [class*="text-gray-"] { color: #111a15 !important; }
+html.high-contrast.dark [class*="text-slate-"],
+html.high-contrast.dark [class*="text-gray-"] { color: #f3f7f5 !important; }
+html.high-contrast [class*="border-slate-"],
+html.high-contrast [class*="border-gray-"] { border-color: #5f6f68 !important; }
+html.high-contrast.dark [class*="border-slate-"] { border-color: #7d9187 !important; }
+
+/* ── حقول الإدخال ── */
+input, select, textarea { line-height: 1.5; }
+input[type="checkbox"], input[type="radio"] { width: 1.125rem; height: 1.125rem; accent-color: var(--brand); }
+
+/* شريط التمرير */
+html { scrollbar-color: rgba(20, 107, 74, 0.45) transparent; }
 
 /* ── نمط التدوير والعرض التلقائي الموحد (أفقي وعمودي) للهواتف والتابلت والحاسوب ── */
 @media screen and (orientation: landscape) {
@@ -201,7 +413,7 @@ html[data-orientation="landscape"] {
 /* تحسين تجربة القراءة والتمرير السريع للجداول والمواقف على جميع الأجهزة دون حظر التمرير الرأسي */
 .custom-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgba(6, 182, 212, 0.4) transparent;
+  scrollbar-color: rgba(20, 107, 74, 0.45) transparent;
   scrollbar-gutter: stable;
   overscroll-behavior-x: auto;
   overscroll-behavior-y: auto !important;
@@ -218,12 +430,12 @@ html[data-orientation="landscape"] {
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(6, 182, 212, 0.4);
+  background: rgba(20, 107, 74, 0.45);
   border-radius: 9999px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(6, 182, 212, 0.7);
+  background: rgba(20, 107, 74, 0.75);
 }
 
 /* تفعيل السحب اللمسي الناعم للجداول والقوائم الأفقية لجميع المتصفحات وضمان التمرير الرأسي السلس */
@@ -433,12 +645,36 @@ td,
   #division-morning-status-printable th {
     background: #f1f5f9 !important;
     background-color: #f1f5f9 !important;
-    color: #0f172a !important;
+    color: #12201a !important;
     font-weight: 900 !important;
   }
 
   #division-morning-status-printable td {
-    color: #0f172a !important;
+    color: #12201a !important;
   }
 }
 
+
+/* ==========================================================================
+   أداء أفضل على الأجهزة القديمة (ويندوز 7/8) والهواتف الضعيفة:
+   تخفيف ضبابية الخلفية الثقيلة، وإلغاؤها لمن يفضّل تقليل الشفافية
+   ========================================================================== */
+.backdrop-blur-3xl, .backdrop-blur-2xl, .backdrop-blur-xl, .backdrop-blur-lg {
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  [class*="backdrop-blur"] { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+/* المحتوى خارج الشاشة لا يُرسم حتى يظهر (أسرع في الصفحات الطويلة) */
+.cv-auto { content-visibility: auto; contain-intrinsic-size: 1px 600px; }
+
+/* عدّادات الدوائر الصغيرة (مثل عدد الإشعارات) تبقى مقروءة دون أن تخرج من الدائرة */
+.rounded-full:is(.w-3, .w-3\.5, .w-4, .w-5, .h-4, .h-5, .min-w-\[16px\], .min-w-\[18px\], .min-w-\[20px\]):is(.text-\[7px\], .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\], .text-\[11px\], .text-xs) {
+  font-size: 11px !important;
+  line-height: 1 !important;
+  min-width: 1.15rem;
+  min-height: 1.15rem;
+  width: auto;
+  padding-inline: 0.2rem;
+}

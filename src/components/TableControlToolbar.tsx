@@ -154,25 +154,25 @@ export default function TableControlToolbar({
     if (isFullscreen) {
       document.body.style.overflow = 'hidden';
       if (parentWrapper) {
-        parentWrapper.classList.add('fixed', 'inset-2', 'sm:inset-4', 'z-[400]', 'bg-white', 'dark:bg-[#070b14]', 'backdrop-blur-3xl', 'p-4', 'rounded-3xl', 'shadow-[0_0_80px_rgba(0,0,0,0.85)]', 'border-2', 'border-cyan-500/40', 'flex', 'flex-col');
+        parentWrapper.classList.add('fixed', 'inset-2', 'sm:inset-4', 'z-[400]', 'bg-white', 'dark:bg-[#07110c]', 'backdrop-blur-3xl', 'p-4', 'rounded-3xl', 'shadow-[0_0_80px_rgba(0,0,0,0.85)]', 'border-2', 'border-cyan-500/40', 'flex', 'flex-col');
       }
     } else {
       document.body.style.overflow = '';
       if (parentWrapper) {
-        parentWrapper.classList.remove('fixed', 'inset-2', 'sm:inset-4', 'z-[400]', 'bg-white', 'dark:bg-[#070b14]', 'backdrop-blur-3xl', 'p-4', 'rounded-3xl', 'shadow-[0_0_80px_rgba(0,0,0,0.85)]', 'border-2', 'border-cyan-500/40', 'flex', 'flex-col');
+        parentWrapper.classList.remove('fixed', 'inset-2', 'sm:inset-4', 'z-[400]', 'bg-white', 'dark:bg-[#07110c]', 'backdrop-blur-3xl', 'p-4', 'rounded-3xl', 'shadow-[0_0_80px_rgba(0,0,0,0.85)]', 'border-2', 'border-cyan-500/40', 'flex', 'flex-col');
       }
     }
     return () => {
       document.body.style.overflow = '';
       if (parentWrapper) {
-        parentWrapper.classList.remove('fixed', 'inset-2', 'sm:inset-4', 'z-[400]', 'bg-white', 'dark:bg-[#070b14]', 'backdrop-blur-3xl', 'p-4', 'rounded-3xl', 'shadow-[0_0_80px_rgba(0,0,0,0.85)]', 'border-2', 'border-cyan-500/40', 'flex', 'flex-col');
+        parentWrapper.classList.remove('fixed', 'inset-2', 'sm:inset-4', 'z-[400]', 'bg-white', 'dark:bg-[#07110c]', 'backdrop-blur-3xl', 'p-4', 'rounded-3xl', 'shadow-[0_0_80px_rgba(0,0,0,0.85)]', 'border-2', 'border-cyan-500/40', 'flex', 'flex-col');
       }
     };
   }, [isFullscreen, containerRef]);
 
   return (
     <div 
-      className={`sticky top-2 z-30 bg-white/95 dark:bg-[#070b14]/95 backdrop-blur-2xl p-2.5 sm:p-3.5 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-xl flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 print:hidden transition-all duration-200 ${className}`}
+      className={`sticky top-2 z-30 bg-white/95 dark:bg-[#07110c]/95 backdrop-blur-2xl p-2.5 sm:p-3.5 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-xl flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 print:hidden transition-all duration-200 ${className}`}
       dir="rtl"
     >
       {/* 1. سلايد سحب الجدول الأفقي */}

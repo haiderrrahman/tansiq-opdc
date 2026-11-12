@@ -247,7 +247,7 @@ function TankersContent() {
         {/* Header الرئيسي */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10 no-print print:hidden">
            <div className="flex items-center gap-4">
-              <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl">
+              <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl">
                  <Truck className="w-7 h-7 text-rose-500 drop-shadow-[0_0_10px_rgba(244,63,94,0.5)]" />
               </div>
               <div>
@@ -284,7 +284,7 @@ function TankersContent() {
 
         {/* الموقف الصباحي لكادر شعبة متابعة الحوضيات */}
         {!unauthorizedTab && activeTab === 'morning_status' && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionMorningStatusSection 
                    departmentId="tankers" 
                    departmentName="شعبة متابعة الحوضيات" 
@@ -295,28 +295,28 @@ function TankersContent() {
 
         {/* بريد موظفي الشعبة المحال */}
         {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="شعبة متابعة الحوضيات" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_evaluations' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="شعبة متابعة الحوضيات" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_activity_log' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="شعبة متابعة الحوضيات" isDirectorView={false} />
             </div>
         )}
 
         {/* اقتراحات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'suggestions' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة متابعة الحوضيات" onBack={() => router.push('/departments/tankers?tab=home')} />
             </div>
         )}
@@ -621,7 +621,7 @@ function TankersContent() {
                            </div>
 
                            <div className="relative z-10 flex flex-col items-center space-y-4 my-auto pt-4">
-                              <div className="p-4 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-700 shadow-xl group-hover:scale-110 transition-transform duration-300 text-rose-500">
+                              <div className="p-4 rounded-2xl bg-white/80 dark:bg-[#0a1c13]/80 border border-slate-200 dark:border-slate-700 shadow-xl group-hover:scale-110 transition-transform duration-300 text-rose-500">
                                  <Monitor className="w-10 h-10 sm:w-12 sm:h-12" />
                               </div>
                               <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-white leading-snug">
@@ -706,7 +706,7 @@ function TankersContent() {
                      </div>
                   </div>
 
-                  <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-inner mb-4">
+                  <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 bg-white/40 dark:bg-[#0a1c13]/40 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-inner mb-4">
                      {messages.length === 0 ? (
                          <div className="h-full flex items-center justify-center text-slate-500 font-bold">لا توجد رسائل حالياً، ابدأ المحادثة لطلب فتح الواجهة.</div>
                      ) : (
@@ -732,7 +732,7 @@ function TankersContent() {
                   </div>
 
                   <form onSubmit={handleSendMessage} className="flex gap-2">
-                     <input type="text" value={newMessage} onChange={(e) => setNewMessage(e.target.value)} placeholder="اكتب رسالتك للمشرفين هنا..." className="flex-1 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 py-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/50 shadow-inner" />
+                     <input type="text" value={newMessage} onChange={(e) => setNewMessage(e.target.value)} placeholder="اكتب رسالتك للمشرفين هنا..." className="flex-1 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 py-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/50 shadow-inner" />
                      <button type="submit" className="px-6 py-3 bg-rose-600 hover:bg-rose-500 text-white rounded-2xl font-black text-sm transition shadow-lg shadow-rose-500/30 flex items-center gap-2">
                         <Send className="w-4 h-4" /> إرسال
                      </button>
@@ -768,7 +768,7 @@ function TankersContent() {
                          <div className="col-span-full py-12 text-center text-slate-500 font-bold">لا توجد طلبات تصحيح مسجلة حالياً.</div>
                      ) : (
                          requests.map((req) => (
-                             <div key={req.id} className="p-5 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60 border border-slate-300/60 dark:border-slate-600/60 space-y-3">
+                             <div key={req.id} className="p-5 rounded-2xl bg-white/60 dark:bg-[#0a1c13]/60 border border-slate-300/60 dark:border-slate-600/60 space-y-3">
                                  <div className="flex justify-between items-start">
                                      <div className="space-y-1">
                                         <span className="px-3 py-1 bg-amber-500/10 text-amber-500 border border-amber-500/30 text-xs font-bold rounded-lg block w-fit">
@@ -814,7 +814,7 @@ function TankersContent() {
                    </div>
                    <form onSubmit={handleSubmitRequest} className="space-y-4">
                       <label className="font-bold text-xs mb-1 block text-slate-400">نوع الطلب</label>
-                      <select name="reqType" className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3 shadow-inner">
+                      <select name="reqType" className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3 shadow-inner">
                          <option value="تصحيح مسار حوضية">تصحيح مسار حوضية</option>
                          <option value="تصحيح إحداثيات محطة">تصحيح إحداثيات محطة</option>
                          <option value="تعديل معلومات سائق">تعديل معلومات سائق</option>
@@ -828,7 +828,7 @@ function TankersContent() {
                         name="tankerNumber" 
                         defaultValue={preSelectedTanker} 
                         placeholder="مثال: 54210 بغداد / حمل"
-                        className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3 shadow-inner"
+                        className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3 shadow-inner"
                       />
                       
                       <label className="font-bold text-xs mb-1 block text-slate-400">التفاصيل والمعلومات الصحيحة *</label>
@@ -837,7 +837,7 @@ function TankersContent() {
                         required 
                         rows={4} 
                         placeholder="اكتب تفاصيل الخطأ والمعلومات الصحيحة والموقع الدقيق ليتم اعتماده..." 
-                        className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3 shadow-inner custom-scrollbar resize-none"
+                        className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3 shadow-inner custom-scrollbar resize-none"
                       ></textarea>
                       
                       <div className="flex justify-end gap-3 mt-2 pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
@@ -874,7 +874,7 @@ function TankersContent() {
 
         {/* احتياجات الشعبة */}
         {activeTab === 'stationery' && canViewTab('tankers_stationery') && (
-           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                <BroadcastsComponent departmentName="شعبة متابعة الحوضيات" activeTab={activeTab} isAdmin={false} />
            </div>
         )}
@@ -889,7 +889,7 @@ function HomeCard(props: any) {
 
 export default function TankersPage() {
   return (
-    <Suspense fallback={<div className="h-screen bg-slate-50 dark:bg-[#0f172a] flex items-center justify-center"><div className="w-8 h-8 rounded-full border-4 border-rose-500 border-t-transparent animate-spin"></div></div>}>
+    <Suspense fallback={<div className="h-screen bg-slate-50 dark:bg-[#12201a] flex items-center justify-center"><div className="w-8 h-8 rounded-full border-4 border-rose-500 border-t-transparent animate-spin"></div></div>}>
       <TankersContent />
     </Suspense>
   );

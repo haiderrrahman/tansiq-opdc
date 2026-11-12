@@ -19,7 +19,7 @@ function EmployeeProfileContent() {
     }, [user, profile, loading, router]);
 
     if (loading || !user || isExternalInquiryUser(profile || user)) return (
-        <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
+        <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#060f0b]">
             <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
         </div>
     );
@@ -50,7 +50,7 @@ function EmployeeProfileContent() {
 export default function EmployeeProfilePage() {
     return (
         <Suspense fallback={
-            <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
+            <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#060f0b]">
                 <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
             </div>
         }>

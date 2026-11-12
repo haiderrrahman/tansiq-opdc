@@ -520,7 +520,7 @@ function FuelReportsContent() {
       });
     });
 
-    const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>${printEscape(activeTotal.report.title)}</title><style>@page{size:landscape;margin:5mm 4mm}*{box-sizing:border-box;margin:0;padding:0}html,body{width:100%;direction:rtl;font-family:Arial,Tahoma,sans-serif;color:#111827;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.title{background:#1e3a8a;color:#fff;text-align:center;font-weight:900;font-size:18px;line-height:1.6;padding:10px 4px;border:1px solid #111}.meta{background:#dbeafe;color:#111;text-align:center;font-weight:900;font-size:14px;padding:8px 4px;border:1px solid #111;border-top:0;margin-bottom:8px}table{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl}th,td{border:1px solid #111;text-align:center;vertical-align:middle;padding:5px 2px;font-size:${fontSize}px;font-weight:800;line-height:1.4;white-space:normal;word-break:break-all;overflow-wrap:anywhere}th{background:#e5e7eb;font-weight:900;font-size:${Math.max(fontSize, 8)}px}tr:nth-child(even) td{background:#f8fafc}</style></head><body><div class="title">شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</div><div class="meta">${printEscape(activeTotal.report.title)} / ${printEscape(periodText)}</div><table><colgroup>${colGroup}</colgroup><thead><tr>${fields.map((f) => `<th>${printEscape(f.label)}</th>`).join('')}</tr></thead><tbody>${htmlRows}</tbody></table></body></html>`;
+    const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>${printEscape(activeTotal.report.title)}</title><style>@page{size:landscape;margin:5mm 4mm}*{box-sizing:border-box;margin:0;padding:0}html,body{width:100%;direction:rtl;font-family:Arial,Tahoma,sans-serif;color:#11271c;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.title{background:#0c3a2a;color:#fff;text-align:center;font-weight:900;font-size:18px;line-height:1.6;padding:10px 4px;border:1px solid #111}.meta{background:#dbeafe;color:#111;text-align:center;font-weight:900;font-size:14px;padding:8px 4px;border:1px solid #111;border-top:0;margin-bottom:8px}table{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl}th,td{border:1px solid #111;text-align:center;vertical-align:middle;padding:5px 2px;font-size:${fontSize}px;font-weight:800;line-height:1.4;white-space:normal;word-break:break-all;overflow-wrap:anywhere}th{background:#e5e7eb;font-weight:900;font-size:${Math.max(fontSize, 8)}px}tr:nth-child(even) td{background:#f8fafc}</style></head><body><div class="title">شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي</div><div class="meta">${printEscape(activeTotal.report.title)} / ${printEscape(periodText)}</div><table><colgroup>${colGroup}</colgroup><thead><tr>${fields.map((f) => `<th>${printEscape(f.label)}</th>`).join('')}</tr></thead><tbody>${htmlRows}</tbody></table></body></html>`;
 
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
@@ -570,7 +570,7 @@ function FuelReportsContent() {
 
   return (
     <DashboardLayout>
-      <div className={`min-h-screen p-4 sm:p-6 lg:p-8 transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0a0f1c] text-white' : 'bg-slate-50 text-slate-900'}`} dir="rtl">
+      <div className={`min-h-screen p-4 sm:p-6 lg:p-8 transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0a1c13] text-white' : 'bg-slate-50 text-slate-900'}`} dir="rtl">
         <div className="max-w-[1600px] mx-auto space-y-8 pb-16">
           
           {/* Executive Main Navigation Header */}
@@ -1609,7 +1609,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={theme === 'dark' ? '#ffffff10' : '#00000010'} />
                   <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: theme === 'dark' ? '#94a3b8' : '#64748b', fontSize: 11, fontWeight: 'bold' }} />
                   <YAxis axisLine={false} tickLine={false} tick={{ fill: theme === 'dark' ? '#94a3b8' : '#64748b', fontSize: 10, fontWeight: 'bold' }} tickFormatter={(val) => val.toLocaleString()} />
-                  <Tooltip contentStyle={{ backgroundColor: theme === 'dark' ? '#0f172acc' : '#ffffffcc', borderRadius: '16px', border: 'none', fontWeight: 'bold' }} />
+                  <Tooltip contentStyle={{ backgroundColor: theme === 'dark' ? '#12201acc' : '#ffffffcc', borderRadius: '16px', border: 'none', fontWeight: 'bold' }} />
                   <Bar dataKey="value" fill="#06b6d4" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -1944,7 +1944,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
         diffPercent,
         govPct,
         pieData: [
-          { name: 'حكومية', value: totalGovStations, color: '#3b82f6' },
+          { name: 'حكومية', value: totalGovStations, color: '#14b8a6' },
           { name: 'أهلية', value: totalPrivStations, color: '#10b981' },
         ],
         barData: branchList.slice(0, 10),

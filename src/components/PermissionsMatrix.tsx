@@ -144,7 +144,7 @@ export default function PermissionsMatrix({
   const renderRow = (p: PermItem, isExtra = false) => {
     if (p.isHeader) {
       return (
-        <div key={p.key} className="mt-3 mb-1 px-3 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 text-[11px] font-black text-amber-700 dark:text-amber-300">
+        <div key={p.key} className="mt-3 mb-1 px-3 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 text-sm font-black text-amber-700 dark:text-amber-300">
           {p.shortLabel || p.label}
         </div>
       );
@@ -169,10 +169,10 @@ export default function PermissionsMatrix({
           <div className="flex items-center gap-2 min-w-0 xl:w-56 shrink-0">
             {p.icon && <span className="text-slate-400 shrink-0">{p.icon}</span>}
             <div className="min-w-0">
-              <div className={`text-xs font-black truncate ${has ? 'text-slate-800 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}`} title={p.label}>
+              <div className={`text-base font-black truncate ${has ? 'text-slate-800 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}`} title={p.label}>
                 {p.shortLabel || p.label}
               </div>
-              {(searching || isExtra) && <div className="text-[10px] text-slate-400 truncate font-mono" dir="ltr">{p.key}</div>}
+              {(searching || isExtra) && <div className="text-xs text-slate-400 truncate font-mono" dir="ltr">{p.key}</div>}
             </div>
           </div>
 
@@ -187,7 +187,7 @@ export default function PermissionsMatrix({
                   title={act.hint}
                   aria-pressed={on}
                   onClick={() => toggleAction(p.key, act.key)}
-                  className={`px-2 py-1 rounded-md text-[10.5px] font-black border transition-all active:scale-95 ${on
+                  className={`px-2.5 py-1.5 rounded-lg text-sm font-black border transition-all active:scale-95 ${on
                     ? TONE[act.tone].on
                     : 'bg-white dark:bg-slate-950 text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-700 dark:hover:text-slate-200'
                     }`}
@@ -204,7 +204,7 @@ export default function PermissionsMatrix({
               <button
                 type="button"
                 onClick={() => setOpenPreset(openPreset === p.key ? null : p.key)}
-                className={`flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[10.5px] font-black ${PRESET_STYLE[presetId || ''] || 'text-amber-600'}`}
+                className={`flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-black ${PRESET_STYLE[presetId || ''] || 'text-amber-600'}`}
               >
                 {presetLabel}
                 <ChevronDown className="w-3 h-3" />
@@ -218,8 +218,8 @@ export default function PermissionsMatrix({
                       onClick={() => { onSetActions(p.key, pr.actions); setOpenPreset(null); }}
                       className="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
-                      <div className={`text-[11px] font-black ${PRESET_STYLE[pr.id]}`}>{pr.label}</div>
-                      <div className="text-[10px] text-slate-400">{pr.hint}</div>
+                      <div className={`text-sm font-black ${PRESET_STYLE[pr.id]}`}>{pr.label}</div>
+                      <div className="text-xs text-slate-400">{pr.hint}</div>
                     </button>
                   ))}
                 </div>
@@ -267,12 +267,12 @@ export default function PermissionsMatrix({
             <ShieldCheck className="w-4 h-4 text-indigo-500" />
             صلاحيات الصفحات والأزرار
           </h4>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-5">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 leading-5">
             فعّل الأزرار المسموحة لكل صفحة، أو اختر قالباً جاهزاً. أي زر غير مفعّل يُخفى أو يُمنع فعلياً داخل الصفحة.
           </p>
           <div className="flex flex-wrap gap-1.5 mt-2">
             {PERM_ACTIONS.map((a) => (
-              <span key={a.key} className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+              <span key={a.key} className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-400">
                 <span className={`w-1.5 h-1.5 rounded-full ${TONE[a.tone].dot}`} />
                 {a.label}: {a.hint}
               </span>
@@ -282,11 +282,11 @@ export default function PermissionsMatrix({
         <div className="flex gap-2 shrink-0">
           <div className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-center">
             <div className="text-lg font-black text-indigo-600 dark:text-indigo-400 leading-none">{totals.pages}</div>
-            <div className="text-[10px] font-bold text-slate-500 mt-1">صفحة ممنوحة</div>
+            <div className="text-xs font-bold text-slate-500 mt-1">صفحة ممنوحة</div>
           </div>
           <div className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-center">
             <div className="text-lg font-black text-amber-600 leading-none">{totals.bells}</div>
-            <div className="text-[10px] font-bold text-slate-500 mt-1">إشعار مفعّل</div>
+            <div className="text-xs font-bold text-slate-500 mt-1">إشعار مفعّل</div>
           </div>
         </div>
       </div>
@@ -320,13 +320,13 @@ export default function PermissionsMatrix({
                   key={g.title}
                   type="button"
                   onClick={() => setActiveGroup(g.title)}
-                  className={`shrink-0 lg:w-full text-right px-3 py-2 rounded-xl border text-[11px] font-black flex items-center justify-between gap-2 transition-colors ${active
+                  className={`shrink-0 lg:w-full text-right px-3 py-2 rounded-xl border text-sm font-black flex items-center justify-between gap-2 transition-colors ${active
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow'
                     : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-300'
                     }`}
                 >
                   <span className="truncate max-w-[180px] lg:max-w-none">{g.title}</span>
-                  <span className={`shrink-0 px-1.5 py-0.5 rounded-md text-[10px] ${active ? 'bg-white/20' : st.granted ? 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'}`}>
+                  <span className={`shrink-0 px-1.5 py-0.5 rounded-md text-xs ${active ? 'bg-white/20' : st.granted ? 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'}`}>
                     {st.granted}/{st.total}
                   </span>
                 </button>
@@ -336,13 +336,13 @@ export default function PermissionsMatrix({
               <button
                 type="button"
                 onClick={() => setActiveGroup(EXTRA_ID)}
-                className={`shrink-0 lg:w-full text-right px-3 py-2 rounded-xl border text-[11px] font-black flex items-center justify-between gap-2 ${activeGroup === EXTRA_ID
+                className={`shrink-0 lg:w-full text-right px-3 py-2 rounded-xl border text-sm font-black flex items-center justify-between gap-2 ${activeGroup === EXTRA_ID
                   ? 'bg-rose-600 text-white border-rose-600'
                   : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900'
                   }`}
               >
                 <span className="flex items-center gap-1"><ShieldAlert className="w-3.5 h-3.5" /> صلاحيات قديمة</span>
-                <span className="px-1.5 py-0.5 rounded-md text-[10px] bg-white/30">{extraKeys.length}</span>
+                <span className="px-1.5 py-0.5 rounded-md text-xs bg-white/30">{extraKeys.length}</span>
               </button>
             )}
           </nav>
@@ -352,7 +352,7 @@ export default function PermissionsMatrix({
           {/* إجراءات جماعية للشعبة */}
           {!searching && activeGroup !== EXTRA_ID && currentGroup && (
             <div className="flex flex-wrap items-center gap-1.5 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
-              <span className="text-[11px] font-black text-slate-600 dark:text-slate-300 flex items-center gap-1 ml-1">
+              <span className="text-sm font-black text-slate-600 dark:text-slate-300 flex items-center gap-1 ml-1">
                 <Layers className="w-3.5 h-3.5" /> تطبيق على كل صفحات الشعبة:
               </span>
               {ACTION_PRESETS.map((pr) => (
@@ -361,7 +361,7 @@ export default function PermissionsMatrix({
                   type="button"
                   title={pr.hint}
                   onClick={() => applyPresetTo(currentKeys, pr.id, pr.id === 'viewer' ? false : pr.id === 'none' ? undefined : true)}
-                  className={`px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[10.5px] font-black hover:shadow ${PRESET_STYLE[pr.id]}`}
+                  className={`px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-black hover:shadow ${PRESET_STYLE[pr.id]}`}
                 >
                   {pr.label}
                 </button>
@@ -370,14 +370,14 @@ export default function PermissionsMatrix({
               <button
                 type="button"
                 onClick={() => currentKeys.filter(granted).forEach((k) => onSetNotification(k, true))}
-                className="px-2 py-1 rounded-lg border border-amber-300 text-amber-600 bg-amber-50 dark:bg-amber-950/30 text-[10.5px] font-black flex items-center gap-1"
+                className="px-2 py-1 rounded-lg border border-amber-300 text-amber-600 bg-amber-50 dark:bg-amber-950/30 text-sm font-black flex items-center gap-1"
               >
                 <Bell className="w-3 h-3" /> تفعيل الإشعارات
               </button>
               <button
                 type="button"
                 onClick={() => currentKeys.forEach((k) => onSetNotification(k, false))}
-                className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 bg-white dark:bg-slate-950 text-[10.5px] font-black flex items-center gap-1"
+                className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 bg-white dark:bg-slate-950 text-sm font-black flex items-center gap-1"
               >
                 <BellOff className="w-3 h-3" /> إيقافها
               </button>
@@ -386,7 +386,7 @@ export default function PermissionsMatrix({
 
           {visibleSections.map((sec) => (
             <div key={sec.title} className="space-y-1.5">
-              {searching && <div className="text-[11px] font-black text-indigo-600 dark:text-indigo-400 pt-2">{sec.title}</div>}
+              {searching && <div className="text-sm font-black text-indigo-600 dark:text-indigo-400 pt-2">{sec.title}</div>}
               {sec.items.map((p) => renderRow(p))}
             </div>
           ))}
@@ -394,13 +394,13 @@ export default function PermissionsMatrix({
           {!searching && activeGroup === EXTRA_ID && (
             <div className="space-y-1.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900">
-                <p className="text-[11px] text-rose-700 dark:text-rose-300 font-bold leading-5">
+                <p className="text-sm text-rose-700 dark:text-rose-300 font-bold leading-5">
                   صلاحيات مسجلة على الحساب من نسخ سابقة ولا تظهر ضمن الشعب. أبقِ ما يحتاجه الموظف واسحب الباقي.
                 </p>
                 <button
                   type="button"
                   onClick={() => extraKeys.forEach((k) => onSetActions(k, emptyActions()))}
-                  className="shrink-0 px-3 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-black flex items-center gap-1"
+                  className="shrink-0 px-3 py-1.5 rounded-lg bg-rose-600 text-white text-sm font-black flex items-center gap-1"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> سحبها كلها
                 </button>

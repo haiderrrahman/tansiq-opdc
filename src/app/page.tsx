@@ -87,7 +87,7 @@ const DashboardCard = React.memo(function DashboardCard({
       <div className="flex flex-col items-center text-center w-full">
         {/* حاوية الأيقونة مع منع الانكماش */}
         <div
-          className={`shrink-0 w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl border flex items-center justify-center mb-2 sm:mb-3 shadow-sm transition-transform duration-150 group-hover:scale-105 ${item.iconColor} bg-slate-50 border-slate-100 dark:bg-[#0c1424] dark:border-slate-700/80 [&>svg]:w-6 [&>svg]:h-6 sm:[&>svg]:w-8 sm:[&>svg]:h-8`}
+          className={`shrink-0 w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl border flex items-center justify-center mb-2 sm:mb-3 shadow-sm transition-transform duration-150 group-hover:scale-105 ${item.iconColor} bg-slate-50 border-slate-100 dark:bg-[#0d2318] dark:border-slate-700/80 [&>svg]:w-6 [&>svg]:h-6 sm:[&>svg]:w-8 sm:[&>svg]:h-8`}
         >
           {item.icon}
         </div>
@@ -787,7 +787,7 @@ export default function Home() {
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-[#060f0b]">
         <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
       </div>
     );

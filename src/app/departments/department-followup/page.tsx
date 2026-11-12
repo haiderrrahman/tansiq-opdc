@@ -128,7 +128,7 @@ function DepartmentFollowupContent() {
   );
 
   if (loading) return (
-    <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
+    <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#060f0b]">
       <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
     </div>
   );
@@ -597,13 +597,13 @@ function DepartmentFollowupContent() {
                     <h2 className="text-2xl font-black text-slate-800 dark:text-white">وحدة الإبراق</h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-sky-500/30 p-5">
+                    <div className="bg-white/60 dark:bg-[#0a1c13]/60 rounded-2xl border border-sky-500/30 p-5">
                         <h4 className="font-black text-sky-500 mb-4 flex items-center gap-2"><Mail className="w-5 h-5"/> استقبال البريد الخارجي الوارد</h4>
                         <button onClick={() => router.push('/departments/department-followup?tab=incoming_mail')} className="mt-4 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
                             <Mail className="w-4 h-4"/> عرض الوارد
                         </button>
                     </div>
-                    <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-cyan-500/30 p-5">
+                    <div className="bg-white/60 dark:bg-[#0a1c13]/60 rounded-2xl border border-cyan-500/30 p-5">
                         <h4 className="font-black text-cyan-500 mb-4 flex items-center gap-2"><Send className="w-5 h-5"/> إرسال البريد الخارجي الصادر</h4>
                         <button onClick={() => router.push('/departments/department-followup?tab=outgoing_mail')} className="mt-4 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
                             <Send className="w-4 h-4"/> عرض الصادر
@@ -625,7 +625,7 @@ function DirectorCard(props: any) {
 export default function DepartmentFollowupPage() {
   return (
     <Suspense fallback={
-      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
+      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#060f0b]">
         <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
       </div>
     }>

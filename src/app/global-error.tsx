@@ -18,7 +18,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
 
   return (
     <html lang="ar" dir="rtl">
-      <body className="min-h-screen bg-slate-50 dark:bg-[#050810] text-slate-800 dark:text-white flex items-center justify-center p-6">
+      <body className="min-h-screen bg-slate-50 dark:bg-[#060f0b] text-slate-800 dark:text-white flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-3xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 text-center shadow-2xl">
           <h1 className="text-2xl font-black mb-3 text-slate-900 dark:text-white">حدث خلل في تحميل الصفحة</h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 leading-7 mb-5">

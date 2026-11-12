@@ -767,7 +767,7 @@ export default function DivisionMorningStatusSection({
             th {
               background-color: #f1f5f9 !important;
               font-weight: 900;
-              color: #0f172a !important;
+              color: #12201a !important;
             }
             .stat-badge {
               border: 1px solid #cbd5e1;
@@ -871,7 +871,7 @@ export default function DivisionMorningStatusSection({
         {/* الترويسة الرئيسية وخيارات التاريخ */}
         <div className={`p-6 sm:p-7 rounded-[2rem] border transition-all ${
           isDark 
-            ? 'bg-gradient-to-br from-[#0c1424] via-[#090e1a] to-[#060a12] border-cyan-500/20 shadow-2xl shadow-cyan-950/20' 
+            ? 'bg-gradient-to-br from-[#0d2318] via-[#0a1912] to-[#07110c] border-cyan-500/20 shadow-2xl shadow-cyan-950/20' 
             : 'bg-white border-slate-200 shadow-md shadow-slate-200/50'
         }`}>
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">

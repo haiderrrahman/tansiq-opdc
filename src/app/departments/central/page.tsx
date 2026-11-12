@@ -382,7 +382,7 @@ function CentralContent() {
         </div>}
         
         {!unauthorizedTab && activeTab === 'morning_status' && (
-          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
             <DivisionMorningStatusSection 
               departmentId="central" 
               departmentName="شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد" 
@@ -393,7 +393,7 @@ function CentralContent() {
 
         {/* موقف اللجان التحقيقية والدائمية للشعبة بتصميم وحدة اللجان الموحد */}
         {!unauthorizedTab && activeTab === 'committees' && (
-          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
             <CommitteesTab 
               dbUser={effectiveUser} 
               user={user} 
@@ -406,28 +406,28 @@ function CentralContent() {
 
         {/* بريد موظفي الشعبة المحال */}
         {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="المتابعة المركزية" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_evaluations' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="المتابعة المركزية" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_activity_log' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="المتابعة المركزية" isDirectorView={false} />
             </div>
         )}
 
         {/* اقتراحات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'suggestions' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد" onBack={() => router.push('/departments/central?tab=home')} />
             </div>
         )}
@@ -450,7 +450,7 @@ function CentralContent() {
         {activeTab === 'factories' && canViewTab('central_factories') && <Panel theme={theme}><FactoriesDepts dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="central_factories" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('central_stationery') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <BroadcastsComponent departmentName="المتابعة المركزية" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
@@ -465,7 +465,7 @@ function CentralContent() {
         )}
 
         {!unauthorizedTab && activeTab === 'inquiries' && (canViewTab('central_inquiries') || canViewTab('admin_inquiries')) && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <InquiriesModule displayFullName={displayFullName} resolveUserName={resolveUserName} />
             </div>
         )}
@@ -505,7 +505,7 @@ function CentralContent() {
         )}
 
         {!unauthorizedTab && ['u_tech_hq', 'u_tech_baghdad', 'u_heavy_trans'].includes(activeTab) && canViewTab(activeTab) && (
-            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6">
+            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50 space-y-6">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-3">
                         <div className="h-12 w-12 rounded-2xl bg-cyan-500/20 border border-cyan-500/50 flex items-center justify-center">

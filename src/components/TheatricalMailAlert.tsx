@@ -314,7 +314,7 @@ export default function TheatricalMailAlert() {
 
     return (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-300">
-            <div className="relative w-full max-w-2xl bg-gradient-to-b from-slate-900 via-slate-900 to-[#080d1a] border-2 border-cyan-500/60 rounded-[2.5rem] shadow-[0_0_50px_rgba(6,182,212,0.35)] overflow-hidden p-6 sm:p-8 animate-in zoom-in-95 duration-300 max-h-[92vh] flex flex-col">
+            <div className="relative w-full max-w-2xl bg-gradient-to-b from-slate-900 via-slate-900 to-[#091911] border-2 border-cyan-500/60 rounded-[2.5rem] shadow-[0_0_50px_rgba(6,182,212,0.35)] overflow-hidden p-6 sm:p-8 animate-in zoom-in-95 duration-300 max-h-[92vh] flex flex-col">
                 {/* خلفية جمالية مشعة */}
                 <div className="absolute top-0 right-0 -mr-20 -mt-20 w-60 h-60 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
                 <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-60 h-60 bg-amber-500/15 rounded-full blur-3xl pointer-events-none"></div>

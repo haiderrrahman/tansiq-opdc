@@ -34,7 +34,7 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
   };
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-50 dark:bg-[#050810] text-slate-800 dark:text-white flex items-center justify-center p-6">
+    <div dir="rtl" className="min-h-screen bg-slate-50 dark:bg-[#060f0b] text-slate-800 dark:text-white flex items-center justify-center p-6">
       <div className="max-w-lg w-full rounded-3xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 p-6 text-center shadow-2xl">
         <h1 className="text-2xl font-black mb-3">تعذر تحميل الصفحة</h1>
         <p className="text-sm text-slate-500 dark:text-slate-300 leading-7 mb-4">

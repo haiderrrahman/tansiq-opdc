@@ -1881,7 +1881,7 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 2px solid #1e293b;
+      border-bottom: 2px solid #1f2c25;
       padding-bottom: 12px;
       margin-bottom: 20px;
     }
@@ -1961,7 +1961,7 @@ export function printFinancialAuditReport(committees: CommitteeItem[], options?:
       margin-bottom: 14px;
       font-size: 11pt;
     }
-    .kpi-badge strong { color: #0f172a; }
+    .kpi-badge strong { color: #12201a; }
     
     table.audit-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10.5px; }
     table.audit-table th, table.audit-table td { border: 1.2px solid #000 !important; padding: 5px 4px; vertical-align: middle; }
@@ -2262,7 +2262,7 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 2px solid #1e293b;
+      border-bottom: 2px solid #1f2c25;
       padding-bottom: 12px;
       margin-bottom: 16px;
     }
@@ -2342,7 +2342,7 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
       margin-bottom: 12px;
       font-size: 10.5px;
     }
-    .kpi-badge strong { color: #0f172a; }
+    .kpi-badge strong { color: #12201a; }
 
     table.comprehensive-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9px; }
     table.comprehensive-table th, table.comprehensive-table td { border: 1px solid #000 !important; padding: 3.5px 3px; vertical-align: middle; }
@@ -2614,9 +2614,9 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
       -webkit-print-color-adjust: exact !important; 
       print-color-adjust: exact !important; 
     }
-    html, body { width: 100%; direction: rtl; background: #fff; color: #0f172a; font-size: 11px; line-height: 1.35; }
+    html, body { width: 100%; direction: rtl; background: #fff; color: #12201a; font-size: 11px; line-height: 1.35; }
 
-    .report-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; }
+    .report-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #12201a; padding-bottom: 8px; margin-bottom: 12px; }
     .header-col-right { text-align: right; width: 30%; }
     .header-col-center { text-align: center; width: 40%; }
     .header-col-left { text-align: left; width: 30%; font-size: 11px; font-weight: bold; }
@@ -2627,13 +2627,13 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
 
     .kpi-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; margin-bottom: 12px; }
     .kpi-card { border-radius: 8px; padding: 8px 6px; color: #fff; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-    .kpi-card.c-all { background: linear-gradient(135deg, #2563eb, #1d4ed8) !important; }
+    .kpi-card.c-all { background: linear-gradient(135deg, #0f766e, #0f766e) !important; }
     .kpi-card.c-perm { background: linear-gradient(135deg, #0d9488, #047857) !important; }
     .kpi-card.c-inv { background: linear-gradient(135deg, #0284c7, #0369a1) !important; }
-    .kpi-card.c-integ { background: linear-gradient(135deg, #7c3aed, #5b21b6) !important; }
+    .kpi-card.c-integ { background: linear-gradient(135deg, #156c4a, #5b21b6) !important; }
     .kpi-card.c-comp { background: linear-gradient(135deg, #059669, #15803d) !important; }
-    .kpi-card.c-uncomp { background: linear-gradient(135deg, #d97706, #b45309) !important; }
-    .kpi-card.c-pend { background: linear-gradient(135deg, #4f46e5, #4338ca) !important; }
+    .kpi-card.c-uncomp { background: linear-gradient(135deg, #a77613, #b45309) !important; }
+    .kpi-card.c-pend { background: linear-gradient(135deg, #156c4a, #10573d) !important; }
     .kpi-card.c-canc { background: linear-gradient(135deg, #475569, #334155) !important; }
     .kpi-label { font-size: 10.5px; font-weight: 900; display: block; opacity: 0.95; }
     .kpi-val { font-size: 20px; font-weight: 900; margin: 1px 0; }
@@ -2654,10 +2654,10 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
     .entities-table th { background: #f8fafc; padding: 4px 6px; font-weight: 900; text-align: center; border: 1px solid #cbd5e1; }
     .entities-table td { padding: 4px 6px; border: 1px solid #cbd5e1; vertical-align: middle; }
     .entity-bar-mini { height: 7px; border-radius: 4px; display: flex; overflow: hidden; background: #e2e8f0; }
-    .entity-bar-prog { background: #f59e0b; height: 100%; }
+    .entity-bar-prog { background: #c9951a; height: 100%; }
     .entity-bar-comp { background: #10b981; height: 100%; }
 
-    .footer-stamp { margin-top: 14px; display: flex; justify-content: space-between; font-size: 10.5px; font-weight: bold; border-top: 1.5px solid #0f172a; padding-top: 8px; page-break-inside: avoid; }
+    .footer-stamp { margin-top: 14px; display: flex; justify-content: space-between; font-size: 10.5px; font-weight: bold; border-top: 1.5px solid #12201a; padding-top: 8px; page-break-inside: avoid; }
   </style>
 </head>
 <body>
@@ -2749,9 +2749,9 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
           <div class="status-bar-item">
             <span class="status-bar-meta">مستمر (قيد التحقيق)</span>
             <div class="status-bar-track">
-              <div class="status-bar-fill" style="width: ${uncompletedPct}%; background: #f59e0b;"></div>
+              <div class="status-bar-fill" style="width: ${uncompletedPct}%; background: #c9951a;"></div>
             </div>
-            <span class="status-bar-count" style="color: #d97706;">${uncompleted} (${uncompletedPct}%)</span>
+            <span class="status-bar-count" style="color: #a77613;">${uncompleted} (${uncompletedPct}%)</span>
           </div>
 
           <div class="status-bar-item">
@@ -2765,9 +2765,9 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
           <div class="status-bar-item">
             <span class="status-bar-meta">قيد المصادقة</span>
             <div class="status-bar-track">
-              <div class="status-bar-fill" style="width: ${pendingPct}%; background: #6366f1;"></div>
+              <div class="status-bar-fill" style="width: ${pendingPct}%; background: #23855c;"></div>
             </div>
-            <span class="status-bar-count" style="color: #4f46e5;">${pendingApproval} (${pendingPct}%)</span>
+            <span class="status-bar-count" style="color: #156c4a;">${pendingApproval} (${pendingPct}%)</span>
           </div>
 
           <div class="status-bar-item">
@@ -2808,7 +2808,7 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
                       <div class="entity-bar-comp" style="width: ${compPct}%;"></div>
                     </div>
                   </td>
-                  <td class="text-center font-bold" style="color: #d97706;">${data.inProgress}</td>
+                  <td class="text-center font-bold" style="color: #a77613;">${data.inProgress}</td>
                   <td class="text-center font-bold" style="color: #059669;">${data.completed}</td>
                 </tr>
               `;
@@ -2937,7 +2937,7 @@ export function printSynchronizedPdfReport(
     ? `
       <div style="background: #f8fafc; border: 1.5px solid #0284c7; border-radius: 8px; padding: 10px 16px; margin-bottom: 14px;">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-bottom: 6px;">
-          <h3 style="font-size: 13pt; font-weight: 900; color: #0f172a;">${printEscape(options.permanentData.title)}</h3>
+          <h3 style="font-size: 13pt; font-weight: 900; color: #12201a;">${printEscape(options.permanentData.title)}</h3>
           <span style="background: #e0f2fe; color: #0369a1; padding: 2px 10px; border-radius: 9999px; font-weight: bold; font-size: 10pt;">لجنة تحقيقية دائمية</span>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 16px; font-size: 10.5pt; color: #334155;">
@@ -2972,7 +2972,7 @@ export function printSynchronizedPdfReport(
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 2px solid #0f172a;
+      border-bottom: 2px solid #12201a;
       padding-bottom: 10px;
       margin-bottom: 14px;
     }

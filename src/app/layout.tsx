@@ -16,8 +16,8 @@ export const viewport: Viewport = {
   userScalable: true,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#0f766e" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f172a" },
+    { media: "(prefers-color-scheme: light)", color: "#156c4a" },
+    { media: "(prefers-color-scheme: dark)", color: "#12201a" },
   ],
 };
 
@@ -55,18 +55,15 @@ export default function RootLayout({
     <html lang="ar" dir="rtl" className={ibmPlexArabic.variable}>
       <head>
         <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="preload" href="/fonts/plex-arabic-arabic-400.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/plex-arabic-arabic-700.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
         <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
-        <link rel="dns-prefetch" href="https://fonts.gstatic.com" />
-        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Cairo:wght@400;500;600;700;800&family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="قسم التنسيق والمتابعة" />
         <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="theme-color" content="#0f766e" />
+        <meta name="theme-color" content="#156c4a" />
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -76,6 +73,9 @@ export default function RootLayout({
                 } else {
                   document.documentElement.classList.remove('dark');
                 }
+                var sc = parseFloat(localStorage.getItem('opdc_text_scale') || '1');
+                if (sc >= 0.9 && sc <= 1.5) document.documentElement.style.setProperty('--ui-scale', String(sc));
+                if (localStorage.getItem('opdc_high_contrast') === '1') document.documentElement.classList.add('high-contrast');
                 var syncViewportState = function() {
                   var w = window.innerWidth;
                   var h = window.innerHeight;
@@ -95,7 +95,7 @@ export default function RootLayout({
         />
       </head>
 
-      <body className="antialiased bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+      <body className="antialiased bg-[var(--bg-app)] text-slate-900 dark:text-white">
         <UIProvider>
           <AuthProvider>
             <ClientRuntimeGuard />

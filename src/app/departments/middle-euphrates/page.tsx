@@ -289,7 +289,7 @@ function MiddleEuphratesContent() {
         </div>}
 
         {!unauthorizedTab && activeTab === 'morning_status' && (
-          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
             <DivisionMorningStatusSection 
               departmentId="middle_euphrates" 
               departmentName="شعبة متابعة فروع الفرات الأوسط" 
@@ -300,7 +300,7 @@ function MiddleEuphratesContent() {
 
         {/* موقف اللجان التحقيقية والدائمية للشعبة بتصميم وحدة اللجان الموحد */}
         {!unauthorizedTab && activeTab === 'committees' && (
-          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
             <CommitteesTab 
               dbUser={effectiveUser} 
               user={user} 
@@ -313,28 +313,28 @@ function MiddleEuphratesContent() {
 
         {/* بريد موظفي الشعبة المحال */}
         {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="شعبة متابعة الفرات الاوسط" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_evaluations' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="شعبة متابعة الفرات الاوسط" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_activity_log' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="شعبة متابعة الفرات الاوسط" isDirectorView={false} />
             </div>
         )}
 
         {/* اقتراحات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'suggestions' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة متابعة فروع الفرات الأوسط" onBack={() => router.push('/departments/middle-euphrates?tab=home')} />
             </div>
         )}
@@ -358,7 +358,7 @@ function MiddleEuphratesContent() {
         {activeTab === 'stations' && canViewTab('middle_euphrates_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="middle_euphrates_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('middle_euphrates_stationery') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <BroadcastsComponent departmentName="شعبة متابعة الفرات الاوسط" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
@@ -389,7 +389,7 @@ function MiddleEuphratesContent() {
         )}
 
         {!unauthorizedTab && activeTab === 'u_depots_middle' && canViewTab('u_depots_middle') && (
-            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6">
+            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50 space-y-6">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-3">
                         <div className="h-12 w-12 rounded-2xl bg-teal-500/20 border border-teal-500/50 flex items-center justify-center">

@@ -23,12 +23,12 @@ Input.displayName = 'Input';
 
 export const Modal = ({ title, onClose, children }: any) => (
   <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
-    <div className="bg-slate-50 dark:bg-[#0f172a] rounded-[2rem] shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-800 animate-in zoom-in-95 duration-200">
+    <div className="bg-slate-50 dark:bg-[#12201a] rounded-[2rem] shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-800 animate-in zoom-in-95 duration-200">
       <div className="px-6 py-4 border-b border-slate-800 flex justify-between items-center">
         <h3 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-l from-cyan-400 to-blue-400">{title}</h3>
         <button onClick={onClose} className="p-2 hover:bg-slate-50 dark:bg-slate-800 rounded-xl transition-colors text-slate-500 dark:text-slate-400 hover:text-rose-500"><X className="h-5 w-5" /></button>
       </div>
-      <div className="p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-50 dark:bg-[#0f172a] text-slate-800 dark:text-white">{children}</div>
+      <div className="p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-50 dark:bg-[#12201a] text-slate-800 dark:text-white">{children}</div>
     </div>
   </div>
 );

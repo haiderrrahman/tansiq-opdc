@@ -375,7 +375,7 @@ function LogisticsContent() {
         {activeTab === 'home' && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
            <div className="flex items-center gap-4">
-              <div className={`h-14 w-14 rounded-2xl flex items-center justify-center shadow-xl border ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a0f1c]/80 border-slate-600/60' : 'bg-white border-slate-200'}`}>
+              <div className={`h-14 w-14 rounded-2xl flex items-center justify-center shadow-xl border ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a1c13]/80 border-slate-600/60' : 'bg-white border-slate-200'}`}>
                   <Layers className={`w-7 h-7 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-600'}`} />
               </div>
               <div>
@@ -471,7 +471,7 @@ function LogisticsContent() {
         
         {/* الموقف الصباحي للشعبة */}
         {!unauthorizedTab && activeTab === 'morning_status' && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionMorningStatusSection 
                     departmentId="logistics" 
                     departmentName="شعبة المتابعة اللوجستية" 
@@ -482,28 +482,28 @@ function LogisticsContent() {
 
         {/* بريد موظفي الشعبة المحال (قاعدة إشراف مسؤول الشعبة) */}
         {!unauthorizedTab && activeTab === 'staff_mail' && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="شعبة المتابعة اللوجستية" />
             </div>
         )}
 
         {/* استمارة تقييم موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_evaluations' && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="شعبة المتابعة اللوجستية" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_activity_log' && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="شعبة المتابعة اللوجستية" isDirectorView={false} />
             </div>
         )}
 
         {/* اقتراحات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'suggestions' && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة المتابعة اللوجستية" onBack={() => router.push('?tab=home')} />
             </div>
         )}
@@ -628,15 +628,15 @@ function LogisticsContent() {
            </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'committees' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><CommitteesTab dbUser={effectiveUser} user={user} DEPARTMENTS={DEPARTMENTS} /></div>}
-        {!unauthorizedTab && activeTab === 'generators' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><GeneratorsTab dbUser={effectiveUser} user={user} /></div>}
-        {!unauthorizedTab && activeTab === 'electronic_systems' && <div className="rounded-3xl p-3 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ElectronicSystemsTab dbUser={effectiveUser} user={user} theme={theme} /></div>}
-        {!unauthorizedTab && activeTab === 'minister' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={effectiveUser} DEPARTMENTS={DEPARTMENTS} type="minister" /></div>}
-        {!unauthorizedTab && activeTab === 'deputy' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ReportsTab dbUser={effectiveUser} DEPARTMENTS={DEPARTMENTS} type="deputy" /></div>}
-        {!unauthorizedTab && activeTab === 'archive' && <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50"><ArchivesTab dbUser={effectiveUser} theme={theme} /></div>}
+        {!unauthorizedTab && activeTab === 'committees' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><CommitteesTab dbUser={effectiveUser} user={user} DEPARTMENTS={DEPARTMENTS} /></div>}
+        {!unauthorizedTab && activeTab === 'generators' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><GeneratorsTab dbUser={effectiveUser} user={user} /></div>}
+        {!unauthorizedTab && activeTab === 'electronic_systems' && <div className="rounded-3xl p-3 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><ElectronicSystemsTab dbUser={effectiveUser} user={user} theme={theme} /></div>}
+        {!unauthorizedTab && activeTab === 'minister' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><ReportsTab dbUser={effectiveUser} DEPARTMENTS={DEPARTMENTS} type="minister" /></div>}
+        {!unauthorizedTab && activeTab === 'deputy' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><ReportsTab dbUser={effectiveUser} DEPARTMENTS={DEPARTMENTS} type="deputy" /></div>}
+        {!unauthorizedTab && activeTab === 'archive' && <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><ArchivesTab dbUser={effectiveUser} theme={theme} /></div>}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('logistics_stationery') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <BroadcastsComponent departmentName="شعبة المتابعة اللوجستية" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
@@ -651,7 +651,7 @@ function HomeCard(props: any) {
 
 export default function LogisticsPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-50 dark:bg-[#0f172a] w-full flex items-center justify-center"><div className="animate-spin rounded-full border-4 border-cyan-500 border-t-transparent w-8 h-8 sm:w-12 sm:h-12"></div></div>}>
+    <Suspense fallback={<div className="min-h-screen bg-slate-50 dark:bg-[#12201a] w-full flex items-center justify-center"><div className="animate-spin rounded-full border-4 border-cyan-500 border-t-transparent w-8 h-8 sm:w-12 sm:h-12"></div></div>}>
       <LogisticsContent />
     </Suspense>
   );

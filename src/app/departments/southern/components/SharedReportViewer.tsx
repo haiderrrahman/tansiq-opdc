@@ -205,8 +205,8 @@ const openPdfPrintWindow = (options: { title: string; meta: string; fields: Repo
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"/><title>${printEscape(options.title)}</title><style>
     @page{size:landscape;margin:5mm 4mm}
     *{box-sizing:border-box;margin:0;padding:0}
-    html,body{width:100%;direction:rtl;font-family:Arial,Tahoma,sans-serif;color:#111827;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .title{background:#1e3a8a;color:#fff;text-align:center;font-weight:900;font-size:13px;line-height:1.6;padding:6px 4px;border:1px solid #111}
+    html,body{width:100%;direction:rtl;font-family:Arial,Tahoma,sans-serif;color:#11271c;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .title{background:#0c3a2a;color:#fff;text-align:center;font-weight:900;font-size:13px;line-height:1.6;padding:6px 4px;border:1px solid #111}
     .meta{background:#dbeafe;color:#111;text-align:center;font-weight:900;font-size:10px;padding:5px 4px;border:1px solid #111;border-top:0;margin-bottom:4px}
     table{width:100%;border-collapse:collapse;table-layout:fixed;direction:rtl}
     th,td{border:1px solid #111;text-align:center;vertical-align:middle;padding:2px 1px;font-size:${fontSize}px;font-weight:800;line-height:1.3;white-space:normal;word-break:break-all;overflow-wrap:anywhere}
@@ -3989,7 +3989,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
               {showForm && (
                 <div className="fixed inset-0 z-[250] bg-black/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6" dir="rtl">
-                  <div className="w-full max-w-5xl max-h-[94vh] flex flex-col bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-700 rounded-3xl sm:rounded-[2rem] shadow-2xl overflow-hidden transition-all">
+                  <div className="w-full max-w-5xl max-h-[94vh] flex flex-col bg-white dark:bg-[#0c1f16] border border-slate-200 dark:border-slate-700 rounded-3xl sm:rounded-[2rem] shadow-2xl overflow-hidden transition-all">
 
                     {/* 1. ترويسة نافذة الإدخال اليدوي */}
                     <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 flex flex-wrap items-center justify-between gap-3 shrink-0">

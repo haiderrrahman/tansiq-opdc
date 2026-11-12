@@ -23,7 +23,7 @@ export default function BranchAdminArchiveHub({
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Header and Sub-tabs */}
-      <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl p-4 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-700/80 shadow-lg">
+      <div className="bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-xl p-4 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-700/80 shadow-lg">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-700/60">
           <div className="flex items-center gap-3">
             <div className="h-12 w-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
@@ -82,20 +82,20 @@ export default function BranchAdminArchiveHub({
 
       {/* Tab Contents */}
       {subTab === 'incoming' && (
-        <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+        <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
           <BranchMailSystem departmentName={departmentName} mode="incoming" theme={theme} allowAddIncoming={true} />
         </div>
       )}
 
       {subTab === 'outgoing' && (
-        <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+        <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
           <BranchMailSystem departmentName={departmentName} mode="outgoing" theme={theme} allowAddIncoming={true} />
         </div>
       )}
 
       {subTab === 'archive' && (
         <div className="space-y-4">
-          <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+          <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl">
               <div className="flex items-center gap-3">
                 <Archive className="w-5 h-5 text-emerald-400 flex-shrink-0" />

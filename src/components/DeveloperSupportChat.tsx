@@ -2460,7 +2460,7 @@ export default function DeveloperSupportChat({
 
       {/* الشعار الترحيبي والتوجيهي: يظهر فقط عند تسجيل الدخول وللموظفين فقط لمرة واحدة */}
       {showWelcomeBanner && !isOpen && !embedded && !isProgrammer && (
-        <div className="fixed bottom-24 left-5 z-[85] max-w-sm sm:max-w-md bg-gradient-to-tr from-slate-950 via-[#111b21] to-[#0b141a] border-2 border-emerald-500/50 rounded-3xl p-4 shadow-[0_20px_50px_rgba(16,185,129,0.35)] animate-in slide-in-from-bottom-5 fade-in duration-500 text-slate-100 no-print" dir="rtl">
+        <div className="fixed bottom-24 left-5 z-[85] max-w-sm sm:max-w-md bg-gradient-to-tr from-slate-950 via-[#112119] to-[#0b1a12] border-2 border-emerald-500/50 rounded-3xl p-4 shadow-[0_20px_50px_rgba(16,185,129,0.35)] animate-in slide-in-from-bottom-5 fade-in duration-500 text-slate-100 no-print" dir="rtl">
           <div className="flex items-start gap-3">
             <div className="relative flex-shrink-0">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/30">
@@ -2572,24 +2572,24 @@ export default function DeveloperSupportChat({
         <div 
           className={
             embedded 
-              ? 'w-full h-full min-h-[640px] bg-[#0b141a] rounded-3xl border border-slate-800 shadow-2xl flex flex-col overflow-hidden text-slate-100'
+              ? 'w-full h-full min-h-[640px] bg-[#0b1a12] rounded-3xl border border-slate-800 shadow-2xl flex flex-col overflow-hidden text-slate-100'
               : `fixed z-[90] transition-all duration-300 no-print print:hidden text-slate-100 ${
                   isMinimized 
-                    ? 'bottom-20 landscape:bottom-4 lg:bottom-5 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-5 w-[calc(100dvw-1.5rem)] sm:w-80 h-14 bg-[#111b21] border border-emerald-500/40 rounded-2xl shadow-2xl overflow-hidden' 
-                    : 'inset-0 sm:inset-auto sm:bottom-6 sm:left-6 max-lg:landscape:inset-0 w-full sm:w-[600px] md:w-[780px] lg:w-[940px] max-lg:landscape:w-full h-[100dvh] sm:h-[700px] max-lg:landscape:h-[100dvh] max-h-[100dvh] sm:max-h-[90dvh] max-lg:landscape:max-h-[100dvh] bg-[#0b141a] sm:rounded-3xl max-lg:landscape:rounded-none border border-slate-800 sm:shadow-[0_25px_60px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden'
+                    ? 'bottom-20 landscape:bottom-4 lg:bottom-5 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-5 w-[calc(100dvw-1.5rem)] sm:w-80 h-14 bg-[#112119] border border-emerald-500/40 rounded-2xl shadow-2xl overflow-hidden' 
+                    : 'inset-0 sm:inset-auto sm:bottom-6 sm:left-6 max-lg:landscape:inset-0 w-full sm:w-[600px] md:w-[780px] lg:w-[940px] max-lg:landscape:w-full h-[100dvh] sm:h-[700px] max-lg:landscape:h-[100dvh] max-h-[100dvh] sm:max-h-[90dvh] max-lg:landscape:max-h-[100dvh] bg-[#0b1a12] sm:rounded-3xl max-lg:landscape:rounded-none border border-slate-800 sm:shadow-[0_25px_60px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden'
                 }`
           }
           dir="rtl"
         >
           {/* شريط العنوان العلوي بنمط الواتساب */}
-          <div className="flex items-center justify-between px-3 sm:px-4 pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-2.5 sm:py-3 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] bg-[#111b21] border-b border-slate-800 flex-shrink-0">
+          <div className="flex items-center justify-between px-3 sm:px-4 pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-2.5 sm:py-3 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] bg-[#112119] border-b border-slate-800 flex-shrink-0">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
               {/* صورة الحساب / الأفاتار */}
               <div className="relative flex-shrink-0">
                 <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-tr from-[#00a884] to-[#128c7e] flex items-center justify-center text-white shadow-md font-black text-xs sm:text-sm">
                   {isProgrammer ? 'ح.ر' : (profile?.name ? profile.name.slice(0, 2) : 'ح.ر')}
                 </div>
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-500 border-2 border-[#111b21]" title="متصل الآن" />
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-500 border-2 border-[#112119]" title="متصل الآن" />
               </div>
 
               <div className="min-w-0">
@@ -2654,11 +2654,11 @@ export default function DeveloperSupportChat({
             <div className="flex-1 flex overflow-hidden">
               {/* شريط جانبي لحيدر رحمن لاختيار الموظف والرد عليه (يظهر فقط لحيدر رحمن) */}
               {isProgrammer && (
-                <div className={`w-full md:w-80 border-l border-slate-800 bg-[#111b21] flex flex-col flex-shrink-0 ${
+                <div className={`w-full md:w-80 border-l border-slate-800 bg-[#112119] flex flex-col flex-shrink-0 ${
                   selectedEmployeeId ? 'hidden md:flex' : 'flex'
                 }`}>
                   {/* ترويسة إرشادية */}
-                  <div className="p-3 bg-[#0c1317] border-b border-slate-800 text-xs">
+                  <div className="p-3 bg-[#0c1712] border-b border-slate-800 text-xs">
                     <div className="flex items-center gap-1.5 text-emerald-400 font-black mb-1">
                       <Wrench className="w-3.5 h-3.5" />
                       <span>صندوق محادثات الموظفين الخاصة</span>
@@ -2669,7 +2669,7 @@ export default function DeveloperSupportChat({
                   </div>
 
                   {/* زر بدء محادثة جديدة مع أي موظف من موظفي القسم */}
-                  <div className="p-2.5 bg-[#0c1317] border-b border-slate-800">
+                  <div className="p-2.5 bg-[#0c1712] border-b border-slate-800">
                     <button
                       type="button"
                       onClick={() => setShowNewChatModal(true)}
@@ -2688,7 +2688,7 @@ export default function DeveloperSupportChat({
                         value={searchEmployeeQuery}
                         onChange={(e) => setSearchEmployeeQuery(e.target.value)}
                         placeholder="بحث بالاسم أو الشعبة..."
-                        className="w-full h-8 rounded-xl bg-[#202c33] border border-slate-700/60 text-xs pr-8 pl-2 text-white placeholder-slate-400 outline-none focus:border-emerald-500"
+                        className="w-full h-8 rounded-xl bg-[#20332a] border border-slate-700/60 text-xs pr-8 pl-2 text-white placeholder-slate-400 outline-none focus:border-emerald-500"
                       />
                       <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2.5" />
                     </div>
@@ -2733,8 +2733,8 @@ export default function DeveloperSupportChat({
                           <div
                             key={thread.id}
                             onClick={() => handleSelectThread(thread.id)}
-                            className={`w-full p-3 text-right flex flex-col gap-1 transition-all hover:bg-[#202c33]/70 cursor-pointer group relative ${
-                              isSelected ? 'bg-[#2a3942] border-r-4 border-emerald-500' : ''
+                            className={`w-full p-3 text-right flex flex-col gap-1 transition-all hover:bg-[#20332a]/70 cursor-pointer group relative ${
+                              isSelected ? 'bg-[#2a4236] border-r-4 border-emerald-500' : ''
                             }`}
                           >
                             <div className="flex items-center justify-between">
@@ -2782,8 +2782,8 @@ export default function DeveloperSupportChat({
 
               {/* قسم المحادثة الرئيسي بنمط الواتساب */}
               {isProgrammer && !selectedEmployeeId ? (
-                <div className="hidden md:flex flex-1 flex-col items-center justify-center p-8 bg-[#0b141a] text-center">
-                  <div className="w-20 h-20 rounded-3xl bg-[#111b21] border border-slate-800 flex items-center justify-center text-emerald-400 mb-4 shadow-2xl">
+                <div className="hidden md:flex flex-1 flex-col items-center justify-center p-8 bg-[#0b1a12] text-center">
+                  <div className="w-20 h-20 rounded-3xl bg-[#112119] border border-slate-800 flex items-center justify-center text-emerald-400 mb-4 shadow-2xl">
                     <MessageSquareCode className="w-10 h-10" />
                   </div>
                   <h3 className="text-base font-black text-white mb-2">
@@ -2792,7 +2792,7 @@ export default function DeveloperSupportChat({
                   <p className="text-xs text-slate-400 max-w-sm leading-relaxed mb-4">
                     اختر موظفاً من القائمة الجانبية لعرض محادثته، الإجابة على استفساراته، وتقديم الدعم الفني الفوري.
                   </p>
-                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#182229] border border-slate-800 text-[11px] text-emerald-400 font-bold">
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#182920] border border-slate-800 text-[11px] text-emerald-400 font-bold">
                     <span>💡 المحادثات مشفرة ومباشرة مع الموظفين</span>
                   </div>
                 </div>
@@ -2801,9 +2801,9 @@ export default function DeveloperSupportChat({
                   const activeEmpDetails = resolveEmployeeInfo(currentActiveThread, profile || user);
 
                   return (
-                    <div className="w-full md:flex-1 flex flex-col overflow-hidden bg-[#0b141a] relative">
+                    <div className="w-full md:flex-1 flex flex-col overflow-hidden bg-[#0b1a12] relative">
                       {/* شريط تفاصيل الموظف ومكان عمله والموقف ودليل المساعدة */}
-                      <div className="px-3 sm:px-4 py-2 sm:py-2.5 bg-[#111b21] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs flex-shrink-0 shadow-sm">
+                      <div className="px-3 sm:px-4 py-2 sm:py-2.5 bg-[#112119] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs flex-shrink-0 shadow-sm">
                         {/* بيانات الموظف ومكان العمل وموقعه الوظيفي */}
                         <div className="flex items-center gap-2 sm:gap-3 overflow-hidden min-w-0 flex-1">
                           {/* زر العودة لقائمة الموظفين في الموبايل */}
@@ -2811,7 +2811,7 @@ export default function DeveloperSupportChat({
                             <button
                               type="button"
                               onClick={() => setSelectedEmployeeId(null)}
-                              className="md:hidden p-2 rounded-xl bg-[#202c33] text-emerald-400 hover:bg-[#2a3942] transition flex items-center justify-center flex-shrink-0"
+                              className="md:hidden p-2 rounded-xl bg-[#20332a] text-emerald-400 hover:bg-[#2a4236] transition flex items-center justify-center flex-shrink-0"
                               title="الرجوع لقائمة الموظفين"
                             >
                               <ArrowRight className="w-4 h-4" />
@@ -2859,7 +2859,7 @@ export default function DeveloperSupportChat({
                             className={`flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px] font-black px-2 sm:px-3 py-1.5 rounded-xl border transition-all shadow-sm cursor-pointer ${
                               showGuideChips 
                                 ? 'bg-emerald-500 text-slate-950 border-emerald-400' 
-                                : 'bg-[#182229] text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/15'
+                                : 'bg-[#182920] text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/15'
                             }`}
                             title="استعراض دليل المساعدة التفاعلي بالنظام"
                           >
@@ -2873,7 +2873,7 @@ export default function DeveloperSupportChat({
                               href={currentActiveThread?.activeIssueUrl || attachedPageUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="flex items-center gap-1 text-[10px] sm:text-[11px] font-black text-emerald-400 hover:text-emerald-300 hover:underline bg-[#202c33] px-2 sm:px-2.5 py-1.5 rounded-xl border border-slate-700 shadow-sm"
+                              className="flex items-center gap-1 text-[10px] sm:text-[11px] font-black text-emerald-400 hover:text-emerald-300 hover:underline bg-[#20332a] px-2 sm:px-2.5 py-1.5 rounded-xl border border-slate-700 shadow-sm"
                               title="الانتقال إلى الموقف لتشخيص المشكلة"
                             >
                               <span>الموقف</span>
@@ -2886,7 +2886,7 @@ export default function DeveloperSupportChat({
                               <select
                                 value={currentActiveThread.status || 'open'}
                                 onChange={(e) => handleUpdateStatus(e.target.value)}
-                                className="h-8 text-[10px] sm:text-[11px] font-bold rounded-xl bg-[#202c33] border border-slate-700 text-slate-200 px-1.5 sm:px-2 outline-none focus:border-emerald-500 max-w-[110px] sm:max-w-none"
+                                className="h-8 text-[10px] sm:text-[11px] font-bold rounded-xl bg-[#20332a] border border-slate-700 text-slate-200 px-1.5 sm:px-2 outline-none focus:border-emerald-500 max-w-[110px] sm:max-w-none"
                                 title="تحديث حالة البلاغ"
                               >
                                 <option value="open">جديد</option>
@@ -2910,7 +2910,7 @@ export default function DeveloperSupportChat({
 
                     {/* شريط أزرار مواضيع دليل المساعدة التفاعلي (قابل للطي) */}
                     {showGuideChips && (
-                      <div className="px-4 py-2 bg-[#0c171d] border-b border-emerald-500/25 flex items-center gap-2 overflow-x-auto custom-scrollbar flex-shrink-0 animate-in slide-in-from-top-2">
+                      <div className="px-4 py-2 bg-[#0c1d14] border-b border-emerald-500/25 flex items-center gap-2 overflow-x-auto custom-scrollbar flex-shrink-0 animate-in slide-in-from-top-2">
                         <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap flex items-center gap-1">
                           <Sparkles className="w-3 h-3 text-emerald-400" />
                           اختر موضوع المساعدة:
@@ -2920,7 +2920,7 @@ export default function DeveloperSupportChat({
                             key={topic.id}
                             type="button"
                             onClick={() => handleTriggerGuideTopic(topic.id)}
-                            className="text-[11px] font-bold px-3 py-1 rounded-lg bg-[#182229] hover:bg-emerald-500/20 text-slate-200 hover:text-emerald-300 border border-slate-700 hover:border-emerald-500/40 whitespace-nowrap transition-all shadow-sm flex items-center gap-1 flex-shrink-0 cursor-pointer"
+                            className="text-[11px] font-bold px-3 py-1 rounded-lg bg-[#182920] hover:bg-emerald-500/20 text-slate-200 hover:text-emerald-300 border border-slate-700 hover:border-emerald-500/40 whitespace-nowrap transition-all shadow-sm flex items-center gap-1 flex-shrink-0 cursor-pointer"
                             title={topic.description}
                           >
                             <span>{topic.label}</span>
@@ -2945,7 +2945,7 @@ export default function DeveloperSupportChat({
                 >
                   {/* رسالة ترحيبية وتوضيحية */}
                   <div className="text-center my-2">
-                    <span className="inline-block px-3 py-1 rounded-full bg-[#182229] border border-slate-800 text-[11px] text-slate-400 font-medium shadow-sm">
+                    <span className="inline-block px-3 py-1 rounded-full bg-[#182920] border border-slate-800 text-[11px] text-slate-400 font-medium shadow-sm">
                       {isProgrammer ? '🔒 المحادثة مشفرة وخاصة ومباشرة مع الموظف' : '🔒 المحادثة مشفرة وخاصة ومباشرة مع فريق الدعم الفني'}
                     </span>
                   </div>
@@ -2953,7 +2953,7 @@ export default function DeveloperSupportChat({
                   {/* قائمة الرسائل مع عزل وتصفية قطعية لمنع أي اختلاط بين الموظفين */}
                   {(isProgrammer ? messages.filter(msg => isMessageForThread(msg, currentTargetThreadId, activeEmpDetails.name)) : messages).length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                      <div className="w-16 h-16 rounded-3xl bg-[#111b21] border border-slate-800 flex items-center justify-center text-emerald-400 mb-3 shadow-xl">
+                      <div className="w-16 h-16 rounded-3xl bg-[#112119] border border-slate-800 flex items-center justify-center text-emerald-400 mb-3 shadow-xl">
                         <MessageSquareCode className="w-8 h-8" />
                       </div>
                       <h4 className="text-sm font-black text-white mb-1">
@@ -2974,7 +2974,7 @@ export default function DeveloperSupportChat({
                       if (isSystem) {
                         return (
                           <div key={msg.id || index} className="flex justify-center my-2">
-                            <div className="px-3 py-1.5 rounded-xl bg-[#182229] border border-slate-800 text-[11px] text-emerald-400 font-bold text-center max-w-md">
+                            <div className="px-3 py-1.5 rounded-xl bg-[#182920] border border-slate-800 text-[11px] text-emerald-400 font-bold text-center max-w-md">
                               {msg.text}
                             </div>
                           </div>
@@ -3009,8 +3009,8 @@ export default function DeveloperSupportChat({
                                 isMe 
                                   ? 'bg-[#005c4b] text-white rounded-tl-sm' 
                                   : isAi
-                                    ? 'bg-[#182229] border border-cyan-500/30 text-slate-100 rounded-tr-sm'
-                                    : 'bg-[#202c33] text-slate-100 rounded-tr-sm'
+                                    ? 'bg-[#182920] border border-cyan-500/30 text-slate-100 rounded-tr-sm'
+                                    : 'bg-[#20332a] text-slate-100 rounded-tr-sm'
                               }`}
                             >
                               {/* سياق الصفحة أو نوع البلاغ إن وجد */}
@@ -3158,7 +3158,7 @@ export default function DeveloperSupportChat({
                                 e.stopPropagation();
                                 setActiveReactionMsgId(prev => (prev === currentMsgId ? null : currentMsgId));
                               }}
-                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-full bg-[#182229]/90 hover:bg-[#202c33] text-slate-400 hover:text-amber-400 border border-slate-700/60 shadow-md flex-shrink-0 cursor-pointer"
+                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-full bg-[#182920]/90 hover:bg-[#20332a] text-slate-400 hover:text-amber-400 border border-slate-700/60 shadow-md flex-shrink-0 cursor-pointer"
                               title="تفاعل مع هذه الرسالة"
                             >
                               <Smile className="w-3.5 h-3.5" />
@@ -3168,7 +3168,7 @@ export default function DeveloperSupportChat({
                             {activeReactionMsgId === currentMsgId && (
                               <div
                                 onClick={(e) => e.stopPropagation()}
-                                className={`absolute -top-9 ${isMe ? 'right-0' : 'left-0'} z-30 flex items-center gap-1 p-1 bg-[#1f2c34] border border-slate-700/80 rounded-full shadow-2xl animate-in fade-in zoom-in-95 duration-150 backdrop-blur-md`}
+                                className={`absolute -top-9 ${isMe ? 'right-0' : 'left-0'} z-30 flex items-center gap-1 p-1 bg-[#1f342a] border border-slate-700/80 rounded-full shadow-2xl animate-in fade-in zoom-in-95 duration-150 backdrop-blur-md`}
                               >
                                 {['👍', '❤️', '👏', '😂', '💡', '🙏'].map(emoji => (
                                   <button
@@ -3206,7 +3206,7 @@ export default function DeveloperSupportChat({
 
                   {/* مؤشر جاري كتابة الذكاء الاصطناعي */}
                   {isAiAnswering && (
-                    <div className="flex items-center gap-2 p-2 rounded-2xl bg-[#182229] border border-slate-800 text-xs text-cyan-400 w-fit">
+                    <div className="flex items-center gap-2 p-2 rounded-2xl bg-[#182920] border border-slate-800 text-xs text-cyan-400 w-fit">
                       <Bot className="w-4 h-4 animate-spin text-cyan-400" />
                       <span>المساعد الذكي يقوم بصياغة الحل الفوري...</span>
                     </div>
@@ -3221,7 +3221,7 @@ export default function DeveloperSupportChat({
                           e.stopPropagation();
                           scrollToBottom('smooth');
                         }}
-                        className="pointer-events-auto px-4 py-2 rounded-full bg-[#111b21]/95 hover:bg-[#202c33] text-emerald-400 border border-emerald-500/40 shadow-2xl transition-all duration-200 hover:scale-105 active:scale-95 flex items-center gap-1.5 text-xs font-bold backdrop-blur-md cursor-pointer"
+                        className="pointer-events-auto px-4 py-2 rounded-full bg-[#112119]/95 hover:bg-[#20332a] text-emerald-400 border border-emerald-500/40 shadow-2xl transition-all duration-200 hover:scale-105 active:scale-95 flex items-center gap-1.5 text-xs font-bold backdrop-blur-md cursor-pointer"
                         title="النزول إلى أحدث الرسائل"
                       >
                         <ChevronDown className="w-4 h-4 text-emerald-400" />
@@ -3235,14 +3235,14 @@ export default function DeveloperSupportChat({
 
                 {/* ردود سريعة لحيدر رحمن */}
                 {isProgrammer && programmerQuickReplies.length > 0 && (
-                  <div className="px-3 py-1.5 bg-[#111b21] border-t border-slate-800 flex items-center gap-1.5 overflow-x-auto flex-shrink-0">
+                  <div className="px-3 py-1.5 bg-[#112119] border-t border-slate-800 flex items-center gap-1.5 overflow-x-auto flex-shrink-0">
                     <span className="text-[10px] text-slate-400 font-bold whitespace-nowrap">ردود سريعة:</span>
                     {programmerQuickReplies.map((replyText, i) => (
                       <button
                         key={i}
                         type="button"
                         onClick={() => handleSendMessage(undefined, replyText)}
-                        className="px-2.5 py-1 rounded-xl bg-[#202c33] hover:bg-[#2a3942] text-[11px] font-bold text-slate-200 whitespace-nowrap transition border border-slate-700/60"
+                        className="px-2.5 py-1 rounded-xl bg-[#20332a] hover:bg-[#2a4236] text-[11px] font-bold text-slate-200 whitespace-nowrap transition border border-slate-700/60"
                         title={replyText}
                       >
                         {replyText.length > 28 ? replyText.slice(0, 28) + '...' : replyText}
@@ -3252,7 +3252,7 @@ export default function DeveloperSupportChat({
                 )}
 
                 {/* شريط الرموز السريعة فوق صندوق الكتابة */}
-                <div className="px-3 py-1 bg-[#111b21] border-t border-slate-800/80 flex items-center gap-1 overflow-x-auto flex-shrink-0">
+                <div className="px-3 py-1 bg-[#112119] border-t border-slate-800/80 flex items-center gap-1 overflow-x-auto flex-shrink-0">
                   <span className="text-[10px] text-slate-400 font-black whitespace-nowrap ml-1 flex items-center gap-1">
                     <Smile className="w-3 h-3 text-emerald-400" /> رموز:
                   </span>
@@ -3261,7 +3261,7 @@ export default function DeveloperSupportChat({
                       key={emoji}
                       type="button"
                       onClick={() => handleAddEmoji(emoji)}
-                      className="px-1.5 py-0.5 rounded-lg hover:bg-[#202c33] hover:scale-125 transition text-sm flex-shrink-0"
+                      className="px-1.5 py-0.5 rounded-lg hover:bg-[#20332a] hover:scale-125 transition text-sm flex-shrink-0"
                     >
                       {emoji}
                     </button>
@@ -3277,13 +3277,13 @@ export default function DeveloperSupportChat({
 
                 {/* لوحة الرموز التعبيرية الموسعة بنمط الواتساب */}
                 {showEmojiPicker && (
-                  <div className="p-3 bg-[#111b21] border-t border-slate-800 max-h-48 overflow-y-auto grid grid-cols-8 sm:grid-cols-12 gap-1 flex-shrink-0 animate-in slide-in-from-bottom-2 duration-200">
+                  <div className="p-3 bg-[#112119] border-t border-slate-800 max-h-48 overflow-y-auto grid grid-cols-8 sm:grid-cols-12 gap-1 flex-shrink-0 animate-in slide-in-from-bottom-2 duration-200">
                     {EMOJI_CATEGORIES.flatMap(c => c.emojis).map((emoji, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => handleAddEmoji(emoji)}
-                        className="p-1 rounded-lg hover:bg-[#202c33] text-base hover:scale-125 transition flex items-center justify-center"
+                        className="p-1 rounded-lg hover:bg-[#20332a] text-base hover:scale-125 transition flex items-center justify-center"
                       >
                         {emoji}
                       </button>
@@ -3293,7 +3293,7 @@ export default function DeveloperSupportChat({
 
                 {/* معاينة المرفق قبل الإرسال */}
                 {attachmentImage && (
-                  <div className="px-4 py-2 bg-[#182229] border-t border-slate-800 flex items-center justify-between gap-3 flex-shrink-0">
+                  <div className="px-4 py-2 bg-[#182920] border-t border-slate-800 flex items-center justify-between gap-3 flex-shrink-0">
                     <div className="flex items-center gap-3">
                       {attachmentType === 'image' ? (
                         <img src={attachmentImage} alt="معاينة" className="w-12 h-12 rounded-xl object-cover border border-white/20" />
@@ -3324,7 +3324,7 @@ export default function DeveloperSupportChat({
 
                 {/* حالة التسجيل الصوتي المباشر 🔴 */}
                 {isRecording && (
-                  <div className="px-4 py-3 bg-[#182229] border-t border-slate-800 flex items-center justify-between gap-3 flex-shrink-0 animate-pulse">
+                  <div className="px-4 py-3 bg-[#182920] border-t border-slate-800 flex items-center justify-between gap-3 flex-shrink-0 animate-pulse">
                     <div className="flex items-center gap-3">
                       <span className="w-3.5 h-3.5 rounded-full bg-rose-500 animate-ping" />
                       <span className="text-xs font-black text-rose-400">جاري تسجيل الصوت...</span>
@@ -3355,7 +3355,7 @@ export default function DeveloperSupportChat({
 
                 {/* شريط مؤشر تعديل الرسالة */}
                 {editingMessage && (
-                  <div className="px-3 sm:px-4 py-2 bg-[#182229] border-t border-emerald-500/40 flex items-center justify-between text-xs text-amber-300">
+                  <div className="px-3 sm:px-4 py-2 bg-[#182920] border-t border-emerald-500/40 flex items-center justify-between text-xs text-amber-300">
                     <div className="flex items-center gap-2 truncate">
                       <Edit3 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
                       <span className="font-bold text-white">تعديل الرسالة:</span>
@@ -3374,12 +3374,12 @@ export default function DeveloperSupportChat({
 
                 {/* صندوق الكتابة والإرسال بنمط الواتساب */}
                 {!isRecording && (
-                  <form onSubmit={handleSendMessage} className="pt-2 px-2 sm:p-3 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] pl-[max(0.5rem,env(safe-area-inset-left,0px))] pr-[max(0.5rem,env(safe-area-inset-right,0px))] bg-[#111b21] border-t border-slate-800 flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+                  <form onSubmit={handleSendMessage} className="pt-2 px-2 sm:p-3 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] pl-[max(0.5rem,env(safe-area-inset-left,0px))] pr-[max(0.5rem,env(safe-area-inset-right,0px))] bg-[#112119] border-t border-slate-800 flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
                     {/* زر الرموز */}
                     <button
                       type="button"
                       onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                      className="p-1.5 sm:p-2 rounded-full hover:bg-[#202c33] text-slate-400 hover:text-emerald-400 transition flex-shrink-0"
+                      className="p-1.5 sm:p-2 rounded-full hover:bg-[#20332a] text-slate-400 hover:text-emerald-400 transition flex-shrink-0"
                       title="رموز تعبيرية"
                     >
                       <Smile className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -3396,7 +3396,7 @@ export default function DeveloperSupportChat({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="p-1.5 sm:p-2 rounded-full hover:bg-[#202c33] text-slate-400 hover:text-emerald-400 transition flex-shrink-0"
+                      className="p-1.5 sm:p-2 rounded-full hover:bg-[#20332a] text-slate-400 hover:text-emerald-400 transition flex-shrink-0"
                       title="إرفاق صورة أو لقطة شاشة"
                     >
                       <ImageIcon className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -3413,7 +3413,7 @@ export default function DeveloperSupportChat({
                     <button
                       type="button"
                       onClick={() => docInputRef.current?.click()}
-                      className="p-1.5 sm:p-2 rounded-full hover:bg-[#202c33] text-slate-400 hover:text-emerald-400 transition flex-shrink-0"
+                      className="p-1.5 sm:p-2 rounded-full hover:bg-[#20332a] text-slate-400 hover:text-emerald-400 transition flex-shrink-0"
                       title="إرفاق ملف أو مستند إكسل أو وورد"
                     >
                       <Paperclip className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -3430,7 +3430,7 @@ export default function DeveloperSupportChat({
                         }
                       }}
                       placeholder={isProgrammer ? 'اكتب رد الدعم...' : 'اكتب رسالتك للدعم الفني...'}
-                      className="flex-1 min-w-0 h-10 sm:h-11 px-3 sm:px-4 rounded-2xl bg-[#202c33] border border-transparent text-xs sm:text-sm text-white placeholder-slate-400 outline-none focus:border-emerald-500/50 transition font-medium"
+                      className="flex-1 min-w-0 h-10 sm:h-11 px-3 sm:px-4 rounded-2xl bg-[#20332a] border border-transparent text-xs sm:text-sm text-white placeholder-slate-400 outline-none focus:border-emerald-500/50 transition font-medium"
                     />
 
                     {/* إذا كان الحقل فارغاً بدون مرفقات: زر الميكروفون للتسجيل الصوتي */}
@@ -3438,7 +3438,7 @@ export default function DeveloperSupportChat({
                       <button
                         type="button"
                         onClick={startRecording}
-                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#202c33] hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 flex items-center justify-center transition shadow-md active:scale-95 flex-shrink-0"
+                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#20332a] hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 flex items-center justify-center transition shadow-md active:scale-95 flex-shrink-0"
                         title="تسجيل رسالة صوتية (اضغط للتحدث)"
                       >
                         <Mic className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -3477,11 +3477,11 @@ export default function DeveloperSupportChat({
           onClick={() => setShowNewChatModal(false)}
         >
           <div 
-            className="w-full max-w-xl max-h-[85vh] bg-[#111b21] border border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-slate-100 animate-in zoom-in-95 duration-200"
+            className="w-full max-w-xl max-h-[85vh] bg-[#112119] border border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-slate-100 animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* رأس المودال */}
-            <div className="p-4 bg-[#202c33] border-b border-slate-800 flex items-center justify-between">
+            <div className="p-4 bg-[#20332a] border-b border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30">
                   <UserPlus className="w-5 h-5" />
@@ -3504,14 +3504,14 @@ export default function DeveloperSupportChat({
             </div>
 
             {/* حقل البحث وتصفية الشعب */}
-            <div className="p-3 bg-[#111b21] border-b border-slate-800 space-y-2">
+            <div className="p-3 bg-[#112119] border-b border-slate-800 space-y-2">
               <div className="relative">
                 <input
                   type="text"
                   value={newChatSearch}
                   onChange={(e) => setNewChatSearch(e.target.value)}
                   placeholder="ابحث باسم الموظف، المسمى الوظيفي، أو الشعبة..."
-                  className="w-full h-10 rounded-2xl bg-[#202c33] border border-slate-700 text-xs pr-9 pl-3 text-white placeholder-slate-400 outline-none focus:border-emerald-500"
+                  className="w-full h-10 rounded-2xl bg-[#20332a] border border-slate-700 text-xs pr-9 pl-3 text-white placeholder-slate-400 outline-none focus:border-emerald-500"
                   autoFocus
                 />
                 <Search className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
@@ -3535,7 +3535,7 @@ export default function DeveloperSupportChat({
                     className={`px-2.5 py-1 rounded-xl whitespace-nowrap transition-all ${
                       newChatDeptFilter === tab.id
                         ? 'bg-emerald-500 text-slate-950 font-black'
-                        : 'bg-[#202c33] text-slate-300 hover:bg-[#2a3942]'
+                        : 'bg-[#20332a] text-slate-300 hover:bg-[#2a4236]'
                     }`}
                   >
                     {tab.label}
@@ -3583,7 +3583,7 @@ export default function DeveloperSupportChat({
                     <div
                       key={staff.uid || staff.id}
                       onClick={() => handleStartChatWithStaff(staff)}
-                      className="p-3 rounded-2xl hover:bg-[#202c33] transition-all flex items-center justify-between gap-3 cursor-pointer group"
+                      className="p-3 rounded-2xl hover:bg-[#20332a] transition-all flex items-center justify-between gap-3 cursor-pointer group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 text-emerald-300 font-black text-xs flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
@@ -3631,7 +3631,7 @@ export default function DeveloperSupportChat({
           onClick={() => !isDeletingThread && setThreadToDelete(null)}
         >
           <div 
-            className="w-full max-w-md bg-[#111b21] border-2 border-rose-500/50 rounded-3xl p-6 shadow-[0_20px_50px_rgba(244,63,94,0.35)] text-white animate-in zoom-in-95 duration-200"
+            className="w-full max-w-md bg-[#112119] border-2 border-rose-500/50 rounded-3xl p-6 shadow-[0_20px_50px_rgba(244,63,94,0.35)] text-white animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 mb-4">

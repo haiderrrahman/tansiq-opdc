@@ -289,7 +289,7 @@ function SouthernContent() {
 
         {/* بريد موظفي الشعبة المحال */}
         {!unauthorizedTab && activeTab === 'morning_status' && (
-          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
             <DivisionMorningStatusSection 
               departmentId="southern" 
               departmentName="شعبة متابعة المنطقة الجنوبية وفرع واسط" 
@@ -300,7 +300,7 @@ function SouthernContent() {
 
         {/* موقف اللجان التحقيقية والدائمية للشعبة بتصميم وحدة اللجان الموحد */}
         {!unauthorizedTab && activeTab === 'committees' && (
-          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
             <CommitteesTab 
               dbUser={effectiveUser} 
               user={user} 
@@ -311,28 +311,28 @@ function SouthernContent() {
           </div>
         )}
         {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="شعبة متابعة الجنوبية وواسط" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_evaluations' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffEvaluationTab departmentName="شعبة متابعة الجنوبية وواسط" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_activity_log' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="شعبة متابعة الجنوبية وواسط" isDirectorView={false} />
             </div>
         )}
 
         {/* اقتراحات موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'suggestions' && isSupervisory && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة متابعة المنطقة الجنوبية وفرع واسط" onBack={() => router.push('/departments/southern?tab=home')} />
             </div>
         )}
@@ -356,7 +356,7 @@ function SouthernContent() {
         {activeTab === 'stations' && canViewTab('southern_stations') && <Panel theme={theme}><StationsGenerators dbUser={dbUser} DEPARTMENTS={DEPARTMENTS} theme={theme} permissionKey="southern_stations" collectionPrefix={COLLECTION_PREFIX} /></Panel>}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('southern_stationery') && (
-            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50">
+            <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <BroadcastsComponent departmentName="شعبة متابعة الجنوبية وواسط" activeTab={activeTab} isAdmin={false} />
             </div>
         )}
@@ -371,7 +371,7 @@ function SouthernContent() {
         )}
 
         {!unauthorizedTab && ['u_depots_south', 'u_tech_south'].includes(activeTab) && canViewTab(activeTab) && (
-            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a0f1c]/40 dark:border-slate-700/50 space-y-6">
+            <div className="rounded-3xl p-6 sm:p-8 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50 space-y-6">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-3">
                         <div className="h-12 w-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center">

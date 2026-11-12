@@ -108,7 +108,7 @@ export function computeNationalChartData(
     central: '#06b6d4', // Cyan
     south: '#10b981',   // Emerald
     middle: '#8b5cf6',  // Purple
-    western: '#f59e0b', // Amber
+    western: '#c9951a', // Amber
   };
 
   const pieData = DIVISION_PREFIXES.map((prefix) => ({
@@ -187,13 +187,13 @@ export default function NationalCharts({
                 dataKey="value"
               >
                 {chartData.pieData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} stroke={theme === 'dark' ? '#0f172a' : '#fff'} strokeWidth={3} />
+                  <Cell key={`cell-${index}`} fill={entry.color} stroke={theme === 'dark' ? '#12201a' : '#fff'} strokeWidth={3} />
                 ))}
               </Pie>
               <Tooltip
                 formatter={(val: any) => [`${Number(val).toLocaleString()} لتر`, 'الكمية']}
                 contentStyle={{
-                  backgroundColor: theme === 'dark' ? '#0f172ae6' : '#fffffffa',
+                  backgroundColor: theme === 'dark' ? '#12201ae6' : '#fffffffa',
                   borderRadius: '16px',
                   border: '1px solid #334155',
                   fontWeight: 'bold',
@@ -267,7 +267,7 @@ export default function NationalCharts({
               <Tooltip 
                 formatter={(val: any) => [`${Number(val).toLocaleString()} لتر`]} 
                 contentStyle={{ 
-                  backgroundColor: theme === 'dark' ? '#0f172ae6' : '#fffffffa', 
+                  backgroundColor: theme === 'dark' ? '#12201ae6' : '#fffffffa', 
                   borderRadius: '16px', 
                   border: '1px solid #334155', 
                   fontWeight: 'bold', 

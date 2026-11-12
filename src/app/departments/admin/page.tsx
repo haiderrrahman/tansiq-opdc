@@ -607,14 +607,14 @@ function AdminContent() {
                          placeholder="بحث (الجهة، الرقم، الموضوع، التصنيف)..." 
                          value={searchTerm}
                          onChange={(e) => setSearchTerm(e.target.value)}
-                         className="w-full h-10 rounded-xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 pl-4 pr-10 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                         className="w-full h-10 rounded-xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 pl-4 pr-10 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
                       />
                       <Search className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
                   </div>
                   <button onClick={() => setShowMailForm({show: true, type})} className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-rose-500/30 whitespace-nowrap"><Plus className="w-4 h-4"/> تسجيل بريد</button>
               </div>
           </div>
-          <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
+          <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a1c13]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-2xl">
               <table className="w-full text-right text-sm">
               <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-rose-700 dark:text-rose-400">
                   <tr>
@@ -672,7 +672,7 @@ function AdminContent() {
       <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
         
         <div className="flex items-center gap-4 mb-8 relative z-10 no-print print:hidden">
-           <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl"><Cpu className="w-7 h-7 text-slate-600 dark:text-slate-300 drop-shadow-[0_0_10px_rgba(203,213,225,0.5)]" /></div>
+           <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl"><Cpu className="w-7 h-7 text-slate-600 dark:text-slate-300 drop-shadow-[0_0_10px_rgba(203,213,225,0.5)]" /></div>
            <div><h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white tracking-tight drop-shadow-md">شعبة الإدارة والحاسبة</h2><p className="text-sm font-bold text-slate-400 mt-1">إدارة الموارد، القرطاسية، التعاميم، والبريد الرسمي</p></div>
         </div>
 
@@ -1281,14 +1281,14 @@ function AdminContent() {
                         📡 وحدة الإبراق هي نقطة استقبال البريد الخارجي وتحوله لوحدة الوارد → مكتب مدير القسم. كذلك تستقبل البريد الصادر الخارجي بعد توقيع مدير القسم.
                     </p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-amber-500/30 p-5">
+                        <div className="bg-white/60 dark:bg-[#0a1c13]/60 rounded-2xl border border-amber-500/30 p-5">
                             <h4 className="font-black text-amber-400 mb-4 flex items-center gap-2"><Mail className="w-5 h-5"/> استقبال البريد الخارجي الوارد</h4>
                             <p className="text-sm text-slate-500 dark:text-slate-400">الكتب الواردة من خارج القسم عبر وحدة الإبراق</p>
                             <button onClick={() => router.push('/departments/admin?tab=incoming_mail')} className="mt-4 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
                                 <Mail className="w-4 h-4"/> عرض الوارد
                             </button>
                         </div>
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-amber-500/30 p-5">
+                        <div className="bg-white/60 dark:bg-[#0a1c13]/60 rounded-2xl border border-amber-500/30 p-5">
                             <h4 className="font-black text-amber-400 mb-4 flex items-center gap-2"><Send className="w-5 h-5"/> إرسال البريد الخارجي الصادر</h4>
                             <p className="text-sm text-slate-500 dark:text-slate-400">الكتب الصادرة لخارج القسم بعد توقيع مدير القسم</p>
                             <button onClick={() => router.push('/departments/admin?tab=outgoing_mail')} className="mt-4 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors">
@@ -1416,21 +1416,21 @@ function AdminContent() {
       <AnimatePresence>
          {showInstForm && (
             <BasicModal title="إضافة تعليمات جديدة" icon={<BookOpen className="w-5 h-5 text-blue-400"/>} onClose={() => setShowInstForm(false)} onSubmit={handleAddInstruction} btnColor="blue">
-               <input name="title" required placeholder="عنوان التعليمات" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <textarea name="details" required rows={4} placeholder="تفاصيل ونص التعليمات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+               <input name="title" required placeholder="عنوان التعليمات" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <textarea name="details" required rows={4} placeholder="تفاصيل ونص التعليمات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
             </BasicModal>
          )}
          {showCircForm && (
             <BasicModal title="إضافة تعميم جديد" icon={<Megaphone className="w-5 h-5 text-amber-400"/>} onClose={() => setShowCircForm(false)} onSubmit={handleAddCircular} btnColor="amber">
-               <input name="title" required placeholder="موضوع التعميم" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input name="source" required placeholder="الجهة المصدرة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none" />
+               <input name="title" required placeholder="موضوع التعميم" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input name="source" required placeholder="الجهة المصدرة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none" />
             </BasicModal>
          )}
          {showStatForm && (
             <BasicModal title="طلب قرطاسية" icon={<PenTool className="w-5 h-5 text-purple-400"/>} onClose={() => setShowStatForm(false)} onSubmit={handleAddStationery} btnColor="purple">
-               <input name="item" required placeholder="المادة المطلوبة (مثال: ورق A4، أقلام)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
-               <input type="number" name="qty" required placeholder="الكمية المطلوبة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+               <input name="item" required placeholder="المادة المطلوبة (مثال: ورق A4، أقلام)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" />
+               <input type="number" name="qty" required placeholder="الكمية المطلوبة" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
             </BasicModal>
          )}
          {showMailForm.show && (
@@ -1445,32 +1445,32 @@ function AdminContent() {
                            value={mailPartyInput}
                            onChange={setMailPartyInput}
                            placeholder="مثال: وزارة النفط / مكتب الوزير..."
-                           className="h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
+                           className="h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
                        />
                    </div>
                    <div className="md:col-span-2">
                        <label className="block text-xs font-bold text-slate-500 mb-2">موضوع الكتاب *</label>
-                       <input name="subject" required placeholder="الموضوع..." className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                       <input name="subject" required placeholder="الموضوع..." className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
                    </div>
                    <div>
                        <label className="block text-xs font-bold text-slate-500 mb-2">رقم الكتاب *</label>
-                       <input name="number" required placeholder="رقم الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                       <input name="number" required placeholder="رقم الكتاب" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
                    </div>
                    <div>
                        <label className="block text-xs font-bold text-slate-500 mb-2">تاريخ الكتاب *</label>
-                       <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none" />
+                       <input type="date" name="date" required className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-500 dark:text-slate-400 focus:outline-none" />
                    </div>
                    <div>
                        <label className="block text-xs font-bold text-slate-500 mb-2">رقم الحفظ / الأضبارة</label>
-                       <input name="referenceNumber" placeholder="رقم الحفظ" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                       <input name="referenceNumber" placeholder="رقم الحفظ" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
                    </div>
                    <div>
                        <label className="block text-xs font-bold text-slate-500 mb-2">عدد المرفقات</label>
-                       <input type="number" min="0" name="attachmentsCount" defaultValue="1" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                       <input type="number" min="0" name="attachmentsCount" defaultValue="1" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
                    </div>
                    <div>
                        <label className="block text-xs font-bold text-slate-500 mb-2">درجة السرية / نوع الكتاب</label>
-                       <select name="bookType" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
+                       <select name="bookType" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
                            <option value="عادي">عادي</option>
                            <option value="عاجل">عاجل</option>
                            <option value="فوري">فوري</option>
@@ -1480,7 +1480,7 @@ function AdminContent() {
                    </div>
                    <div>
                        <label className="block text-xs font-bold text-slate-500 mb-2">التصنيف</label>
-                       <select name="category" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
+                       <select name="category" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
                            <option value="إداري">إداري</option>
                            <option value="مالي">مالي</option>
                            <option value="قانوني">قانوني</option>
@@ -1491,7 +1491,7 @@ function AdminContent() {
                    </div>
                    <div>
                        <label className="block text-xs font-bold text-slate-500 mb-2">طريقة الإرسال/الاستلام</label>
-                       <select name="deliveryMethod" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
+                       <select name="deliveryMethod" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
                            <option value="معتمد">معتمد</option>
                            <option value="بريد رسمي">بريد رسمي</option>
                            <option value="مناولة باليد">مناولة باليد</option>
@@ -1500,7 +1500,7 @@ function AdminContent() {
                    </div>
                    <div>
                        <label className="block text-xs font-bold text-slate-500 mb-2">حالة الكتاب</label>
-                       <select name="status" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
+                       <select name="status" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none appearance-none">
                            <option value="قيد الإجراء">قيد الإجراء</option>
                            <option value="منجز">منجز</option>
                            <option value="للعلم والحفظ">للعلم والحفظ</option>
@@ -1509,7 +1509,7 @@ function AdminContent() {
                    </div>
                    <div className="md:col-span-2">
                        <label className="block text-xs font-bold text-slate-500 mb-2">ملاحظات إضافية</label>
-                       <textarea name="notes" rows={2} placeholder="أي ملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+                       <textarea name="notes" rows={2} placeholder="أي ملاحظات..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
                    </div>
                    <div className="md:col-span-2">
                        <label className="block text-xs font-bold text-slate-500 mb-2">سحب سكنر / المرفق (صورة أو PDF)</label>
@@ -1532,7 +1532,7 @@ function AdminContent() {
 
          {showForwardForm.show && (
             <BasicModal title="تحويل البريد / إضافة هامش" icon={<Send className="w-5 h-5 text-indigo-400"/>} onClose={() => setShowForwardForm({show: false, mailId: null})} onSubmit={handleForwardMail} btnColor="indigo">
-               <div className="mb-4 bg-white/80 dark:bg-[#0a0f1c]/80 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 p-4 max-h-48 overflow-y-auto custom-scrollbar">
+               <div className="mb-4 bg-white/80 dark:bg-[#0a1c13]/80 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 p-4 max-h-48 overflow-y-auto custom-scrollbar">
                    <label className="block text-xs font-bold text-slate-500 mb-3">اختر الشعب والوحدات للتحويل (يمكن اختيار أكثر من واحدة):</label>
                    {[
                        "مكتب مدير القسم",
@@ -1552,7 +1552,7 @@ function AdminContent() {
                        </label>
                    ))}
                </div>
-               <textarea name="directive" required rows={3} placeholder="نص الهامش أو التوجيه (مثال: للاطلاع واتخاذ اللازم)..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
+               <textarea name="directive" required rows={3} placeholder="نص الهامش أو التوجيه (مثال: للاطلاع واتخاذ اللازم)..." className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-4"></textarea>
                <label className="flex items-center gap-3 mb-4 bg-indigo-50/50 dark:bg-indigo-900/20 p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800/50 cursor-pointer hover:bg-indigo-50 dark:hover:bg-indigo-900/40 transition-colors">
                    <input type="checkbox" name="includeSignature" className="w-4 h-4 text-indigo-600 rounded border-indigo-300" />
                    <span className="text-sm font-black text-indigo-700 dark:text-indigo-400">إرفاق توقيع إلكتروني</span>
@@ -1563,7 +1563,7 @@ function AdminContent() {
          {viewMailModal && (
             <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-2xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
-                  <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                  <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                       <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><Eye className="w-5 h-5 text-blue-400"/> تفاصيل الكتاب</h3>
                       <div className="flex items-center gap-2">
                           {isProgrammer && (
@@ -1585,52 +1585,52 @@ function AdminContent() {
                   </div>
                   <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-2">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-2">
                               <p className="text-xs text-slate-400 font-bold mb-1">الموضوع</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.subject}</p>
                           </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
                               <p className="text-xs text-slate-400 font-bold mb-1">النوع</p>
                               <span className={`px-2 py-1 rounded-md text-xs font-black ${viewMailModal.type === 'صادر' ? 'bg-sky-500/20 text-sky-400' : 'bg-emerald-500/20 text-emerald-400'}`}>{viewMailModal.type}</span>
                           </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-3">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-3">
                               <p className="text-xs text-slate-400 font-bold mb-1">الجهة</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.party || '-'}</p>
                           </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
                               <p className="text-xs text-slate-400 font-bold mb-1">رقم الكتاب</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.number}</p>
                           </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
                               <p className="text-xs text-slate-400 font-bold mb-1">تاريخ الكتاب</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.date}</p>
                           </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
                               <p className="text-xs text-slate-400 font-bold mb-1">رقم الحفظ / الأضبارة</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.referenceNumber || '-'}</p>
                           </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
                               <p className="text-xs text-slate-400 font-bold mb-1">درجة السرية</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.bookType || '-'}</p>
                           </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
                               <p className="text-xs text-slate-400 font-bold mb-1">التصنيف</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.category || '-'}</p>
                           </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
                               <p className="text-xs text-slate-400 font-bold mb-1">طريقة الإرسال/الاستلام</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.deliveryMethod || '-'}</p>
                           </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">
                               <p className="text-xs text-slate-400 font-bold mb-1">عدد المرفقات</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.attachmentsCount || '1'}</p>
                           </div>
-                          <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-2">
+                          <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-2">
                               <p className="text-xs text-slate-400 font-bold mb-1">الحالة</p>
                               <p className="font-black text-slate-800 dark:text-white">{viewMailModal.status || '-'}</p>
                           </div>
                           {viewMailModal.notes && (
-                              <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-3">
+                              <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/50 sm:col-span-3">
                                   <p className="text-xs text-slate-400 font-bold mb-1">الملاحظات</p>
                                   <p className="font-black text-slate-800 dark:text-white whitespace-pre-wrap">{viewMailModal.notes}</p>
                               </div>
@@ -1642,7 +1642,7 @@ function AdminContent() {
                               <h4 className="font-black text-indigo-400 mb-4 flex items-center gap-2"><Send className="w-4 h-4"/> سجل التحويلات والهوامش</h4>
                               <div className="space-y-4">
                                   {safeArray(viewMailModal.forwardedTo).map((f: any, idx: number) => (
-                                      <div key={idx} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-xl border border-indigo-500/20 shadow-sm relative">
+                                      <div key={idx} className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-xl border border-indigo-500/20 shadow-sm relative">
                                           <div className="flex justify-between items-start mb-2">
                                               <span className="text-sm font-black text-indigo-600 dark:text-indigo-400">{typeof f === 'string' ? f : f.department}</span>
                                               <span className="text-xs font-bold text-slate-400">{f.timestamp ? formatDateSafe(f.timestamp) : ''}</span>
@@ -1671,7 +1671,7 @@ function AdminContent() {
                                                   </h5>
                                                   <div className="space-y-3">
                                                       {safeArray(f.assignments).map((assignment: any, aIdx: number) => (
-                                                          <div key={aIdx} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-lg border border-purple-500/10">
+                                                          <div key={aIdx} className="bg-white/60 dark:bg-[#0a1c13]/60 p-3 rounded-lg border border-purple-500/10">
                                                               <div className="flex justify-between items-center mb-2">
                                                                   <p className="font-bold text-slate-800 dark:text-white text-xs">{assignment.assignedToName} <span className="text-[10px] text-slate-500">({assignment.assignedToRole})</span></p>
                                                                   <span className={`px-2 py-0.5 rounded text-[10px] font-black ${assignment.status === 'منجز' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}`}>
@@ -2015,7 +2015,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
             </div>
             
             <div className="flex flex-col xl:flex-row gap-4 mb-4">
-                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 flex-1">
+                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a1c13]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 flex-1">
                     <button onClick={() => setFilterType('all')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'all' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الكل</button>
                     <button onClick={() => setFilterType('daily')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'daily' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>اليومي</button>
                     <button onClick={() => setFilterType('weekly')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${filterType === 'weekly' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الأسبوعي</button>
@@ -2031,14 +2031,14 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                     )}
                 </div>
 
-                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
+                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a1c13]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
                     <span className="px-2 py-2 text-xs font-bold text-slate-500 self-center">حالة الإجراء:</span>
                     <button onClick={() => setStatusFilter('all')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${statusFilter === 'all' ? 'bg-indigo-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>الكل</button>
                     <button onClick={() => setStatusFilter('نعم')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${statusFilter === 'نعم' ? 'bg-emerald-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>إجراء كامل</button>
                     <button onClick={() => setStatusFilter('لا')} className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${statusFilter === 'لا' ? 'bg-rose-500 text-white shadow-md' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>غير كامل</button>
                 </div>
                 
-                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a0f1c]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
+                <div className="flex flex-wrap gap-2 bg-white/60 dark:bg-[#0a1c13]/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
                     <span className="px-2 py-2 text-xs font-bold text-slate-500 self-center">الجهة:</span>
                     <select value={destinationFilter} onChange={(e) => setDestinationFilter(e.target.value)} className="px-4 py-2 rounded-xl text-xs font-black bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600 outline-none w-48">
                         <option value="all">الكل</option>
@@ -2047,7 +2047,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 </div>
             </div>
 
-            <div id="inquiries-table-container" className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a0f1c] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
+            <div id="inquiries-table-container" className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a1c13] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
                 <div className="text-center mb-4 hidden print:block" style={{ display: isExporting ? 'block' : 'none' }}>
                     <h2 className="text-xl font-black text-slate-800 dark:text-white">جدول الاستعلامات والمراجعين</h2>
                     <p className="text-sm font-bold text-slate-500 mb-2">وزارة النفط - شركة توزيع المنتجات النفطية</p>
@@ -2062,7 +2062,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                     {filteredInquiries.length === 0 ? (
                         <tr className="block lg:table-row"><td colSpan={10} className="block lg:table-cell p-8 text-center text-slate-400">لا توجد سجلات مطابقة.</td></tr>
                     ) : filteredInquiries.map((m, i) => (
-                        <tr key={m.id || i} className="block lg:table-row hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border border-slate-200 dark:border-slate-700 lg:border-none mb-4 lg:mb-0 rounded-2xl lg:rounded-none p-4 lg:p-0 bg-white/40 dark:bg-[#0a0f1c]/40 lg:bg-transparent">
+                        <tr key={m.id || i} className="block lg:table-row hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border border-slate-200 dark:border-slate-700 lg:border-none mb-4 lg:mb-0 rounded-2xl lg:rounded-none p-4 lg:p-0 bg-white/40 dark:bg-[#0a1c13]/40 lg:bg-transparent">
                             <td className="block lg:table-cell p-3 lg:p-4 border-b border-slate-100 dark:border-slate-800 lg:border-none">
                                 <span className="lg:hidden font-black text-indigo-500 block mb-1">الاسم:</span>
                                 <div className="font-bold">{m.visitorName}</div>
@@ -2180,16 +2180,16 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
 
             {editInquiry && (
                 <BasicModal title="تعديل السجل" icon={<PenTool className="w-5 h-5 text-teal-400"/>} onClose={() => setEditInquiry(null)} onSubmit={handleEditSubmit} btnColor="teal">
-                   <SmartInput name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
+                   <SmartInput name="visitorName" required defaultValue={editInquiry.visitorName} placeholder="اسم المراجع" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.visitorName)))} />
                    <div className="flex gap-4 mb-4">
-                       <select name="visitorIdType" defaultValue={editInquiry.visitorIdType || 'هوية موحدة'} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
+                       <select name="visitorIdType" defaultValue={editInquiry.visitorIdType || 'هوية موحدة'} className="w-1/3 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer">
                           <option value="هوية موحدة">هوية موحدة</option>
                           <option value="هوية موظف">هوية موظف</option>
                        </select>
-                       <SmartInput name="visitorId" defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
+                       <SmartInput name="visitorId" defaultValue={editInquiry.visitorId || ''} placeholder="رقم الهوية (اختياري)" className="flex-1 h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" options={Array.from(new Set(inquiries.map(i => i.visitorId)))} />
                    </div>
-                   <SmartInput name="visitorPhone" required type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
-                   <select name="destination" required defaultValue={editInquiry.destination} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
+                   <SmartInput name="visitorPhone" required type="tel" defaultValue={editInquiry.visitorPhone} placeholder="رقم الهاتف" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" dir="ltr" options={Array.from(new Set(inquiries.map(i => i.visitorPhone)))} />
+                   <select name="destination" required defaultValue={editInquiry.destination} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 cursor-pointer">
                       <option value="هيأة الشؤون القانونية">هيأة الشؤون القانونية</option>
                       <option value="هيأة الشؤون المالية">هيأة الشؤون المالية</option>
                       <option value="هيأة التجهيز">هيأة التجهيز</option>
@@ -2205,16 +2205,16 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                       <option value="مكتب المعاون الاول">مكتب المعاون الاول</option>
                       <option value="مكتب المعاون الثاني">مكتب المعاون الثاني</option>
                    </select>
-                   <SmartInput name="detailedDestination" defaultValue={editInquiry.detailedDestination} placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
-                   <textarea name="purpose" required defaultValue={editInquiry.purpose} placeholder="الهدف من المراجعة" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
-                   <textarea name="notes" defaultValue={editInquiry.notes} placeholder="ملاحظات (اختياري)" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
+                   <SmartInput name="detailedDestination" defaultValue={editInquiry.detailedDestination} placeholder="الجهة التفصيلية (قسم / شعبة / وحدة)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4" options={Array.from(new Set(inquiries.map(i => i.detailedDestination)))} />
+                   <textarea name="purpose" required defaultValue={editInquiry.purpose} placeholder="الهدف من المراجعة" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
+                   <textarea name="notes" defaultValue={editInquiry.notes} placeholder="ملاحظات (اختياري)" className="w-full h-20 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-4 resize-none" />
                    
                    <div className="mb-4">
                        <label className="block text-xs font-bold text-slate-500 mb-1">صورة الهوية (اختياري)</label>
                        {editInquiry.visitorIdImage && (
                            <button onClick={(e) => { e.preventDefault(); setViewImage(editInquiry.visitorIdImage); }} className="text-xs text-indigo-500 hover:underline mb-2 flex items-center gap-1"><Eye className="w-3 h-3"/> عرض الصورة الحالية</button>
                        )}
-                       <input type="file" name="visitorIdImage" accept="image/*" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100" />
+                       <input type="file" name="visitorIdImage" accept="image/*" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100" />
                    </div>
                    
                    {editInquiry.actionTaken !== 'نعم' && (
@@ -2243,7 +2243,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 {viewQR && (
                     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                         <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-sm overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
-                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><QrCode className="w-5 h-5 text-indigo-500"/> QR Code للمراجع</h3>
                                 <button onClick={() => setViewQR(null)} className="text-slate-500 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button>
                             </div>
@@ -2304,7 +2304,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                 {viewNotes && (
                     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
                         <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-lg overflow-hidden border border-slate-300/60 dark:border-slate-600/60">
-                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><MessageSquare className="w-5 h-5 text-amber-500"/> الملاحظات الخارجية</h3>
                                 <div className="flex gap-2">
                                     {!viewNotes.chatClosed && <button onClick={closeChat} className="px-3 py-1 bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white rounded-lg text-xs font-bold transition-all">إغلاق المحادثة</button>}
@@ -2329,7 +2329,7 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
                                 )}
                             </div>
                             {!(viewNotes.chatClosed || (viewNotes.actionTaken === 'نعم' && viewNotes.actionTakenTimestamp && (Date.now() - viewNotes.actionTakenTimestamp > 24 * 60 * 60 * 1000))) ? (
-                                <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a0f1c]/50 flex gap-2">
+                                <div className="p-4 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/50 dark:bg-[#0a1c13]/50 flex gap-2">
                                     <input value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="اكتب ردك هنا..." className="flex-1 h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-sm font-bold focus:outline-none" onKeyDown={(e) => e.key === 'Enter' && handleReply()} />
                                     <button onClick={handleReply} className="px-6 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"><Send className="w-4 h-4"/></button>
                                 </div>
@@ -2415,8 +2415,8 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
         aria-hidden="true" 
       />
 
-      <div className="relative z-10 bg-white dark:bg-[#0c1322] rounded-t-[2rem] sm:rounded-[2rem] shadow-[0_20px_60px_rgba(0,0,0,0.95)] w-full max-w-lg h-[92dvh] sm:h-auto sm:max-h-[88dvh] flex flex-col overflow-hidden border-t-2 sm:border-2 border-indigo-500/50 dark:border-slate-700 ring-1 sm:ring-2 ring-white/10">
-        <div className="px-4 py-3 sm:px-6 sm:py-3.5 border-b-2 border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-100 dark:bg-[#080d19] shrink-0 gap-2">
+      <div className="relative z-10 bg-white dark:bg-[#0d2117] rounded-t-[2rem] sm:rounded-[2rem] shadow-[0_20px_60px_rgba(0,0,0,0.95)] w-full max-w-lg h-[92dvh] sm:h-auto sm:max-h-[88dvh] flex flex-col overflow-hidden border-t-2 sm:border-2 border-indigo-500/50 dark:border-slate-700 ring-1 sm:ring-2 ring-white/10">
+        <div className="px-4 py-3 sm:px-6 sm:py-3.5 border-b-2 border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-100 dark:bg-[#091810] shrink-0 gap-2">
           <h3 className="text-sm sm:text-base font-black text-slate-800 dark:text-white flex items-center gap-2 truncate">
             {icon} <span>{title}</span>
           </h3>
@@ -2447,7 +2447,7 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
         </form>
 
         <div 
-          className="px-4 py-3 sm:px-6 sm:py-3.5 border-t-2 border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-[#080d19]/95 backdrop-blur-md shrink-0 flex items-center justify-between gap-3 shadow-[0_-10px_25px_rgba(0,0,0,0.25)]"
+          className="px-4 py-3 sm:px-6 sm:py-3.5 border-t-2 border-slate-200 dark:border-slate-800 bg-slate-100/95 dark:bg-[#091810]/95 backdrop-blur-md shrink-0 flex items-center justify-between gap-3 shadow-[0_-10px_25px_rgba(0,0,0,0.25)]"
           style={{
             paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
           }}
@@ -2480,7 +2480,7 @@ function HomeCard(props: any) {
 }
 
 export default function AdminPage() {
-  return <Suspense fallback={<div className="h-screen bg-slate-50 dark:bg-[#0f172a]" />}><AdminContent /></Suspense>;
+  return <Suspense fallback={<div className="h-screen bg-slate-50 dark:bg-[#12201a]" />}><AdminContent /></Suspense>;
 }
 
 function MailTrackingDashboard({ mail }: { mail: any[] }) {
@@ -2505,21 +2505,21 @@ function MailTrackingDashboard({ mail }: { mail: any[] }) {
             </div>
             
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
-                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
                     <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-xl bg-indigo-500/10 flex items-center justify-center"><Send className="w-6 h-6 text-indigo-500"/></div>
                     <div>
                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي التحويلات</p>
                         <p className="text-2xl font-black text-slate-800 dark:text-white">{totalForwards}</p>
                     </div>
                 </div>
-                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
                     <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center"><CheckCircle className="w-6 h-6 text-emerald-500"/></div>
                     <div>
                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400">التحويلات المنجزة</p>
                         <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{completedForwards}</p>
                     </div>
                 </div>
-                <div className="bg-white/60 dark:bg-[#0a0f1c]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
+                <div className="bg-white/60 dark:bg-[#0a1c13]/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
                     <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-xl bg-amber-500/10 flex items-center justify-center"><Clock className="w-6 h-6 text-amber-500"/></div>
                     <div>
                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400">التحويلات قيد الإنجاز</p>
@@ -2528,7 +2528,7 @@ function MailTrackingDashboard({ mail }: { mail: any[] }) {
                 </div>
             </div>
 
-            <div className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a0f1c] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
+            <div className="overflow-x-auto custom-scrollbar bg-white dark:bg-[#0a1c13] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl p-4">
                 <table className="w-full text-right text-sm">
                     <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
                         <tr>

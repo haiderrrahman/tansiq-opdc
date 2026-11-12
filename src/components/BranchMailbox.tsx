@@ -601,7 +601,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 </div>
             </div>
 
-            <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a0f1c]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
+            <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a1c13]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                 <table className="w-full text-right text-sm">
                     <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
                         <tr>
@@ -700,7 +700,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 {viewMail && (
                     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-3xl overflow-hidden border border-slate-300/60 dark:border-slate-700 flex flex-col max-h-[90vh]">
-                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+                            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
                                     <FileText className="w-5 h-5 text-indigo-400"/>
                                     <span>{viewMail.type === 'صادر' ? 'تفاصيل مسودة الكتاب الصادر' : 'تفاصيل البريد المحول'}</span>
@@ -806,7 +806,7 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                 </span>
                                             </div>
                                             
-                                            <p className="text-sm font-bold text-slate-700 dark:text-slate-300 bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-xl border border-indigo-100 dark:border-indigo-800/20 mb-4 leading-relaxed">
+                                            <p className="text-sm font-bold text-slate-700 dark:text-slate-300 bg-white/50 dark:bg-[#0a1c13]/50 p-4 rounded-xl border border-indigo-100 dark:border-indigo-800/20 mb-4 leading-relaxed">
                                                 {directiveText}
                                             </p>
                                             

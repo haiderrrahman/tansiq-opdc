@@ -553,7 +553,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
     return (
         <div className="space-y-6 animate-in fade-in duration-300">
             {/* ── TOP HEADER ── */}
-            <div className="bg-white/70 dark:bg-[#0a0f1c]/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div className="bg-white/70 dark:bg-[#0a1c13]/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div className="flex items-start gap-4">
                     <div className="p-3.5 rounded-2xl bg-gradient-to-br from-purple-500/20 to-indigo-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 shadow-inner flex-shrink-0">
                         {icons[currentType]}
@@ -606,7 +606,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                 <div className="space-y-6">
                     {/* 1. KPI Statistics Banner */}
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+                        <div className="bg-white/60 dark:bg-[#0a1c13]/60 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
                             <div>
                                 <p className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي الطلبات</p>
                                 <h4 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-1">{stats.total}</h4>
@@ -617,7 +617,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                             </div>
                         </div>
 
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+                        <div className="bg-white/60 dark:bg-[#0a1c13]/60 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
                             <div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="w-2 h-2 rounded-full bg-sky-500 animate-ping"></span>
@@ -631,7 +631,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                             </div>
                         </div>
 
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+                        <div className="bg-white/60 dark:bg-[#0a1c13]/60 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
                             <div>
                                 <p className="text-xs font-bold text-amber-600 dark:text-amber-400">قيد التدقيق والتجهيز</p>
                                 <h4 className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 mt-1">{stats.inProgressCount}</h4>
@@ -642,7 +642,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                             </div>
                         </div>
 
-                        <div className="bg-white/60 dark:bg-[#0a0f1c]/60 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+                        <div className="bg-white/60 dark:bg-[#0a1c13]/60 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
                             <div>
                                 <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">تم التجهيز والتسليم</p>
                                 <h4 className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{stats.completedCount}</h4>
@@ -655,7 +655,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                     </div>
 
                     {/* 2. Interactive Filter Toolbar */}
-                    <div className="bg-white/70 dark:bg-[#0a0f1c]/80 backdrop-blur-xl p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+                    <div className="bg-white/70 dark:bg-[#0a1c13]/80 backdrop-blur-xl p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
                         {/* Search + Clear row */}
                         <div className="flex flex-col sm:flex-row items-center gap-3">
                             <div className="relative flex-1 w-full">
@@ -766,7 +766,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                     {/* 3. Cards Grid List */}
                     <div className="space-y-4">
                         {filteredBroadcasts.length === 0 ? (
-                            <div className="py-16 text-center bg-white/40 dark:bg-[#0a0f1c]/40 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 p-8">
+                            <div className="py-16 text-center bg-white/40 dark:bg-[#0a1c13]/40 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 p-8">
                                 <div className="w-16 h-16 rounded-3xl bg-slate-100 dark:bg-slate-800/60 flex items-center justify-center mx-auto mb-3 text-slate-400">
                                     <Package className="w-8 h-8 opacity-40"/>
                                 </div>
@@ -794,7 +794,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                                     <div 
                                         key={item.id}
                                         onClick={() => setSelectedNeedsItem(item)}
-                                        className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-xl hover:border-purple-500/40 transition-all duration-200 cursor-pointer relative overflow-hidden group"
+                                        className="bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-md p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-xl hover:border-purple-500/40 transition-all duration-200 cursor-pointer relative overflow-hidden group"
                                     >
                                         {/* Right Accent Bar based on status */}
                                         <div className={`absolute top-0 right-0 w-1.5 h-full ${
@@ -922,9 +922,9 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                 !selectedBroadcast ? (
                     <div className="space-y-4">
                         {broadcasts.length === 0 ? (
-                            <div className="py-10 text-center text-slate-500 font-bold bg-white/40 dark:bg-[#0a0f1c]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">لا توجد سجلات حالياً.</div>
+                            <div className="py-10 text-center text-slate-500 font-bold bg-white/40 dark:bg-[#0a1c13]/40 rounded-2xl border border-slate-200/50 dark:border-slate-700/50">لا توجد سجلات حالياً.</div>
                         ) : broadcasts.map((b) => (
-                            <div key={b.id} onClick={() => setSelectedBroadcast(b)} className="bg-white/60 dark:bg-[#0a0f1c]/60 p-5 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative group cursor-pointer hover:bg-blue-50/50 dark:hover:bg-slate-800/50 transition-all flex justify-between items-center">
+                            <div key={b.id} onClick={() => setSelectedBroadcast(b)} className="bg-white/60 dark:bg-[#0a1c13]/60 p-5 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-lg relative group cursor-pointer hover:bg-blue-50/50 dark:hover:bg-slate-800/50 transition-all flex justify-between items-center">
                                 {(isAdmin || b.department === departmentName) && (
                                     <button onClick={(e) => handleDeleteBroadcast(e, b.id)} className="absolute top-3 left-3 p-1.5 bg-rose-500/20 text-rose-400 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity z-10"><Trash2 className="w-4 h-4"/></button>
                                 )}
@@ -963,7 +963,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                             <ChevronLeft className="w-4 h-4 rotate-180" /> العودة للقائمة
                         </button>
                         
-                        <div className="bg-white/80 dark:bg-[#0a0f1c]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
+                        <div className="bg-white/80 dark:bg-[#0a1c13]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                             <h2 className="text-2xl font-black text-slate-900 dark:text-white mb-4">{selectedBroadcast.title}</h2>
                             <div className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed text-sm p-4 bg-slate-50 dark:bg-slate-900 rounded-xl mb-4 border border-slate-100 dark:border-slate-800">
                                 {selectedBroadcast.details || 'لا توجد تفاصيل.'}
@@ -995,7 +995,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
 
                         {/* Section: My Department's Response */}
                         {currentType !== 'instruction' && currentType !== 'stationery' && !isAdmin && (
-                            <div className="bg-white/80 dark:bg-[#0a0f1c]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
+                            <div className="bg-white/80 dark:bg-[#0a1c13]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                                 <h3 className="text-lg font-black text-slate-800 dark:text-white mb-4 flex items-center gap-2">
                                     <ShieldCheck className="w-5 h-5 text-emerald-500"/> بيانات ورد شعبتك ({departmentName})
                                 </h3>
@@ -1021,7 +1021,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
 
                         {/* Section: Admin View Responses */}
                         {isAdmin && currentType !== 'instruction' && currentType !== 'stationery' && (
-                            <div className="bg-white/80 dark:bg-[#0a0f1c]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl mt-8">
+                            <div className="bg-white/80 dark:bg-[#0a1c13]/80 p-6 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl mt-8">
                                 <h3 className="text-lg font-black text-slate-800 dark:text-white mb-6 flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-4">
                                     <Users className="w-5 h-5 text-indigo-500"/> استجابات جميع الشعب والوحدات ({responses.length})
                                 </h3>
@@ -1046,7 +1046,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
                                             </button>
                                             
                                             {expandedDept === r.department && (
-                                                <div className="p-4 bg-white dark:bg-[#0a0f1c] text-slate-700 dark:text-slate-300 whitespace-pre-wrap text-sm leading-relaxed border-t border-slate-200 dark:border-slate-700">
+                                                <div className="p-4 bg-white dark:bg-[#0a1c13] text-slate-700 dark:text-slate-300 whitespace-pre-wrap text-sm leading-relaxed border-t border-slate-200 dark:border-slate-700">
                                                     {r.content}
                                                 </div>
                                             )}
@@ -1062,7 +1062,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
             {/* ── MODAL: DETAILED VIEW & ADMIN MANAGEMENT FOR NEEDS ── */}
             {selectedNeedsItem && (
                 <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in">
-                    <div className="w-full max-w-2xl bg-white dark:bg-[#0a0f1c] rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] flex flex-col overflow-hidden">
+                    <div className="w-full max-w-2xl bg-white dark:bg-[#0a1c13] rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] flex flex-col overflow-hidden">
                         {/* Modal Header */}
                         <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50">
                             <div className="flex items-center gap-3">
@@ -1335,7 +1335,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
             {/* ── CREATE BROADCAST / NEED MODAL ── */}
             {showCreateModal && (
                 <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
-                    <form onSubmit={handleCreateBroadcast} className="w-full max-w-lg bg-white dark:bg-[#0a0f1c] p-6 sm:p-8 rounded-[2.5rem] shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                    <form onSubmit={handleCreateBroadcast} className="w-full max-w-lg bg-white dark:bg-[#0a1c13] p-6 sm:p-8 rounded-[2.5rem] shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
                         <div className="flex justify-between items-center mb-2">
                             <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
                                 <Package className="w-6 h-6 text-purple-600"/>
@@ -1454,7 +1454,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
             {/* ── MODAL: PUBLISH CIRCULAR (for circulars) ── */}
             {showPublishModal && (
                 <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
-                    <div className="w-full max-w-lg bg-white dark:bg-[#0a0f1c] p-6 sm:p-8 rounded-[2.5rem] shadow-2xl border border-slate-200 dark:border-slate-800">
+                    <div className="w-full max-w-lg bg-white dark:bg-[#0a1c13] p-6 sm:p-8 rounded-[2.5rem] shadow-2xl border border-slate-200 dark:border-slate-800">
                         <div className="flex justify-between items-center mb-6">
                             <h3 className="text-2xl font-black text-slate-800 dark:text-white">تعميم ونشر للشعب</h3>
                             <button type="button" onClick={() => setShowPublishModal(false)} className="p-2 bg-slate-100 dark:bg-slate-800 text-slate-500 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700"><X className="w-5 h-5"/></button>
@@ -1518,7 +1518,7 @@ export default function BroadcastsComponent({ departmentName, activeTab, isAdmin
             {/* ── MODAL: READ RECEIPTS (for circulars) ── */}
             {showReceiptsModal && selectedBroadcast && (
                 <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95">
-                    <div className="w-full max-w-lg bg-white dark:bg-[#0a0f1c] p-6 sm:p-8 rounded-[2.5rem] shadow-2xl border border-slate-200 dark:border-slate-800">
+                    <div className="w-full max-w-lg bg-white dark:bg-[#0a1c13] p-6 sm:p-8 rounded-[2.5rem] shadow-2xl border border-slate-200 dark:border-slate-800">
                         <div className="flex justify-between items-center mb-6 border-b border-slate-200 dark:border-slate-700 pb-4">
                             <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
                                 <Eye className="w-6 h-6 text-emerald-500"/> إيصالات القراءة

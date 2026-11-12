@@ -12,6 +12,7 @@ import { createUserWithEmailAndPassword, signInWithEmailAndPassword, getAuth as 
 import { initializeApp as initClientApp, getApps as getClientApps } from 'firebase/app';
 import {
   Briefcase,
+  Lock,
   Users,
   ShieldCheck,
   Plus,
@@ -1171,6 +1172,7 @@ function UsersContent() {
   const [logsSearchQuery, setLogsSearchQuery] = useState('');
   const [logsTimeFilter, setLogsTimeFilter] = useState<'all' | 'today' | '3days' | '7days'>('today');
   const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'internal' | 'external' | 'inactive'>('all');
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
 
   const [resettingUser, setResettingUser] = useState<string | null>(null);
@@ -3377,7 +3379,7 @@ function UsersContent() {
   };
 
   if (loading || (!user && typeof window !== 'undefined' && !localStorage.getItem('tansiq_user'))) return (
-    <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
+    <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#060f0b]">
       <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
     </div>
   );
@@ -3386,345 +3388,352 @@ function UsersContent() {
     <DashboardLayout>
       <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
 
-        {/* الترويسة الرئيسية */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-          <div className="flex items-center gap-4">
-            <div className="h-14 w-14 rounded-2xl bg-indigo-500/20 border border-indigo-500/50 flex items-center justify-center shadow-lg shadow-indigo-500/10">
-              <ShieldCheck className="w-7 h-7 text-indigo-400" />
+        {/* ===== الترويسة ===== */}
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="h-14 w-14 shrink-0 rounded-2xl bg-petrol-700 text-gold-300 flex items-center justify-center shadow-md">
+              <ShieldCheck className="w-8 h-8" aria-hidden />
             </div>
-            <div>
-              <h2 className="text-3xl font-black text-slate-800 dark:text-white">إدارة الحسابات والصلاحيات والإشعارات</h2>
-              <p className="text-sm font-bold text-slate-400 mt-1">
-                فصل موظفي قسم التنسيق والمتابعة الداخلي عن الجهات والفروع الخارجية، مع التحكم التفصيلي بالإشعارات
-              </p>
+            <div className="min-w-0">
+              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">الحسابات والصلاحيات</h1>
+              <p className="text-base text-slate-600 dark:text-slate-300 mt-1">إدارة حسابات الموظفين والجهات الخارجية وصلاحياتهم وإشعاراتهم</p>
             </div>
           </div>
-
           {isAdmin && (
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <button
-                onClick={() => { setEditingUser(null); setShowModal(true); }}
-                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/30 transition-all"
-              >
-                <Plus className="w-4 h-4" /> إضافة مستخدم جديد
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* شريط البحث والفلترة */}
-        <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-center">
-          <div className="relative flex-1">
-            <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-            <input
-              type="text"
-              placeholder="بحث بالاسم أو اسم المستخدم أو العنوان الوظيفي..."
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-50/60 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl pr-9 pl-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 shadow-sm"
-            />
-          </div>
-
-          <div className="relative min-w-[280px]">
-            <Filter className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-indigo-500 pointer-events-none" />
-            <select
-              value={selectedDept}
-              onChange={e => setSelectedDept(e.target.value)}
-              className="w-full bg-slate-50/60 dark:bg-slate-800/60 border border-indigo-200 dark:border-indigo-900/60 rounded-xl pr-9 pl-8 py-2.5 text-sm font-black text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 shadow-sm cursor-pointer appearance-none"
+            <button
+              type="button"
+              onClick={() => { setEditingUser(null); setShowModal(true); }}
+              className="h-12 px-6 bg-petrol-700 hover:bg-petrol-800 text-white rounded-xl font-black text-base flex items-center justify-center gap-2 shadow-md shrink-0"
             >
-              <option value="ALL">🏢 كافة التشكيلات ({users.length})</option>
-              {availableDepartments.map(d => (
-                <option key={d} value={d}>
-                  {d} ({deptCounts[d] || 0})
-                </option>
-              ))}
-              <option value="NONE">بدون جهة / إدارة عليا ({deptCounts['بدون شعبة'] || 0})</option>
-            </select>
-            <ChevronDown className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-          </div>
+              <Plus className="w-5 h-5" aria-hidden /> حساب جديد
+            </button>
+          )}
+        </header>
 
-          <div className="flex flex-wrap gap-2 text-xs font-black">
-            <span className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-              نشط: {users.filter(u => u.isActive !== false).length}
-            </span>
-            <span className="px-3 py-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/30">
-              كادر القسم: {users.filter(u => !isExternalUser(u)).length}
-            </span>
-            <span className="px-3 py-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30">
-              جهات خارجية: {users.filter(isExternalUser).length}
-            </span>
-          </div>
-        </div>
-
-        {/* جدول المستخدمين */}
         {!isAdmin ? (
-          <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-8 text-center">
-            <AlertTriangle className="w-10 h-10 text-rose-400 mx-auto mb-3" />
-            <p className="text-rose-400 font-black">هذه الصفحة متاحة لمدير النظام فقط.</p>
+          <div role="alert" className="bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-300 dark:border-rose-800 rounded-2xl p-8 text-center">
+            <AlertTriangle className="w-10 h-10 text-rose-600 dark:text-rose-300 mx-auto mb-3" aria-hidden />
+            <p className="text-lg text-rose-800 dark:text-rose-200 font-black">هذه الصفحة متاحة لمدير النظام فقط.</p>
           </div>
-        ) : (
-          <div className="bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-2xl rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 overflow-hidden shadow-xl">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-right">
-                <thead className="bg-white/80 dark:bg-slate-900/80 text-indigo-300">
-                  <tr>
-                    <th className="p-4 font-black">الاسم والانتماء</th>
-                    <th className="p-4 font-black">اسم المستخدم</th>
-                    <th className="p-4 font-black">العنوان الوظيفي / التحصيل</th>
-                    <th className="p-4 font-black">الدور</th>
-                    <th className="p-4 font-black text-center">الحالة</th>
-                    <th className="p-4 font-black">الصلاحيات والإشعارات</th>
-                    <th className="p-4 font-black text-center">إدارة</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-700/50 font-bold text-slate-200">
-                  {filtered.length === 0 ? (
-                    <tr><td colSpan={7} className="p-10 text-center text-slate-500">لا يوجد مستخدمون مطابقون لمعايير البحث والتصنيف.</td></tr>
-                  ) : filtered.map(u => {
-                    const isExt = isExternalUser(u);
-                    const userWorkplace = isExt
-                      ? (u.externalEntity || u.department || u.workplace || 'جهة خارجية')
-                      : (safeStr(u.department) || safeStr(u.workplace) || 'بدون تحديد');
+        ) : (() => {
+          const counts = {
+            all: users.length,
+            internal: users.filter(u => !isExternalUser(u)).length,
+            external: users.filter(isExternalUser).length,
+            inactive: users.filter(u => u.isActive === false).length,
+          };
+          const visible = filtered.filter((u: any) =>
+            typeFilter === 'all' ? true
+              : typeFilter === 'internal' ? !isExternalUser(u)
+                : typeFilter === 'external' ? isExternalUser(u)
+                  : u.isActive === false
+          );
+          const FILTERS: { id: typeof typeFilter; label: string; icon: React.ReactNode; tone: string }[] = [
+            { id: 'all', label: 'كل الحسابات', icon: <Users className="w-5 h-5" />, tone: 'petrol' },
+            { id: 'internal', label: 'كادر القسم', icon: <Building className="w-5 h-5" />, tone: 'petrol' },
+            { id: 'external', label: 'جهات خارجية', icon: <Globe className="w-5 h-5" />, tone: 'gold' },
+            { id: 'inactive', label: 'موقوفة', icon: <Lock className="w-5 h-5" />, tone: 'rose' },
+          ];
+          const roleLabel = (u: any) => (u.accountType === 'external' || u.isExternalEntity || u.role === 'external_inquiry')
+            ? 'مخوّل جهة خارجية'
+            : (ROLES.find(r => r.value === u.role)?.label?.split('(')[0]?.trim() || u.role || 'موظف');
+          const workplaceOf = (u: any) => isExternalUser(u)
+            ? (u.externalEntity || u.department || u.workplace || 'جهة خارجية')
+            : (safeStr(u.department) || safeStr(u.workplace) || 'بدون تحديد');
+          const initials = (name: string) => String(name || '؟').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(' ');
+          const logCounts = (u: any) => {
+            const keys = [u.id || u.uid || u.username, u.id, u.uid, u.username].filter(Boolean);
+            const today = keys.map(k => userLogsStats.todayCounts[k] || 0).find(Boolean) || 0;
+            const total = keys.map(k => userLogsStats.totalCounts[k] || 0).find(Boolean) || 0;
+            return { today, total };
+          };
 
-                    const activePermsCount = Object.keys(u.permissions || {}).length;
-                    const activeNotifsCount = Object.values(u.notifications || {}).filter(Boolean).length;
+          const Badges = ({ u }: { u: any }) => {
+            const isExt = isExternalUser(u);
+            return (
+              <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                {isExt ? (
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-gold-100 text-gold-900 dark:bg-gold-900/40 dark:text-gold-200 flex items-center gap-1">
+                    <Globe className="w-3.5 h-3.5" aria-hidden /> جهة خارجية
+                  </span>
+                ) : (
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-petrol-100 text-petrol-900 dark:bg-petrol-900/50 dark:text-petrol-100 flex items-center gap-1">
+                    <Building className="w-3.5 h-3.5" aria-hidden /> كادر القسم
+                  </span>
+                )}
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                  {workplaceOf(u)}{(!isExt && u.unit) ? ` — ${u.unit}` : ''}
+                </span>
+                {isExt && u.assignedBranch && (
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200">
+                    فرع {u.assignedBranch.replace(/^فرع\s+/, '')}
+                  </span>
+                )}
+                {u.assignedReportKey && u.assignedReportKey !== 'none' && (
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-purple-100 text-purple-900 dark:bg-purple-900/40 dark:text-purple-200">
+                    {DETAILED_REPORTS_LIST.find(r => r.key === u.assignedReportKey)?.title?.split('(')[0]?.trim() || u.assignedReportKey}
+                    {u.reportAccessLevel === 'view' ? ' (عرض)' : ' (إضافة وعرض)'}
+                  </span>
+                )}
+              </div>
+            );
+          };
 
-                    return (
-                      <tr key={u.id} className="hover:bg-slate-700/30 transition-colors">
-                        <td className="p-4">
-                          <div className="text-slate-800 dark:text-white font-bold">{safeStr(u.name) || '-'}</div>
-                          <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                            {/* بادج تصنيف نوع الحساب: داخلي أم خارجي */}
-                            {isExt ? (
-                              <span className="text-[9px] font-black px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center gap-1">
-                                <Globe className="w-2.5 h-2.5" /> جهة خارجية
-                              </span>
-                            ) : (
-                              <span className="text-[9px] font-black px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1">
-                                <Building className="w-2.5 h-2.5" /> كادر القسم
-                              </span>
-                            )}
+          const StatusPill = ({ u }: { u: any }) => u.isActive !== false
+            ? <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-bold bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200"><span className="w-2 h-2 rounded-full bg-emerald-600" aria-hidden />نشط</span>
+            : <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-bold bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-200"><span className="w-2 h-2 rounded-full bg-rose-600" aria-hidden />موقوف</span>;
 
-                            <span className="text-[10px] font-bold text-sky-500">
-                              {userWorkplace}{(!isExt && u.unit) ? ` - ${u.unit}` : ''}
-                            </span>
+          const PermsButton = ({ u }: { u: any }) => {
+            const pc = Object.keys(u.permissions || {}).length;
+            const nc = Object.values(u.notifications || {}).filter(Boolean).length;
+            return (
+              <button
+                type="button"
+                onClick={() => setViewingPermsUser(u)}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:border-petrol-500 bg-white dark:bg-slate-900"
+                title="عرض الصلاحيات والإشعارات"
+              >
+                <ShieldCheck className="w-4 h-4 text-petrol-700 dark:text-petrol-300" aria-hidden />
+                <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{u.role === 'admin' ? 'صلاحيات كاملة' : `${pc} صفحة`}</span>
+                {nc > 0 && (
+                  <span className="inline-flex items-center gap-1 text-sm font-bold text-gold-800 dark:text-gold-200">
+                    <Bell className="w-4 h-4" aria-hidden /> {nc}
+                  </span>
+                )}
+              </button>
+            );
+          };
 
-                            {/* الفرع التوزيعي للجهات الخارجية حصراً */}
-                            {isExt && u.assignedBranch && (
-                              <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                فرع {u.assignedBranch.replace(/^فرع\s+/, '')}
-                              </span>
-                            )}
+          const Actions = ({ u, labeled = false }: { u: any; labeled?: boolean }) => {
+            const { today, total } = logCounts(u);
+            const btn = 'h-10 rounded-lg flex items-center justify-center gap-1.5 border text-sm font-bold';
+            return (
+              <div className={`flex items-center gap-2 ${labeled ? 'flex-wrap' : 'justify-center'}`}>
+                <button type="button" onClick={() => { setEditingUser(u); setShowModal(true); }} title="تعديل الحساب والصلاحيات"
+                  className={`${btn} ${labeled ? 'px-4 flex-1' : 'w-10'} bg-petrol-700 hover:bg-petrol-800 text-white border-petrol-700`}>
+                  <Edit className="w-4 h-4" aria-hidden />{labeled && 'تعديل'}
+                </button>
+                <button type="button" onClick={() => { setViewingLogsUser(u); setShowLogsModal(true); }}
+                  title={`سجل العمليات — اليوم: ${today} | الكلي: ${total}`}
+                  className={`${btn} px-3 ${today > 0 ? 'bg-teal-50 text-teal-900 border-teal-400 dark:bg-teal-900/40 dark:text-teal-100 dark:border-teal-600' : 'bg-white text-slate-700 border-slate-300 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-600'}`}>
+                  <Activity className="w-4 h-4" aria-hidden />
+                  <span>{today > 0 ? `اليوم ${today}` : (labeled ? `السجل ${total}` : total)}</span>
+                </button>
+                <button type="button" onClick={() => setConfirmResetUser(u)} title="إعادة تعيين كلمة المرور"
+                  className={`${btn} ${labeled ? 'px-3' : 'w-10'} bg-white text-gold-800 border-slate-300 hover:border-gold-500 dark:bg-slate-900 dark:text-gold-200 dark:border-slate-600`}>
+                  <Key className="w-4 h-4" aria-hidden />{labeled && 'كلمة المرور'}
+                </button>
+                <button type="button" onClick={() => setConfirmDeleteUser(u)} title="حذف الحساب نهائياً"
+                  className={`${btn} ${labeled ? 'px-3' : 'w-10'} bg-white text-rose-700 border-slate-300 hover:bg-rose-600 hover:text-white hover:border-rose-600 dark:bg-slate-900 dark:text-rose-300 dark:border-slate-600`}>
+                  <Trash2 className="w-4 h-4" aria-hidden />{labeled && 'حذف'}
+                </button>
+              </div>
+            );
+          };
 
-                            {u.assignedReportKey && u.assignedReportKey !== 'none' && (
-                              <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                                {DETAILED_REPORTS_LIST.find(r => r.key === u.assignedReportKey)?.title?.split('(')[0]?.trim() || u.assignedReportKey}
-                                {u.reportAccessLevel === 'view' ? ' (عرض)' : ' (إضافة وعرض)'}
-                              </span>
-                            )}
-                          </div>
-                        </td>
+          return (
+            <>
+              {/* بطاقات التصفية السريعة */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {FILTERS.map(f => {
+                  const on = typeFilter === f.id;
+                  const toneOn = f.tone === 'gold' ? 'border-gold-500 bg-gold-50 dark:bg-gold-900/30' : f.tone === 'rose' ? 'border-rose-500 bg-rose-50 dark:bg-rose-900/30' : 'border-petrol-600 bg-petrol-50 dark:bg-petrol-900/40';
+                  const iconTone = f.tone === 'gold' ? 'text-gold-700 dark:text-gold-300' : f.tone === 'rose' ? 'text-rose-700 dark:text-rose-300' : 'text-petrol-700 dark:text-petrol-300';
+                  return (
+                    <button key={f.id} type="button" onClick={() => setTypeFilter(f.id)} aria-pressed={on}
+                      className={`text-right p-4 rounded-2xl border-2 transition-colors ${on ? toneOn : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-400'}`}>
+                      <div className={`flex items-center gap-2 ${iconTone}`}>{f.icon}<span className="text-base font-bold text-slate-800 dark:text-slate-100">{f.label}</span></div>
+                      <div className="text-3xl font-black text-slate-900 dark:text-white mt-2">{counts[f.id]}</div>
+                    </button>
+                  );
+                })}
+              </div>
 
-                        <td className="p-4 text-slate-400 font-mono text-xs">
-                          <div>{u.username || u.email?.split('@')[0] || '-'}</div>
-                          {(u.phone || u.phoneNumber) && (
-                            <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1 font-mono">
-                              <Phone className="w-3 h-3 shrink-0" />
-                              <span dir="ltr">{u.phone || u.phoneNumber}</span>
+              {/* البحث والتصفية حسب الجهة */}
+              <div className="flex flex-col md:flex-row gap-3">
+                <div className="relative flex-1">
+                  <label htmlFor="users-search" className="sr-only">بحث</label>
+                  <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 pointer-events-none" aria-hidden />
+                  <input
+                    id="users-search"
+                    type="search"
+                    placeholder="ابحث بالاسم أو اسم المستخدم أو الهاتف أو العنوان الوظيفي"
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    className="w-full h-12 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 rounded-xl pr-12 pl-4 text-base font-bold text-slate-900 dark:text-white focus:outline-none focus:border-petrol-600"
+                  />
+                </div>
+                <div className="relative md:w-96">
+                  <label htmlFor="users-dept" className="sr-only">الجهة</label>
+                  <Filter className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-petrol-700 dark:text-petrol-300 pointer-events-none" aria-hidden />
+                  <select
+                    id="users-dept"
+                    value={selectedDept}
+                    onChange={e => setSelectedDept(e.target.value)}
+                    className="w-full h-12 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 rounded-xl pr-12 pl-10 text-base font-bold text-slate-900 dark:text-white focus:outline-none focus:border-petrol-600 cursor-pointer appearance-none"
+                  >
+                    <option value="ALL">كل التشكيلات ({users.length})</option>
+                    {availableDepartments.map(d => (
+                      <option key={d} value={d}>{d} ({deptCounts[d] || 0})</option>
+                    ))}
+                    <option value="NONE">بدون جهة / إدارة عليا ({deptCounts['بدون شعبة'] || 0})</option>
+                  </select>
+                  <ChevronDown className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 pointer-events-none" aria-hidden />
+                </div>
+              </div>
+
+              <p className="text-base font-bold text-slate-700 dark:text-slate-200" aria-live="polite">
+                يُعرض {visible.length} من {users.length} حساب
+              </p>
+
+              {visible.length === 0 ? (
+                <div className="p-12 text-center rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-600 text-lg font-bold text-slate-600 dark:text-slate-300">
+                  لا توجد حسابات مطابقة للبحث.
+                </div>
+              ) : (
+                <>
+                  {/* الحاسوب: جدول */}
+                  <div className="hidden lg:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+                    <table className="w-full text-right">
+                      <thead className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                        <tr className="text-base">
+                          <th scope="col" className="p-4 font-black">الحساب</th>
+                          <th scope="col" className="p-4 font-black">الدخول</th>
+                          <th scope="col" className="p-4 font-black">الدور والعنوان</th>
+                          <th scope="col" className="p-4 font-black text-center">الحالة</th>
+                          <th scope="col" className="p-4 font-black">الصلاحيات</th>
+                          <th scope="col" className="p-4 font-black text-center">إجراءات</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                        {visible.map((u: any) => (
+                          <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 align-top">
+                            <td className="p-4">
+                              <div className="flex items-start gap-3">
+                                <div className="w-11 h-11 shrink-0 rounded-full bg-petrol-100 dark:bg-petrol-900/60 text-petrol-800 dark:text-petrol-100 flex items-center justify-center text-base font-black" aria-hidden>{initials(safeStr(u.name))}</div>
+                                <div className="min-w-0">
+                                  <div className="text-base font-black text-slate-900 dark:text-white">{safeStr(u.name) || '-'}</div>
+                                  <Badges u={u} />
+                                </div>
+                              </div>
+                            </td>
+                            <td className="p-4">
+                              <div className="text-base font-bold text-slate-800 dark:text-slate-100 font-mono" dir="ltr">{u.username || u.email?.split('@')[0] || '-'}</div>
+                              {(u.phone || u.phoneNumber) && (
+                                <div className="text-sm font-bold text-slate-600 dark:text-slate-300 mt-1 flex items-center gap-1 justify-end font-mono" dir="ltr">
+                                  {u.phone || u.phoneNumber} <Phone className="w-4 h-4" aria-hidden />
+                                </div>
+                              )}
+                            </td>
+                            <td className="p-4">
+                              <div className="text-base font-bold text-slate-900 dark:text-white">{roleLabel(u)}</div>
+                              {u.jobTitle && <div className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">{u.jobTitle}</div>}
+                            </td>
+                            <td className="p-4 text-center"><StatusPill u={u} /></td>
+                            <td className="p-4"><PermsButton u={u} /></td>
+                            <td className="p-4"><Actions u={u} /></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* الهاتف والتابلت: بطاقات */}
+                  <ul className="lg:hidden space-y-3">
+                    {visible.map((u: any) => (
+                      <li key={u.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm space-y-3">
+                        <div className="flex items-start gap-3">
+                          <div className="w-12 h-12 shrink-0 rounded-full bg-petrol-100 dark:bg-petrol-900/60 text-petrol-800 dark:text-petrol-100 flex items-center justify-center text-base font-black" aria-hidden>{initials(safeStr(u.name))}</div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="text-lg font-black text-slate-900 dark:text-white">{safeStr(u.name) || '-'}</div>
+                              <StatusPill u={u} />
                             </div>
-                          )}
-                        </td>
-
-                        <td className="p-4">
-                          <div className="text-slate-800 dark:text-white text-xs">{u.jobTitle || '-'}</div>
-                          {u.education && <div className="text-[10px] text-slate-400 mt-0.5">{u.education}</div>}
-                        </td>
-
-                        <td className="p-4">
-                          <span className="text-xs font-black text-slate-700 dark:text-slate-300">
-                            {u.accountType === 'external' || u.isExternalEntity || u.role === 'external_inquiry' ? 'مخوّل جهة خارجية' : (ROLES.find(r => r.value === u.role)?.label?.split('(')[0]?.trim() || u.role || 'موظف')}
-                          </span>
-                        </td>
-
-                        <td className="p-4 text-center">
-                          {u.isActive !== false ? (
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">نشط</span>
-                          ) : (
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-rose-500/10 text-rose-500 border border-rose-500/20">موقوف</span>
-                          )}
-                        </td>
-
-                        <td className="p-4">
-                          <button
-                            type="button"
-                            onClick={() => setViewingPermsUser(u)}
-                            className="flex items-center gap-2 hover:opacity-80 transition-opacity"
-                          >
-                            <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                              {u.role === 'admin' ? 'مدير نظام كامل' : `${activePermsCount} صلاحيات`}
-                            </span>
-                            {activeNotifsCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-500/15 text-amber-500 border border-amber-500/30 flex items-center gap-1">
-                                <Bell className="w-3 h-3" /> {activeNotifsCount}
-                              </span>
-                            )}
-                          </button>
-                        </td>
-
-                        <td className="p-4 text-center">
-                          <div className="flex items-center justify-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingUser(u);
-                                setShowModal(true);
-                              }}
-                              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-700/50 hover:bg-indigo-600 hover:text-white text-slate-600 dark:text-slate-300 transition-colors shadow-sm"
-                              title="تعديل الصلاحيات والإشعارات"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
-                            {(() => {
-                              const uKey = u.id || u.uid || u.username;
-                              const todayCount = (userLogsStats.todayCounts[uKey] || 0) || (u.id ? userLogsStats.todayCounts[u.id] || 0 : 0) || (u.uid ? userLogsStats.todayCounts[u.uid] || 0 : 0) || (u.username ? userLogsStats.todayCounts[u.username] || 0 : 0);
-                              const totalCount = (userLogsStats.totalCounts[uKey] || 0) || (u.id ? userLogsStats.totalCounts[u.id] || 0 : 0) || (u.uid ? userLogsStats.totalCounts[u.uid] || 0 : 0) || (u.username ? userLogsStats.totalCounts[u.username] || 0 : 0);
-                              const hasToday = todayCount > 0;
-                              const hasTotal = totalCount > 0;
-
-                              return (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setViewingLogsUser(u);
-                                    setShowLogsModal(true);
-                                  }}
-                                  className={`px-2.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 ${hasToday
-                                    ? 'bg-teal-500/15 dark:bg-teal-500/25 text-teal-700 dark:text-teal-300 border border-teal-500/40 hover:bg-teal-600 hover:text-white'
-                                    : hasTotal
-                                      ? 'bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600 hover:text-white'
-                                      : 'bg-slate-100 dark:bg-slate-700/50 hover:bg-teal-600 hover:text-white text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
-                                    }`}
-                                  title={`سجل العمليات والحركات - نشاط اليوم: ${todayCount} | إجمالي الحركات: ${totalCount}`}
-                                >
-                                  <Activity className={`w-4 h-4 ${hasToday ? 'text-teal-500 animate-pulse' : hasTotal ? 'text-indigo-400' : ''}`} />
-                                  <span className={`text-[11px] font-black px-1.5 py-0.5 rounded-full min-w-[20px] text-center leading-none ${hasToday
-                                    ? 'bg-teal-600 text-white shadow-sm'
-                                    : hasTotal
-                                      ? 'bg-indigo-600/30 text-indigo-800 dark:text-indigo-200 border border-indigo-500/30'
-                                      : 'bg-slate-200 dark:bg-slate-600 text-slate-600 dark:text-slate-300'
-                                    }`}>
-                                    {hasToday ? todayCount : totalCount}
-                                  </span>
-                                </button>
-                              );
-                            })()}
-                            <button
-                              type="button"
-                              onClick={() => setConfirmResetUser(u)}
-                              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-700/50 hover:bg-amber-600 hover:text-white text-slate-600 dark:text-slate-300 transition-colors shadow-sm"
-                              title="إعادة تعيين كلمة المرور"
-                            >
-                              <Key className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteUser(u)}
-                              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-700/50 hover:bg-rose-600 hover:text-white text-slate-600 dark:text-slate-300 transition-colors shadow-sm group"
-                              title="حذف هذا الحساب نهائياً من قاعدة البيانات"
-                            >
-                              <Trash2 className="w-4 h-4 text-rose-500 group-hover:text-white" />
-                            </button>
+                            <div className="text-base text-slate-700 dark:text-slate-200">{roleLabel(u)}{u.jobTitle ? ` — ${u.jobTitle}` : ''}</div>
+                            <Badges u={u} />
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 flex-wrap text-sm font-bold text-slate-700 dark:text-slate-200">
+                          <span className="font-mono" dir="ltr">{u.username || u.email?.split('@')[0] || '-'}</span>
+                          {(u.phone || u.phoneNumber) && <span className="font-mono flex items-center gap-1" dir="ltr">{u.phone || u.phoneNumber} <Phone className="w-4 h-4" aria-hidden /></span>}
+                          <PermsButton u={u} />
+                        </div>
+                        <Actions u={u} labeled />
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          );
+        })()}
 
       </div>
 
       {/* نافذة تعديل بيانات وصلاحيات المستخدم المقسمة إلى 3 تبويبات */}
       {mounted && showModal && createPortal(
-        <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6" dir="rtl">
-          <div className="w-full max-w-5xl max-h-[94vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[2rem] shadow-2xl custom-scrollbar flex flex-col animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
+        <div className="fixed inset-0 z-[9999] bg-black/70 flex items-stretch sm:items-center justify-center sm:p-4 md:p-6" dir="rtl" role="dialog" aria-modal="true" aria-labelledby="user-modal-title">
+          <div className="w-full sm:max-w-6xl h-full sm:h-auto sm:max-h-[94vh] bg-[var(--bg-app)] dark:bg-slate-950 sm:border border-slate-200 dark:border-slate-700 sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
 
             {/* ترويسة النافذة */}
-            <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                  <ShieldCheck className="w-6 h-6" />
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 bg-petrol-800 text-white shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 shrink-0 rounded-xl bg-white/10 text-gold-300 flex items-center justify-center">
+                  {editingUser ? <Edit className="w-6 h-6" aria-hidden /> : <Plus className="w-6 h-6" aria-hidden />}
                 </div>
-                <div>
-                  <h3 className="text-lg font-black text-slate-800 dark:text-white">
-                    {editingUser ? `تعديل حساب وصلاحيات: ${editingUser.name}` : 'إنشاء حساب جديد وتعيين الصلاحيات'}
-                  </h3>
-                  <p className="text-xs text-slate-400 font-bold">
-                    نظام الهيكلة الموحد: فصل كادر القسم عن الفروع، وتخصيص الصلاحيات والإشعارات المستقلة لكل صفحة
+                <div className="min-w-0">
+                  <h2 id="user-modal-title" className="text-lg sm:text-xl font-black truncate">
+                    {editingUser ? `تعديل حساب: ${editingUser.name}` : 'حساب جديد'}
+                  </h2>
+                  <p className="text-sm text-petrol-100 truncate">
+                    {editingUser ? (editingUser.username || editingUser.email || '') : 'أدخل البيانات ثم حدد الصلاحيات والإشعارات'}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => { setShowModal(false); setEditingUser(null); }}
-                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors"
+                aria-label="إغلاق"
+                className="h-11 w-11 shrink-0 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
               >
-                <X className="w-5 h-5" />
+                <X className="w-6 h-6" aria-hidden />
               </button>
             </div>
 
-            {/* شريط التبويبات الثلاثة المنفصلة بصرياً */}
-            <div className="flex items-center gap-2 p-2 bg-slate-100 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 shrink-0">
-              <button
-                type="button"
-                onClick={() => setModalTab('basic')}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 border ${modalTab === 'basic'
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
-                  }`}
-              >
-                <User className="w-4 h-4" />
-                <span>1. البيانات الأساسية ونوع الحساب</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setModalTab('internal_perms')}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 border ${modalTab === 'internal_perms'
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
-                  }`}
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>2. الصلاحيات التفصيلية لشعب القسم (مع زر 🔔)</span>
-                {Object.keys(userPermissions).length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-white/25 text-white">
-                    {Object.keys(userPermissions).length}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setModalTab('reports_perms')}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 border ${modalTab === 'reports_perms'
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
-                  }`}
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>3. المواقف والتقارير المخصصة (مع زر 🔔)</span>
-                {assignedReportKey !== 'none' && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                )}
-              </button>
+            {/* التبويبات */}
+            <div role="tablist" aria-label="أقسام الحساب" className="grid grid-cols-3 gap-1 sm:gap-2 p-2 sm:p-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0">
+              {([
+                { id: 'basic', n: 1, label: 'البيانات', full: 'البيانات ونوع الحساب', icon: <User className="w-5 h-5" aria-hidden />, badge: null },
+                { id: 'internal_perms', n: 2, label: 'الصلاحيات', full: 'الصفحات والأزرار والإشعارات', icon: <ShieldCheck className="w-5 h-5" aria-hidden />, badge: Object.keys(userPermissions).filter(k => userPermissions[k] && userPermissions[k] !== 'none').length || null },
+                { id: 'reports_perms', n: 3, label: 'المواقف', full: 'المواقف والتقارير المخصصة', icon: <FileSpreadsheet className="w-5 h-5" aria-hidden />, badge: assignedReportKey !== 'none' ? '✓' : null },
+              ] as const).map(t => {
+                const on = modalTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => setModalTab(t.id as any)}
+                    className={`min-h-[3.25rem] px-2 sm:px-4 rounded-xl flex items-center justify-center gap-2 border-2 font-black text-sm sm:text-base ${on
+                      ? 'bg-petrol-700 text-white border-petrol-700'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-petrol-400'
+                      }`}
+                  >
+                    <span className={`hidden sm:flex w-7 h-7 rounded-full items-center justify-center text-sm ${on ? 'bg-gold-400 text-petrol-950' : 'bg-slate-100 dark:bg-slate-800'}`}>{t.n}</span>
+                    <span className="sm:hidden">{t.icon}</span>
+                    <span className="sm:hidden">{t.label}</span>
+                    <span className="hidden sm:inline truncate">{t.full}</span>
+                    {t.badge !== null && (
+                      <span className={`px-2 py-0.5 rounded-full text-xs ${on ? 'bg-white/20' : 'bg-petrol-100 text-petrol-900 dark:bg-petrol-900/60 dark:text-petrol-100'}`}>{t.badge}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 overflow-hidden">
-              <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-6 custom-scrollbar">
+              <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-6 custom-scrollbar">
 
                 {/* ===== التبويب الأول: البيانات الأساسية ونوع الحساب ===== */}
                 <div className={modalTab === 'basic' ? 'space-y-6 animate-in fade-in duration-200' : 'hidden'}>
@@ -4224,39 +4233,39 @@ function UsersContent() {
                 </div>
               )}
 
-              <div className="flex items-center justify-between p-4 px-6 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 shrink-0">
-                <div className="flex items-center gap-3">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+                <div className="flex items-center gap-3 flex-wrap">
                   {editingUser && (
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteUser(editingUser)}
-                      className="px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-xs flex items-center gap-1.5 border border-rose-500/20 transition-colors"
-                      title="حذف هذا الحساب نهائياً من قاعدة البيانات"
+                      className="h-11 px-4 rounded-xl text-rose-700 dark:text-rose-300 font-bold text-sm flex items-center gap-1.5 border-2 border-rose-200 dark:border-rose-800 hover:bg-rose-600 hover:text-white hover:border-rose-600"
                     >
-                      <Trash2 className="w-4 h-4" />
-                      <span>حذف هذا الحساب نهائياً</span>
+                      <Trash2 className="w-4 h-4" aria-hidden />
+                      <span>حذف الحساب</span>
                     </button>
                   )}
-                  <div className="text-xs text-slate-400 font-bold">
-                    الصلاحيات المحددة: <strong className="text-indigo-600 dark:text-indigo-400">{Object.keys(userPermissions).length}</strong> صفحة | الإشعارات المفعلة: <strong className="text-amber-500">{Object.values(userNotifications).filter(Boolean).length}</strong>
+                  <div className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                    <span className="text-petrol-800 dark:text-petrol-200">{Object.keys(userPermissions).filter(k => userPermissions[k] && userPermissions[k] !== 'none').length}</span> صفحة ·{' '}
+                    <span className="text-gold-800 dark:text-gold-200">{Object.entries(userNotifications).filter(([k, v]) => v && userPermissions[k] && userPermissions[k] !== 'none').length}</span> إشعار
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="grid grid-cols-[auto_1fr] sm:flex items-center gap-3">
                   <button
                     type="button"
                     onClick={() => { setShowModal(false); setEditingUser(null); }}
-                    className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition-colors"
+                    className="h-12 px-5 rounded-xl border-2 border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 text-base font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     إلغاء
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-7 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black disabled:opacity-50 shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2"
+                    className="h-12 px-8 rounded-xl bg-petrol-700 hover:bg-petrol-800 text-white text-base font-black disabled:opacity-60 shadow-md flex items-center justify-center gap-2"
                   >
-                    {saving && <div className="w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />}
-                    <span>{saving ? 'جاري الحفظ...' : (editingUser ? 'حفظ التعديلات والصلاحيات' : 'إنشاء الحساب وتفعيل الصلاحيات')}</span>
+                    {saving ? <span className="w-5 h-5 rounded-full border-[3px] border-white border-t-transparent animate-spin" aria-hidden /> : <Check className="w-5 h-5" aria-hidden />}
+                    <span>{saving ? 'جارٍ الحفظ...' : (editingUser ? 'حفظ التعديلات' : 'إنشاء الحساب')}</span>
                   </button>
                 </div>
               </div>
@@ -5084,7 +5093,7 @@ function UsersContent() {
 export default function UsersPage() {
   return (
     <Suspense fallback={
-      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#050810]">
+      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-[#060f0b]">
         <div className="w-10 h-10 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
       </div>
     }>

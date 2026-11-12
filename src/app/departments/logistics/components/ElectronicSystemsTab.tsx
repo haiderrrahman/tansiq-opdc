@@ -440,7 +440,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
     return (
         <div className="space-y-6">
             {/* ── TOP HERO BANNER (Vibrant High-Tech Telemetry Theme) ── */}
-            <div className="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-cyan-950/80 via-[#0a1829] to-[#050b14] border border-cyan-500/30 shadow-2xl text-white">
+            <div className="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-cyan-950/80 via-[#0e251a] to-[#07120d] border border-cyan-500/30 shadow-2xl text-white">
                 <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none -translate-y-1/2 translate-x-1/2"></div>
                 <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none translate-y-1/2 -translate-x-1/2"></div>
 
@@ -627,7 +627,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
             {subTab === 'tankers' && (
                 <div className="space-y-4">
                     {/* Filters Bar */}
-                    <div className="bg-white/70 dark:bg-[#0a0f1c]/80 backdrop-blur-md p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center gap-3">
+                    <div className="bg-white/70 dark:bg-[#0a1c13]/80 backdrop-blur-md p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center gap-3">
                         <div className="relative flex-1 w-full">
                             <Search className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"/>
                             <input
@@ -678,7 +678,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
                     </div>
 
                     {/* Tankers Table / Cards */}
-                    <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <div className="bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-md rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
                         <div className="overflow-x-auto">
                             <table className="w-full text-right text-xs">
                                 <thead>
@@ -808,7 +808,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
             {subTab === 'gprs' && (
                 <div className="space-y-4">
                     {/* GPRS Controls Bar */}
-                    <div className="bg-white/70 dark:bg-[#0a0f1c]/80 backdrop-blur-md p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center gap-3">
+                    <div className="bg-white/70 dark:bg-[#0a1c13]/80 backdrop-blur-md p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center gap-3">
                         <div className="relative flex-1 w-full">
                             <Search className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"/>
                             <input
@@ -859,7 +859,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
                     {/* GPRS Cards Grid */}
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {filteredGprs.length === 0 ? (
-                            <div className="col-span-full py-12 text-center text-slate-400 bg-white/40 dark:bg-[#0a0f1c]/40 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800">
+                            <div className="col-span-full py-12 text-center text-slate-400 bg-white/40 dark:bg-[#0a1c13]/40 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800">
                                 لا توجد أجهزة GPRS مسجلة مطابقة لمعايير البحث
                             </div>
                         ) : (
@@ -868,7 +868,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
                                 return (
                                     <div
                                         key={g.id}
-                                        className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-xl hover:border-purple-500/40 transition-all duration-200 relative overflow-hidden flex flex-col justify-between"
+                                        className="bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-md p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-xl hover:border-purple-500/40 transition-all duration-200 relative overflow-hidden flex flex-col justify-between"
                                     >
                                         {/* Status Top Strip */}
                                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -993,7 +993,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
                 <div className="space-y-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {/* Tankers Movement Distribution */}
-                        <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                        <div className="bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-md p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
                             <h4 className="font-black text-slate-900 dark:text-white text-base flex items-center gap-2">
                                 <Truck className="w-5 h-5 text-cyan-500"/>
                                 <span>توزيع حركة الحوضيات حسب الحالة الفنية</span>
@@ -1021,7 +1021,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
                         </div>
 
                         {/* GPRS Device Health & Coverage */}
-                        <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-md p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                        <div className="bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-md p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
                             <h4 className="font-black text-slate-900 dark:text-white text-base flex items-center gap-2">
                                 <Satellite className="w-5 h-5 text-purple-500"/>
                                 <span>مؤشرات كفاءة وتغطية منظومة GPRS</span>
@@ -1059,7 +1059,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
             {/* ── MODAL: ADD / EDIT TANKER MOVEMENT ── */}
             {showTankerModal && (
                 <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in">
-                    <form onSubmit={handleSaveTanker} className="w-full max-w-xl bg-white dark:bg-[#0a0f1c] rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 max-h-[90vh] overflow-y-auto">
+                    <form onSubmit={handleSaveTanker} className="w-full max-w-xl bg-white dark:bg-[#0a1c13] rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 max-h-[90vh] overflow-y-auto">
                         <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
                             <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
                                 <Truck className="w-5 h-5 text-cyan-500" />
@@ -1234,7 +1234,7 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
             {/* ── MODAL: ADD / EDIT GPRS DEVICE ── */}
             {showGprsModal && (
                 <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in">
-                    <form onSubmit={handleSaveGprs} className="w-full max-w-lg bg-white dark:bg-[#0a0f1c] rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                    <form onSubmit={handleSaveGprs} className="w-full max-w-lg bg-white dark:bg-[#0a1c13] rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
                         <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
                             <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
                                 <Satellite className="w-5 h-5 text-purple-500" />

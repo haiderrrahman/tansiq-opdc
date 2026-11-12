@@ -266,7 +266,7 @@ export default function CentralArchiveUnitTab({
             </div>
 
             {/* Filter Tabs & Search Controls */}
-            <div className="bg-white/80 dark:bg-[#0a0f1c]/80 backdrop-blur-xl p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl space-y-4">
+            <div className="bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-xl p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl space-y-4">
                 {/* Archive Tabs */}
                 <div className="flex flex-wrap items-center gap-2 p-1.5 bg-slate-100 dark:bg-slate-900/90 rounded-2xl border border-slate-200 dark:border-slate-700/60 overflow-x-auto">
                     <button
@@ -356,12 +356,12 @@ export default function CentralArchiveUnitTab({
 
             {/* Content Table / Cards */}
             {loading ? (
-                <div className="p-12 text-center bg-white dark:bg-[#0a0f1c]/40 rounded-3xl border border-slate-200 dark:border-slate-800">
+                <div className="p-12 text-center bg-white dark:bg-[#0a1c13]/40 rounded-3xl border border-slate-200 dark:border-slate-800">
                     <RefreshCw className="w-8 h-8 animate-spin mx-auto text-emerald-500 mb-3" />
                     <p className="text-sm font-bold text-slate-400">جاري تحميل السجلات الأرشيفية المركزية...</p>
                 </div>
             ) : filteredList.length === 0 ? (
-                <div className="p-12 text-center bg-white dark:bg-[#0a0f1c]/40 rounded-3xl border border-slate-200 dark:border-slate-800">
+                <div className="p-12 text-center bg-white dark:bg-[#0a1c13]/40 rounded-3xl border border-slate-200 dark:border-slate-800">
                     <Archive className="w-12 h-12 mx-auto text-slate-500 mb-3 opacity-40" />
                     <h3 className="text-lg font-black text-slate-700 dark:text-slate-300">لا توجد معاملات مطابقة في الأرشيف</h3>
                     <p className="text-xs font-bold text-slate-500 mt-1">تأكد من شروط البحث أو الفلاتر المحددة أعلاه.</p>
@@ -380,7 +380,7 @@ export default function CentralArchiveUnitTab({
                         return (
                             <div
                                 key={item.id}
-                                className="bg-white/90 dark:bg-[#0a0f1c]/80 backdrop-blur-xl p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800/80 hover:border-emerald-500/50 transition-all shadow-md hover:shadow-xl group"
+                                className="bg-white/90 dark:bg-[#0a1c13]/80 backdrop-blur-xl p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800/80 hover:border-emerald-500/50 transition-all shadow-md hover:shadow-xl group"
                             >
                                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                                     {/* Left / Info */}
@@ -497,7 +497,7 @@ export default function CentralArchiveUnitTab({
             {/* Document Details Modal */}
             {viewItem && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-                    <div className="bg-white dark:bg-[#0b1220] w-full max-w-4xl max-h-[92vh] rounded-3xl border border-slate-200 dark:border-emerald-500/40 shadow-2xl flex flex-col overflow-hidden">
+                    <div className="bg-white dark:bg-[#0c1f16] w-full max-w-4xl max-h-[92vh] rounded-3xl border border-slate-200 dark:border-emerald-500/40 shadow-2xl flex flex-col overflow-hidden">
                         {/* Modal Header */}
                         <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-emerald-950/40 to-slate-900/60">
                             <div className="flex items-center gap-3">
@@ -726,7 +726,7 @@ export default function CentralArchiveUnitTab({
             {/* Document Zoom Viewer for Scanner Attachments */}
             {zoomAttachmentUrl && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-                    <div className="bg-white dark:bg-[#0b1220] w-full max-w-4xl max-h-[92vh] rounded-3xl border border-slate-700 shadow-2xl flex flex-col overflow-hidden p-5">
+                    <div className="bg-white dark:bg-[#0c1f16] w-full max-w-4xl max-h-[92vh] rounded-3xl border border-slate-700 shadow-2xl flex flex-col overflow-hidden p-5">
                         <div className="flex justify-between items-center pb-3 border-b border-slate-800 mb-3">
                             <h3 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
                                 <Eye className="w-4 h-4 text-emerald-400" />

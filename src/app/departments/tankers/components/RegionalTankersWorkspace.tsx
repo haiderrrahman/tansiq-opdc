@@ -611,8 +611,8 @@ export default function RegionalTankersWorkspace({
                 <meta charset="utf-8">
                 <title>بيان حمولة حوضية - ${item.tankerNumber}</title>
                 <style>
-                    body { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; padding: 30px; direction: rtl; color: #1e293b; }
-                    .header { text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 15px; margin-bottom: 25px; }
+                    body { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; padding: 30px; direction: rtl; color: #1f2c25; }
+                    .header { text-align: center; border-bottom: 2px solid #12201a; padding-bottom: 15px; margin-bottom: 25px; }
                     .header h2 { margin: 0; font-size: 20px; font-weight: 900; }
                     .header p { margin: 4px 0; font-size: 13px; color: #64748b; font-weight: bold; }
                     .badge { display: inline-block; padding: 4px 12px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12px; font-weight: bold; margin-top: 5px; }
@@ -685,8 +685,8 @@ export default function RegionalTankersWorkspace({
                 <meta charset="utf-8">
                 <title>كشف حركة أسطول الحوضيات - ${sectorTitle}</title>
                 <style>
-                    body { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; padding: 25px; direction: rtl; color: #0f172a; }
-                    .header { text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 15px; margin-bottom: 20px; }
+                    body { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; padding: 25px; direction: rtl; color: #12201a; }
+                    .header { text-align: center; border-bottom: 2px solid #12201a; padding-bottom: 15px; margin-bottom: 20px; }
                     .header h2 { margin: 0; font-size: 20px; font-weight: 900; }
                     .header p { margin: 4px 0; font-size: 13px; color: #475569; font-weight: bold; }
                     .meta { display: flex; justify-content: space-between; margin-bottom: 15px; font-size: 12px; font-weight: bold; }
@@ -776,7 +776,7 @@ export default function RegionalTankersWorkspace({
     return (
         <div className="space-y-6">
             {/* ── الرأس التعريفي وشريط التنقل ── */}
-            <div className={`p-6 sm:p-8 rounded-[2rem] bg-gradient-to-br ${colorTokens.bgGlow} bg-white dark:bg-[#0a0f1c]/90 border ${colorTokens.border} shadow-xl relative overflow-hidden backdrop-blur-xl`}>
+            <div className={`p-6 sm:p-8 rounded-[2rem] bg-gradient-to-br ${colorTokens.bgGlow} bg-white dark:bg-[#0a1c13]/90 border ${colorTokens.border} shadow-xl relative overflow-hidden backdrop-blur-xl`}>
                 <div className="absolute top-0 left-0 w-96 h-96 bg-white/5 dark:bg-slate-800/10 rounded-full blur-3xl pointer-events-none -translate-x-1/2 -translate-y-1/2"></div>
                 
                 <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -859,7 +859,7 @@ export default function RegionalTankersWorkspace({
 
             {/* ── شريط عدادات القاطع التفاعلي (KPI Stats Bar) ── */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a1c13]/80 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
                     <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                         <span className="text-xs font-bold">إجمالي الأسطول</span>
                         <Truck className="w-4 h-4 text-blue-500" />
@@ -872,7 +872,7 @@ export default function RegionalTankersWorkspace({
                     </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a0f1c]/80 border border-emerald-500/30 dark:border-emerald-500/20 shadow-sm flex flex-col justify-between">
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a1c13]/80 border border-emerald-500/30 dark:border-emerald-500/20 shadow-sm flex flex-col justify-between">
                     <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
                         <span className="text-xs font-bold">قيد السير والتحرك</span>
                         <Activity className="w-4 h-4 animate-pulse" />
@@ -885,7 +885,7 @@ export default function RegionalTankersWorkspace({
                     </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a0f1c]/80 border border-sky-500/30 dark:border-sky-500/20 shadow-sm flex flex-col justify-between">
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a1c13]/80 border border-sky-500/30 dark:border-sky-500/20 shadow-sm flex flex-col justify-between">
                     <div className="flex items-center justify-between text-sky-600 dark:text-sky-400">
                         <span className="text-xs font-bold">قيد التحميل</span>
                         <Fuel className="w-4 h-4" />
@@ -898,7 +898,7 @@ export default function RegionalTankersWorkspace({
                     </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a0f1c]/80 border border-amber-500/30 dark:border-amber-500/20 shadow-sm flex flex-col justify-between">
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a1c13]/80 border border-amber-500/30 dark:border-amber-500/20 shadow-sm flex flex-col justify-between">
                     <div className="flex items-center justify-between text-amber-600 dark:text-amber-400">
                         <span className="text-xs font-bold">قيد التفريغ</span>
                         <Clock className="w-4 h-4" />
@@ -911,7 +911,7 @@ export default function RegionalTankersWorkspace({
                     </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a1c13]/80 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
                     <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                         <span className="text-xs font-bold">مهام منجزة</span>
                         <CheckCircle2 className="w-4 h-4 text-emerald-500" />
@@ -924,7 +924,7 @@ export default function RegionalTankersWorkspace({
                     </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a0f1c]/80 border border-rose-500/30 dark:border-rose-500/20 shadow-sm flex flex-col justify-between">
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#0a1c13]/80 border border-rose-500/30 dark:border-rose-500/20 shadow-sm flex flex-col justify-between">
                     <div className="flex items-center justify-between text-rose-600 dark:text-rose-400">
                         <span className="text-xs font-bold">كميات الوقود</span>
                         <Database className="w-4 h-4" />
@@ -939,7 +939,7 @@ export default function RegionalTankersWorkspace({
             </div>
 
             {/* ── شريط البحث والتصفية ── */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0a0f1c]/80 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0a1c13]/80 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
                 <div className="flex flex-col md:flex-row gap-3">
                     <div className="relative flex-1">
                         <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -1001,7 +1001,7 @@ export default function RegionalTankersWorkspace({
             </div>
 
             {/* ── جدول وعرض الحوضيات التفاعلي ── */}
-            <div className="bg-white dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-200 dark:border-slate-800 shadow-md overflow-hidden">
+            <div className="bg-white dark:bg-[#0a1c13]/80 rounded-[2rem] border border-slate-200 dark:border-slate-800 shadow-md overflow-hidden">
                 <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">

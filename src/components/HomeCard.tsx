@@ -83,7 +83,7 @@ export default function HomeCard({
             className={`shrink-0 w-13 h-13 sm:w-15 sm:h-15 w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center mb-2.5 shadow-md transition-all duration-300 group-hover:scale-110 ${
               bg 
                 ? `${bg} ${borderC ? borderC : 'border-slate-700/60'} border` 
-                : 'bg-slate-100 border border-slate-200/80 text-cyan-600 dark:bg-[#0c1424] dark:border-slate-700/80 dark:text-cyan-400'
+                : 'bg-slate-100 border border-slate-200/80 text-cyan-600 dark:bg-[#0d2318] dark:border-slate-700/80 dark:text-cyan-400'
             } [&>svg]:w-7 [&>svg]:h-7 sm:[&>svg]:w-8 sm:[&>svg]:h-8 [&>svg]:transition-transform`}
           >
             {icon}

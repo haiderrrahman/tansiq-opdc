@@ -199,7 +199,7 @@ export default function PartyAutocompleteInput({
 
             {/* قائمة الاقتراحات الذكية التفاعلية */}
             {isOpen && (
-                <div className="absolute z-50 left-0 right-0 mt-1.5 max-h-80 overflow-y-auto rounded-2xl bg-white dark:bg-[#0c1222] border border-slate-200 dark:border-slate-700/80 shadow-2xl backdrop-blur-xl p-2 custom-scrollbar animate-in fade-in zoom-in-95 duration-150">
+                <div className="absolute z-50 left-0 right-0 mt-1.5 max-h-80 overflow-y-auto rounded-2xl bg-white dark:bg-[#0d2117] border border-slate-200 dark:border-slate-700/80 shadow-2xl backdrop-blur-xl p-2 custom-scrollbar animate-in fade-in zoom-in-95 duration-150">
                     {/* رأس القائمة والتبويبات السريعة */}
                     <div className="px-2 py-1.5 mb-2 border-b border-slate-100 dark:border-slate-800 flex flex-col gap-2">
                         <div className="flex items-center justify-between text-xs font-black text-slate-500 dark:text-slate-400">

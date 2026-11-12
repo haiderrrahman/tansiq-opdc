@@ -86,7 +86,7 @@ export default function AdminFormsViewer() {
                       {res.status}
                     </span>
                   </div>
-                  <div className="bg-white dark:bg-[#0a0f1c] p-4 rounded-lg border border-slate-200 dark:border-slate-800 mb-4">
+                  <div className="bg-white dark:bg-[#0a1c13] p-4 rounded-lg border border-slate-200 dark:border-slate-800 mb-4">
                     <p className="text-sm font-bold text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{res.content}</p>
                   </div>
                   {res.status !== 'تمت مراجعتها' && (

@@ -227,7 +227,7 @@ export default function OfficialDocumentModal({
   return (
     <div className="fixed inset-0 z-[9999] bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-5xl max-h-[96vh] bg-white dark:bg-[#0c1222] border border-slate-300 dark:border-slate-700/80 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-right"
+        className="w-full max-w-5xl max-h-[96vh] bg-white dark:bg-[#0d2117] border border-slate-300 dark:border-slate-700/80 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-right"
         dir="rtl"
       >
         {/* Top Modal Header */}
@@ -388,7 +388,7 @@ export default function OfficialDocumentModal({
         </div>
 
         {/* Modal Main Content Area */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100/70 dark:bg-[#070b14]">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100/70 dark:bg-[#07110c]">
           {activeTab === 'preview' ? (
             /* ── PREVIEW TAB: Official Iraqi Ministry A4 Layout ── */
             <div className="max-w-3xl mx-auto bg-white text-slate-900 shadow-2xl rounded-2xl p-6 sm:p-10 border border-slate-300 relative text-right font-sans">

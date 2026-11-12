@@ -216,7 +216,7 @@ export default function TheatricalMorningStatusAlert() {
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(14,165,233,0.15),rgba(255,255,255,0))] pointer-events-none" />
 
       <div
-        className="relative w-full max-w-2xl bg-gradient-to-b from-[#0b1220] via-[#090e18] to-[#060a12] border border-cyan-500/30 dark:border-cyan-500/30 shadow-[0_0_80px_rgba(6,182,212,0.18)] rounded-[2rem] overflow-hidden text-right text-white animate-in zoom-in-95 duration-300"
+        className="relative w-full max-w-2xl bg-gradient-to-b from-[#0c1f16] via-[#091810] to-[#07110c] border border-cyan-500/30 dark:border-cyan-500/30 shadow-[0_0_80px_rgba(6,182,212,0.18)] rounded-[2rem] overflow-hidden text-right text-white animate-in zoom-in-95 duration-300"
         dir="rtl"
       >
         {/* الشعاع اللولبي العلوي فائق الأناقة */}

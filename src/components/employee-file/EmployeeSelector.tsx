@@ -42,7 +42,7 @@ export default function EmployeeSelector({
       <label className="block text-slate-500 font-bold mb-2 text-sm">توجيه إلى الموظفين (اختياري)</label>
       
       <div 
-        className="w-full min-h-[48px] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 py-2 cursor-pointer flex flex-wrap gap-2 items-center"
+        className="w-full min-h-[48px] rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 py-2 cursor-pointer flex flex-wrap gap-2 items-center"
         onClick={() => setIsOpen(!isOpen)}
       >
         {selectedIds.length === 0 ? (

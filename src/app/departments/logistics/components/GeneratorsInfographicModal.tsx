@@ -101,7 +101,7 @@ export default function GeneratorsInfographicModal({
       const canvas = await html2canvas(element, {
         scale: 2,
         useCORS: true,
-        backgroundColor: '#0a0f1d',
+        backgroundColor: '#0b1c14',
         logging: false,
         onclone: (clonedDoc) => {
           const allText = clonedDoc.querySelectorAll('*');
@@ -192,7 +192,7 @@ export default function GeneratorsInfographicModal({
           {/* THE INFOGRAPHIC CANVAS */}
           <div
             ref={infographicRef}
-            className="w-full max-w-[850px] bg-gradient-to-b from-[#0a0f1d] via-[#0d1527] to-[#070b14] text-white p-6 sm:p-8 rounded-[2rem] border border-amber-500/30 shadow-[0_20px_50px_rgba(0,0,0,0.8)] relative overflow-hidden"
+            className="w-full max-w-[850px] bg-gradient-to-b from-[#0b1c14] via-[#0e261a] to-[#07110c] text-white p-6 sm:p-8 rounded-[2rem] border border-amber-500/30 shadow-[0_20px_50px_rgba(0,0,0,0.8)] relative overflow-hidden"
             style={{ minHeight: '1150px' }}
           >
             {/* Ambient Background Glows */}

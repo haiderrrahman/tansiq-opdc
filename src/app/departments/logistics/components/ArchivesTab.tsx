@@ -91,7 +91,7 @@ function Field({ label, name, type = 'text', defaultValue, required, list, readO
 function Modal({ title, onClose, onSubmit, children, wide }: any) {
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-      <div className={`bg-[#0d1629]/97 rounded-[2rem] shadow-2xl flex flex-col border border-slate-300/50 dark:border-slate-600/50 max-h-[94vh] ${wide ? 'w-full max-w-5xl' : 'w-full max-w-4xl'}`}>
+      <div className={`bg-[#0f271b]/97 rounded-[2rem] shadow-2xl flex flex-col border border-slate-300/50 dark:border-slate-600/50 max-h-[94vh] ${wide ? 'w-full max-w-5xl' : 'w-full max-w-4xl'}`}>
         <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center flex-shrink-0">
           <h3 className="text-sm sm:text-lg font-black text-slate-800 dark:text-white">{title}</h3>
           <button type="button" onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-700 transition-all"><X className="w-5 h-5" /></button>
@@ -221,7 +221,7 @@ function ExcelImportPanel({ onImport, onClose }: { onImport: (rows: any[]) => vo
 
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="bg-[#0d1629]/97 rounded-[2rem] shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col border border-slate-300/50 dark:border-slate-600/50">
+      <div className="bg-[#0f271b]/97 rounded-[2rem] shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col border border-slate-300/50 dark:border-slate-600/50">
         <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center">
           <h3 className="text-sm sm:text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
             <Upload className="w-5 h-5 text-emerald-400" /> استيراد من Excel
@@ -491,12 +491,12 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
       </div>
 
       {view === 'incoming' && hasIncomingSystemPerm && (
-        <div className={`rounded-3xl p-6 shadow-xl border mb-6 ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+        <div className={`rounded-3xl p-6 shadow-xl border mb-6 ${theme === 'dark' ? 'bg-[#0a1c13]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
             <BranchMailSystem departmentName={departmentName} mode="incoming" theme={theme} allowAddIncoming={true} />
         </div>
       )}
       {view === 'outgoing' && hasOutgoingSystemPerm && (
-        <div className={`rounded-3xl p-6 shadow-xl border mb-6 ${theme === 'dark' ? 'bg-[#0a0f1c]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
+        <div className={`rounded-3xl p-6 shadow-xl border mb-6 ${theme === 'dark' ? 'bg-[#0a1c13]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
             <BranchMailSystem departmentName={departmentName} mode="outgoing" theme={theme} allowAddIncoming={true} />
         </div>
       )}
@@ -504,7 +504,7 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
       {hasLocalArchivePerm && (
         <>
           {/* ── Header ── */}
-      <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-[1.5rem] border ${theme === 'dark' ? 'bg-gradient-to-l from-emerald-900/20 to-[#0a0f1c]/60 border-emerald-500/20' : 'bg-white border-slate-200 shadow-sm'}`}>
+      <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-[1.5rem] border ${theme === 'dark' ? 'bg-gradient-to-l from-emerald-900/20 to-[#0a1c13]/60 border-emerald-500/20' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="flex items-center gap-3">
           <div className={`p-3 rounded-2xl border ${theme === 'dark' ? 'bg-emerald-500/20 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200'}`}>
             <Archive className={`w-6 h-6 ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`} />
@@ -561,7 +561,7 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
       )}
 
       {/* ── Search & Filter ── */}
-      <div className={`rounded-[1.25rem] border p-3 space-y-2 ${theme === 'dark' ? 'bg-white/60 dark:bg-[#0a0f1c]/60 border-slate-700/40' : 'bg-white border-slate-200 shadow-sm'}`}>
+      <div className={`rounded-[1.25rem] border p-3 space-y-2 ${theme === 'dark' ? 'bg-white/60 dark:bg-[#0a1c13]/60 border-slate-700/40' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="flex flex-col sm:flex-row gap-2">
 
 
@@ -622,7 +622,7 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
       </div>
 
       {/* ── Table ── */}
-      <div className={`overflow-x-auto rounded-2xl border shadow-xl ${theme === 'dark' ? 'border-slate-700/40 bg-white/80 dark:bg-[#0a0f1c]/80' : 'border-slate-200 bg-white'}`}>
+      <div className={`overflow-x-auto rounded-2xl border shadow-xl ${theme === 'dark' ? 'border-slate-700/40 bg-white/80 dark:bg-[#0a1c13]/80' : 'border-slate-200 bg-white'}`}>
         <table className="w-full text-right text-xs min-w-[1300px]">
           <thead>
             <tr className={`border-b ${theme === 'dark' ? 'bg-slate-900/90 text-slate-300 border-slate-700/50' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>

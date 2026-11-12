@@ -745,14 +745,14 @@ export function printOfficialDocumentDirect(data: OfficialDocumentData) {
         body {
           margin: 0;
           padding: 20px;
-          color: #0f172a;
+          color: #12201a;
           background: #ffffff;
           line-height: 1.6;
           font-size: 14pt;
         }
         .header-table {
           width: 100%;
-          border-bottom: 2px solid #1e3a8a;
+          border-bottom: 2px solid #0c3a2a;
           padding-bottom: 12px;
           margin-bottom: 24px;
         }
@@ -766,8 +766,8 @@ export function printOfficialDocumentDirect(data: OfficialDocumentData) {
           display: inline-block;
           font-size: 20pt;
           font-weight: 900;
-          color: #1e3a8a;
-          border: 2px solid #1e3a8a;
+          color: #0c3a2a;
+          border: 2px solid #0c3a2a;
           padding: 4px 28px;
           border-radius: 8px;
           background: #f8fafc;
@@ -799,7 +799,7 @@ export function printOfficialDocumentDirect(data: OfficialDocumentData) {
           font-weight: 800;
           padding: 8px 12px;
           background: #f1f5f9;
-          border-right: 4px solid #1e3a8a;
+          border-right: 4px solid #0c3a2a;
           margin-bottom: 20px;
           border-radius: 4px;
         }
@@ -837,7 +837,7 @@ export function printOfficialDocumentDirect(data: OfficialDocumentData) {
         .signature-name {
           font-size: 15pt;
           font-weight: 900;
-          color: #0f172a;
+          color: #12201a;
         }
         .signature-title {
           font-size: 13pt;
@@ -883,7 +883,7 @@ export function printOfficialDocumentDirect(data: OfficialDocumentData) {
           <td class="header-col" style="width: 35%; text-align: right;">
             <div style="font-size: 12pt; font-weight: 900;">جمهورية العراق | وزارة النفط</div>
             <div style="font-size: 9pt; color: #475569; font-family: Calibri, sans-serif;">Republic of Iraq | Ministry of oil</div>
-            <div style="font-size: 12pt; font-weight: 900; color: #1e3a8a; margin-top: 4px;">شركة توزيع المنتجات النفطية</div>
+            <div style="font-size: 12pt; font-weight: 900; color: #0c3a2a; margin-top: 4px;">شركة توزيع المنتجات النفطية</div>
           </td>
           <td class="header-col header-title-box" style="width: 30%;">
             <div class="header-badge">${docTypeLabel}</div>
@@ -1061,7 +1061,7 @@ export function printOfficialLeaveForm(data: OfficialLeaveFormData) {
           border: 1px solid #cbd5e1;
         }
         .btn-print {
-          background: #1e3a8a;
+          background: #0c3a2a;
           color: #ffffff;
           border: none;
           padding: 10px 24px;

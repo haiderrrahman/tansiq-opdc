@@ -1048,7 +1048,7 @@ export default function BranchCategoryReportsDirectory({
                 onClick={() => setActiveReport(report)}
                 className={`group p-5 rounded-[2rem] transition-all duration-300 text-center flex flex-col items-center justify-between gap-4 shadow-lg border relative overflow-hidden active:scale-[0.98] ${
                   theme === 'dark' 
-                    ? `bg-[#0a0f1c]/70 border-slate-700/60 ${colorStyles.hoverBorder}` 
+                    ? `bg-[#0a1c13]/70 border-slate-700/60 ${colorStyles.hoverBorder}` 
                     : `bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300`
                 }`}
               >

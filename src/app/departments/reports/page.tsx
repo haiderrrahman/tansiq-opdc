@@ -53,7 +53,7 @@ function PieChartSvg({ data }: { data: { name: string; value: number; color: str
             />
           );
         })}
-        <circle cx={cx} cy={cy} r={R * 0.55} fill="#0f172a" />
+        <circle cx={cx} cy={cy} r={R * 0.55} fill="#12201a" />
         <text x={cx} y={cy - 6} textAnchor="middle" fill="#e2e8f0" fontSize="18" fontWeight="900">{total}</text>
         <text x={cx} y={cy + 14} textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="700">إجمالي</text>
       </svg>
@@ -73,7 +73,7 @@ function BarChartSvg({ data }: { data: { name: string; count: number }[] }) {
   if (!data.length) return <div className="flex items-center justify-center h-full text-slate-500 font-bold text-sm">لا توجد بيانات</div>;
   const max = Math.max(...data.map(d => d.count), 1);
   const barW = Math.min(48, Math.floor(320 / data.length) - 8);
-  const colors = ['#6366f1', '#8b5cf6', '#d946ef', '#06b6d4', '#10b981', '#f59e0b', '#f43f5e'];
+  const colors = ['#23855c', '#8b5cf6', '#d946ef', '#06b6d4', '#10b981', '#c9951a', '#f43f5e'];
   return (
     <div className="w-full overflow-x-auto">
       <svg width="100%" viewBox={`0 0 ${Math.max(340, data.length * (barW + 12) + 40)} 200`} style={{ minWidth: 340 }}>
@@ -137,7 +137,7 @@ function ReportsContent() {
 
   const pieData = [
     { name: 'منجز', value: stats.completed, color: '#10b981' },
-    { name: 'قيد الإنجاز', value: stats.pending, color: '#f59e0b' },
+    { name: 'قيد الإنجاز', value: stats.pending, color: '#c9951a' },
     { name: 'غير منجز', value: stats.failed, color: '#f43f5e' },
   ];
 
@@ -250,7 +250,7 @@ function ReportsContent() {
   };
 
   const card = `rounded-[2rem] border shadow-xl transition-colors bg-white/90 border-slate-200 dark:bg-slate-800/60 dark:border-slate-600/60`;
-  const input = `w-full rounded-xl px-3 py-2.5 text-sm font-bold border outline-none bg-slate-50 border-slate-200 text-slate-900 dark:bg-[#0a0f1c]/80 dark:border-slate-700 dark:text-white`;
+  const input = `w-full rounded-xl px-3 py-2.5 text-sm font-bold border outline-none bg-slate-50 border-slate-200 text-slate-900 dark:bg-[#0a1c13]/80 dark:border-slate-700 dark:text-white`;
 
   if (loading || !user) return null;
 
@@ -290,7 +290,7 @@ function ReportsContent() {
                 <p className={`text-xs font-black text-slate-400 mb-1`}>{s.title}</p>
                 <p className={`text-3xl font-black ${s.color}`}>{s.value}</p>
               </div>
-              <div className="p-3 rounded-2xl bg-white/60 dark:bg-[#0a0f1c]/60">{s.icon}</div>
+              <div className="p-3 rounded-2xl bg-white/60 dark:bg-[#0a1c13]/60">{s.icon}</div>
             </div>
           ))}
         </div>

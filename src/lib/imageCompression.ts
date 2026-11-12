@@ -63,7 +63,7 @@ function canvasCompress(
   }
 
   // White background ensures transparent PNGs don't become black in JPEG
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.imageSmoothingEnabled = true;

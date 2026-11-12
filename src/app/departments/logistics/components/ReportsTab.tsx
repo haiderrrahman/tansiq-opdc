@@ -316,7 +316,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
   const statusPieData = useMemo(() => {
     return [
       { name: 'منجز', value: stats.completed, color: '#10b981' },
-      { name: 'قيد الإجراء', value: stats.inProgress, color: '#f59e0b' },
+      { name: 'قيد الإجراء', value: stats.inProgress, color: '#c9951a' },
       { name: 'غير منجز', value: stats.pending, color: '#f43f5e' },
     ].filter(d => d.value > 0);
   }, [stats]);
@@ -519,7 +519,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
           </h4>
           <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
             <thead>
-              <tr style="background: #1e293b; color: #fff;">
+              <tr style="background: #1f2c25; color: #fff;">
                 <th style="border: 1px solid black; padding: 5px; width: 4%;">ت</th>
                 <th style="border: 1px solid black; padding: 5px; width: 14%;">رقم وتاريخ الكتاب</th>
                 <th style="border: 1px solid black; padding: 5px; width: 28%;">الموضوع</th>
@@ -814,7 +814,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
       {/* ── 3. قسم المخططات والتحليل البياني المتقدم (Recharts) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* المخطط الدائري لحالة الإنجاز */}
-        <div className="bg-white/80 dark:bg-[#0a0f1c]/80 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl flex flex-col justify-between">
+        <div className="bg-white/80 dark:bg-[#0a1c13]/80 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
               <PieIcon className="w-5 h-5 text-emerald-500"/>
@@ -842,7 +842,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
                   </Pie>
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0f172a',
+                      backgroundColor: '#12201a',
                       borderColor: '#334155',
                       borderRadius: '12px',
                       color: '#fff',
@@ -881,7 +881,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
         </div>
 
         {/* المخطط الشريطي لأكثر التشكيلات استلاماً للكتب */}
-        <div className="bg-white/80 dark:bg-[#0a0f1c]/80 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl flex flex-col justify-between lg:col-span-2">
+        <div className="bg-white/80 dark:bg-[#0a1c13]/80 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl flex flex-col justify-between lg:col-span-2">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
               <BarChart3 className="w-5 h-5 text-indigo-500"/>
@@ -906,7 +906,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
                   <YAxis tick={{ fontSize: 10, fill: 'currentColor' }} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0f172a',
+                      backgroundColor: '#12201a',
                       borderColor: '#334155',
                       borderRadius: '12px',
                       color: '#fff',
@@ -916,7 +916,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
                   />
                   <Legend verticalAlign="top" height={26} wrapperStyle={{ fontSize: '11px', fontWeight: 'bold' }} />
                   <Bar dataKey="منجز" fill="#10b981" radius={[4, 4, 0, 0]} barSize={16} />
-                  <Bar dataKey="قيد الإجراء" fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={16} />
+                  <Bar dataKey="قيد الإجراء" fill="#c9951a" radius={[4, 4, 0, 0]} barSize={16} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -943,7 +943,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
       </div>
 
       {/* ── 4. شريط الفلاتر والبحث والتحكم ── */}
-      <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-lg">
+      <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3 bg-white/80 dark:bg-[#0a1c13]/80 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-lg">
         {/* البحث السريع */}
         <div className="relative flex-1">
           <Search className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"/>
@@ -1026,7 +1026,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
 
       {/* ── 5. قسم التشكيلات التي لم يرد إليها كتاب ── */}
       {currentUncontacted.length > 0 && (
-        <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-[#0a0f1c]/70 shadow-lg overflow-hidden transition-all">
+        <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-[#0a1c13]/70 shadow-lg overflow-hidden transition-all">
           <div 
             onClick={() => setShowUncontactedPanel(prev => !prev)}
             className="p-4 bg-slate-100/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors"
@@ -1087,7 +1087,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
         className="transition-transform duration-200 space-y-6"
       >
         {filteredReports.length === 0 ? (
-          <div className="bg-white/80 dark:bg-[#0a0f1c]/80 rounded-3xl p-12 text-center border border-slate-200 dark:border-slate-800 shadow-xl">
+          <div className="bg-white/80 dark:bg-[#0a1c13]/80 rounded-3xl p-12 text-center border border-slate-200 dark:border-slate-800 shadow-xl">
             <FileText className="w-14 h-14 mx-auto text-slate-300 dark:text-slate-600 mb-3"/>
             <h3 className="text-base font-black text-slate-700 dark:text-slate-300">لا توجد كتب مسجلة تطابق خيارات الفلترة المحددة</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -1101,7 +1101,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
             return (
               <div 
                 key={group.department}
-                className="bg-white/90 dark:bg-[#0a0f1c]/90 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden transition-all"
+                className="bg-white/90 dark:bg-[#0a1c13]/90 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden transition-all"
               >
                 {/* ترويسة التشكيل (مطابقة لسطر الإكسل المدمج) */}
                 <div 
@@ -1229,7 +1229,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
           })
         ) : (
           /* ── العرض الموحد ── */
-          <div className="bg-white/90 dark:bg-[#0a0f1c]/90 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
+          <div className="bg-white/90 dark:bg-[#0a1c13]/90 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
             <div className="overflow-x-auto custom-scrollbar">
               <table className="w-full text-right border-collapse text-xs">
                 <thead>
@@ -1281,7 +1281,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
         )}
 
         {/* ── 8. كتلة التوقيعات الرسمية المعتمدة ── */}
-        <div className="bg-white/80 dark:bg-[#0a0f1c]/80 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-xl">
+        <div className="bg-white/80 dark:bg-[#0a1c13]/80 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-xl">
           <h4 className="text-xs font-black text-slate-400 mb-4 text-center">التوقيعات والمصادقات الإدارية الرسمية</h4>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center text-xs">
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">

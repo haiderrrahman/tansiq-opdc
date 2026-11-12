@@ -509,7 +509,7 @@ export default function GeneratorsTab({ dbUser }: any) {
 
       <div 
         ref={tableContainerRef}
-        className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a0f1c]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-2xl transition-transform duration-150 origin-top-right"
+        className="overflow-x-auto custom-scrollbar bg-white/80 dark:bg-[#0a1c13]/80 rounded-[2rem] border border-slate-300/60 dark:border-slate-600/60 shadow-2xl transition-transform duration-150 origin-top-right"
         style={{ zoom: tableZoom }}
       >
          <table className="w-full text-center text-sm min-w-[1000px]">
@@ -569,7 +569,7 @@ export default function GeneratorsTab({ dbUser }: any) {
                setShowGenForm(false);
             }}>
                <div className="grid grid-cols-2 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2 bg-white/50 dark:bg-[#0a0f1c]/50 p-4 rounded-xl border border-emerald-500/30 text-emerald-400 font-bold text-center">إدخال إحصائية المولدات لشهر: <span className="text-slate-800 dark:text-white">{genMonthFilter}</span></div>
+                  <div className="sm:col-span-2 bg-white/50 dark:bg-[#0a1c13]/50 p-4 rounded-xl border border-emerald-500/30 text-emerald-400 font-bold text-center">إدخال إحصائية المولدات لشهر: <span className="text-slate-800 dark:text-white">{genMonthFilter}</span></div>
                   <div className="sm:col-span-2">
                     <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">الفرع التوزيعي</label>
                     {isExternal && userBranch && !isAdmin ? (
@@ -633,7 +633,7 @@ function BasicModal({ title, icon, color='cyan', onClose, onSubmit, children }: 
    return (
       <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 no-print">
          <div className="bg-slate-50/90 dark:bg-slate-800/90 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-4xl overflow-hidden border border-slate-300/60 dark:border-slate-600/60 flex flex-col max-h-[90vh]">
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-[#0a0f1c]/40 flex justify-between items-center flex-shrink-0"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
+            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 bg-white/40 dark:bg-[#0a1c13]/40 flex justify-between items-center flex-shrink-0"><h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">{icon} {title}</h3><button type="button" onClick={onClose} className="text-slate-500 dark:text-slate-400 hover:text-rose-400 p-2 hover:bg-slate-700 rounded-xl transition-all"><X className="w-5 h-5" /></button></div>
             <form onSubmit={onSubmit} className="p-6 overflow-y-auto custom-scrollbar flex-1">
                {children}
                <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-200/50 dark:border-slate-700/50"><button type="button" onClick={onClose} className="px-6 py-3 text-slate-300 font-bold border border-slate-300 dark:border-slate-600 rounded-xl hover:bg-slate-700 transition-all">إلغاء</button><button type="submit" className={`px-8 py-3 bg-${color}-600 text-slate-800 dark:text-white font-black rounded-xl shadow-lg hover:bg-${color}-500 transition-all`}>حفظ البيانات</button></div>

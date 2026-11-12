@@ -11,8 +11,8 @@ import {
   sanitizeUserRoleAndPermissions,
 } from '@/lib/syncEngine';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
-import { Lock, LogIn, User } from 'lucide-react';
+import { Lock, LogIn, User, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import DisplaySettings from '@/components/DisplaySettings';
 import { logActivity } from '@/lib/activityLog';
 import { pickProfileSource, candidateKeysFor, type ProfileSource } from '@/lib/profileResolver';
 
@@ -21,6 +21,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -348,23 +349,107 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-[#070b14] relative overflow-hidden transition-colors duration-150" dir="rtl">
-      <div className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05]" style={{ backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)', backgroundSize: '32px 32px' }} />
-      <div className="w-[90%] max-w-[420px] m-4 rounded-[2.5rem] bg-white/95 dark:bg-[#0c1424]/95 backdrop-blur-2xl p-6 sm:p-8 shadow-xl dark:shadow-[0_15px_40px_rgb(0,0,0,0.6)] border border-slate-200/90 dark:border-slate-800/90 relative z-10 space-y-6 sm:space-y-8">
-        <div className="text-center space-y-3 sm:space-y-4">
-          <div className="mx-auto h-20 w-20 sm:h-24 sm:w-24 bg-slate-50 dark:bg-[#080d1a] rounded-2xl flex items-center justify-center border border-slate-200/80 dark:border-slate-700/80 p-2 shadow-md relative overflow-hidden">
-            <Image src="/logo.png" alt="OPDC" fill className="object-contain p-2" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/logo.svg'; }} />
+    <div className="min-h-screen flex flex-col lg:flex-row-reverse bg-[var(--bg-app)]" dir="rtl">
+      {/* لوحة الهوية (تظهر بجانب النموذج في الشاشات الواسعة وفوقه في الهاتف) */}
+      <div className="relative lg:w-[44%] bg-gradient-to-bl from-petrol-800 via-petrol-900 to-[#052118] text-white px-6 py-8 sm:py-10 lg:p-14 flex flex-col justify-center overflow-hidden">
+        <div className="absolute -left-24 -bottom-24 w-80 h-80 rounded-full border-[28px] border-gold-400/15" aria-hidden />
+        <div className="absolute left-10 top-10 w-24 h-24 rounded-full border-[10px] border-gold-400/10" aria-hidden />
+        <div className="relative flex lg:flex-col items-center lg:items-start gap-4 lg:gap-8">
+          <div className="h-16 w-16 sm:h-20 sm:w-20 lg:h-28 lg:w-28 shrink-0 rounded-2xl bg-white p-2 shadow-lg">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.svg" alt="شعار شركة توزيع المنتجات النفطية" className="w-full h-full object-contain" />
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">نظام قسم <br/><span className="bg-gradient-to-l from-cyan-500 to-blue-500 bg-clip-text text-transparent">التنسيق والمتابعة</span> المركزي</h1>
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">الرجاء إدخال بيانات الدخول للمتابعة</p>
+          <div>
+            <p className="text-sm sm:text-base font-bold text-gold-200">وزارة النفط — شركة توزيع المنتجات النفطية</p>
+            <h1 className="mt-1 text-2xl sm:text-3xl lg:text-4xl font-black leading-snug">
+              قسم التنسيق والمتابعة المركزي
+            </h1>
+            <div className="hidden lg:block mt-6 h-1 w-20 rounded-full bg-gold-400" />
+            <p className="hidden lg:block mt-6 text-lg text-petrol-100 leading-8 max-w-sm">
+              منظومة متابعة الشعب والوحدات والمواقف والمراسلات في مكان واحد.
+            </p>
+          </div>
         </div>
-        <form onSubmit={handleLogin} className="space-y-4 sm:space-y-5">
-          <div className="space-y-1.5"><label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300">اسم المستخدم</label><div className="relative"><User className="absolute right-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400"/><input required value={username} onChange={(e) => setUsername(e.target.value)} dir="ltr" placeholder="Username" className="flex h-12 sm:h-14 w-full rounded-2xl border border-slate-300/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-[#080d1a]/80 pl-4 pr-12 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 text-left font-mono shadow-sm" /></div></div>
-          <div className="space-y-1.5"><label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300">كلمة المرور</label><div className="relative"><Lock className="absolute right-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400"/><input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} dir="ltr" placeholder="Password" className="flex h-12 sm:h-14 w-full rounded-2xl border border-slate-300/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-[#080d1a]/80 pl-4 pr-12 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 text-left shadow-sm" /></div></div>
-          {error && <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 p-3 text-xs font-bold text-rose-500 dark:text-rose-400 text-center">{error}</div>}
-          <button type="submit" disabled={loading} className="w-full h-12 sm:h-14 rounded-2xl text-white text-sm sm:text-base font-black bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 active:scale-[0.99] disabled:opacity-50 flex justify-center items-center gap-2 mt-4 shadow-md transition-all duration-150">{loading ? <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <><LogIn className="w-5 h-5"/> تسجيل الدخول</>}</button>
-        </form>
       </div>
+
+      {/* نموذج الدخول */}
+      <main className="flex-1 flex items-center justify-center p-5 sm:p-10">
+        <div className="w-full max-w-md">
+          <div className="flex items-center justify-between mb-8">
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">تسجيل الدخول</h2>
+            <DisplaySettings />
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-6" noValidate>
+            <div className="space-y-2">
+              <label htmlFor="login-username" className="block text-base font-bold text-slate-800 dark:text-slate-100">اسم المستخدم</label>
+              <div className="relative">
+                <User className="absolute right-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500 pointer-events-none" aria-hidden />
+                <input
+                  id="login-username"
+                  required
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  dir="ltr"
+                  placeholder="username"
+                  className="h-14 w-full rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 pl-4 pr-12 text-lg font-bold text-slate-900 dark:text-white focus:border-petrol-600 dark:focus:border-petrol-400 focus:outline-none text-left"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="login-password" className="block text-base font-bold text-slate-800 dark:text-slate-100">كلمة المرور</label>
+              <div className="relative">
+                <Lock className="absolute right-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500 pointer-events-none" aria-hidden />
+                <input
+                  id="login-password"
+                  required
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  dir="ltr"
+                  placeholder="••••••••"
+                  className="h-14 w-full rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 pl-14 pr-12 text-lg font-bold text-slate-900 dark:text-white focus:border-petrol-600 dark:focus:border-petrol-400 focus:outline-none text-left"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 h-10 w-10 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div role="alert" className="flex items-start gap-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-300 dark:border-rose-800 p-4 text-base font-bold text-rose-800 dark:text-rose-200">
+                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full h-14 rounded-xl text-white text-lg font-black bg-petrol-700 hover:bg-petrol-800 active:scale-[0.99] disabled:opacity-60 flex justify-center items-center gap-2 shadow-md"
+            >
+              {loading
+                ? <><span className="w-6 h-6 border-[3px] border-white border-t-transparent rounded-full animate-spin" aria-hidden /> جارٍ الدخول...</>
+                : <><LogIn className="w-6 h-6" aria-hidden /> دخول</>}
+            </button>
+          </form>
+
+          <p className="mt-8 text-base text-slate-700 dark:text-slate-300 leading-7">
+            إذا نسيت كلمة المرور تواصل مع مدير النظام لإعادة تعيينها.
+          </p>
+        </div>
+      </main>
     </div>
   );
 }

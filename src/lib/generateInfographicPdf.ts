@@ -37,7 +37,7 @@ export function generateInfographicHtml(
           width: 100%; 
           direction: rtl; 
           font-family: 'Tajawal', sans-serif; 
-          color: #1e293b; 
+          color: #1f2c25; 
           background: #f1f5f9; 
           margin: 0; 
           padding: 0;
@@ -56,12 +56,12 @@ export function generateInfographicHtml(
         .header {
           text-align: center;
           margin-bottom: 20px;
-          border-bottom: 3px solid #1e40af;
+          border-bottom: 3px solid #10573d;
           padding-bottom: 15px;
         }
         .header h4 { margin: 0; color: #64748b; font-size: 16px; font-weight: 800; }
-        .header h1 { margin: 5px 0; color: #1e3a8a; font-size: 26px; font-weight: 900; }
-        .header h3 { margin: 0; color: #3b82f6; font-size: 18px; font-weight: 800; }
+        .header h1 { margin: 5px 0; color: #0c3a2a; font-size: 26px; font-weight: 900; }
+        .header h3 { margin: 0; color: #14b8a6; font-size: 18px; font-weight: 800; }
 
         .cards-row {
           display: flex;
@@ -85,14 +85,14 @@ export function generateInfographicHtml(
           top: 0; right: 0; left: 0;
           height: 4px;
         }
-        .card.blue::before { background: #3b82f6; }
+        .card.blue::before { background: #14b8a6; }
         .card.green::before { background: #10b981; }
-        .card.orange::before { background: #f59e0b; }
+        .card.orange::before { background: #c9951a; }
         .card.purple::before { background: #8b5cf6; }
         .card.red::before { background: #ef4444; }
 
         .card-title { font-size: 14px; color: #64748b; font-weight: 800; margin-bottom: 8px; }
-        .card-value { font-size: 24px; font-weight: 900; color: #0f172a; margin-bottom: 5px; }
+        .card-value { font-size: 24px; font-weight: 900; color: #12201a; margin-bottom: 5px; }
         .card-sub { font-size: 13px; font-weight: 800; }
         .text-green { color: #10b981; }
         .text-red { color: #ef4444; }
@@ -100,9 +100,9 @@ export function generateInfographicHtml(
         .section-title {
           font-size: 18px;
           font-weight: 900;
-          color: #1e3a8a;
+          color: #0c3a2a;
           margin: 20px 0 10px;
-          border-right: 4px solid #1e40af;
+          border-right: 4px solid #10573d;
           padding-right: 10px;
         }
 
@@ -117,15 +117,15 @@ export function generateInfographicHtml(
           border-radius: 12px;
           padding: 15px;
         }
-        .product-card h3 { margin: 0 0 10px; color: #0f172a; font-size: 18px; font-weight: 900; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
+        .product-card h3 { margin: 0 0 10px; color: #12201a; font-size: 18px; font-weight: 900; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
         .stat-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px;}
         .stat-row:last-child { border: none; }
         .stat-label { color: #475569; font-weight: 700; }
-        .stat-val { color: #0f172a; font-weight: 900; }
+        .stat-val { color: #12201a; font-weight: 900; }
 
         table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 12px; font-weight: 600; }
         th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: center; }
-        th { background: #f1f5f9; color: #1e3a8a; font-weight: 900; font-size: 13px; }
+        th { background: #f1f5f9; color: #0c3a2a; font-weight: 900; font-size: 13px; }
         tbody tr:nth-child(even) { background: #f8fafc; }
         .diff-pos { color: #10b981; direction: ltr; font-weight: bold; }
         .diff-neg { color: #ef4444; direction: ltr; font-weight: bold; }
@@ -266,7 +266,7 @@ function generateBenzenePage(benzeneProducts: any[], periodText: string, branchS
           <div class="card-title">الحيد (الفرق)</div>
           <div class="card-value ${isPos ? 'text-green' : 'text-red'}">${isPos ? '+' : ''}${diffTotal.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
         </div>
-        <div class="card" style="border-top: 4px solid #f59e0b; flex: 1.5;">
+        <div class="card" style="border-top: 4px solid #c9951a; flex: 1.5;">
           <div class="card-title">السبب</div>
           <div class="card-value" style="font-size: 14px; color: #94a3b8; text-align: right; padding-top: 8px;">
             ...........................................................
@@ -278,8 +278,8 @@ function generateBenzenePage(benzeneProducts: any[], periodText: string, branchS
         <div class="card green" style="display:flex; align-items:center; justify-content:space-between; padding: 10px 20px;">
           <div style="text-align:right;">
             <div class="card-title" style="margin-bottom:8px; font-size: 14px;">إحصائيات المحطات (لجميع الفروع)</div>
-            <div style="font-size:12px; font-weight:800; color:#1e40af; display: flex; align-items: center; gap: 5px;">
-              <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#3b82f6;"></span> حكومي: ${totalGov} محطة
+            <div style="font-size:12px; font-weight:800; color:#10573d; display: flex; align-items: center; gap: 5px;">
+              <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#14b8a6;"></span> حكومي: ${totalGov} محطة
             </div>
             <div style="font-size:12px; font-weight:800; color:#10b981; display: flex; align-items: center; gap: 5px; margin-top: 4px;">
               <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#10b981;"></span> أهلي: ${totalPriv} محطة
@@ -287,9 +287,9 @@ function generateBenzenePage(benzeneProducts: any[], periodText: string, branchS
           </div>
           <div style="position:relative; width: 60px; height: 60px;">
             <svg viewBox="0 0 36 36" style="width: 100%; height: 100%;">
-              <path stroke-dasharray="${govPct}, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#3b82f6" stroke-width="4" />
+              <path stroke-dasharray="${govPct}, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#14b8a6" stroke-width="4" />
               <path stroke-dasharray="${privPct}, 100" stroke-dashoffset="-${govPct}" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#10b981" stroke-width="4" />
-              <text x="18" y="21.5" style="font-size: 10px; font-weight: 900; text-anchor: middle; fill: #0f172a;">${totalStations}</text>
+              <text x="18" y="21.5" style="font-size: 10px; font-weight: 900; text-anchor: middle; fill: #12201a;">${totalStations}</text>
             </svg>
           </div>
         </div>
@@ -340,13 +340,13 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
     return `
       <div style="background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:12px; margin-bottom:5px; box-shadow:0 2px 4px rgba(0,0,0,0.05); font-family: 'Tajawal', sans-serif;">
         <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:8px; margin-bottom:8px;">
-          <div style="font-weight:900; color:#0f172a; font-size:16px;">${b.branch}</div>
+          <div style="font-weight:900; color:#12201a; font-size:16px;">${b.branch}</div>
           <div style="font-size:11px; font-weight:800; background:#f8fafc; padding:3px 6px; border-radius:4px; border:1px solid #cbd5e1;">محطات: ${b.govStations} / ${b.privateStations}</div>
         </div>
         <div style="display:flex; justify-content:space-between; font-size:14px; font-family: 'Tajawal', sans-serif;">
           <div style="text-align:center;">
             <div style="color:#64748b; font-size:11px; font-weight:800; margin-bottom:4px;">المجهزة</div>
-            <div style="font-weight:900; color:#1e3a8a; font-size:14px;">${b.weeklyQty.toLocaleString()}</div>
+            <div style="font-weight:900; color:#0c3a2a; font-size:14px;">${b.weeklyQty.toLocaleString()}</div>
           </div>
           <div style="text-align:center;">
             <div style="color:#64748b; font-size:11px; font-weight:800; margin-bottom:4px;">السابق</div>
@@ -402,7 +402,7 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
           <div class="card-title">الحيد (الفرق)</div>
           <div class="card-value ${isPos ? 'text-green' : 'text-red'}">${isPos ? '+' : ''}${diffTotal.toLocaleString()} <span style="font-size:12px;">لتر</span></div>
         </div>
-        <div class="card" style="border-top: 4px solid #f59e0b; flex: 1.5;">
+        <div class="card" style="border-top: 4px solid #c9951a; flex: 1.5;">
           <div class="card-title">السبب</div>
           <div class="card-value" style="font-size: 14px; color: #94a3b8; text-align: right; padding-top: 8px;">
             ...........................................................
@@ -414,8 +414,8 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
         <div class="card green" style="display:flex; align-items:center; justify-content:space-between; padding: 10px 20px;">
           <div style="text-align:right;">
             <div class="card-title" style="margin-bottom:8px; font-size: 14px;">إحصائيات المحطات (لجميع الفروع)</div>
-            <div style="font-size:12px; font-weight:800; color:#1e40af; display: flex; align-items: center; gap: 5px;">
-              <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#3b82f6;"></span> حكومي: ${totalGov} محطة
+            <div style="font-size:12px; font-weight:800; color:#10573d; display: flex; align-items: center; gap: 5px;">
+              <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#14b8a6;"></span> حكومي: ${totalGov} محطة
             </div>
             <div style="font-size:12px; font-weight:800; color:#10b981; display: flex; align-items: center; gap: 5px; margin-top: 4px;">
               <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#10b981;"></span> أهلي: ${totalPriv} محطة
@@ -423,9 +423,9 @@ function generateSingleProductPage(prod: any, periodText: string, branchStations
           </div>
           <div style="position:relative; width: 60px; height: 60px;">
             <svg viewBox="0 0 36 36" style="width: 100%; height: 100%;">
-              <path stroke-dasharray="${govPct}, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#3b82f6" stroke-width="4" />
+              <path stroke-dasharray="${govPct}, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#14b8a6" stroke-width="4" />
               <path stroke-dasharray="${privPct}, 100" stroke-dashoffset="-${govPct}" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#10b981" stroke-width="4" />
-              <text x="18" y="21.5" style="font-size: 10px; font-weight: 900; text-anchor: middle; fill: #0f172a;">${totalStations}</text>
+              <text x="18" y="21.5" style="font-size: 10px; font-weight: 900; text-anchor: middle; fill: #12201a;">${totalStations}</text>
             </svg>
           </div>
         </div>
@@ -468,7 +468,7 @@ export function generateDetailedTablePdf(allRows: any[], periodText: string, tit
         <td style="color: #ef4444; font-weight: bold;">${(Number(row.weeklyQty) || 0).toLocaleString()}</td>
         <td>${(Number(row.previousWeekQty) || 0).toLocaleString()}</td>
         <td style="color: #0ea5e9; font-weight: bold;">${(Number(row.dailyAverage) || 0).toLocaleString()}</td>
-        <td style="color: #3b82f6;">${row.govWeeklyQty ? (Number(row.govWeeklyQty) || 0).toLocaleString() : ''}</td>
+        <td style="color: #14b8a6;">${row.govWeeklyQty ? (Number(row.govWeeklyQty) || 0).toLocaleString() : ''}</td>
         <td style="color: #10b981;">${row.privateWeeklyQty ? (Number(row.privateWeeklyQty) || 0).toLocaleString() : ''}</td>
         <td style="font-size: 8px;">${row.supplySource || ''}</td>
         <td style="font-size: 8px;">${row.notes || ''}</td>
@@ -485,9 +485,9 @@ export function generateDetailedTablePdf(allRows: any[], periodText: string, tit
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
   <style>
     @page { size: A4 landscape; margin: 10mm; }
-    body { font-family: 'Cairo', sans-serif; background: #fff; color: #0f172a; margin: 0; padding: 0; }
+    body { font-family: 'Cairo', sans-serif; background: #fff; color: #12201a; margin: 0; padding: 0; }
     .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
-    .header h1 { margin: 0; font-size: 20px; color: #1e3a8a; font-weight: 900; }
+    .header h1 { margin: 0; font-size: 20px; color: #0c3a2a; font-weight: 900; }
     .header h3 { margin: 5px 0 0; font-size: 14px; color: #64748b; }
     table { width: 100%; border-collapse: collapse; font-size: 9px; text-align: center; }
     th { background: #f1f5f9; color: #334155; font-weight: 900; padding: 6px 4px; border: 1px solid #cbd5e1; }

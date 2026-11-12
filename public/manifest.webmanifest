@@ -10,8 +10,8 @@
   "orientation": "any",
   "dir": "rtl",
   "lang": "ar-IQ",
-  "background_color": "#0b1329",
-  "theme_color": "#0f766e",
+  "background_color": "#07110c",
+  "theme_color": "#156c4a",
   "prefer_related_applications": false,
   "categories": ["business", "productivity", "utilities", "government"],
   "icons": [

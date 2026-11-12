@@ -1005,7 +1005,7 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
         <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
           <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-2xl overflow-hidden border border-slate-300/60 dark:border-slate-700">
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
               <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
                 <Users className="w-5 h-5 text-teal-400" />
                 {editingRecord ? 'تعديل تكليف لجنة للموظف' : 'إضافة لجنة خاصة بموظف'}

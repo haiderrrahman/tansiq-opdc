@@ -260,7 +260,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
       const canvas = await html2canvas(chart, {
         scale: 2,
         useCORS: true,
-        backgroundColor: '#0b1222',
+        backgroundColor: '#0c2116',
         width: chart.scrollWidth,
         height: chart.scrollHeight,
         windowWidth: chart.scrollWidth + 100,
@@ -306,7 +306,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
       const canvas = await html2canvas(chart, {
         scale: 2,
         useCORS: true,
-        backgroundColor: '#0b1222',
+        backgroundColor: '#0c2116',
         width: chart.scrollWidth,
         height: chart.scrollHeight,
         windowWidth: chart.scrollWidth + 100,
@@ -833,7 +833,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
       </div>
 
       {/* ─── MAIN ORG CHART CANVAS ────────────────────────────────────────── */}
-      <div className="overflow-x-auto custom-scrollbar p-2 sm:p-4 bg-slate-100/60 dark:bg-[#070b14] rounded-3xl border border-slate-200/80 dark:border-slate-800 min-h-[600px] flex justify-center">
+      <div className="overflow-x-auto custom-scrollbar p-2 sm:p-4 bg-slate-100/60 dark:bg-[#07110c] rounded-3xl border border-slate-200/80 dark:border-slate-800 min-h-[600px] flex justify-center">
         <div 
           ref={chartRef}
           style={{ 
@@ -841,7 +841,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
             transformOrigin: 'top center',
             transition: 'transform 0.15s ease-out'
           }}
-          className="p-6 sm:p-10 bg-slate-50 dark:bg-[#0b1222] rounded-[2.5rem] border-2 border-slate-300 dark:border-slate-700 shadow-2xl relative min-w-[1300px] max-w-full"
+          className="p-6 sm:p-10 bg-slate-50 dark:bg-[#0c2116] rounded-[2.5rem] border-2 border-slate-300 dark:border-slate-700 shadow-2xl relative min-w-[1300px] max-w-full"
         >
           {/* Watermark / Header seal */}
           <div className="absolute top-6 left-8 flex items-center gap-3 opacity-90 pointer-events-none">
@@ -901,7 +901,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
                   <div className="w-10 sm:w-14 h-0.5 bg-slate-700 dark:bg-slate-400 flex-shrink-0" />
 
                   {/* Top Central Department Box */}
-                  <div className="relative z-10 px-8 sm:px-10 py-5 bg-white dark:bg-[#0f172a] rounded-2xl border-4 border-slate-800 dark:border-slate-400 shadow-2xl text-center max-w-md w-full flex-shrink-0">
+                  <div className="relative z-10 px-8 sm:px-10 py-5 bg-white dark:bg-[#12201a] rounded-2xl border-4 border-slate-800 dark:border-slate-400 shadow-2xl text-center max-w-md w-full flex-shrink-0">
                     <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight" style={{ letterSpacing: '0px' }}>
                       {liveChartData.title}
                     </h1>
@@ -1042,7 +1042,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
 
           {/* ── 4. OFFICIAL STATISTICS TABLE (BOTTOM RIGHT - MATCHING PAPER) ── */}
           <div className="mt-14 pt-8 border-t border-slate-300/60 dark:border-slate-800 flex justify-end">
-            <div className="w-80 bg-white dark:bg-[#0f172a] rounded-2xl border-2 border-slate-700 dark:border-slate-500 shadow-xl overflow-hidden text-xs">
+            <div className="w-80 bg-white dark:bg-[#12201a] rounded-2xl border-2 border-slate-700 dark:border-slate-500 shadow-xl overflow-hidden text-xs">
               <table className="w-full text-right border-collapse">
                 <tbody>
                   <tr className="border-b border-slate-300 dark:border-slate-700">
@@ -1266,7 +1266,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
         <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
           <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-300/60 dark:border-slate-700 max-h-[88vh] flex flex-col">
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-slate-200/60 dark:border-slate-700/60 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40 flex-shrink-0">
+            <div className="px-6 py-4 border-b border-slate-200/60 dark:border-slate-700/60 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40 flex-shrink-0">
               <h3 className="text-lg sm:text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
                 <Edit3 className="w-5 h-5 text-amber-500" />
                 <span>إدارة وتعديل الهيكلية التنظيمية</span>
@@ -1540,7 +1540,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
             </div>
 
             {/* Modal Footer (زر استعادة الهيكل الرسمي تمت إزالته تماماً بناءً على طلب المستخدم) */}
-            <div className="px-6 py-4 border-t border-slate-200/60 dark:border-slate-700/60 flex justify-end items-center bg-white/40 dark:bg-[#0a0f1c]/40 flex-shrink-0">
+            <div className="px-6 py-4 border-t border-slate-200/60 dark:border-slate-700/60 flex justify-end items-center bg-white/40 dark:bg-[#0a1c13]/40 flex-shrink-0">
               <button
                 type="button"
                 onClick={() => setIsEditModalOpen(false)}

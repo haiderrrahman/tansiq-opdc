@@ -294,7 +294,7 @@ export default function TheatricalCommitteesAlert() {
   return (
     <>
       <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-300">
-        <div className="relative w-full max-w-3xl bg-gradient-to-b from-slate-950 via-[#0a1122] to-[#030712] border-2 border-amber-500/70 rounded-[2.5rem] shadow-[0_0_70px_rgba(245,158,11,0.35)] overflow-hidden p-5 sm:p-8 animate-in zoom-in-95 duration-300 max-h-[92vh] flex flex-col">
+        <div className="relative w-full max-w-3xl bg-gradient-to-b from-slate-950 via-[#0c2016] to-[#060f0b] border-2 border-amber-500/70 rounded-[2.5rem] shadow-[0_0_70px_rgba(245,158,11,0.35)] overflow-hidden p-5 sm:p-8 animate-in zoom-in-95 duration-300 max-h-[92vh] flex flex-col">
           {/* خلفيات جمالية نيونية مشعة */}
           <div className="absolute top-0 right-0 -mr-24 -mt-24 w-72 h-72 bg-amber-500/20 rounded-full blur-3xl pointer-events-none"></div>
           <div className="absolute bottom-0 left-0 -ml-24 -mb-24 w-72 h-72 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>

@@ -74,11 +74,11 @@ export default function PublicTankersChat() {
     }
   };
 
-  if (loading) return <div className="h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0f172a]"><div className="w-10 h-10 border-4 border-rose-500 border-t-transparent rounded-full animate-spin"></div></div>;
+  if (loading) return <div className="h-screen flex items-center justify-center bg-slate-50 dark:bg-[#12201a]"><div className="w-10 h-10 border-4 border-rose-500 border-t-transparent rounded-full animate-spin"></div></div>;
 
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-slate-100 dark:bg-[#0a0f1c]">
+      <div className="min-h-screen flex items-center justify-center p-4 bg-slate-100 dark:bg-[#0a1c13]">
         <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800">
           <div className="p-8 text-center bg-rose-500/10 border-b border-rose-500/20">
             <div className="w-20 h-20 mx-auto bg-white dark:bg-slate-800 rounded-full flex items-center justify-center shadow-lg mb-4">
@@ -115,7 +115,7 @@ export default function PublicTankersChat() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0a0f1c] flex flex-col items-center py-6 px-4">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0a1c13] flex flex-col items-center py-6 px-4">
        <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col h-[90vh] overflow-hidden">
           
           {/* Header */}

@@ -103,7 +103,7 @@ export default function CommitteesChartsModule({
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0f172a',
+                    backgroundColor: '#12201a',
                     borderRadius: '12px',
                     border: '1px solid #334155',
                     color: '#fff',
@@ -218,7 +218,7 @@ export default function CommitteesChartsModule({
                   <Tooltip
                     cursor={{ fill: 'rgba(56, 189, 248, 0.08)' }}
                     contentStyle={{
-                      backgroundColor: '#0f172a',
+                      backgroundColor: '#12201a',
                       borderRadius: '12px',
                       border: '1px solid #334155',
                       color: '#fff',
@@ -227,7 +227,7 @@ export default function CommitteesChartsModule({
                     }}
                   />
                   <Legend verticalAlign="top" height={28} wrapperStyle={{ fontSize: '11px', fontWeight: 'bold' }} />
-                  <Bar dataKey="قيد الإجراء" fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={16} />
+                  <Bar dataKey="قيد الإجراء" fill="#c9951a" radius={[4, 4, 0, 0]} barSize={16} />
                   <Bar dataKey="منجز" fill="#10b981" radius={[4, 4, 0, 0]} barSize={16} />
                 </BarChart>
               </ResponsiveContainer>

@@ -963,7 +963,7 @@ export default function DepartmentActivityLogsTab({
                     {isExpanded && (
                       <tr className="bg-gradient-to-r from-indigo-50/80 via-slate-50 to-indigo-50/80 dark:from-slate-900 dark:via-slate-800 dark:to-slate-900 border-y-2 border-indigo-500/30 animate-in fade-in slide-in-from-top-1 duration-200">
                         <td colSpan={isCentralDirector ? 7 : 6} className="p-4 sm:p-6">
-                          <div className="bg-white dark:bg-[#0c1222] rounded-2xl p-5 border border-indigo-200 dark:border-indigo-900/60 shadow-xl space-y-4 text-right" dir="rtl">
+                          <div className="bg-white dark:bg-[#0d2117] rounded-2xl p-5 border border-indigo-200 dark:border-indigo-900/60 shadow-xl space-y-4 text-right" dir="rtl">
                             
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 border-slate-100 dark:border-slate-800">
                               <div className="flex items-center gap-3">
@@ -1177,7 +1177,7 @@ export default function DepartmentActivityLogsTab({
             onClick={e => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a0f1c]/40">
+            <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
               <h3 className="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
                 <Activity className="w-5 h-5 text-indigo-500" />
                 <span>تفاصيل حركة الموظف</span>

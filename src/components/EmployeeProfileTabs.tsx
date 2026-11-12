@@ -2636,7 +2636,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                             <select
                                                 name="leaveType"
                                                 required
-                                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
+                                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
                                             >
                                                 <option value="إجازة اعتيادية">إجازة اعتيادية (نموذج القسم المعتمد)</option>
                                                 <option value="إجازة اضطرارية">إجازة اضطرارية</option>
@@ -2667,7 +2667,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     required 
                                                     value={leaveStartDate}
                                                     onChange={(e) => handleLeaveStartDateChange(e.target.value)}
-                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                                 />
                                             </div>
                                             <div>
@@ -2687,7 +2687,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     required 
                                                     value={leaveEndDate}
                                                     onChange={(e) => handleLeaveEndDateChange(e.target.value)}
-                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                                 />
                                             </div>
                                             <div>
@@ -2701,7 +2701,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     value={leaveDaysCount}
                                                     onChange={(e) => setLeaveDaysCount(e.target.value)}
                                                     required 
-                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                                 />
                                             </div>
                                         </div>
@@ -2716,7 +2716,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     name="circumstances"
                                                     value={leaveCircumstances}
                                                     onChange={(e: any) => setLeaveCircumstances(e.target.value)}
-                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
                                                 >
                                                     <option value="عائلية">ظروف عائلية</option>
                                                     <option value="خاصة">ظروف خاصة</option>
@@ -2733,7 +2733,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     value={leaveAlternateEmp}
                                                     onChange={(e) => setLeaveAlternateEmp(e.target.value)}
                                                     placeholder="اسم الموظف البديل المكلف بالتغطية..."
-                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none"
                                                 />
                                             </div>
                                         </div>
@@ -2746,7 +2746,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 name="details" 
                                                 rows={2} 
                                                 placeholder="اكتب أسباب طلب الإجازة أو أي ملاحظات للمسؤول والإدارة..." 
-                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
+                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
                                             />
                                         </div>
 
@@ -2821,7 +2821,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 name="title" 
                                                 required 
                                                 placeholder="مثال: واجب جرد ومطابقة المواد في هيأة التوزيع" 
-                                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                             />
                                         </div>
 
@@ -2834,7 +2834,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     name="location" 
                                                     required 
                                                     placeholder="مثال: مستودع الرصافة / مقر الهيأة" 
-                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                                 />
                                             </div>
                                             <div>
@@ -2845,7 +2845,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     name="dutyDate" 
                                                     type="date" 
                                                     required 
-                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                                 />
                                             </div>
                                         </div>
@@ -2859,7 +2859,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 required 
                                                 rows={3} 
                                                 placeholder="اكتب تفاصيل التكليف والمهام المنفذة خلال الواجب..." 
-                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
+                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
                                             />
                                         </div>
                                     </>
@@ -2874,7 +2874,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 name="clinicName" 
                                                 required 
                                                 placeholder="مثال: مستشفى اليرموك التعليمي / المركز الصحي في المنصور" 
-                                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                             />
                                         </div>
 
@@ -2887,7 +2887,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     name="startDate" 
                                                     type="date" 
                                                     required 
-                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                                 />
                                             </div>
                                             <div>
@@ -2900,7 +2900,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     min="1" 
                                                     defaultValue="1" 
                                                     required 
-                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
+                                                    className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" 
                                                 />
                                             </div>
                                         </div>
@@ -2914,7 +2914,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 required 
                                                 rows={3} 
                                                 placeholder="اكتب وصف الحالة المرضية وتوصية التقرير الطبي المرفق..." 
-                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
+                                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"
                                             />
                                         </div>
                                     </>
@@ -2925,14 +2925,14 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                             <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
                                                 {activeTab === 'suggestions' ? 'عنوان وفكرة المقترح *' : 'العنوان / الموضوع *'}
                                             </label>
-                                            <input name="title" required placeholder={activeTab === 'suggestions' ? 'مثال: مقترح تطوير آلية فحص الحوضيات إلكترونياً' : 'العنوان / الموضوع'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
+                                            <input name="title" required placeholder={activeTab === 'suggestions' ? 'مثال: مقترح تطوير آلية فحص الحوضيات إلكترونياً' : 'العنوان / الموضوع'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none" />
                                         </div>
 
                                         <div>
                                             <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
                                                 {activeTab === 'suggestions' ? 'شرح وتفاصيل المقترح وأهدافه *' : 'التفاصيل *'}
                                             </label>
-                                            <textarea name="details" required rows={4} placeholder={activeTab === 'suggestions' ? 'اكتب تفاصيل مقترحك والنتائج المتوقعة منه...' : 'التفاصيل...'} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a0f1c]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
+                                            <textarea name="details" required rows={4} placeholder={activeTab === 'suggestions' ? 'اكتب تفاصيل مقترحك والنتائج المتوقعة منه...' : 'التفاصيل...'} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none"></textarea>
                                         </div>
                                     </>
                                 )}
