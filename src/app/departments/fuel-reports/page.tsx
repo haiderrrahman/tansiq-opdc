@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { Suspense, useEffect, useMemo, useState, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -80,7 +81,7 @@ function FuelReportsContent() {
   const isLeadership = 
     isSupervisoryRole(effectiveUser?.role) ||
     ['admin', 'programmer', 'department_manager', 'dept_manager', 'director', 'manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role);
-  const canAccess = isLeadership || effectiveUser?.permissions?.['national_center_reports'] === 'view' || effectiveUser?.permissions?.['national_center_reports'] === 'edit';
+  const canAccess = isLeadership || effectiveUser?.permissions?.['national_center_reports'] === 'view' || isWriteLevel(effectiveUser?.permissions?.['national_center_reports']);
 
   const [theme, setTheme] = useState('dark');
   const [selectedMonth, setSelectedMonth] = useState(todayMonth());

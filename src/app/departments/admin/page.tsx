@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useEffect, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -300,20 +301,20 @@ function AdminContent() {
      if (isProgrammer) return true;
      const perms = effectiveUser?.permissions || {};
      if (effectiveUser?.permissionsCustomized) {
-        return perms[module] === 'view' || perms[module] === 'edit' || perms[module] === true;
+        return perms[module] === 'view' || isWriteLevel(perms[module]) || perms[module] === true;
      }
      if (isTopLeader) return true;
-     return perms[module] === 'view' || perms[module] === 'edit' || perms[module] === true;
+     return perms[module] === 'view' || isWriteLevel(perms[module]) || perms[module] === true;
   };
 
   const canEdit = (module: string) => {
      if (isProgrammer) return true;
      const perms = effectiveUser?.permissions || {};
      if (effectiveUser?.permissionsCustomized) {
-        return perms[module] === 'edit';
+        return isWriteLevel(perms[module]);
      }
      if (isTopLeader) return true;
-     return perms[module] === 'edit';
+     return isWriteLevel(perms[module]);
   };
 
   const canForward = isTopLeader || isSupervisory;
@@ -359,8 +360,8 @@ function AdminContent() {
       if (!user) return;
       if (!isAdminRole && !isDeptManager && !dbUserData) return; // wait for dbUserData to load
 
-      const isStatEditor = isAdminRole || isDeptManager || dbUserData?.permissions?.admin_stationery === 'edit';
-      const isFormEditor = isAdminRole || isDeptManager || dbUserData?.permissions?.admin_forms === 'edit';
+      const isStatEditor = isAdminRole || isDeptManager || isWriteLevel(dbUserData?.permissions?.admin_stationery);
+      const isFormEditor = isAdminRole || isDeptManager || isWriteLevel(dbUserData?.permissions?.admin_forms);
 
       try {
           const statQuery = isStatEditor 

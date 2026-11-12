@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, deleteDoc, serverTimestamp, where } from 'firebase/firestore';
@@ -64,7 +65,7 @@ const hasPerm = (permissions: any, permKey: string): boolean => {
     if (Array.isArray(permissions)) return permissions.includes(permKey);
     if (typeof permissions === 'object') {
         const val = permissions[permKey];
-        return val === 'view' || val === 'edit' || val === 'manager';
+        return val === 'view' || isWriteLevel(val) || val === 'manager';
     }
     return false;
 };

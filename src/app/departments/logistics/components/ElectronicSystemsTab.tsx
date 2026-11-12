@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { 
@@ -188,7 +189,7 @@ const INITIAL_GPRS_SEED = [
 
 export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
     const isAdmin = dbUser?.role === 'admin' || ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(dbUser?.role);
-    const canEdit = isAdmin || dbUser?.permissions?.logistics_follow_up === 'edit' || dbUser?.permissions?.electronic_systems === 'edit';
+    const canEdit = isAdmin || isWriteLevel(dbUser?.permissions?.logistics_follow_up) || isWriteLevel(dbUser?.permissions?.electronic_systems);
 
     // Sub-system Navigation: 'tankers' | 'gprs' | 'summary'
     const [subTab, setSubTab] = useState<'tankers' | 'gprs' | 'summary'>('tankers');

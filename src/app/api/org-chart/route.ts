@@ -1,3 +1,4 @@
+import { isWriteLevel } from '@/lib/permissionActions';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { isProgrammerRole } from '@/lib/departments';
@@ -57,11 +58,11 @@ export async function POST(req: NextRequest) {
     
     const perms = profile.permissions || {};
     const hasPerm = 
-      perms.performance_org_chart === 'edit' || 
+      isWriteLevel(perms.performance_org_chart) || 
       perms.performance_org_chart === 'view' ||
-      perms.performance_quality === 'edit' || 
-      perms.performance_spss === 'edit' || 
-      perms.performance_staff_directory === 'edit';
+      isWriteLevel(perms.performance_quality) || 
+      isWriteLevel(perms.performance_spss) || 
+      isWriteLevel(perms.performance_staff_directory);
 
     if (!isProgrammer && !isLeader && !isQuality && !hasPerm) {
       return NextResponse.json({ success: false, error: 'عذراً، ليست لديك صلاحية لتعديل أو حفظ الهيكلية التنظيمية' }, { status: 403 });

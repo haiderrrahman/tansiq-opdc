@@ -1,3 +1,4 @@
+import { isWriteLevel } from '@/lib/permissionActions';
 import { db, auth, storage } from '@/lib/firebase';
 import { 
   collection, doc, setDoc, getDoc, getDocs, query, where, 
@@ -1850,19 +1851,19 @@ export function canUserManageMorningStatus(
   }
 
   // إذا كان لديه صلاحية تعديل صريحة للموقف الصباحي
-  if (explicit === 'edit' || explicit === true || explicit === 'manager' || explicit === 'full') {
+  if (isWriteLevel(explicit) || explicit === true || explicit === 'manager' || explicit === 'full') {
     return { canView: true, canEdit: true };
   }
 
   // فحص الصلاحية العامة للشعبة (مثل logistics, tankers, central, ...)
   const divClean = (divisionId || '').trim().toLowerCase();
   const divPerm = perms[divClean] || perms[`${divClean}_follow_up`];
-  if (divPerm === 'edit' || divPerm === true || divPerm === 'manager' || divPerm === 'full') {
+  if (isWriteLevel(divPerm) || divPerm === true || divPerm === 'manager' || divPerm === 'full') {
     return { canView: true, canEdit: true };
   }
 
   // صلاحية الموقف الصباحي العام
-  if (perms['morning_status'] === 'edit' || perms['morning_status'] === true || perms['division_morning_status'] === 'edit' || perms['division_morning_status'] === true) {
+  if (isWriteLevel(perms['morning_status']) || perms['morning_status'] === true || isWriteLevel(perms['division_morning_status']) || perms['division_morning_status'] === true) {
     return { canView: true, canEdit: true };
   }
 

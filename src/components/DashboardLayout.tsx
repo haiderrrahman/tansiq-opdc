@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, Suspense, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -1258,7 +1259,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       setCommitteesNotifs([]);
       return;
     }
-    const hasCommitteesPerm = perms['committees'] === 'view' || perms['committees'] === 'edit' || perms['committees'] === true;
+    const hasCommitteesPerm = perms['committees'] === 'view' || isWriteLevel(perms['committees']) || perms['committees'] === true;
 
     if (!isNotificationEnabled || (!isLogisticsStaff && currentRole !== 'programmer') || (!hasCommitteesPerm && currentRole !== 'programmer')) {
       setCommitteesNotifs([]);
@@ -1440,10 +1441,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
      if (isProgrammer) return true;
      const perms = effectiveUser?.permissions || {};
      if (effectiveUser?.permissionsCustomized) {
-        return perms[module] === 'view' || perms[module] === 'edit' || perms[module] === true;
+        return perms[module] === 'view' || isWriteLevel(perms[module]) || perms[module] === true;
      }
      if (isTopLeader) return true;
-     return perms[module] === 'view' || perms[module] === 'edit' || perms[module] === true;
+     return perms[module] === 'view' || isWriteLevel(perms[module]) || perms[module] === true;
   };
 
   const unreadNotifs = displayNotifs.filter(n => !readNotifs.includes(n.id));

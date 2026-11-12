@@ -1,4 +1,5 @@
 "use client";
+import { isWriteLevel } from '@/lib/permissionActions';
 import { 
   Briefcase, Send, Mail, PenTool, ClipboardList, BookOpen, Truck, 
   MessageSquare, AlertTriangle, Monitor, Clock, MapPin, FileSignature, 
@@ -49,12 +50,12 @@ function TankersContent() {
   const isAdmin = dbUser?.role === 'admin';
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
   const isSupervisory = isSupervisoryRole(dbUser?.role) || isLeadership;
-  const canView = isLeadership || dbUser?.permissions?.['tankers_follow_up'] === 'view' || dbUser?.permissions?.['tankers_follow_up'] === 'edit';
+  const canView = isLeadership || dbUser?.permissions?.['tankers_follow_up'] === 'view' || isWriteLevel(dbUser?.permissions?.['tankers_follow_up']);
 
   const canViewTab = (key: string) => {
     if (isLeadership) return true;
     const p = dbUser?.permissions?.[key];
-    return p === 'view' || p === 'edit';
+    return p === 'view' || isWriteLevel(p);
   };
 
   const tabPermMap: Record<string, string> = {

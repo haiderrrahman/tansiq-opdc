@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useEffect, useState, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, onSnapshot } from 'firebase/firestore';
@@ -107,7 +108,7 @@ export default function TheatricalCommitteesAlert() {
       notifs['logistics_follow_up'] ||
       perms['committees_alert'] === true ||
       perms['committees_alert'] === 'view' ||
-      perms['committees_alert'] === 'edit' ||
+      isWriteLevel(perms['committees_alert']) ||
       perms['committees_alert'] === 'delete'
     );
 
@@ -118,7 +119,7 @@ export default function TheatricalCommitteesAlert() {
 
     // خاص بموظفي شعبة المتابعة اللوجستية أو من يملك صلاحية اللجان
     const isLogisticsStaff = isSameDepartment(currentDept, 'شعبة المتابعة اللوجستية') || isSameDepartment(currentDept, 'اللوجستية');
-    const hasCommitteesAccess = perms['committees'] === 'view' || perms['committees'] === 'edit' || perms['committees'] === 'delete' || perms['committees'] === true;
+    const hasCommitteesAccess = perms['committees'] === 'view' || isWriteLevel(perms['committees']) || perms['committees'] === 'delete' || perms['committees'] === true;
 
     if (profile?.isProgrammer === true || currentRole === 'admin' || currentRole === 'programmer') {
       return true;

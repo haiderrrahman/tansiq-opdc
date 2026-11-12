@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import UnifiedHomeCard from '@/components/HomeCard';
@@ -263,16 +264,16 @@ function PerformanceContent() {
     effectiveUser?.username?.includes('ohoud') ||
     effectiveUser?.username?.includes('ohood')
   );
-  const canEdit = isLeadership || effectiveUser?.permissions?.performance_spss === 'edit';
+  const canEdit = isLeadership || isWriteLevel(effectiveUser?.permissions?.performance_spss);
   const canViewTab = (key: string) => {
     if (isLeadership) return true;
     const p = effectiveUser?.permissions?.[key];
-    return p === 'view' || p === 'edit';
+    return p === 'view' || isWriteLevel(p);
   };
   const canEditTab = (key: string) => {
     if (isLeadership || effectiveUser?.isProgrammer) return true;
     const p = effectiveUser?.permissions?.[key];
-    return p === 'edit';
+    return isWriteLevel(p);
   };
   const isQualityStaff = Boolean(
     effectiveUser?.department?.includes('جودة') ||
@@ -287,10 +288,10 @@ function PerformanceContent() {
     canEditTab('staff') || 
     canEditTab('fp_staff_table') || 
     canEditTab('staff_table') ||
-    effectiveUser?.permissions?.performance_staff_directory === 'edit' ||
-    effectiveUser?.permissions?.fp_staff_table === 'edit' ||
-    effectiveUser?.permissions?.staff_table === 'edit' ||
-    effectiveUser?.permissions?.staff === 'edit';
+    isWriteLevel(effectiveUser?.permissions?.performance_staff_directory) ||
+    isWriteLevel(effectiveUser?.permissions?.fp_staff_table) ||
+    isWriteLevel(effectiveUser?.permissions?.staff_table) ||
+    isWriteLevel(effectiveUser?.permissions?.staff);
   const canEditOrgChart = isLeadership || 
     isSupervisory ||
     isUnitManager ||

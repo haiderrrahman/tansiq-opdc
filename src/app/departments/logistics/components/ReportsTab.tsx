@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db, auth } from '@/lib/firebase';
 import { 
@@ -147,7 +148,7 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
   }, [isMinister]);
 
   const isAdmin = dbUser?.role === 'admin';
-  const canEdit = isAdmin || dbUser?.permissions?.[type] === 'edit' || dbUser?.reportAccessLevel === 'edit' || (dbUser?.permissions?.logistics_follow_up === 'edit');
+  const canEdit = isAdmin || isWriteLevel(dbUser?.permissions?.[type]) || isWriteLevel(dbUser?.reportAccessLevel) || (isWriteLevel(dbUser?.permissions?.logistics_follow_up));
   const isAllScopes = isAdmin || safeArray(dbUser?.allowedScope).includes('all');
 
   const rawWorkplace = Array.isArray(dbUser?.workplace)

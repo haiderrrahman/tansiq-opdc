@@ -111,6 +111,8 @@ import {
 } from '@/lib/syncEngine';
 import { isStaffInDivision } from '@/lib/morningStatus';
 import { readStaffCache } from '@/lib/qualityRoster';
+import { ActionSet, levelFromActions, normalizeActions } from '@/lib/permissionActions';
+import PermissionsMatrix from '@/components/PermissionsMatrix';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 
@@ -1217,6 +1219,8 @@ function UsersContent() {
 
   // Tab 2 & 3: Permissions & Notifications
   const [userPermissions, setUserPermissions] = useState<Record<string, 'none' | 'view' | 'edit' | 'delete'>>({});
+  // أزرار الصفحة بالتفصيل (عرض/إضافة/تعديل/حذف/استيراد/تصدير/طباعة/اعتماد)؛ الصفحات غير الموجودة هنا تُشتق من المستوى
+  const [userActions, setUserActions] = useState<Record<string, ActionSet>>({});
   const [userNotifications, setUserNotifications] = useState<Record<string, boolean>>({});
   const [assignedReportKey, setAssignedReportKey] = useState<string>('none');
   const [reportAccessLevel, setReportAccessLevel] = useState<'edit' | 'view' | 'delete'>('edit');
@@ -1451,6 +1455,14 @@ function UsersContent() {
 
         setUserPermissions(perms);
         setUserNotifications(notifs);
+        const loadedActions: Record<string, ActionSet> = {};
+        const rawActions = (editingUser as any)?.permissionActions;
+        if (rawActions && typeof rawActions === 'object') {
+          Object.entries(rawActions).forEach(([k, v]) => {
+            if (v && typeof v === 'object' && perms[k]) loadedActions[k] = normalizeActions(v as any);
+          });
+        }
+        setUserActions(loadedActions);
 
         let rk = sanitizedEditing.assignedReportKey || 'none';
         if (rk === 'none' && !isInternal) {
@@ -1499,6 +1511,7 @@ function UsersContent() {
         });
       }
       setUserPermissions(initPerms);
+      setUserActions({});
       setUserNotifications(initNotifs);
     }
   }, [editingUser, showModal]);
@@ -1563,6 +1576,7 @@ function UsersContent() {
     }
 
     setUserPermissions(newPerms);
+    setUserActions({});
     setUserNotifications(newNotifs);
   };
 
@@ -1607,11 +1621,16 @@ function UsersContent() {
     }
 
     setUserPermissions(newPerms);
+    setUserActions({});
     setUserNotifications(newNotifs);
   };
 
   // إدارة تعديل الصلاحية مع شرط إيقاف الإشعارات تلقائياً إذا كانت 'لا يوجد'
   const handlePermissionChange = (permKey: string, level: 'none' | 'view' | 'edit' | 'delete') => {
+    setUserActions(prev => {
+      if (!prev[permKey]) return prev;
+      const next = { ...prev }; delete next[permKey]; return next;
+    });
     setUserPermissions(prev => {
       const updated = { ...prev };
       if (level === 'none') {
@@ -1633,6 +1652,34 @@ function UsersContent() {
       }
       return updated;
     });
+  };
+
+  // تعيين أزرار صفحة بالتفصيل؛ المستوى القديم يُشتق تلقائياً حتى تبقى بقية الصفحات تعمل
+  const handleSetPageActions = (permKey: string, actions: Partial<ActionSet>) => {
+    const normalized = normalizeActions(actions);
+    const level = levelFromActions(normalized);
+    const wasNone = !userPermissions[permKey] || userPermissions[permKey] === 'none';
+    setUserActions(prev => {
+      const next = { ...prev };
+      if (level === 'none') delete next[permKey]; else next[permKey] = normalized;
+      return next;
+    });
+    setUserPermissions(prev => {
+      const updated = { ...prev };
+      if (level === 'none') delete updated[permKey]; else updated[permKey] = level;
+      return updated;
+    });
+    setUserNotifications(prev => {
+      const updated = { ...prev };
+      if (level === 'none') updated[permKey] = false;
+      else if (wasNone && (level === 'edit' || level === 'delete')) updated[permKey] = true;
+      return updated;
+    });
+  };
+
+  const handleSetNotification = (permKey: string, value: boolean) => {
+    // الحفظ يتجاهل جرس أي صفحة غير ممنوحة، لذا لا حاجة لمنع هنا (يسمح بمنح + جرس بنقرة واحدة)
+    setUserNotifications(prev => ({ ...prev, [permKey]: value }));
   };
 
   // إدارة تبديل زر الإشعار
@@ -1664,6 +1711,11 @@ function UsersContent() {
     enableNotifications: boolean
   ) => {
     const validPerms = permissions.filter(p => !(p as any).isHeader);
+    setUserActions(prev => {
+      const next = { ...prev };
+      validPerms.forEach(p => { delete next[p.key]; });
+      return next;
+    });
     setUserPermissions(prev => {
       const updated = { ...prev };
       validPerms.forEach(p => {
@@ -2526,6 +2578,16 @@ function UsersContent() {
         delete cleanPermissions.central_follow_up;
       }
 
+      // أزرار الصفحات: تُحفظ فقط للصفحات التي خصّص المبرمج أزرارها؛ البقية تُشتق من المستوى بنفس السلوك السابق
+      const cleanActions: Record<string, ActionSet> = {};
+      Object.keys(cleanPermissions).forEach((k) => {
+        const explicit = userActions[k];
+        if (explicit && levelFromActions(explicit) !== 'none') {
+          cleanActions[k] = normalizeActions(explicit);
+          cleanPermissions[k] = levelFromActions(cleanActions[k]);
+        }
+      });
+
       const nowIso = new Date().toISOString();
 
       // حساب الجهة الخارجية الصريحة وتصفير أي فروع قديمة
@@ -2555,6 +2617,7 @@ function UsersContent() {
         education,
         isActive,
         permissions: cleanPermissions as any,
+        permissionActions: cleanActions,
         permissionsCustomized: true,
         preservePermissions: true,
         notifications: cleanNotifications,
@@ -2584,6 +2647,7 @@ function UsersContent() {
           reportAccessLevel: reportAccessLevel || 'edit',
           assignedReports: (assignedReportKey && assignedReportKey !== 'none') ? [assignedReportKey] : [],
           permissions: cleanPermissions as any,
+          permissionActions: cleanActions,
           notifications: cleanNotifications,
           permissionsCustomized: true,
           preservePermissions: true,
@@ -2600,6 +2664,7 @@ function UsersContent() {
         // حفظ الصلاحيات وبيانات جهة العمل التفصيلية في السجل الدائم الموثوق والمشترك لمنع أي تصفير مستقبلاً
         const customData = {
           permissions: cleanPermissions as any,
+          permissionActions: cleanActions,
           notifications: cleanNotifications,
           permissionsCustomized: true,
           preservePermissions: true,
@@ -2967,7 +3032,7 @@ function UsersContent() {
               createdBy: user?.uid || 'admin'
             }, { merge: true });
             // استبدال الخرائط بالكامل حتى لا تبقى صلاحيات قديمة من حساب سابق بنفس المعرّف
-            await updateDoc(doc(db, 'users_login', finalDocId), { permissions: cleanPermissions as any, notifications: cleanNotifications });
+            await updateDoc(doc(db, 'users_login', finalDocId), { permissions: cleanPermissions as any, permissionActions: cleanActions, notifications: cleanNotifications });
           } catch (wErr) {
             console.warn('Direct users_login setDoc notice:', wErr);
           }
@@ -2984,7 +3049,7 @@ function UsersContent() {
                 adminUpdatedAt: createStamp,
                 createdBy: user?.uid || 'admin'
               }, { merge: true });
-              await updateDoc(doc(db, 'users_login', username), { permissions: cleanPermissions as any, notifications: cleanNotifications });
+              await updateDoc(doc(db, 'users_login', username), { permissions: cleanPermissions as any, permissionActions: cleanActions, notifications: cleanNotifications });
             } catch (_) { }
           }
 
@@ -2992,6 +3057,7 @@ function UsersContent() {
           try {
             const customData = {
               permissions: cleanPermissions as any,
+              permissionActions: cleanActions,
               notifications: cleanNotifications,
               permissionsCustomized: true,
               preservePermissions: true,
@@ -3947,292 +4013,22 @@ function UsersContent() {
                   </div>
                 </div>
 
-                {/* ===== التبويب الثاني: الصلاحيات التفصيلية لشعب ووحدات القسم ===== */}
-                <div className={modalTab === 'internal_perms' ? 'space-y-6 animate-in fade-in duration-200' : 'hidden'}>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60">
-                    <div>
-                      <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
-                        <ShieldCheck className="w-4 h-4 text-indigo-500" />
-                        <span>الصلاحيات التفصيلية لكل صفحة وسجل مع زر الإشعارات المستقل</span>
-                      </h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        حدد مستوى الوصول: (لا يوجد | عرض فقط | تعديل | حذف 🗑️)، ومفتاح 🔔 الإشعار المستقل لكل صفحة.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {PERMISSION_GROUPS.map(group => {
-                      const validPerms = group.permissions.filter(p => !(p as any).isHeader);
-                      const allEditAndNotif = validPerms.every(p => userPermissions[p.key] === 'edit' && userNotifications[p.key]);
-
-                      return (
-                        <div key={group.title} className="bg-slate-50/80 dark:bg-slate-800/40 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/50 shadow-sm flex flex-col">
-
-                          {/* ترويسة الشعبة مع أزرار سريعة */}
-                          <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-200 dark:border-slate-700">
-                            <h4 className="font-black text-indigo-700 dark:text-indigo-400 text-xs sm:text-sm flex items-center gap-2">
-                              <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                              {group.title}
-                            </h4>
-
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => handleBulkDivisionPermissions(group.permissions, 'edit', true)}
-                                className="text-[10px] font-black px-2 py-1 rounded bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 transition-colors"
-                                title="منح كامل الصلاحيات مع تفعيل الإشعارات"
-                              >
-                                إضافة + 🔔
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleBulkDivisionPermissions(group.permissions, 'delete', true)}
-                                className="px-2.5 py-1 text-xs font-black rounded-lg bg-red-600 hover:bg-red-700 !text-white shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 border border-red-500"
-                                title="منح صلاحية الحذف الكامل لكافة صفحات وسجلات الشعبة"
-                                style={{ backgroundColor: '#dc2626', color: '#ffffff' }}
-                              >
-                                <span style={{ color: '#ffffff', fontWeight: 900 }}>حذف</span>
-                                <span style={{ color: '#ffffff' }}>🗑️</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleBulkDivisionPermissions(group.permissions, 'view', false)}
-                                className="text-[10px] font-black px-2 py-1 rounded bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/20 transition-colors"
-                                title="منح عرض فقط"
-                              >
-                                عرض 👁️
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleBulkDivisionPermissions(group.permissions, 'none', false)}
-                                className="text-[10px] font-black px-2 py-1 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 transition-colors"
-                                title="تعطيل الكل"
-                              >
-                                إلغاء ❌
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* قائمة الصفحات والسجلات */}
-                          <div className="flex flex-col gap-2 flex-1">
-                            {group.permissions.map(p => {
-                              if ((p as any).isHeader) {
-                                return (
-                                  <div key={p.key} className="mt-2 mb-1 p-2 rounded-xl bg-slate-100/60 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 flex items-center gap-2">
-                                    <Briefcase className="w-3.5 h-3.5 text-amber-500" />
-                                    <span className="text-xs font-black text-slate-700 dark:text-slate-300">{p.shortLabel}</span>
-                                  </div>
-                                );
-                              }
-
-                              const curLevel = userPermissions[p.key] || 'none';
-                              const hasAccess = curLevel !== 'none';
-                              const notifActive = Boolean(userNotifications[p.key]);
-
-                              return (
-                                <div
-                                  key={p.key}
-                                  className={`flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900/60 border transition-colors ${hasAccess
-                                    ? 'border-indigo-300 dark:border-indigo-600/60 shadow-sm'
-                                    : 'border-slate-200/60 dark:border-slate-700/50'
-                                    } ${(p as any).indent === 1 ? 'mr-2 border-r-2 border-r-indigo-500/40' : (p as any).indent === 2 ? 'mr-4 border-r-2 border-r-teal-500/40' : ''}`}
-                                >
-                                  <div className="min-w-0 flex-1 flex items-center gap-2">
-                                    {(p as any).icon && <span className="text-slate-500 dark:text-slate-400 shrink-0">{(p as any).icon}</span>}
-                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate" title={p.label}>
-                                      {p.shortLabel}
-                                    </span>
-                                  </div>
-
-                                  {/* مستوى الوصول + زر الإشعار المستقل */}
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePermissionChange(p.key, 'none')}
-                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'none'
-                                          ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
-                                          : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                          }`}
-                                      >
-                                        لا يوجد
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePermissionChange(p.key, 'view')}
-                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'view'
-                                          ? 'bg-blue-600 text-white shadow-sm'
-                                          : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                          }`}
-                                      >
-                                        عرض
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePermissionChange(p.key, 'edit')}
-                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'edit'
-                                          ? 'bg-amber-600 text-white shadow-sm'
-                                          : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                          }`}
-                                        title="إضافة وتعديل بيانات (بدون حذف)"
-                                      >
-                                        تعديل
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePermissionChange(p.key, 'delete')}
-                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'delete'
-                                          ? 'bg-rose-600 text-white shadow-sm'
-                                          : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                          }`}
-                                        title="صلاحية الحذف وإلغاء الأوامر والقيود"
-                                      >
-                                        حذف 🗑️
-                                      </button>
-                                    </div>
-
-                                    {/* زر الإشعارات المستقل: 🔔 */}
-                                    <button
-                                      type="button"
-                                      disabled={!hasAccess}
-                                      onClick={() => handleNotificationToggle(p.key)}
-                                      title={
-                                        !hasAccess
-                                          ? 'الإشعارات معطلة لعدم وجود صلاحية وصول'
-                                          : notifActive
-                                            ? 'الإشعارات مفعلة لهذه الصفحة (انقر للإيقاف)'
-                                            : 'الإشعارات متوقفة (انقر للتفعيل)'
-                                      }
-                                      className={`px-2 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 border transition-all ${!hasAccess
-                                        ? 'opacity-30 cursor-not-allowed bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
-                                        : notifActive
-                                          ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/50 shadow-sm ring-1 ring-amber-400/50'
-                                          : 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 border-slate-200 dark:border-slate-700'
-                                        }`}
-                                    >
-                                      {notifActive ? <Bell className="w-3 h-3 text-amber-500 fill-amber-500" /> : <BellOff className="w-3 h-3" />}
-                                      <span className="hidden sm:inline">{notifActive ? 'إشعار' : 'إيقاف'}</span>
-                                    </button>
-                                  </div>
-
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    {/* صلاحيات إضافية أو موروثة مسجلة للمستخدم */}
-                    {(() => {
-                      const extraPermKeys = Object.keys(userPermissions).filter(k =>
-                        !ALL_PERMISSIONS.some(p => p.key === k) &&
-                        !DETAILED_REPORTS_LIST.some(r => r.key === k)
-                      );
-                      if (extraPermKeys.length === 0) return null;
-
-                      return (
-                        <div className="col-span-1 lg:col-span-2 bg-rose-50/60 dark:bg-rose-950/20 border-2 border-dashed border-rose-300 dark:border-rose-800/60 rounded-2xl p-4 shadow-sm">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-2 border-b border-rose-200 dark:border-rose-900/60">
-                            <div>
-                              <h4 className="font-black text-rose-700 dark:text-rose-400 text-xs sm:text-sm flex items-center gap-2">
-                                <ShieldAlert className="w-4 h-4 text-rose-500" />
-                                <span>صلاحيات إضافية أو موروثة مسجلة لهذا الحساب ({extraPermKeys.length})</span>
-                              </h4>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                هذه الصلاحيات مسجلة سابقاً في قاعدة البيانات. يمكنك إلغاؤها أو إزالتها كلياً لتفادي بقائها مقفولة على المستخدم.
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                extraPermKeys.forEach(k => handlePermissionChange(k, 'none'));
-                              }}
-                              className="text-[11px] font-black px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white shadow-sm transition-colors flex items-center gap-1.5 self-start sm:self-auto"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>إلغاء وحذف كافة الصلاحيات الإضافية ❌</span>
-                            </button>
-                          </div>
-
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                            {extraPermKeys.map(k => {
-                              const curLevel = userPermissions[k] || 'none';
-                              const title = LEGACY_PERM_TITLES[k] || k;
-
-                              return (
-                                <div key={k} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900/60 border border-rose-200 dark:border-rose-900/40">
-                                  <div className="min-w-0 flex-1">
-                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate block" title={title}>
-                                      {title}
-                                    </span>
-                                    <span className="text-[10px] text-slate-400 font-mono">{k}</span>
-                                  </div>
-
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePermissionChange(k, 'none')}
-                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'none'
-                                          ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
-                                          : 'text-slate-400 hover:text-slate-600'
-                                          }`}
-                                      >
-                                        لا يوجد
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePermissionChange(k, 'view')}
-                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'view'
-                                          ? 'bg-blue-600 text-white shadow-sm'
-                                          : 'text-slate-400 hover:text-slate-600'
-                                          }`}
-                                      >
-                                        عرض
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePermissionChange(k, 'edit')}
-                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'edit'
-                                          ? 'bg-amber-600 text-white shadow-sm'
-                                          : 'text-slate-400 hover:text-slate-600'
-                                          }`}
-                                        title="إضافة وتعديل موقف (بدون حذف)"
-                                      >
-                                        تعديل
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePermissionChange(k, 'delete')}
-                                        className={`px-2 py-1 text-[10px] font-black rounded-md transition-all ${curLevel === 'delete'
-                                          ? 'bg-rose-600 text-white shadow-sm'
-                                          : 'text-slate-400 hover:text-slate-600'
-                                          }`}
-                                        title="صلاحية الحذف وإلغاء الموقف"
-                                      >
-                                        حذف 🗑️
-                                      </button>
-                                    </div>
-
-                                    <button
-                                      type="button"
-                                      onClick={() => handlePermissionChange(k, 'none')}
-                                      className="p-1.5 rounded-lg hover:bg-rose-500/10 text-slate-400 hover:text-rose-600 transition-colors"
-                                      title="إلغاء وحذف من هذا الحساب"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
+                {/* ===== التبويب الثاني: صلاحيات الصفحات والأزرار ===== */}
+                <div className={modalTab === 'internal_perms' ? 'animate-in fade-in duration-200' : 'hidden'}>
+                  <PermissionsMatrix
+                    groups={PERMISSION_GROUPS as any}
+                    permissions={userPermissions}
+                    actions={userActions}
+                    notifications={userNotifications}
+                    onSetActions={handleSetPageActions}
+                    onSetNotification={handleSetNotification}
+                    extraKeys={Object.keys(userPermissions).filter(k =>
+                      userPermissions[k] && userPermissions[k] !== 'none' &&
+                      !ALL_PERMISSIONS.some(p => p.key === k) &&
+                      !DETAILED_REPORTS_LIST.some(r => r.key === k)
+                    )}
+                    extraTitles={LEGACY_PERM_TITLES}
+                  />
                 </div>
 
                 {/* ===== التبويب الثالث: صلاحيات المواقف الشهرية والتقارير المخصصة ===== */}

@@ -1,4 +1,5 @@
 "use client";
+import { isWriteLevel } from '@/lib/permissionActions';
 import { Briefcase, Award, Send, Mail, PenTool, ClipboardList, BookOpen, Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText, MapPin, ShieldAlert, CheckCircle, GraduationCap, TrendingUp, Plane, Calendar, Clock, X, Lightbulb, Archive, Download, Upload, FileDown, Activity } from 'lucide-react';
 
 import React, { Suspense, useEffect, useState, useRef } from 'react';
@@ -463,12 +464,12 @@ function PrivateTransportContent() {
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
   const isSupervisory = isSupervisoryRole(dbUser?.role) || isLeadership;
   const isBranchManager = ['branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
-  const canEdit = isLeadership || isBranchManager || dbUser?.permissions?.transport_contracts === 'edit' || dbUser?.permissions?.private_transport === 'edit';
+  const canEdit = isLeadership || isBranchManager || isWriteLevel(dbUser?.permissions?.transport_contracts) || isWriteLevel(dbUser?.permissions?.private_transport);
 
   const canViewTab = (key: string) => {
     if (isLeadership) return true;
     const p = dbUser?.permissions?.[key];
-    return p === 'view' || p === 'edit';
+    return p === 'view' || isWriteLevel(p);
   };
 
   const tabPermMap: Record<string, string> = {

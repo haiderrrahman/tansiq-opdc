@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useEffect, Suspense } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -233,7 +234,7 @@ function LogisticsContent() {
     if (isProgrammer) return true;
     const perms = effectiveUser?.permissions || {};
     const hasAllowedVal = (val: any) =>
-      val === 'view' || val === 'edit' || val === 'add' || val === 'manager' || val === 'full' || val === true;
+      val === 'view' || isWriteLevel(val) || val === 'add' || val === 'manager' || val === 'full' || val === true;
     const checkModulePerm = (mod: string) => {
       if (hasAllowedVal(perms[mod])) return true;
       if (mod === 'committees') {

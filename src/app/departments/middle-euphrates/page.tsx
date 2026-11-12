@@ -1,4 +1,5 @@
 "use client";
+import { isWriteLevel } from '@/lib/permissionActions';
 import { 
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
   ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
@@ -141,17 +142,17 @@ function MiddleEuphratesContent() {
   const isLeadership = isDivisionSupervisory(effectiveUser, 'middle_euphrates');
   const isSupervisory = isLeadership;
 
-  const canView = isProgrammer || isTopLeader || isLeadership || effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' || effectiveUser?.permissions?.[PERMISSION_KEY] === 'edit' || effectiveUser?.permissions?.[PERMISSION_KEY] === true;
+  const canView = isProgrammer || isTopLeader || isLeadership || effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' || isWriteLevel(effectiveUser?.permissions?.[PERMISSION_KEY]) || effectiveUser?.permissions?.[PERMISSION_KEY] === true;
 
   const canViewTab = (key: string) => {
     if (isProgrammer) return true;
     const perms = effectiveUser?.permissions || {};
     if (effectiveUser?.permissionsCustomized) {
-      return perms[key] === 'view' || perms[key] === 'edit' || perms[key] === true;
+      return perms[key] === 'view' || isWriteLevel(perms[key]) || perms[key] === true;
     }
     if (isTopLeader || isLeadership) return true;
     const p = perms[key];
-    return p === 'view' || p === 'edit' || p === true;
+    return p === 'view' || isWriteLevel(p) || p === true;
   };
 
   const tabPermMap: Record<string, string> = {

@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 
 import React, {
@@ -317,7 +318,7 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
     return m;
   }, [folder.files]);
 
-  const canEdit = dbUser?.role === 'admin' || dbUser?.permissions?.archive === 'edit';
+  const canEdit = dbUser?.role === 'admin' || isWriteLevel(dbUser?.permissions?.archive);
 
   // UI state
   const [view, setView] = useState<'incoming' | 'outgoing'>('incoming');

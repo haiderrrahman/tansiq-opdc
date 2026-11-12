@@ -1,3 +1,4 @@
+import { isWriteLevel } from '@/lib/permissionActions';
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminAuth, getAdminDb, hasAdminCredentials } from '@/lib/firebaseAdmin';
@@ -115,13 +116,13 @@ function canManageStaff(profile: any): boolean {
   if (profile.role === 'branch_manager' || profile.role === 'deputy_branch_manager' || profile.role === 'unit_manager') return true;
 
   const perms = profile.permissions || {};
-  if (STAFF_EDIT_PERM_KEYS.some(k => perms[k] === 'edit' || perms[k] === 'manager' || perms[k] === 'view')) return true;
+  if (STAFF_EDIT_PERM_KEYS.some(k => isWriteLevel(perms[k]) || perms[k] === 'manager' || perms[k] === 'view')) return true;
   if (
-    perms.admin_inquiries === 'edit' || 
-    perms.fp_staff_table === 'edit' || 
-    perms.staff_table === 'edit' || 
-    perms.staff === 'edit' || 
-    perms.central_staff === 'edit'
+    isWriteLevel(perms.admin_inquiries) || 
+    isWriteLevel(perms.fp_staff_table) || 
+    isWriteLevel(perms.staff_table) || 
+    isWriteLevel(perms.staff) || 
+    isWriteLevel(perms.central_staff)
   ) return true;
 
   // فحص أي صلاحية تشمل الجودة أو تقييم الأداء أو الملاك

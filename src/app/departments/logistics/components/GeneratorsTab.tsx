@@ -1,3 +1,4 @@
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { logActivityEvent } from '@/lib/activityLog';
 import { db } from '@/lib/firebase';
@@ -50,7 +51,7 @@ export default function GeneratorsTab({ dbUser }: any) {
   const userBranch = extractBranchFromWorkplace(userWorkplace);
   const isExternal = Boolean(dbUser?.isExternalEntity) || (dbUser?.assignedReportKey && dbUser?.assignedReportKey !== 'none') || (!isCoordinationDepartment(userWorkplace) && userWorkplace !== '');
 
-  const canEditGens = isAdmin || dbUser?.permissions?.generators === 'edit' || dbUser?.reportAccessLevel === 'edit' || (dbUser?.permissions?.logistics_follow_up === 'edit');
+  const canEditGens = isAdmin || isWriteLevel(dbUser?.permissions?.generators) || isWriteLevel(dbUser?.reportAccessLevel) || (isWriteLevel(dbUser?.permissions?.logistics_follow_up));
 
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'generator_reports'), (s) => {

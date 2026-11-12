@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { Suspense, useState, useEffect } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import UnifiedHomeCard from '@/components/HomeCard';
@@ -42,7 +43,7 @@ function OfficeUnitContent() {
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role) || isSupervisoryRole(effectiveUser?.role);
   const isSupervisory = isSupervisoryRole(effectiveUser?.role) || ['branch_manager', 'deputy_branch_manager', 'unit_manager', 'deputy_unit_manager'].includes(effectiveUser?.role);
   const perms = effectiveUser?.permissions || {};
-  const canView = (key: string) => isLeadership || perms[key] === 'view' || perms[key] === 'edit';
+  const canView = (key: string) => isLeadership || perms[key] === 'view' || isWriteLevel(perms[key]);
 
   const isTabUnauthorized = activeTab !== 'home' && (
     (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||

@@ -1,3 +1,4 @@
+import { isWriteLevel } from '@/lib/permissionActions';
 import { STAFF_DATA, StaffMember } from './staffData';
 import { BRANCH_REPORTS, DIVISION_LABELS, DIVISION_PROVINCES } from './branchReports';
 
@@ -577,7 +578,7 @@ export function isDivisionSupervisory(user: any, targetDivisionNameOrKey?: strin
     const perms = user.permissions || {};
 
     // إذا مُنح صلاحية إشرافية صريحة في جدول الصلاحيات
-    if (perms['staff_mail'] === 'view' || perms['staff_mail'] === 'edit' || perms['staff_evaluations'] === 'view' || perms['staff_evaluations'] === 'edit') {
+    if (perms['staff_mail'] === 'view' || isWriteLevel(perms['staff_mail']) || perms['staff_evaluations'] === 'view' || isWriteLevel(perms['staff_evaluations'])) {
         if (!targetDivisionNameOrKey) return true;
         const userDept = String(user.department || user.workplace || '').trim();
         if (!userDept || isSameDepartment(userDept, targetDivisionNameOrKey)) return true;

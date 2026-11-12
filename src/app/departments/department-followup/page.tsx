@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -115,7 +116,7 @@ function DepartmentFollowupContent() {
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role) || isSupervisoryRole(effectiveUser?.role);
   const isSupervisory = isSupervisoryRole(effectiveUser?.role) || ['branch_manager', 'deputy_branch_manager', 'unit_manager', 'deputy_unit_manager'].includes(effectiveUser?.role);
   const perms = effectiveUser?.permissions || {};
-  const canView = (key: string) => isLeadership || perms[key] === 'view' || perms[key] === 'edit';
+  const canView = (key: string) => isLeadership || perms[key] === 'view' || isWriteLevel(perms[key]);
 
   const outgoingAwaitingSignCount = mail.filter(m => 
     m.type === 'صادر' && (!m.managerSignature && (m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم' || m.isDraft))

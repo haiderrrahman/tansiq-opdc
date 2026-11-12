@@ -30,6 +30,7 @@ import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import TableControlToolbar from '@/components/TableControlToolbar';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { canDo, hasExplicitActions } from '@/lib/permissionActions';
 
 const normalizeBranchName = (b: any) => String(b || '')
   .replace(/^فرع\s+/, '')
@@ -463,23 +464,41 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   );
 
   const isSupervisory = isSupervisoryRole(effectiveRole);
-  const canEdit = isPrivilegedUser ||
+  // مفاتيح الصفحات التي تمنح العمل على هذا الموقف
+  const reportPermKeys: string[] = Array.from(new Set([
+    permissionKey,
+    `${normalizedPrefix}_follow_up`,
+    `${collectionPrefix}_follow_up`,
+    'southern_positions',
+    'middle_euphrates_positions',
+    'middle_euphrates_admin',
+    'middle_euphrates_products',
+    'u_tech_middle',
+    'central_positions',
+    'western_positions',
+    'western_stations',
+    'western_products',
+    'western_admin',
+    'western_factories',
+    'western_hse',
+  ].filter(Boolean) as string[]));
+  const isWriteLevel = (v: any) => v === 'edit' || v === 'delete' || v === 'manager' || v === true;
+  // السلوك السابق (للحسابات التي لم تُحدَّد لها أزرار بعد)
+  const legacyCanEdit = isPrivilegedUser ||
     Boolean(cleanUserBranch) ||
-    effectivePerms[permissionKey] === 'edit' ||
-    effectivePerms[`${normalizedPrefix}_follow_up`] === 'edit' ||
-    effectivePerms[`${collectionPrefix}_follow_up`] === 'edit' ||
-    effectivePerms['southern_positions'] === 'edit' ||
-    effectivePerms['middle_euphrates_positions'] === 'edit' ||
-    effectivePerms['middle_euphrates_admin'] === 'edit' ||
-    effectivePerms['middle_euphrates_products'] === 'edit' ||
-    effectivePerms['u_tech_middle'] === 'edit' ||
-    effectivePerms['central_positions'] === 'edit' ||
-    effectivePerms['western_positions'] === 'edit' ||
-    effectivePerms['western_stations'] === 'edit' ||
-    effectivePerms['western_products'] === 'edit' ||
-    effectivePerms['western_admin'] === 'edit' ||
-    effectivePerms['western_factories'] === 'edit' ||
-    effectivePerms['western_hse'] === 'edit';
+    reportPermKeys.some((k) => isWriteLevel(effectivePerms[k]));
+  // إذا حدّد المبرمج أزراراً لهذه الصفحة فهي وحدها التي تقرر — الأزرار حقيقية وليست شكلية
+  const permUser = effectiveUser || dbUser;
+  const usesExplicitActions = !isProgrammerRole(permUser) && hasExplicitActions(permUser, reportPermKeys);
+  const allow = (action: 'add' | 'edit' | 'delete' | 'import' | 'export' | 'print' | 'approve', legacy: boolean) =>
+    usesExplicitActions ? canDo(permUser, reportPermKeys, action) : legacy;
+  const canAdd = allow('add', legacyCanEdit);
+  const canEdit = allow('edit', legacyCanEdit);
+  const canDelete = allow('delete', legacyCanEdit);
+  const canImport = allow('import', legacyCanEdit);
+  const canExport = allow('export', true);
+  const canPrint = allow('print', true);
+  const canWriteAny = canAdd || canEdit || canImport;
   const fields: ReportField[] = useMemo(() => (report.fields || []).map((field) => {
     if (field.name === 'branch') {
       const options = (isRestrictedBranch && cleanUserBranch) ? [cleanUserBranch] : (DEPARTMENTS || []);
@@ -1141,7 +1160,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const handleDeleteAttachment = () => {
-    if (!canEdit) return globalShowAlert('ليس لديك صلاحية حذف المرفق', 'error');
+    if (!canDelete) return globalShowAlert('ليس لديك صلاحية حذف المرفق', 'error');
     globalShowConfirm(`هل أنت متأكد من حذف مرفق الموقف الرسمي لشهر ${periodLabel}؟`, async () => {
       try {
         await deleteDoc(doc(db, collectionName, metaDocId));
@@ -1211,7 +1230,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!canEdit) return showToast('ليس لديك صلاحية تعديل هذا الموقف', 'error');
+    if (editingItem ? !canEdit : !canAdd) return showToast(editingItem ? 'ليس لديك صلاحية تعديل هذا الموقف' : 'ليس لديك صلاحية إضافة قيد لهذا الموقف', 'error');
     const form = e.currentTarget;
     const formData = new FormData(form);
     const payload = { ...emptyPayloadForPeriod() } as any;
@@ -1347,7 +1366,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const handleDelete = async (id: string) => {
-    if (!canEdit) return globalShowAlert('ليس لديك صلاحية الحذف', 'error');
+    if (!canDelete) return globalShowAlert('ليس لديك صلاحية الحذف', 'error');
     globalShowConfirm('تأكيد حذف الإدخال؟', async () => {
       try {
         setRawDocs((prev) => prev.filter((r) => r.id !== id));
@@ -1366,7 +1385,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const branchSuffix = (isRestrictedBranch && cleanUserBranch) ? ` - فرع ${cleanUserBranch}` : '';
-  const handleSavePdf = () => openPdfPrintWindow({
+  const handleSavePdf = () => !canPrint ? showToast('ليس لديك صلاحية الطباعة', 'error') : openPdfPrintWindow({
     title: `${officialReportTitle}${branchSuffix}`,
     meta: `${divisionLabel}${branchSuffix} — ${periodLabel}`,
     fields,
@@ -1513,6 +1532,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   }, [rows, report.key]);
 
   const exportXls = async (onlyTemplate = false) => {
+    if (!canExport) return showToast('ليس لديك صلاحية التصدير', 'error');
     try {
       let exportRows: any[] = [];
       const branchList: string[] = (isRestrictedBranch && cleanUserBranch)
@@ -1703,7 +1723,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   };
 
   const handleSelectExcelForImport = async (file: File) => {
-      if (!canEdit) {
+      if (!canImport) {
         showToast('تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف.', 'error');
         return;
       }
@@ -2277,9 +2297,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
    * يدعم مواقف محطات الكهرباء العاملة والدائرة الفنية وكافة جداول Word
    */
   const importWordLikeFile = async (file: File) => {
-    if (!canEdit) return;
-    if (!canEdit) {
-      showToast('تنبيه: لا تملك صلاحية كتابة وتعديل هذا الموقف.', 'error');
+    if (!canImport) {
+      showToast('تنبيه: لا تملك صلاحية استيراد ملفات لهذا الموقف.', 'error');
       return;
     }
     try {
@@ -2623,16 +2642,16 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           <div className="no-print bg-white/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-3 flex-wrap">
             {/* 1. أدوات الإدخال والاستيراد */}
             <div className="flex items-center gap-2 flex-wrap">
-              {canEdit && (
+              {canWriteAny && (
                 <>
-                  <button
+                  {canAdd && <button
                     type="button"
                     onClick={() => { setEditingItem(null); setShowForm(true); }}
                     className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
                   >
                     <Plus className="w-4 h-4" />
                     <span>إدخال يدوي</span>
-                  </button>
+                  </button>}
 
                   <input
                     ref={fileRef}
@@ -2641,14 +2660,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     className="hidden"
                     onChange={(e) => e.target.files?.[0] && handleSelectExcelForImport(e.target.files[0])}
                   />
-                  <button
+                  {canImport && <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
                     className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
                   >
                     <Upload className="w-4 h-4" />
                     <span>استيراد إكسل</span>
-                  </button>
+                  </button>}
 
                   <input
                     ref={wordFileRef}
@@ -2657,14 +2676,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     className="hidden"
                     onChange={(e) => e.target.files?.[0] && importWordLikeFile(e.target.files[0])}
                   />
-                  <button
+                  {canImport && <button
                     type="button"
                     onClick={() => wordFileRef.current?.click()}
                     className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
                   >
                     <FileText className="w-4 h-4 text-blue-200" />
                     <span>استيراد Word</span>
-                  </button>
+                  </button>}
 
                   <input
                     ref={attachmentFileRef}
@@ -2673,7 +2692,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     className="hidden"
                     onChange={(e) => e.target.files?.[0] && handleUploadOfficialAttachment(e.target.files[0])}
                   />
-                  <button
+                  {canEdit && <button
                     type="button"
                     onClick={() => attachmentFileRef.current?.click()}
                     className={`px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm text-white flex items-center gap-1.5 shadow transition-all active:scale-95 ${monthAttachment
@@ -2684,48 +2703,48 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   >
                     <Paperclip className="w-4 h-4 text-cyan-300" />
                     <span>{monthAttachment ? 'تحديث المرفق' : 'إرفاق كتاب الموقف'}</span>
-                  </button>
+                  </button>}
                 </>
               )}
             </div>
 
             {/* 2. أدوات التصدير والطباعة والدعم */}
             <div className="flex items-center gap-2 flex-wrap">
-              <button
+              {canExport && <button
                 type="button"
                 onClick={() => exportXls(false)}
                 className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
               >
                 <Download className="w-4 h-4" />
                 <span>تصدير إكسل</span>
-              </button>
+              </button>}
 
-              <button
+              {canExport && <button
                 type="button"
                 onClick={() => exportXls(true)}
                 className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
               >
                 <FileDown className="w-4 h-4 text-cyan-500" />
                 <span>نموذج فارغ</span>
-              </button>
+              </button>}
 
-              <button
+              {canPrint && <button
                 type="button"
                 onClick={handleSavePdf}
                 className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
               >
                 <FileText className="w-4 h-4" />
                 <span>PDF</span>
-              </button>
+              </button>}
 
-              <button
+              {canPrint && <button
                 type="button"
                 onClick={handleSavePdf}
                 className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
               >
                 <Printer className="w-4 h-4" />
                 <span>طباعة</span>
-              </button>
+              </button>}
 
               <button
                 type="button"
@@ -2963,24 +2982,24 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     <span>تحميل</span>
                   </button>
 
-                  {canEdit && (
+                  {(canEdit || canDelete) && (
                     <>
-                      <button
+                      {canEdit && <button
                         type="button"
                         onClick={() => attachmentFileRef.current?.click()}
                         className="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 font-bold text-xs flex items-center gap-1 transition-all"
                         title="استبدال المرفق بملف آخر"
                       >
                         <span>استبدال</span>
-                      </button>
-                      <button
+                      </button>}
+                      {canDelete && <button
                         type="button"
                         onClick={handleDeleteAttachment}
                         className="p-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 transition-all"
                         title="حذف المرفق"
                       >
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </button>}
                     </>
                   )}
                 </div>
@@ -3677,11 +3696,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   style={{ zoom: tableZoom }}
                 >
                   <table className="w-full min-w-[1100px] text-center text-sm">
-                    <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{canEdit && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
+                    <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{(canEdit || canDelete) && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
                     <tbody>
                       {(() => {
                         if (rows.length === 0) {
-                          return <tr><td colSpan={fields.length + (canEdit ? 2 : 1)} className="p-8 text-slate-500 dark:text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr>;
+                          return <tr><td colSpan={fields.length + ((canEdit || canDelete) ? 2 : 1)} className="p-8 text-slate-500 dark:text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr>;
                         }
 
                         // If not weekly quantities, group by branch using rowSpan for the 'branch' column
@@ -3746,11 +3765,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                                       </td>
                                     );
                                   })}
-                                  {canEdit && (
+                                  {(canEdit || canDelete) && (
                                     <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
                                       <div className="flex justify-center gap-2">
-                                        <button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4" /></button>
-                                        <button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4" /></button>
+                                        {canEdit && <button type="button" title="تعديل" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4" /></button>}
+                                        {canDelete && <button type="button" title="حذف" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4" /></button>}
                                       </div>
                                     </td>
                                   )}
@@ -3918,11 +3937,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                                     </td>
                                   );
                                 })}
-                                {canEdit && (
+                                {(canEdit || canDelete) && (
                                   <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
                                     <div className="flex justify-center gap-2">
-                                      <button type="button" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4" /></button>
-                                      <button type="button" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4" /></button>
+                                      {canEdit && <button type="button" title="تعديل" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4" /></button>}
+                                      {canDelete && <button type="button" title="حذف" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4" /></button>}
                                     </div>
                                   </td>
                                 )}
@@ -3947,7 +3966,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                             }
                             return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 text-center text-slate-400">—</td>;
                           })}
-                          {canEdit && <td className="border border-slate-200 dark:border-slate-700 p-3 no-print"></td>}
+                          {(canEdit || canDelete) && <td className="border border-slate-200 dark:border-slate-700 p-3 no-print"></td>}
                         </tr>
                       </tfoot>
                     )}

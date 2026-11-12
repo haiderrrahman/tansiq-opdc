@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useEffect, useMemo } from 'react';
 import { db, auth } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -145,15 +146,15 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     if (hasQualityPerm) return true;
 
     return (
-      perms.performance_staff_directory === 'edit' ||
-      perms.fp_staff_table === 'edit' ||
-      perms.staff_table === 'edit' ||
-      perms.staff === 'edit' ||
-      perms.central_staff === 'edit' ||
-      perms.performance_quality === 'edit' ||
-      perms.performance === 'edit' ||
-      perms.quality === 'edit' ||
-      perms.performance_org_chart === 'edit' ||
+      isWriteLevel(perms.performance_staff_directory) ||
+      isWriteLevel(perms.fp_staff_table) ||
+      isWriteLevel(perms.staff_table) ||
+      isWriteLevel(perms.staff) ||
+      isWriteLevel(perms.central_staff) ||
+      isWriteLevel(perms.performance_quality) ||
+      isWriteLevel(perms.performance) ||
+      isWriteLevel(perms.quality) ||
+      isWriteLevel(perms.performance_org_chart) ||
       effectiveUser?.role === 'admin' ||
       effectiveUser?.role === 'department_manager' ||
       effectiveUser?.role === 'branch_manager'

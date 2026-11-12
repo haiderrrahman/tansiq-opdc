@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname } from 'next/navigation';
@@ -98,10 +99,10 @@ export default function TheatricalMorningStatusAlert() {
       role === 'deputy_manager_1' ||
       role === 'deputy_manager_2' ||
       unit.includes('بصمة') ||
-      perms.u_fingerprint === 'edit' ||
-      perms.fingerprint === 'edit' ||
+      isWriteLevel(perms.u_fingerprint) ||
+      isWriteLevel(perms.fingerprint) ||
       perms.admin_morning_status_all === 'view' ||
-      perms.admin_morning_status_all === 'edit'
+      isWriteLevel(perms.admin_morning_status_all)
     );
   }, [effectiveUser, isExternal]);
 

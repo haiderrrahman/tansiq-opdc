@@ -1,5 +1,6 @@
 "use client";
 
+import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { logActivityEvent } from '@/lib/activityLog';
 import { 
@@ -171,13 +172,13 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
     profile?.department?.includes('تقييم')
   );
   const hasEditPermission = 
-    dbUser?.permissions?.performance_org_chart === 'edit' ||
+    isWriteLevel(dbUser?.permissions?.performance_org_chart) ||
     dbUser?.permissions?.performance_org_chart === 'view' ||
-    dbUser?.permissions?.performance_spss === 'edit' ||
-    dbUser?.permissions?.performance_quality === 'edit' ||
-    dbUser?.permissions?.performance_staff_directory === 'edit' ||
-    dbUser?.permissions?.performance_follow_up === 'edit' ||
-    dbUser?.permissions?.org_chart === 'edit';
+    isWriteLevel(dbUser?.permissions?.performance_spss) ||
+    isWriteLevel(dbUser?.permissions?.performance_quality) ||
+    isWriteLevel(dbUser?.permissions?.performance_staff_directory) ||
+    isWriteLevel(dbUser?.permissions?.performance_follow_up) ||
+    isWriteLevel(dbUser?.permissions?.org_chart);
 
   const canUserEdit = Boolean(
     canEdit || 
