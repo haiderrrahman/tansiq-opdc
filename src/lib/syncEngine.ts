@@ -778,7 +778,7 @@ export function sanitizeUserRoleAndPermissions<T extends Record<string, any>>(us
   if (!userDoc) return userDoc;
 
   // حماية الحسابات الخارجية من استبدال نوعها أو جهتها أو تحويلها إلى كادر داخلي
-  if (userDoc.accountType === 'external' || userDoc.isExternalEntity === true || Boolean(userDoc.externalEntity)) {
+  if (userDoc.accountType !== 'internal' && (userDoc.accountType === 'external' || userDoc.isExternalEntity === true || Boolean(userDoc.externalEntity))) {
     const rawRole = String(userDoc.role || '').trim().toLowerCase();
     const isProg = isProgrammerRole(userDoc);
     const cleanRole = isProg ? 'admin' : (rawRole === 'admin' || rawRole === 'programmer' ? 'employee' : (rawRole || 'employee'));

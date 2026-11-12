@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { Lock, LogIn, User } from 'lucide-react';
 import { logActivity } from '@/lib/activityLog';
+import { pickProfileSource, candidateKeysFor, type ProfileSource } from '@/lib/profileResolver';
 
 export default function LoginPage() {
   const [username, setUsername] = useState('');
@@ -185,138 +186,55 @@ export default function LoginPage() {
 
       const cleanUser = (cred.user.email || `${dotUser}@opdc.local`).split('@')[0].toLowerCase().trim();
       const finalEmail = cred.user.email || `${cleanUser}@opdc.local`;
-      const candidateIds = Array.from(new Set([cred.user.uid, cleanUser, dotUser, underscoreUser].filter(Boolean)));
-      
+      const { docIds: resolverDocIds, customKeys: resolverCustomKeys } = candidateKeysFor(cred.user.uid, finalEmail);
+      const candidateIds = Array.from(new Set([...resolverDocIds, dotUser, underscoreUser].filter(Boolean)));
+
       const fetchWithTimeout = async <T,>(p: Promise<T>, ms: number): Promise<T | null> => {
         let timer: any;
         const timeoutPromise = new Promise<null>((res) => { timer = setTimeout(() => res(null), ms); });
         return Promise.race([p, timeoutPromise]).finally(() => clearTimeout(timer));
       };
 
-      // استعلام متوازي وسريع لجميع المعرفات والسجل المركزي مع مهلة 2 ثانية لضمان السرعة عند ضعف الإنترنت
+      // قراءة كل مصادر الحساب ثم اختيار مصدر واحد (بدون دمج وبدون أي كتابة للصلاحيات)
       const [candidateSnaps, sysPermsSnap] = await Promise.all([
         fetchWithTimeout(
           Promise.all(candidateIds.map(cid => getDoc(doc(db, 'users_login', cid)).catch(() => null))),
-          2000
+          8000
         ),
         fetchWithTimeout(
           getDoc(doc(db, 'system_settings', 'custom_user_perms')).catch(() => null),
-          2000
+          8000
         )
       ]);
 
-      const candidateDocs: Array<{ id: string; data: any }> = [];
+      const loginSources: ProfileSource[] = [];
       if (Array.isArray(candidateSnaps)) {
         candidateSnaps.forEach((s, idx) => {
-          if (s && s.exists()) {
-            candidateDocs.push({ id: candidateIds[idx], data: s.data() });
-          }
+          if (s && s.exists()) loginSources.push({ key: candidateIds[idx], data: s.data() });
+        });
+      }
+      if (sysPermsSnap && sysPermsSnap.exists()) {
+        const sysData: any = sysPermsSnap.data() || {};
+        resolverCustomKeys.forEach((k) => {
+          if (sysData[k] && typeof sysData[k] === 'object') loginSources.push({ key: `custom:${k}`, data: sysData[k] });
         });
       }
 
       let profileData: any = null;
-      if (candidateDocs.length > 0) {
-        // ترجيح المستند الأحدث زمناً لضمان انعكاس تعديلات الإدارة فوراً
-        candidateDocs.sort((a, b) => {
-          const aTime = a.data?._localUpdated || (a.data?.updatedAt?.seconds ? a.data.updatedAt.seconds * 1000 : (a.data?.updatedAt ? new Date(a.data.updatedAt).getTime() : 0));
-          const bTime = b.data?._localUpdated || (b.data?.updatedAt?.seconds ? b.data.updatedAt.seconds * 1000 : (b.data?.updatedAt ? new Date(b.data.updatedAt).getTime() : 0));
-          return (bTime || 0) - (aTime || 0);
-        });
-        profileData = candidateDocs[0].data;
-
-        // فحص السجل الدائم المركزي system_settings/custom_user_perms لضمان عدم ضياع التحديثات
-        try {
-          if (sysPermsSnap && sysPermsSnap.exists()) {
-            const sysData = sysPermsSnap.data();
-            const saved = sysData[cleanUser] || sysData[cred.user.uid] || sysData[underscoreUser];
-            if (saved && typeof saved === 'object') {
-              const dataTime = profileData?._localUpdated || (profileData?.updatedAt?.seconds ? profileData.updatedAt.seconds * 1000 : (profileData?.updatedAt ? new Date(profileData.updatedAt).getTime() : 0)) || 0;
-              const savedTime = saved?._localUpdated || (saved?.updatedAt?.seconds ? saved.updatedAt.seconds * 1000 : (saved?.updatedAt ? new Date(saved.updatedAt).getTime() : 0)) || 0;
-
-              const isDataNewer = dataTime > savedTime;
-              const effectiveSource = isDataNewer ? profileData : saved;
-              const secondarySource = isDataNewer ? saved : profileData;
-
-              const isExt = Boolean(
-                effectiveSource.accountType === 'external' || 
-                secondarySource?.accountType === 'external' || 
-                effectiveSource.isExternalEntity || 
-                secondarySource?.isExternalEntity || 
-                effectiveSource.externalEntity || 
-                secondarySource?.externalEntity
-              );
-
-              const activeExt = (effectiveSource?.externalEntity && typeof effectiveSource.externalEntity === 'string' && effectiveSource.externalEntity.trim())
-                ? effectiveSource.externalEntity.trim()
-                : (secondarySource?.externalEntity && typeof secondarySource.externalEntity === 'string' && secondarySource.externalEntity.trim())
-                ? secondarySource.externalEntity.trim()
-                : (effectiveSource?.workplace || secondarySource?.workplace || effectiveSource?.department || secondarySource?.department || '');
-
-              const isBranchEnt = isExt && (activeExt.startsWith('فرع ') || activeExt === 'هيأة توزيع بغداد');
-              const extType = isExt ? (effectiveSource.externalType || secondarySource?.externalType || (isBranchEnt ? 'branch' : 'commission')) : '';
-
-              const baseObj = { ...(secondarySource || {}), ...(effectiveSource || {}) };
-
-              profileData = {
-                ...baseObj,
-                accountType: isExt ? 'external' : (baseObj.accountType || 'internal'),
-                isExternalEntity: isExt,
-                externalType: extType,
-                permissions: (effectiveSource.permissions && Object.keys(effectiveSource.permissions).length > 0)
-                  ? effectiveSource.permissions
-                  : (secondarySource?.permissions || {}),
-                notifications: (effectiveSource.notifications && Object.keys(effectiveSource.notifications).length > 0)
-                  ? effectiveSource.notifications
-                  : (secondarySource?.notifications || {}),
-                externalEntity: isExt ? activeExt : '',
-                externalEntities: isExt ? (activeExt ? [activeExt] : (Array.isArray(effectiveSource?.externalEntities) && effectiveSource.externalEntities.length > 0 ? effectiveSource.externalEntities : [])) : [],
-                workplace: (isExt && activeExt) ? activeExt : (baseObj.workplace || ''),
-                department: (isExt && activeExt) ? activeExt : (baseObj.department || ''),
-                assignedBranch: isBranchEnt ? activeExt : '',
-                assignedReportKey: effectiveSource.assignedReportKey || secondarySource?.assignedReportKey || profileData?.assignedReportKey || 'none',
-                reportAccessLevel: effectiveSource.reportAccessLevel || secondarySource?.reportAccessLevel || profileData?.reportAccessLevel || 'edit',
-                permissionsCustomized: Boolean(profileData?.permissionsCustomized || saved?.permissionsCustomized || (effectiveSource.permissions && Object.keys(effectiveSource.permissions).length > 0)),
-                _localUpdated: Math.max(dataTime, savedTime, Date.now()),
-                updatedAt: new Date().toISOString()
-              };
-
-              if (isDataNewer) {
-                await setDoc(doc(db, 'system_settings', 'custom_user_perms'), {
-                  [cleanUser]: profileData,
-                  [cred.user.uid]: profileData,
-                }, { merge: true }).catch(() => null);
-              }
-            }
-          }
-        } catch (_) {}
-
-        try {
-          const sanitizedSync = sanitizeUserRoleAndPermissions(profileData);
-          const extType = profileData.externalType || '';
-          const isExt = Boolean(profileData.accountType === 'external' || profileData.isExternalEntity || profileData.externalEntity);
-          const currentExtEntity = profileData.externalEntity || profileData.workplace || profileData.department || '';
-          const freshBranch = (isExt && extType === 'branch') ? (currentExtEntity || profileData.assignedBranch || '') : '';
-          const syncDoc = { 
-            ...sanitizedSync, 
+      const pickedSource = pickProfileSource(loginSources, cred.user.uid);
+      if (pickedSource) {
+        profileData = { ...pickedSource.data };
+        // إنشاء وثيقة الـ UID مرة واحدة فقط إذا لم تكن موجودة
+        const hasUidDoc = loginSources.some((s) => s.key === cred.user.uid);
+        if (!hasUidDoc) {
+          const { customPassword: _cp, password: _pw, ...copy } = pickedSource.data || {};
+          await setDoc(doc(db, 'users_login', cred.user.uid), {
+            ...copy,
             uid: cred.user.uid,
-            username: cleanUser,
+            username: copy.username || cleanUser,
             email: finalEmail,
-            accountType: isExt ? 'external' : (profileData.accountType || 'internal'),
-            isExternalEntity: isExt,
-            externalType: extType,
-            workplace: (isExt && currentExtEntity) ? currentExtEntity : (profileData.workplace || profileData.department || ''),
-            department: (isExt && currentExtEntity) ? currentExtEntity : (profileData.department || profileData.workplace || ''),
-            externalEntity: isExt ? currentExtEntity : '',
-            externalEntities: isExt ? (currentExtEntity ? [currentExtEntity] : (profileData.externalEntities || [])) : [],
-            assignedBranch: freshBranch,
-            _localUpdated: Date.now(),
-            updatedAt: new Date().toISOString() 
-          };
-          await setDoc(doc(db, 'users_login', cred.user.uid), syncDoc, { merge: true });
-          if (cleanUser && cleanUser !== cred.user.uid) {
-            await setDoc(doc(db, 'users_login', cleanUser), syncDoc, { merge: true }).catch(() => null);
-          }
-        } catch {}
+          }, { merge: true }).catch(() => null);
+        }
       }
 
       // Fallback 2: Check official STAFF_DATA or OFFICIAL_EXTERNAL_ACCOUNTS
@@ -402,7 +320,7 @@ export default function LoginPage() {
         isActive: true,
       });
       localStorage.setItem(`opdc_profile_${cred.user.uid}`, JSON.stringify(profileData));
-      localStorage.setItem('opdc_last_user', JSON.stringify(profileData));
+      localStorage.removeItem('opdc_last_user');
       localStorage.setItem('currentRole', profileData.role || 'employee');
       if (profileData.name) localStorage.setItem('opdc_cached_name', profileData.name);
       if (profileData.photoURL) localStorage.setItem('opdc_cached_photo', profileData.photoURL);
@@ -418,23 +336,6 @@ export default function LoginPage() {
       // المزامنة وتسجيل النشاط في الخلفية لحماية المستخدم من بطء الإنترنت وعدم تعطيله
       (async () => {
         try {
-          await setDoc(doc(db, 'users_login', cred.user.uid), {
-            isActive: true,
-            role: profileData.role,
-            permissions: profileData.permissions,
-            workplace: profileData.workplace || profileData.department || '',
-            department: profileData.department || profileData.workplace || '',
-            externalEntity: profileData.externalEntity || '',
-            externalEntities: profileData.externalEntities || (profileData.externalEntity ? [profileData.externalEntity] : []),
-            externalType: profileData.externalType || '',
-            assignedBranch: profileData.assignedBranch || '',
-            assignedReportKey: profileData.assignedReportKey || 'none',
-            reportAccessLevel: profileData.reportAccessLevel || 'edit',
-            assignedReports: profileData.assignedReports || (profileData.assignedReportKey && profileData.assignedReportKey !== 'none' ? [profileData.assignedReportKey] : []),
-            _localUpdated: profileData._localUpdated || Date.now(),
-            updatedAt: profileData.updatedAt || new Date().toISOString(),
-          }, { merge: true }).catch(() => null);
-
           const actorName = profileData.name || profileData.displayName || cred.user.email || 'المستخدم';
           await logActivity({ uid: cred.user.uid, userId: cred.user.uid, email: cred.user.email, ...profileData }, 'تسجيل دخول', `قام ${actorName} بتسجيل الدخول إلى النظام`, { type: 'login', uid: cred.user.uid, userId: cred.user.uid }).catch(() => null);
         } catch (_) {}

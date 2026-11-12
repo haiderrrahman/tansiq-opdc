@@ -6,7 +6,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
-import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, deleteField, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs } from 'firebase/firestore';
+import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, deleteField, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs, getDoc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, getAuth as getClientAuth } from 'firebase/auth';
 import { initializeApp as initClientApp, getApps as getClientApps } from 'firebase/app';
 import {
@@ -2489,6 +2489,8 @@ function UsersContent() {
       };
 
       if (editingUser) {
+        // ختم زمني يكتبه حفظ المبرمج فقط؛ أي نسخة تحمله تغلب كل النسخ القديمة عند دخول الموظف
+        const adminStampNow = Date.now();
         // تحديث مباشر وفوري لقاعدة البيانات لمنع التعليق
         const directPayload: Record<string, any> = {
           ...userPayload,
@@ -2508,7 +2510,8 @@ function UsersContent() {
           permissionsCustomized: true,
           preservePermissions: true,
           updatedAt: nowIso,
-          _localUpdated: Date.now(),
+          _localUpdated: adminStampNow,
+          adminUpdatedAt: adminStampNow,
           updatedBy: user?.uid || 'admin'
         };
         const cleanDirectPayload: Record<string, any> = {};
@@ -2535,8 +2538,13 @@ function UsersContent() {
           assignedReportKey: assignedReportKey || 'none',
           reportAccessLevel: reportAccessLevel || 'edit',
           assignedReports: (assignedReportKey && assignedReportKey !== 'none') ? [assignedReportKey] : [],
+          name,
+          username,
+          role,
+          isActive,
           updatedAt: nowIso,
-          _localUpdated: Date.now(),
+          _localUpdated: adminStampNow,
+          adminUpdatedAt: adminStampNow,
           updatedBy: user?.uid || 'admin',
         };
 
@@ -2635,30 +2643,27 @@ function UsersContent() {
           console.warn('System settings custom perms save notice:', sysErr);
         }
 
-        // 1. الحفظ السحابي الإلزامي الموثوق عبر الخادم Server-First
-        try {
-          await fetch('/api/admin/users', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'update',
-              uid: editingUser.uid || editingUser.id || username,
-              candidateDocIds: Array.from(candidateDocIds),
-              ...cleanDirectPayload,
-              permissions: cleanPermissions as any,
-              notifications: cleanNotifications
-            })
-          });
-        } catch (serverErr) {
-          console.warn('Server API save fallback notice:', serverErr);
-        }
-
-        // 2. تحديث المستندات المحلية المتطابقة
-        await Promise.all(Array.from(candidateDocIds).map(async (docId) => {
+        // 2. تحديث كل وثائق الحساب الموجودة فعلاً (+ وثيقة اسم المستخدم) بنفس البيانات حرفياً
+        //    لا ننشئ وثائق بمعرّفات وهمية؛ وثيقة الـ UID الحقيقي تُنشأ تلقائياً عند أول دخول للموظف
+        const writeTargets: string[] = [];
+        await Promise.all(Array.from(candidateDocIds).filter(Boolean).map(async (docId) => {
+          try {
+            const snap = await getDoc(doc(db, 'users_login', docId));
+            if (snap.exists() || docId === username) writeTargets.push(docId);
+          } catch (_) { }
+        }));
+        if (!writeTargets.includes(username) && username) writeTargets.push(username);
+        const failedTargets: string[] = [];
+        await Promise.all(writeTargets.map(async (docId) => {
           try {
             await setDoc(doc(db, 'users_login', docId), cleanDirectPayload, { merge: true });
-          } catch (e) { }
+          } catch (e) {
+            failedTargets.push(docId);
+          }
         }));
+        if (failedTargets.length > 0 && failedTargets.length === writeTargets.length) {
+          throw new Error('تعذر حفظ التعديلات في قاعدة البيانات. تحقق من الاتصال وأعد المحاولة.');
+        }
 
         // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير
         const updatedUserObj = {
@@ -2718,30 +2723,27 @@ function UsersContent() {
         // مزامنة خلفية آمنة وغير معطلة للواجهة (Background Sync)
         (async () => {
           try {
-            let token = '';
-            try {
-              token = await auth.currentUser?.getIdToken() || '';
-            } catch (_) { }
-
-            await fetch('/api/admin/users', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-              },
-              body: JSON.stringify({
-                action: 'update',
-                uid: editingUser.uid || editingUser.id || username,
-                candidateDocIds: Array.from(candidateDocIds),
-                actorUid: user?.uid || user?.id || 'admin',
-                ...userPayload,
-                externalType: isInternalAccount ? undefined : selectedExternalType,
-                permissions: cleanPermissions as any,
-                notifications: cleanNotifications,
-                permissionsCustomized: true,
-                ...(password && password.length >= 6 ? { password } : {})
-              })
-            }).catch(() => null);
+            // الخادم يُستدعى فقط لتغيير كلمة المرور في Firebase Auth (الصلاحيات حُفظت أعلاه مباشرة)
+            if (password && password.length >= 6) {
+              let token = '';
+              try {
+                token = await auth.currentUser?.getIdToken() || '';
+              } catch (_) { }
+              await fetch('/api/admin/users', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+                },
+                body: JSON.stringify({
+                  action: 'resetPassword',
+                  uid: editingUser.uid || editingUser.id || username,
+                  username,
+                  password,
+                  actorUid: user?.uid || user?.id || 'admin',
+                })
+              }).catch(() => null);
+            }
 
             if (isInternalAccount) {
               await syncStaffMemberChange({
@@ -2788,6 +2790,7 @@ function UsersContent() {
         );
 
         let createSuccess = false;
+        let apiUid = '';
         let token = '';
         try {
           token = await auth.currentUser?.getIdToken() || '';
@@ -2809,20 +2812,23 @@ function UsersContent() {
             })
           });
           const data = await res.json().catch(() => ({ ok: false }));
-          if (data && data.ok) {
+          if (res.ok && data && data.ok) {
             createSuccess = true;
+            if (data.uid) apiUid = String(data.uid);
           }
         } catch (apiErr) {
           console.warn('API user creation notice:', apiErr);
         }
 
-        // في حال لم ينجح السيرفر مباشرة، نستخدم التوثيق الثانوي والـ Firestore المباشر بأمان تام
-        if (!createSuccess) {
+        // الحساب في Firebase Auth: من الخادم إن نجح، وإلا عبر التوثيق الثانوي.
+        // وبعدها نكتب وثائق Firestore من المتصفح دائماً (بختم المبرمج) حتى تكون مطابقة لما اخترته.
+        {
           const secAuth = getSecondaryAuth();
           const email = `${username}@opdc.local`;
-          let targetUid = existingLocalUser?.id || existingLocalUser?.uid || '';
+          let targetUid = apiUid || existingLocalUser?.uid || existingLocalUser?.id || '';
+          const createStamp = Date.now();
 
-          try {
+          if (!createSuccess) try {
             const cred = await createUserWithEmailAndPassword(secAuth, email, password);
             targetUid = cred.user.uid;
           } catch (authErr: any) {
@@ -2862,10 +2868,12 @@ function UsersContent() {
           try {
             await setDoc(doc(db, 'users_login', finalDocId), {
               ...userPayload,
+              uid: finalDocId,
               email,
               createdAt: serverTimestamp(),
               updatedAt: nowIso,
-              _localUpdated: Date.now(),
+              _localUpdated: createStamp,
+              adminUpdatedAt: createStamp,
               createdBy: user?.uid || 'admin'
             }, { merge: true });
           } catch (wErr) {
@@ -2880,7 +2888,8 @@ function UsersContent() {
                 email,
                 createdAt: serverTimestamp(),
                 updatedAt: nowIso,
-                _localUpdated: Date.now(),
+                _localUpdated: createStamp,
+                adminUpdatedAt: createStamp,
                 createdBy: user?.uid || 'admin'
               }, { merge: true });
             } catch (_) { }
@@ -2897,17 +2906,22 @@ function UsersContent() {
               phoneNumber: formPhone.trim(),
               accountType: isInternalAccount ? 'internal' : 'external',
               isExternalEntity: !isInternalAccount,
-              externalType: isInternalAccount ? undefined : selectedExternalType,
+              externalType: isInternalAccount ? '' : (accurateWorkplace.startsWith('فرع ') || accurateWorkplace === 'هيأة توزيع بغداد' ? 'branch' : selectedExternalType),
               department: accurateWorkplace,
               workplace: accurateWorkplace,
               externalEntity: !isInternalAccount ? accurateWorkplace : '',
               externalEntities: (!isInternalAccount && accurateWorkplace) ? [accurateWorkplace] : [],
-              assignedBranch: (!isInternalAccount && selectedExternalType === 'branch') ? accurateWorkplace : '',
+              assignedBranch: (!isInternalAccount && (accurateWorkplace.startsWith('فرع ') || accurateWorkplace === 'هيأة توزيع بغداد')) ? accurateWorkplace : '',
               assignedReportKey: assignedReportKey || 'none',
               reportAccessLevel: reportAccessLevel || 'edit',
               assignedReports: (assignedReportKey && assignedReportKey !== 'none') ? [assignedReportKey] : [],
+              name,
+              username,
+              role,
+              isActive: true,
               updatedAt: nowIso,
-              _localUpdated: Date.now(),
+              _localUpdated: createStamp,
+              adminUpdatedAt: createStamp,
               updatedBy: user?.uid || 'admin',
             };
             const sysPermsRef = doc(db, 'system_settings', 'custom_user_perms');
@@ -2923,6 +2937,31 @@ function UsersContent() {
           } catch (sysErr) {
             console.warn('custom_user_perms setDoc notice:', sysErr);
           }
+
+          // إزالة الحساب من قائمة المحذوفين (سحابياً ومحلياً) حتى لا يختفي بعد إنشائه
+          try {
+            const delKeys = Array.from(new Set([
+              finalDocId,
+              username,
+              username.replace(/\./g, '_'),
+              username.replace(/_/g, '.'),
+              email,
+            ].filter(Boolean).map((k) => String(k).toLowerCase())));
+            const delPayload: Record<string, any> = {};
+            delKeys.forEach((k) => { delPayload[k] = deleteField(); });
+            // setDoc (وليس updateDoc) حتى تُعامَل المفاتيح التي فيها نقطة كاسم حقل حرفي
+            await setDoc(doc(db, 'system_settings', 'deleted_users'), delPayload, { merge: true }).catch(() => null);
+            try {
+              const localDel = getLocalDeletedUsersMap();
+              delKeys.forEach((k) => { delete localDel[k]; });
+              localStorage.setItem(DELETED_USERS_STORE_KEY, JSON.stringify(localDel));
+            } catch (_) { }
+            setDeletedUsersMap((prev) => {
+              const next = { ...(prev || {}) };
+              delKeys.forEach((k) => { delete next[k]; });
+              return next;
+            });
+          } catch (_) { }
 
           try { await secAuth.signOut(); } catch (_) { }
           createSuccess = true;
