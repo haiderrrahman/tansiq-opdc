@@ -46,9 +46,22 @@ const isMatchingBranch = (b1: any, b2: any) => {
   return n1 === n2 || n1.includes(n2) || n2.includes(n1);
 };
 
+// حقول وصفية لا تميّز القيد (الفترة، التواريخ التقنية، الفرع...)
+const SUBJECT_META_KEYS = new Set([
+  'id', 'branch', 'notes', 'month', 'periodMonth', 'reportMonth', 'selectedMonth', 'year', 'periodKey',
+  'week', 'weekNumber', 'weekId', 'date', 'periodDate', 'createdAt', 'updatedAt', 'timestamp',
+  'isReportMeta', '_localUpdated', 'updatedBy', 'createdBy', 'source', 'importedAt', 'excelImported',
+]);
+
+const shortHash = (str: string): string => {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(16);
+};
+
 export const getPayloadSubject = (p: any): string => {
   if (!p) return '';
-  return String(
+  const known = String(
     p.product ||
     p.projectName ||
     p.stationName ||
@@ -59,6 +72,24 @@ export const getPayloadSubject = (p: any): string => {
     p.title ||
     ''
   ).trim();
+  if (known) return known;
+
+  // المواقف التي لا تملك حقل موضوع معروف (مثل الحوادث والتظاهرات):
+  // نبني مفتاحاً من محتوى القيد نفسه حتى لا تُكتب القيود المختلفة فوق بعضها
+  const parts = Object.keys(p)
+    .filter((k) => !SUBJECT_META_KEYS.has(k))
+    .sort()
+    .map((k) => {
+      const v = p[k];
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v).trim();
+      return '';
+    })
+    .filter(Boolean);
+  if (parts.length === 0) return '';
+  const full = parts.join('|');
+  const readable = parts.find((x) => isNaN(Number(x))) || parts[0];
+  return `${String(readable).slice(0, 30)}_${shortHash(full)}`;
 };
 
 export const getRowSubjectKey = (r: any): string => {
@@ -585,6 +616,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             docs.push(rec);
           });
 
+          // بعد وصول بيانات قاعدة البيانات لهذه المجموعة تصبح هي المرجع الوحيد:
+          // نحذف النسخ المحلية القديمة (قد تحتوي قيوداً حُذفت أو لم تُحفظ فعلياً)
+          collectionDocsMap.delete(`__perm_${col}__`);
           if (docs.length > 0 || collectionDocsMap.has(col)) {
             collectionDocsMap.set(col, docs);
             // إزالة السجلات التجريبية الافتراضية بمجرد توفر سجلات حقيقية من Firestore
@@ -1304,13 +1338,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         setEditingItem(null);
         showToast(editingItem ? 'تم حفظ التعديلات بنجاح' : 'تم حفظ وإضافة الإدخال في قاعدة البيانات بنجاح');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error saving report row to Firestore:', err);
-      if (!keepOpenOnSave) {
-        setShowForm(false);
-        setEditingItem(null);
-      }
-      showToast('تم حفظ القيد وتثبيته محلياً وسيعاد مزامنته فوراً', 'success');
+      // لا نُظهر نجاحاً وهمياً: القيد لم يصل لقاعدة البيانات ولن يراه باقي المستخدمين
+      const code = err?.code || err?.message || 'unknown';
+      showToast(`تعذر حفظ القيد في قاعدة البيانات (${code}). لم يُعتمد القيد، تحقق من الاتصال أو الصلاحية وأعد الحفظ.`, 'error');
     }
   };
 
@@ -2078,6 +2110,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     });
 
     // 1. محاولة الحفظ عبر batch على مستوى العميل
+    let clientBatchError: any = null;
     try {
       const BATCH_SIZE = 450;
       for (let i = 0; i < operations.length; i += BATCH_SIZE) {
@@ -2090,7 +2123,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         await batch.commit();
       }
     } catch (clientBatchErr) {
-      console.warn('Client batch write encountered error, using server fallback:', clientBatchErr);
+      clientBatchError = clientBatchErr;
+      console.error('Client batch write failed:', clientBatchErr);
     }
 
     // 2. تحديث فوري لكاش الواجهة والتخزين الدائم مع دمج القيود وتحديث الأرقام المعدلة فورياً
@@ -2212,6 +2246,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         })
       }).catch((err) => console.warn('Server batch save warning:', err));
 
+      if (clientBatchError) {
+        const code = clientBatchError?.code || clientBatchError?.message || 'unknown';
+        showToast(`تعذر اعتماد ملف الإكسل في قاعدة البيانات (${code}). لم تُحفظ القيود، تحقق من الاتصال أو الصلاحية وأعد الاستيراد.`, 'error');
+        return;
+      }
       let imported = allPayloads.length;
       await logActivity(effectiveUser, 'استيراد موقف من إكسل', `تم استيراد ${imported} سجلاً من ملف Excel (${file.name}) لموقف ${report.title}${branchSuffix}`).catch(() => null);
       showToast(`تم استيراد ${imported} إدخال من ملف Excel وحفظه رسمياً ${isDaily ? `ليوم ${selectedDate}` : `لشهر ${selectedMonth}`} بنجاح`);
