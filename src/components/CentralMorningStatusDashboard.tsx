@@ -176,7 +176,7 @@ export default function CentralMorningStatusDashboard({
 
     unsub1 = onSnapshot(collection(db, 'central_employee_records'), processSnap, (err) => console.warn('central morning leaves listener notice:', err));
     unsub2 = onSnapshot(collection(db, 'employee_records'), processSnap, (err) => console.warn('employee morning leaves listener notice:', err));
-    unsub3 = onSnapshot(collection(db, 'developer_chats', '__morning_status_records__', 'messages'), processSnap, () => {});
+    unsub3 = onSnapshot(collection(db, 'developer_chats', 'morning_status_records', 'messages'), processSnap, () => {});
 
     const handleLeaveApprovedEvent = (e: any) => {
       const { employeeName, employeeId, leaveDocId, approvalPayload } = e.detail || {};
@@ -220,7 +220,7 @@ export default function CentralMorningStatusDashboard({
         approvedBy: 'مدير قسم التنسيق والمتابعة المركزي',
         updatedAt: nowIso,
       };
-      await setDoc(doc(db, 'developer_chats', '__morning_status_records__', 'messages', leaveDocId), approvalData, { merge: true }).catch(() => {});
+      await setDoc(doc(db, 'developer_chats', 'morning_status_records', 'messages', leaveDocId), approvalData, { merge: true }).catch(() => {});
       await setDoc(doc(db, 'central_employee_records', leaveDocId), approvalData, { merge: true }).catch(() => {});
       await setDoc(doc(db, 'employee_records', leaveDocId), approvalData, { merge: true }).catch(() => {});
 
@@ -264,7 +264,7 @@ export default function CentralMorningStatusDashboard({
         if (deptId) {
           const statusDocId = `${selectedDate}_${deptId}`;
           await updateRecsInDoc(doc(db, 'daily_morning_status', statusDocId)).catch(() => {});
-          await updateRecsInDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', statusDocId)).catch(() => {});
+          await updateRecsInDoc(doc(db, 'developer_chats', 'morning_status_hub', 'messages', statusDocId)).catch(() => {});
         }
       } catch (_) {}
 

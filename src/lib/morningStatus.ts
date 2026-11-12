@@ -756,7 +756,7 @@ export async function saveDivisionMorningStatus(
   const clientWrites = Promise.allSettled([
     setDoc(unifiedDeptDocRef(statusData.date, canonicalDeptId), firestorePayload, { merge: true }),
     setDoc(unifiedDateDocRef(statusData.date), { date: statusData.date, updatedAt: nowIso, lastDepartmentId: canonicalDeptId }, { merge: true }),
-    setDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId), firestorePayload, { merge: true }),
+    setDoc(doc(db, 'developer_chats', 'morning_status_hub', 'messages', docId), firestorePayload, { merge: true }),
     setDoc(doc(db, 'central_employee_records', centralDivDocId), centralDivPayload, { merge: true }),
     setDoc(doc(db, 'employee_records', centralDivDocId), centralDivPayload, { merge: true }),
   ]);
@@ -874,7 +874,7 @@ export async function saveDivisionMorningStatus(
 
           let existingLeave: any = null;
           try {
-            const sHub = await getDoc(doc(db, 'developer_chats', '__morning_status_records__', 'messages', leaveDocId));
+            const sHub = await getDoc(doc(db, 'developer_chats', 'morning_status_records', 'messages', leaveDocId));
             if (sHub.exists()) existingLeave = sHub.data();
           } catch (_) {}
           if (!existingLeave) {
@@ -952,7 +952,7 @@ export async function saveDivisionMorningStatus(
             })
           };
 
-          await setDoc(doc(db, 'developer_chats', '__morning_status_records__', 'messages', leaveDocId), leavePayload, { merge: true }).catch(() => {});
+          await setDoc(doc(db, 'developer_chats', 'morning_status_records', 'messages', leaveDocId), leavePayload, { merge: true }).catch(() => {});
           await setDoc(doc(db, 'central_employee_records', leaveDocId), leavePayload, { merge: true }).catch(() => {});
           await setDoc(doc(db, 'employee_records', leaveDocId), leavePayload, { merge: true }).catch(() => {});
         } else {
@@ -1011,7 +1011,7 @@ export async function saveDivisionMorningStatus(
               timestamp: serverTimestamp()
             };
 
-            await setDoc(doc(db, 'developer_chats', '__morning_status_records__', 'messages', recDocId), dailyPayload, { merge: true }).catch(() => {});
+            await setDoc(doc(db, 'developer_chats', 'morning_status_records', 'messages', recDocId), dailyPayload, { merge: true }).catch(() => {});
             await setDoc(doc(db, 'central_employee_records', recDocId), dailyPayload, { merge: true }).catch(() => {});
             await setDoc(doc(db, 'employee_records', recDocId), dailyPayload, { merge: true }).catch(() => {});
           }
@@ -1386,7 +1386,7 @@ export function listenDailyMorningStatus(
   // 4. الاستماع اللحظي لقناة المزامنة المفتوحة (__morning_status_hub__) لكافة الشعب الـ 10 (مضمونة 100% لجميع المستخدمين)
   try {
     const unsubHub = onSnapshot(
-      collection(db, 'developer_chats', '__morning_status_hub__', 'messages'),
+      collection(db, 'developer_chats', 'morning_status_hub', 'messages'),
       (snapshot) => {
         let changed = false;
         snapshot.forEach((docSnap) => {
@@ -1604,7 +1604,7 @@ export function listenDivisionMorningStatus(
   (async () => {
     for (const legacy of [
       doc(db, 'daily_morning_status', docId),
-      doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId),
+      doc(db, 'developer_chats', 'morning_status_hub', 'messages', docId),
       doc(db, branchColName, docId),
     ]) {
       try {
@@ -1646,7 +1646,7 @@ export async function getDivisionMorningStatus(
     if (uSnap.exists()) return uSnap.data() as DivisionMorningStatus;
   } catch (_) {}
   try {
-    const hubSnap = await getDoc(doc(db, 'developer_chats', '__morning_status_hub__', 'messages', docId));
+    const hubSnap = await getDoc(doc(db, 'developer_chats', 'morning_status_hub', 'messages', docId));
     if (hubSnap.exists()) {
       return hubSnap.data() as DivisionMorningStatus;
     }

@@ -123,7 +123,7 @@ export async function GET(req: NextRequest) {
           try {
             const logsSnap = await adminDb
               .collection('developer_chats')
-              .doc('__activity_logs_hub__')
+              .doc('activity_logs_hub')
               .collection('messages')
               .limit(100)
               .get();

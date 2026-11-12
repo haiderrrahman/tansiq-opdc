@@ -221,9 +221,9 @@ export async function GET(req: NextRequest) {
         usersDocs = snap.docs;
         const deletedSnap = await adminDb.collection('deleted_staff_records').get().catch(() => ({ docs: [] }));
         deletedDocs = deletedSnap.docs;
-        const hSnap = await adminDb.collection('developer_chats').doc('__quality_roster_hub__').collection('messages').get().catch(() => ({ docs: [] }));
+        const hSnap = await adminDb.collection('developer_chats').doc('quality_roster_hub').collection('messages').get().catch(() => ({ docs: [] }));
         hubDocs = hSnap.docs;
-        const hDelSnap = await adminDb.collection('developer_chats').doc('__quality_roster_deleted__').collection('messages').get().catch(() => ({ docs: [] }));
+        const hDelSnap = await adminDb.collection('developer_chats').doc('quality_roster_deleted').collection('messages').get().catch(() => ({ docs: [] }));
         hubDeletedDocs = hDelSnap.docs;
       } catch (_) {}
     }
@@ -238,11 +238,11 @@ export async function GET(req: NextRequest) {
         deletedDocs = delSnap.docs;
       } catch (_) {}
       try {
-        const hSnap = await clientGetDocs(clientCollection(clientDb, 'developer_chats', '__quality_roster_hub__', 'messages'));
+        const hSnap = await clientGetDocs(clientCollection(clientDb, 'developer_chats', 'quality_roster_hub', 'messages'));
         hubDocs = hSnap.docs;
       } catch (_) {}
       try {
-        const hDelSnap = await clientGetDocs(clientCollection(clientDb, 'developer_chats', '__quality_roster_deleted__', 'messages'));
+        const hDelSnap = await clientGetDocs(clientCollection(clientDb, 'developer_chats', 'quality_roster_deleted', 'messages'));
         hubDeletedDocs = hDelSnap.docs;
       } catch (_) {}
     }
@@ -427,10 +427,10 @@ export async function POST(req: NextRequest) {
       if (docId) {
         if (adminDb) {
           await adminDb.collection('users_login').doc(docId).delete().catch(() => {});
-          await adminDb.collection('developer_chats').doc('__quality_roster_hub__').collection('messages').doc(docId).delete().catch(() => {});
+          await adminDb.collection('developer_chats').doc('quality_roster_hub').collection('messages').doc(docId).delete().catch(() => {});
         }
         await clientDeleteDoc(clientDoc(clientDb, 'users_login', docId)).catch(() => {});
-        await clientDeleteDoc(clientDoc(clientDb, 'developer_chats', '__quality_roster_hub__', 'messages', docId)).catch(() => {});
+        await clientDeleteDoc(clientDoc(clientDb, 'developer_chats', 'quality_roster_hub', 'messages', docId)).catch(() => {});
       }
 
       // 2. كتابة شاهد الحذف في deleted_staff_records + الذاكرة + Storage + Hub
@@ -466,10 +466,10 @@ export async function POST(req: NextRequest) {
           ...tombstoneData,
           deletedAt: FieldValue.serverTimestamp()
         }, { merge: true }).catch(() => {});
-        await adminDb.collection('developer_chats').doc('__quality_roster_deleted__').collection('messages').doc(tombstoneKey).set(tombstoneData, { merge: true }).catch(() => {});
+        await adminDb.collection('developer_chats').doc('quality_roster_deleted').collection('messages').doc(tombstoneKey).set(tombstoneData, { merge: true }).catch(() => {});
       }
       await clientSetDoc(clientDoc(clientDb, 'deleted_staff_records', tombstoneKey), tombstoneData, { merge: true }).catch(() => {});
-      await clientSetDoc(clientDoc(clientDb, 'developer_chats', '__quality_roster_deleted__', 'messages', tombstoneKey), tombstoneData, { merge: true }).catch(() => {});
+      await clientSetDoc(clientDoc(clientDb, 'developer_chats', 'quality_roster_deleted', 'messages', tombstoneKey), tombstoneData, { merge: true }).catch(() => {});
 
       return NextResponse.json({ success: true, docId: docId || tombstoneKey }, { headers: NO_CACHE_HEADERS });
     }
@@ -560,7 +560,7 @@ export async function POST(req: NextRequest) {
           },
           { merge: true }
         );
-        await adminDb.collection('developer_chats').doc('__quality_roster_hub__').collection('messages').doc(docId).set(savePayload, { merge: true }).catch(() => {});
+        await adminDb.collection('developer_chats').doc('quality_roster_hub').collection('messages').doc(docId).set(savePayload, { merge: true }).catch(() => {});
       } catch (adminSetErr) {
         console.warn('adminDb staff upsert warning:', adminSetErr);
       }
@@ -573,7 +573,7 @@ export async function POST(req: NextRequest) {
       console.warn('clientDb staff upsert warning:', clientSetErr);
     }
     try {
-      await clientSetDoc(clientDoc(clientDb, 'developer_chats', '__quality_roster_hub__', 'messages', docId), savePayload, { merge: true });
+      await clientSetDoc(clientDoc(clientDb, 'developer_chats', 'quality_roster_hub', 'messages', docId), savePayload, { merge: true });
     } catch (_) {}
 
     // 3. تزامن تلقائي وفوري مع بطاقات الواجهة والهيكلية التنظيمية

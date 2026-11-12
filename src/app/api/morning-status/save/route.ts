@@ -312,7 +312,7 @@ export async function POST(req: NextRequest) {
       try {
         const hubSnap = await adminDb
           .collection('developer_chats')
-          .doc('__morning_status_hub__')
+          .doc('morning_status_hub')
           .collection('messages')
           .doc(docId)
           .get();
@@ -335,7 +335,7 @@ export async function POST(req: NextRequest) {
     if (!exists) {
       try {
         const hubClientSnap = await clientGetDoc(
-          clientDoc(clientDb, 'developer_chats', '__morning_status_hub__', 'messages', docId)
+          clientDoc(clientDb, 'developer_chats', 'morning_status_hub', 'messages', docId)
         );
         if (hubClientSnap.exists()) {
           exists = true;
@@ -436,7 +436,7 @@ export async function POST(req: NextRequest) {
       try {
         await adminDb
           .collection('developer_chats')
-          .doc('__morning_status_hub__')
+          .doc('morning_status_hub')
           .collection('messages')
           .doc(docId)
           .set(payload, { merge: true })
@@ -511,7 +511,7 @@ export async function POST(req: NextRequest) {
     // 2. الكتابة المباشرة عبر Client SDK (بما فيها developer_chats/__morning_status_hub__/messages)
     try {
       await clientSetDoc(
-        clientDoc(clientDb, 'developer_chats', '__morning_status_hub__', 'messages', docId),
+        clientDoc(clientDb, 'developer_chats', 'morning_status_hub', 'messages', docId),
         payload,
         { merge: true }
       ).catch(() => {});
@@ -669,7 +669,7 @@ export async function POST(req: NextRequest) {
           if (!existingLeave) {
             try {
               const prevHubSnap = await clientGetDoc(
-                clientDoc(clientDb, 'developer_chats', '__morning_status_records__', 'messages', leaveDocId)
+                clientDoc(clientDb, 'developer_chats', 'morning_status_records', 'messages', leaveDocId)
               );
               if (prevHubSnap.exists()) existingLeave = prevHubSnap.data();
             } catch (_) {}
@@ -750,7 +750,7 @@ export async function POST(req: NextRequest) {
             try {
               await adminDb
                 .collection('developer_chats')
-                .doc('__morning_status_records__')
+                .doc('morning_status_records')
                 .collection('messages')
                 .doc(leaveDocId)
                 .set(leavePayload, { merge: true })
@@ -761,7 +761,7 @@ export async function POST(req: NextRequest) {
           }
           try {
             await clientSetDoc(
-              clientDoc(clientDb, 'developer_chats', '__morning_status_records__', 'messages', leaveDocId),
+              clientDoc(clientDb, 'developer_chats', 'morning_status_records', 'messages', leaveDocId),
               leavePayload,
               { merge: true }
             ).catch(() => {});
@@ -829,7 +829,7 @@ export async function POST(req: NextRequest) {
               try {
                 await adminDb
                   .collection('developer_chats')
-                  .doc('__morning_status_records__')
+                  .doc('morning_status_records')
                   .collection('messages')
                   .doc(recDocId)
                   .set(dailyPayload, { merge: true })
@@ -840,7 +840,7 @@ export async function POST(req: NextRequest) {
             }
             try {
               await clientSetDoc(
-                clientDoc(clientDb, 'developer_chats', '__morning_status_records__', 'messages', recDocId),
+                clientDoc(clientDb, 'developer_chats', 'morning_status_records', 'messages', recDocId),
                 dailyPayload,
                 { merge: true }
               ).catch(() => {});
@@ -945,7 +945,7 @@ export async function GET(req: NextRequest) {
         try {
           const hubSnap = await adminDb
             .collection('developer_chats')
-            .doc('__morning_status_hub__')
+            .doc('morning_status_hub')
             .collection('messages')
             .doc(docId)
             .get();
@@ -970,7 +970,7 @@ export async function GET(req: NextRequest) {
 
       try {
         const hubClientSnap = await clientGetDoc(
-          clientDoc(clientDb, 'developer_chats', '__morning_status_hub__', 'messages', docId)
+          clientDoc(clientDb, 'developer_chats', 'morning_status_hub', 'messages', docId)
         );
         if (hubClientSnap.exists()) {
           best = pickNewerStatus(best, serializeMorningDoc(hubClientSnap));
@@ -1030,7 +1030,7 @@ export async function GET(req: NextRequest) {
             targetDivs.map((divId) =>
               adminDb!
                 .collection('developer_chats')
-                .doc('__morning_status_hub__')
+                .doc('morning_status_hub')
                 .collection('messages')
                 .doc(`${date}_${divId}`)
                 .get()
@@ -1084,7 +1084,7 @@ export async function GET(req: NextRequest) {
           for (const specificDocId of tryDocIds) {
             try {
               const hubSnap = await clientGetDoc(
-                clientDoc(clientDb, 'developer_chats', '__morning_status_hub__', 'messages', specificDocId)
+                clientDoc(clientDb, 'developer_chats', 'morning_status_hub', 'messages', specificDocId)
               );
               if (hubSnap.exists()) {
                 addCandidate(hubSnap);

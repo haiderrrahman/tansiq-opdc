@@ -120,7 +120,7 @@ export async function GET() {
     try {
       const hubSnap = await clientGetDocs(
         clientQuery(
-          clientCollection(clientDb, 'developer_chats', '__activity_logs_hub__', 'messages'),
+          clientCollection(clientDb, 'developer_chats', 'activity_logs_hub', 'messages'),
           clientLimit(1500)
         )
       );
@@ -195,7 +195,7 @@ export async function POST(req: NextRequest) {
     // 2. Save in Firestore open hub (developer_chats/__activity_logs_hub__/messages/{logId})
     try {
       await clientSetDoc(
-        clientDoc(clientDb, 'developer_chats', '__activity_logs_hub__', 'messages', logId),
+        clientDoc(clientDb, 'developer_chats', 'activity_logs_hub', 'messages', logId),
         payload,
         { merge: true }
       );
@@ -222,7 +222,7 @@ export async function POST(req: NextRequest) {
         );
         await adminDb
           .collection('developer_chats')
-          .doc('__activity_logs_hub__')
+          .doc('activity_logs_hub')
           .collection('messages')
           .doc(logId)
           .set(payload, { merge: true });

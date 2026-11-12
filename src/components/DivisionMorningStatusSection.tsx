@@ -237,7 +237,7 @@ export default function DivisionMorningStatusSection({
 
       unsub1 = onSnapshot(collection(db, 'employee_records'), checkAndAdd, (err) => console.warn('Employee leaves sync notice:', err));
       unsub2 = onSnapshot(collection(db, 'central_employee_records'), checkAndAdd, (err) => console.warn('Central leaves sync notice:', err));
-      unsub3 = onSnapshot(collection(db, 'developer_chats', '__morning_status_records__', 'messages'), checkAndAdd, () => {});
+      unsub3 = onSnapshot(collection(db, 'developer_chats', 'morning_status_records', 'messages'), checkAndAdd, () => {});
     } catch (err) {
       console.warn('Leaves listener setup error:', err);
     }

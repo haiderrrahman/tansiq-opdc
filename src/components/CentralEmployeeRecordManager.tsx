@@ -268,7 +268,7 @@ export default function CentralEmployeeRecordManager({
             const isLeavesTab = activeTab === 'leaves';
             const centralCol = collection(db, 'central_employee_records');
             const empCol = collection(db, 'employee_records');
-            const hubCol = collection(db, 'developer_chats', '__morning_status_records__', 'messages');
+            const hubCol = collection(db, 'developer_chats', 'morning_status_records', 'messages');
 
             const qCentral = isLeavesTab
                 ? query(centralCol, where('type', 'in', ['leaves', 'sick_leaves']))
@@ -440,7 +440,7 @@ export default function CentralEmployeeRecordManager({
                 } catch (_) {}
 
                 try {
-                    unsubMorningHub = onSnapshot(collection(db, 'developer_chats', '__morning_status_hub__', 'messages'), (snap) => {
+                    unsubMorningHub = onSnapshot(collection(db, 'developer_chats', 'morning_status_hub', 'messages'), (snap) => {
                         processMorningDocs(snap.docs);
                     }, () => {});
                 } catch (_) {}
@@ -746,7 +746,7 @@ export default function CentralEmployeeRecordManager({
             } catch (_) {}
             // 3. تحديث في developer_chats/__morning_status_records__/messages
             try {
-                await setDoc(doc(db, 'developer_chats', '__morning_status_records__', 'messages', directingSuggestion.id), approvalPayload, { merge: true });
+                await setDoc(doc(db, 'developer_chats', 'morning_status_records', 'messages', directingSuggestion.id), approvalPayload, { merge: true });
             } catch (_) {}
 
             // 4. إذا كانت إجازة، نحدث الموقف الصباحي للشعبة في daily_morning_status وقناة المزامنة hub والملف الشخصي
@@ -770,7 +770,7 @@ export default function CentralEmployeeRecordManager({
                         morningStatusDate: targetDate,
                         date: targetDate,
                     }, { merge: true }).catch(() => {});
-                    await setDoc(doc(db, 'developer_chats', '__morning_status_records__', 'messages', aliasDocId), {
+                    await setDoc(doc(db, 'developer_chats', 'morning_status_records', 'messages', aliasDocId), {
                         ...approvalPayload,
                         id: aliasDocId,
                         type: 'leaves',
@@ -814,7 +814,7 @@ export default function CentralEmployeeRecordManager({
                     if (deptId) {
                         const statusDocId = `${targetDate}_${deptId}`;
                         const dailyRef = doc(db, 'daily_morning_status', statusDocId);
-                        const hubRef = doc(db, 'developer_chats', '__morning_status_hub__', 'messages', statusDocId);
+                        const hubRef = doc(db, 'developer_chats', 'morning_status_hub', 'messages', statusDocId);
                         await tryUpdateDoc(dailyRef);
                         await tryUpdateDoc(hubRef);
                     }

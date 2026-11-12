@@ -344,7 +344,7 @@ export default function BranchCategoryReportsDirectory({
         } catch {}
 
         try {
-          const unsubHub = onSnapshot(collection(db, 'developer_chats', '__committees_hub__', 'messages'), (snap) => {
+          const unsubHub = onSnapshot(collection(db, 'developer_chats', 'committees_hub', 'messages'), (snap) => {
             snap.docs.forEach((d) => {
               if (!d.id.startsWith('comm_')) return;
               const data = d.data() || {};

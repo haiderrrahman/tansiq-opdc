@@ -280,7 +280,8 @@ export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap
     } else {
       const existingTime = tsMillis(existing.updatedAt || existing.createdAt, existing);
       const incomingTime = tsMillis(u.updatedAt || u.createdAt, u);
-      if (isOverride || u.isQualityRosterOverride || incomingTime >= existingTime) {
+      // الأحدث يغلب: تعديل الملاك القديم لا يلغي تعديلاً أحدث جرى على الحساب (والعكس)
+      if (incomingTime >= existingTime || existingTime === 0) {
         map.set(docId, { ...existing, ...u, id: docId, ...(isOverride || u.isQualityRosterOverride ? { isQualityRosterOverride: true } : {}) });
       } else {
         map.set(docId, { ...u, ...existing, id: docId });
@@ -384,7 +385,7 @@ export async function saveStaffOverrideToHubAndStorage(docId: string, payload: R
   try {
     await Promise.allSettled([
       setDoc(doc(db, 'quality_roster_hub', docId), fullRecord, { merge: true }),
-      setDoc(doc(db, 'developer_chats', '__quality_roster_hub__', 'messages', docId), fullRecord, { merge: true })
+      setDoc(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', docId), fullRecord, { merge: true })
     ]);
   } catch (_) {}
 
@@ -443,9 +444,9 @@ export async function deleteStaffFromHubAndStorage(docId: string, staffName: str
 
   try {
     if (docId) {
-      await deleteDoc(doc(db, 'developer_chats', '__quality_roster_hub__', 'messages', docId)).catch(() => {});
+      await deleteDoc(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', docId)).catch(() => {});
     }
-    await setDoc(doc(db, 'developer_chats', '__quality_roster_deleted__', 'messages', cleanNameKey), tombstone, { merge: true }).catch(() => {});
+    await setDoc(doc(db, 'developer_chats', 'quality_roster_deleted', 'messages', cleanNameKey), tombstone, { merge: true }).catch(() => {});
   } catch (_) {}
 
   try {
@@ -590,7 +591,7 @@ export function listenQualityStaffRoster(
   // 4. الاستماع الحي لمركز مزامنة الملاك الفوري لوحدة الجودة (__quality_roster_hub__)
   let unsubHub: (() => void) | null = null;
   try {
-    unsubHub = onSnapshot(collection(db, 'developer_chats', '__quality_roster_hub__', 'messages'), (snap) => {
+    unsubHub = onSnapshot(collection(db, 'developer_chats', 'quality_roster_hub', 'messages'), (snap) => {
       if (isDisposed) return;
       const nextOverrides: Record<string, any> = { ...readStaffOverridesCache() };
       snap.docs.forEach(d => {
@@ -603,11 +604,31 @@ export function listenQualityStaffRoster(
     }, () => {});
   } catch (_) {}
 
+  // 4.1 الاستماع لمجموعة quality_roster_hub الرئيسية (هنا تُحفظ تعديلات جدول الملاك فعلياً)
+  let unsubHubCol: (() => void) | null = null;
+  try {
+    unsubHubCol = onSnapshot(collection(db, 'quality_roster_hub'), (snap) => {
+      if (isDisposed) return;
+      const nextOverrides: Record<string, any> = { ...hubOverrideDocs };
+      snap.docs.forEach(d => {
+        const incoming: any = { id: d.id, firestoreDocId: d.id, ...d.data(), isQualityRosterOverride: true };
+        const prev = nextOverrides[d.id];
+        if (!prev || tsMillis(incoming.updatedAt, incoming) >= tsMillis(prev.updatedAt, prev)) {
+          nextOverrides[d.id] = incoming;
+        }
+      });
+      hubOverrideDocs = nextOverrides;
+      writeStaffOverridesCache(nextOverrides);
+      writeStaffCache(mergeQualityRosterOverrides(usersLoginDocs, hubOverrideDocs));
+      emit();
+    }, () => {});
+  } catch (_) {}
+
   // 5. الاستماع الحي لسجلات الحذف (__quality_roster_deleted__ + deleted_staff_records)
   let unsubDelHub: (() => void) | null = null;
   let unsubDelCol: (() => void) | null = null;
   try {
-    unsubDelHub = onSnapshot(collection(db, 'developer_chats', '__quality_roster_deleted__', 'messages'), (snap) => {
+    unsubDelHub = onSnapshot(collection(db, 'developer_chats', 'quality_roster_deleted', 'messages'), (snap) => {
       if (isDisposed) return;
       const delItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       if (delItems.length > 0) {
@@ -653,6 +674,7 @@ export function listenQualityStaffRoster(
     window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
     try { if (unsubUsers) unsubUsers(); } catch (_) {}
     try { if (unsubHub) unsubHub(); } catch (_) {}
+    try { if (unsubHubCol) unsubHubCol(); } catch (_) {}
     try { if (unsubDelHub) unsubDelHub(); } catch (_) {}
     try { if (unsubDelCol) unsubDelCol(); } catch (_) {}
     try { if (bc) bc.close(); } catch (_) {}

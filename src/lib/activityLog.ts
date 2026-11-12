@@ -308,7 +308,7 @@ export async function logActivity(
 
     // 2. الحفظ في مركز سجلات العمليات المفتوح لجميع المستخدمين المسجلين (__activity_logs_hub__)
     const hubWritePromise = setDoc(
-      doc(db, 'developer_chats', '__activity_logs_hub__', 'messages', logId),
+      doc(db, 'developer_chats', 'activity_logs_hub', 'messages', logId),
       firestorePayload,
       { merge: true }
     ).catch((err) => {
@@ -551,7 +551,7 @@ async function collectOperationalBackfillLogs(): Promise<any[]> {
 
   try {
     const msHubSnap = await getDocs(
-      query(collection(db, 'developer_chats', '__morning_status_hub__', 'messages'), limit(300))
+      query(collection(db, 'developer_chats', 'morning_status_hub', 'messages'), limit(300))
     );
     msHubSnap.forEach((docSnap) => processMorningStatusDoc(docSnap.id, docSnap.data()));
   } catch (_) {}
@@ -616,7 +616,7 @@ async function collectOperationalBackfillLogs(): Promise<any[]> {
 
   try {
     const commHubSnap = await getDocs(
-      query(collection(db, 'developer_chats', '__committees_hub__', 'messages'), limit(300))
+      query(collection(db, 'developer_chats', 'committees_hub', 'messages'), limit(300))
     );
     commHubSnap.forEach((docSnap) => processCommitteeDoc(docSnap.id, docSnap.data()));
   } catch (_) {}
@@ -764,7 +764,7 @@ async function collectOperationalBackfillLogs(): Promise<any[]> {
   // 7. تحديثات جدول الملاك في وحدة الجودة (__quality_roster_hub__)
   try {
     const rosterHubSnap = await getDocs(
-      query(collection(db, 'developer_chats', '__quality_roster_hub__', 'messages'), limit(200))
+      query(collection(db, 'developer_chats', 'quality_roster_hub', 'messages'), limit(200))
     );
     rosterHubSnap.forEach((docSnap) => {
       const d = docSnap.data();
@@ -928,7 +928,7 @@ export function listenUnifiedActivityLogs(
 
   // 2. الاستماع اللحظي لمركز سجلات العمليات المفتوح (__activity_logs_hub__)
   const unsubHub = onSnapshot(
-    query(collection(db, 'developer_chats', '__activity_logs_hub__', 'messages'), limit(2000)),
+    query(collection(db, 'developer_chats', 'activity_logs_hub', 'messages'), limit(2000)),
     (snap) => {
       snap.docs.forEach((d) => {
         hubMap.set(d.id, { id: d.id, ...d.data() });
@@ -1005,7 +1005,7 @@ export function listenUnifiedActivityLogs(
     // استماع لحظي للمواقف الصباحية واللجان لتغذية سجل العمليات فوراً عند أي حركة
     try {
       unsubMorningHub = onSnapshot(
-        query(collection(db, 'developer_chats', '__morning_status_hub__', 'messages'), limit(200)),
+        query(collection(db, 'developer_chats', 'morning_status_hub', 'messages'), limit(200)),
         (snap) => {
           snap.docs.forEach((docSnap) => {
             const d = docSnap.data();
@@ -1054,7 +1054,7 @@ export function listenUnifiedActivityLogs(
 
     try {
       unsubCommHub = onSnapshot(
-        query(collection(db, 'developer_chats', '__committees_hub__', 'messages'), limit(200)),
+        query(collection(db, 'developer_chats', 'committees_hub', 'messages'), limit(200)),
         (snap) => {
           snap.docs.forEach((docSnap) => {
             const d = docSnap.data();
