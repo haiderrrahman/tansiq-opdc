@@ -239,7 +239,7 @@ export default function GeneratorsInfographicModal({
                 <span className="px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30 inline-flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5" /> الموقف الشهري التنفيذي الموحد
                 </span>
-                <h1 className="text-xl sm:text-3xl font-black mt-2 text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-white to-amber-300">
+                <h1 className="text-xl sm:text-3xl font-black mt-2 text-amber-100">
                   إحصائيات وتجهيز المولدات السكنية في عموم المحافظات
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1">

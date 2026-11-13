@@ -1152,7 +1152,7 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
       }`}>
         <div className="flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex-1 text-right">
-            <h1 className="text-3xl md:text-4xl font-black bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-500">
+            <h1 className="text-3xl md:text-4xl font-black text-petrol-800 dark:text-petrol-100">
               {report.title}
             </h1>
             <p className="mt-2 text-base font-bold text-slate-400">
@@ -1423,7 +1423,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
       }`}>
         <div className="relative z-10 flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex-1 text-right">
-            <h1 className="text-3xl md:text-4xl font-black bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-500">
+            <h1 className="text-3xl md:text-4xl font-black text-petrol-800 dark:text-petrol-100">
               {item.report.title}
             </h1>
             <p className="mt-2 text-base font-bold text-slate-400">

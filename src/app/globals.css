@@ -208,13 +208,47 @@ textarea {
   font-family: var(--font-arabic-primary) !important;
 }
 
+/* الشيفرة البرمجية فقط تبقى بخط الشيفرة */
 code,
 kbd,
 samp,
-pre,
-.font-mono {
+pre {
   font-family: var(--font-monospace) !important;
   font-feature-settings: "tnum" 1;
+}
+
+/* توحيد الخط: الأرقام والتواريخ والرموز (font-mono) بنفس خط النظام، مع أرقام متساوية العرض حتى تتراصف في الجداول */
+.font-mono,
+.font-serif {
+  font-family: var(--font-arabic-primary) !important;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+td, th, time, .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* الحرف العربي متصل: تباعد الحروف يقطّعه ويصعّب القراءة، والميلان مصطنع فيه */
+.tracking-tighter, .tracking-tight, .tracking-wide, .tracking-wider, .tracking-widest,
+[class*="tracking-["] {
+  letter-spacing: normal !important;
+}
+.uppercase.tracking-wide, .uppercase.tracking-wider, .uppercase.tracking-widest, .uppercase[class*="tracking-["] {
+  letter-spacing: 0.08em !important;
+}
+.italic {
+  font-style: normal !important;
+}
+
+/* الحركة المستمرة ترهق العين: القفز يتكرر 3 مرات فقط ثم يثبت */
+.animate-bounce {
+  animation-iteration-count: 3 !important;
+}
+
+/* نعومة الحروف على الشاشات */
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 button, a, input, select, textarea, [role="button"], .clickable {

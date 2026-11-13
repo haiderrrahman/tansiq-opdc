@@ -135,7 +135,7 @@ export default function TrackInquiryPage({ params }: { params: { id: string } })
     return (
         <div className={`min-h-screen ${theme === 'dark' ? 'dark bg-[#12201a]' : 'bg-slate-50'} flex flex-col font-sans`} dir="rtl">
             <header className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 px-6 py-4 flex items-center justify-center sticky top-0 z-50 shadow-sm">
-                <h1 className="text-xl md:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-l from-indigo-600 to-purple-600 dark:from-indigo-400 dark:to-purple-400 flex items-center gap-3">
+                <h1 className="text-xl md:text-2xl font-black text-petrol-800 dark:text-petrol-100 flex items-center gap-3">
                     <Search className="w-6 h-6 text-indigo-500" />
                     بوابة المراجع الإلكترونية
                 </h1>

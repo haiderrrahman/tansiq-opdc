@@ -35,15 +35,14 @@ const config: Config = {
           "Arial",
           "sans-serif",
         ],
+        // الأرقام والتواريخ بنفس خط النظام (موحّد)؛ الشيفرة البرمجية فقط لها خط مستقل في globals.css
         mono: [
-          "ui-monospace",
-          "SFMono-Regular",
-          "Menlo",
-          "Monaco",
-          "Consolas",
-          "'Liberation Mono'",
-          "'Courier New'",
-          "monospace",
+          "'OPDC Plex Arabic'",
+          "'IBM Plex Sans Arabic'",
+          "'Segoe UI'",
+          "Tahoma",
+          "Arial",
+          "sans-serif",
         ],
       },
       gridTemplateColumns: {
