@@ -69,7 +69,7 @@ export default function TheatricalMailAlert() {
             // البحث عن بريد يستوجب إشعاراً مسرحياً للمستخدم الحالي (بشرط تفعيل الإشعار بالصلاحيات وظهوره لمرة واحدة فقط)
             for (const m of allMail as any[]) {
                 // إذا ظهر سابقاً لمرة واحدة أو تمت قراءته نتخطاه نهائياً
-                if (hasTheatricalShownOnce(m.id) || isNotifRead(m.id)) continue;
+                if (isNotifRead(m.id)) continue; // التسجيل في الجرس آمن من التكرار؛ الظهور المنبثق يقرره الجرس مرة واحدة
 
                 // ── المرحلة 1: بريد وارد جديد بوحدة الوارد بانتظار تهميش مدير القسم ──
                 const isAwaitingDeptMargin = 
@@ -80,7 +80,7 @@ export default function TheatricalMailAlert() {
                 if (isAwaitingDeptMargin) {
                     if (isDirectorOrDeputy && isUserNotificationEnabled(effectiveUser, ['manager_mail', 'department_followup', 'director_incoming_mail', 'dept_margin'])) {
                         triggerAlert(m, 'director');
-                        return;
+                        continue;
                     }
                     continue;
                 }
@@ -93,7 +93,7 @@ export default function TheatricalMailAlert() {
                 if (isAwaitingDirectorSignature) {
                     if (isDirectorOrDeputy && isUserNotificationEnabled(effectiveUser, ['manager_mail', 'department_followup', 'director_outgoing_mail', 'director_incoming_mail'])) {
                         triggerAlert(m, 'director_outgoing_sign');
-                        return;
+                        continue;
                     }
                 }
 
@@ -106,7 +106,7 @@ export default function TheatricalMailAlert() {
 
                 if (isEmployeeDraftForSupervisor && isUserNotificationEnabled(effectiveUser, getDeptMailNotifKeys(currentDept))) {
                     triggerAlert(m, 'branch_employee_draft');
-                    return;
+                    continue;
                 }
 
                 // ── المرحلة 4: كتاب صادر موقع من مدير القسم بانتظار توليد رقم الصادر وتصديره في شعبة الإدارة ──
@@ -116,7 +116,7 @@ export default function TheatricalMailAlert() {
 
                 if (isReadyForAdminIssuance && isUserNotificationEnabled(effectiveUser, ['u_outgoing', 'admin_archive', 'admin_and_it', 'u_incoming'])) {
                     triggerAlert(m, 'admin_outgoing_issuance');
-                    return;
+                    continue;
                 }
 
                 // ── المرحلة 5: موظف محال إليه كتاب في ملفه الشخصي بعد التهميش ──
@@ -139,7 +139,7 @@ export default function TheatricalMailAlert() {
                     ])
                 ) {
                     triggerAlert(m, 'employee');
-                    return;
+                    continue;
                 }
 
                 // ── المرحلة 6: كتاب محال إلى الشعبة بتهميش مدير القسم ──
@@ -153,7 +153,7 @@ export default function TheatricalMailAlert() {
 
                     if ((isForMyDept || isForMyStaff) && isUserNotificationEnabled(effectiveUser, getDeptMailNotifKeys(currentDept))) {
                         triggerAlert(m, isForMyStaff ? 'supervisor_staff_mail' : 'branch');
-                        return;
+                        continue;
                     }
                 }
 
@@ -170,7 +170,7 @@ export default function TheatricalMailAlert() {
                     );
                     if (isUnseenArchiveCopy) {
                         triggerAlert(m, 'archive_unit_copy');
-                        return;
+                        continue;
                     }
                 }
             }
@@ -180,15 +180,14 @@ export default function TheatricalMailAlert() {
     }, [user, currentUid, currentName, currentRole, currentDept, isDirectorOrDeputy, isBranchManager, profile, effectiveUser]);
 
     const triggerAlert = (mailItem: any, alertType: string) => {
-        markTheatricalShownOnce(mailItem.id);
+        // لا نافذة كاملة: الإشعار يذهب للجرس ويظهر منبثقاً صغيراً 3 ثوانٍ مرة واحدة فقط
         logTheatricalToBell({
             id: String(mailItem.id),
             title: String(mailItem.subject || mailItem.title || 'بريد وارد جديد'),
             body: String(mailItem.summary || mailItem.body || mailItem.senderDept || mailItem.dept || ''),
             type: 'mail_theatrical',
         });
-        setActiveAlertMail({ ...mailItem, _alertType: alertType });
-        soundEffects.playTheatricalChime();
+        void alertType;
     };
 
     const persistMailReadToFirestore = async (mailItem: any) => {

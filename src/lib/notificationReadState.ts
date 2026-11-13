@@ -49,9 +49,32 @@ export function isNotifRead(id: string): boolean {
   return expandNotifAliases(id).some((alias) => readSet.has(alias));
 }
 
+/* "ظهر مرة واحدة" صار دائماً (localStorage + قاعدة البيانات) بدل sessionStorage
+   الذي كان يُمسح عند الخروج أو فتح متصفح آخر فيُعاد الإشعار المسرحي */
+const THEATRICAL_SHOWN_KEY = 'opdc_theatrical_shown_v2';
+
 export function getTheatricalSeenIds(): string[] {
   if (typeof window === 'undefined') return [];
-  return safeParseArray(sessionStorage.getItem(THEATRICAL_SEEN_KEY));
+  try {
+    return Array.from(new Set([
+      ...safeParseArray(localStorage.getItem(THEATRICAL_SHOWN_KEY)),
+      ...safeParseArray(sessionStorage.getItem(THEATRICAL_SEEN_KEY)),
+    ]));
+  } catch { return []; }
+}
+
+/* لا نُظهر أي إشعار منبثق قبل أن تصل حالة القراءة من قاعدة البيانات
+   (وإلا يظهر ما قرأه المستخدم على جهاز آخر لحظة الدخول) */
+let readStateReady = false;
+export const READ_STATE_READY_EVENT = 'opdc_read_state_ready';
+export function isReadStateReady(): boolean { return readStateReady; }
+function setReadStateReady() {
+  if (readStateReady) return;
+  readStateReady = true;
+  try {
+    window.dispatchEvent(new CustomEvent(READ_STATE_READY_EVENT));
+    window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT));
+  } catch { /* */ }
 }
 
 /**
@@ -59,6 +82,7 @@ export function getTheatricalSeenIds(): string[] {
  */
 export function hasTheatricalShownOnce(id: string): boolean {
   if (!id || typeof window === 'undefined') return false;
+  if (!readStateReady) return true; // ننتظر المزامنة أولاً
   if (isNotifRead(id)) return true;
   const seenSet = new Set(getTheatricalSeenIds());
   return expandNotifAliases(id).some((alias) => seenSet.has(alias));
@@ -74,10 +98,11 @@ export function markTheatricalShownOnce(ids: string | string[]): void {
   if (expanded.length === 0) return;
 
   try {
-    const current = getTheatricalSeenIds();
-    const merged = Array.from(new Set([...current, ...expanded]));
-    sessionStorage.setItem(THEATRICAL_SEEN_KEY, JSON.stringify(merged));
+    const current = safeParseArray(localStorage.getItem(THEATRICAL_SHOWN_KEY));
+    const merged = Array.from(new Set([...current, ...expanded])).slice(-3000);
+    localStorage.setItem(THEATRICAL_SHOWN_KEY, JSON.stringify(merged));
     window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT));
+    pushToCloud('shown', idList);
   } catch (e) {
     console.warn('Failed to persist theatrical seen state in session:', e);
   }
@@ -97,12 +122,12 @@ export function markNotifAsRead(ids: string | string[]): string[] {
     const mergedRead = Array.from(new Set([...currentRead, ...expanded]));
     localStorage.setItem(READ_NOTIFS_KEY, JSON.stringify(mergedRead));
 
-    const currentSeen = getTheatricalSeenIds();
-    const mergedSeen = Array.from(new Set([...currentSeen, ...expanded]));
-    sessionStorage.setItem(THEATRICAL_SEEN_KEY, JSON.stringify(mergedSeen));
+    const currentSeen = safeParseArray(localStorage.getItem(THEATRICAL_SHOWN_KEY));
+    const mergedSeen = Array.from(new Set([...currentSeen, ...expanded])).slice(-3000);
+    localStorage.setItem(THEATRICAL_SHOWN_KEY, JSON.stringify(mergedSeen));
 
     window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT, { detail: { readIds: mergedRead } }));
-    pushReadToCloud(idList);
+    pushToCloud('ids', idList);
     return mergedRead;
   } catch (e) {
     console.warn('Failed to persist read notifications:', e);
@@ -177,12 +202,12 @@ let cloudUid: string | null = null;
 
 const cloudRef = (uid: string) => doc(db, 'system_settings', `notif_read_${uid}`);
 
-function pushReadToCloud(ids: string[]) {
+function pushToCloud(field: 'ids' | 'shown', ids: string[]) {
   if (!cloudUid) return;
   const clean = ids.filter(Boolean).map(String).slice(0, 400);
   if (clean.length === 0) return;
-  setDoc(cloudRef(cloudUid), { ids: arrayUnion(...clean), updatedAt: Date.now() }, { merge: true }).catch(() => {
-    /* بلا اتصال: تبقى محفوظة محلياً وتُرسل مع أول قراءة لاحقة */
+  setDoc(cloudRef(cloudUid), { [field]: arrayUnion(...clean), updatedAt: Date.now() }, { merge: true }).catch(() => {
+    /* بلا اتصال: تبقى محفوظة محلياً وتُرسل مع أول تغيير لاحق */
   });
 }
 
@@ -191,32 +216,53 @@ export function startReadStateCloudSync(uid: string): () => void {
   if (typeof window === 'undefined' || !uid) return () => {};
   cloudUid = uid;
   let firstSnap = true;
-  const unsub = onSnapshot(cloudRef(uid), (snap) => {
-    const cloudIds: string[] = Array.isArray(snap.data()?.ids) ? snap.data()!.ids.map(String) : [];
-    const local = getReadNotifIds();
+  // إذا تعذّر الوصول لقاعدة البيانات خلال 6 ثوانٍ نعتمد الحالة المحلية حتى لا تتوقف الإشعارات
+  const fallback = window.setTimeout(setReadStateReady, 6000);
+
+  const mergeLocal = (key: string, cloudIds: string[]) => {
+    const local = safeParseArray(localStorage.getItem(key));
     const localSet = new Set(local);
-    // 1) ما في السحابة ولا يوجد محلياً → يُضاف محلياً (مع كل الأسماء البديلة)
     const toAdd = cloudIds.flatMap((i) => expandNotifAliases(i)).filter((i) => !localSet.has(i));
-    if (toAdd.length) {
-      try {
-        localStorage.setItem(READ_NOTIFS_KEY, JSON.stringify([...local, ...toAdd]));
-        window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT));
-      } catch { /* */ }
-    }
-    // 2) أول مزامنة: ما قرأه المستخدم على هذا الجهاز سابقاً ولم يصل للسحابة → يُرفع
-    if (firstSnap) {
-      firstSnap = false;
-      const cloudSet = new Set(cloudIds);
-      const missing = local.filter((i) => !cloudSet.has(i)).slice(-400);
-      if (missing.length) pushReadToCloud(missing);
-      // تقليم القائمة إذا كبرت كثيراً (نُبقي الأحدث)
-      if (cloudIds.length > CLOUD_MAX) {
-        setDoc(cloudRef(uid), { ids: cloudIds.slice(-Math.floor(CLOUD_MAX * 0.7)), updatedAt: Date.now() }, { merge: true }).catch(() => {});
+    if (toAdd.length) localStorage.setItem(key, JSON.stringify([...local, ...toAdd].slice(-4000)));
+    return { local, added: toAdd.length };
+  };
+
+  const unsub = onSnapshot(cloudRef(uid), (snap) => {
+    const data = snap.data() || {};
+    const cloudRead: string[] = Array.isArray(data.ids) ? data.ids.map(String) : [];
+    const cloudShown: string[] = Array.isArray(data.shown) ? data.shown.map(String) : [];
+    let changed = false;
+    try {
+      const r = mergeLocal(READ_NOTIFS_KEY, cloudRead);
+      const sh = mergeLocal(THEATRICAL_SHOWN_KEY, cloudShown);
+      changed = r.added > 0 || sh.added > 0;
+
+      if (firstSnap) {
+        firstSnap = false;
+        // ما قرأه/شاهده المستخدم على هذا الجهاز سابقاً ولم يصل للقاعدة → يُرفع
+        const cr = new Set(cloudRead);
+        const cs = new Set(cloudShown);
+        const missingRead = r.local.filter((i) => !cr.has(i)).slice(-400);
+        const missingShown = sh.local.filter((i) => !cs.has(i)).slice(-400);
+        if (missingRead.length) pushToCloud('ids', missingRead);
+        if (missingShown.length) pushToCloud('shown', missingShown);
+        if (cloudRead.length > CLOUD_MAX || cloudShown.length > CLOUD_MAX) {
+          setDoc(cloudRef(uid), {
+            ids: cloudRead.slice(-Math.floor(CLOUD_MAX * 0.7)),
+            shown: cloudShown.slice(-Math.floor(CLOUD_MAX * 0.7)),
+            updatedAt: Date.now(),
+          }, { merge: true }).catch(() => {});
+        }
       }
-    }
-  }, () => { /* بلا اتصال */ });
+    } catch { /* */ }
+    window.clearTimeout(fallback);
+    if (changed) window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT));
+    setReadStateReady();
+  }, () => { window.clearTimeout(fallback); setReadStateReady(); });
+
   return () => {
     unsub();
+    window.clearTimeout(fallback);
     if (cloudUid === uid) cloudUid = null;
   };
 }

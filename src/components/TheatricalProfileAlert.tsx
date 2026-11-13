@@ -164,14 +164,13 @@ export default function TheatricalProfileAlert() {
   }, [effectiveUser]);
 
   const triggerAlert = React.useCallback((item: ProfileAlertItem) => {
-    if (hasTheatricalShownOnce(item.id) || isNotifRead(item.id)) return;
+    if (isNotifRead(item.id)) return;
     if (!isTypeNotificationAllowed(item.type)) return;
 
-    markTheatricalShownOnce(item.id);
     logTheatricalToBell({ id: String(item.id), title: String(item.title || 'تحديث في الملف الشخصي'), body: String(item.details || ''), type: 'profile_theatrical', targetUrl: '/employee-profile' });
-    setActiveAlert(item);
+    // لا نافذة كاملة: يذهب للجرس ويظهر منبثقاً صغيراً 3 ثوانٍ مرة واحدة
     try {
-      soundEffects.playTheatricalChime();
+      void 0;
     } catch (e) {
       console.warn("Sound chime warning:", e);
     }
@@ -217,7 +216,7 @@ export default function TheatricalProfileAlert() {
 
         if (isSelfCreated) continue;
 
-        if (hasTheatricalShownOnce(doc.id) || isNotifRead(doc.id)) continue;
+        if (isNotifRead(doc.id)) continue;
 
         triggerAlert({
           id: doc.id,
@@ -261,7 +260,7 @@ export default function TheatricalProfileAlert() {
 
         if (isSelfCreated) continue;
 
-        if (hasTheatricalShownOnce(doc.id) || isNotifRead(doc.id)) continue;
+        if (isNotifRead(doc.id)) continue;
 
         triggerAlert({
           id: doc.id,
@@ -301,7 +300,7 @@ export default function TheatricalProfileAlert() {
           ));
 
         if (!matchesUser) continue;
-        if (hasTheatricalShownOnce(doc.id) || isNotifRead(doc.id)) continue;
+        if (isNotifRead(doc.id)) continue;
 
         triggerAlert({
           id: doc.id,

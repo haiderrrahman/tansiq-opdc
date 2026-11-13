@@ -585,12 +585,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const prevIds = new Set(previousNotifsRef.current.map(n => n.id));
     const newNotifs = notifications.filter(n => !prevIds.has(n.id) && !readNotifs.includes(n.id));
     
-    if (previousNotifsRef.current.length > 0 && newNotifs.length > 0) {
-        setToastNotif(newNotifs[0]);
-        try {
-            soundEffects.playNotificationChime();
-        } catch (_) {}
-    }
+    void newNotifs; // الإشعار المنبثق يُدار من مكان واحد فقط (أدناه) حتى لا يظهر مرتين
 
     if (notifications.length > 0 || previousNotifsRef.current.length === 0) {
         previousNotifsRef.current = notifications;
@@ -601,7 +596,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (toastNotif) {
           const timer = setTimeout(() => {
               setToastNotif(null);
-          }, 4500);
+          }, 3000);
           return () => clearTimeout(timer);
       }
   }, [toastNotif]);
@@ -714,20 +709,26 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   // إطلاق الإشعار المسرحي الموحد لمرة واحدة ومرة واحدة فقط لأي إشعار مفعل في الصلاحيات ولم يُعرض أو يُقرأ بعد
   useEffect(() => {
       if (!displayNotifs || displayNotifs.length === 0) return;
+      if (toastNotif) return; // إشعار واحد في كل مرة، والتالي بعد اختفائه
       const timer = setTimeout(() => {
-          const nextUnseen = displayNotifs.find(
+          const unseen = displayNotifs.filter(
               (n: any) => n?.id && !isNotifRead(n.id) && !hasTheatricalShownOnce(n.id)
           );
-          if (nextUnseen) {
-              markTheatricalShownOnce(nextUnseen.id);
-              setToastNotif(nextUnseen);
-              try {
-                  soundEffects.playTheatricalChime();
-              } catch {}
+          if (unseen.length === 0) return;
+          if (unseen.length > 3) {
+              // عند الدخول بعد غياب: ملخص واحد بدل سيل من الإشعارات
+              markTheatricalShownOnce(unseen.map((n: any) => n.id));
+              setToastNotif({ id: `summary_${Date.now()}`, isSummary: true, title: `لديك ${unseen.length} إشعارات غير مقروءة`, message: 'اضغط لعرضها في زر الإشعارات.' });
+          } else {
+              markTheatricalShownOnce(unseen[0].id);
+              setToastNotif(unseen[0]);
           }
+          try {
+              soundEffects.playTheatricalChime();
+          } catch {}
       }, 650);
       return () => clearTimeout(timer);
-  }, [displayNotifs, readNotifs]);
+  }, [displayNotifs, readNotifs, toastNotif]);
 
   useEffect(() => {
     if (!user) return;
@@ -2432,89 +2433,62 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       <TheatricalMorningStatusAlert />
 
       <AnimatePresence>
-         {toastNotif && (
+         {toastNotif && (() => {
+            const n = toastNotif;
+            const openIt = () => {
+               setToastNotif(null);
+               if (n.isSummary) { setShowNotifications(true); return; }
+               markAsRead(n.id);
+               if (n.targetUrl) router.push(n.targetUrl);
+               else if (n.type === 'dept_margin') router.push('/departments/department-followup?tab=manager_mail');
+               else if (n.type === 'emp_assigned') router.push('/employee-profile?tab=employee_forwarded_mail');
+               else if (n.type === 'committee_reminder') router.push('/departments/logistics?tab=committees&smartCategory=uncompleted');
+               else if (n.type === 'mail') setShowInbox(true);
+               else if (n.type === 'inquiry') router.push('/departments/central?tab=inquiries');
+               else if (n.type === 'weekly' || n.type === 'monthly' || n.type === 'report_update') router.push(`${getDeptRoute(n.dept)}?tab=positions`);
+               else setShowNotifications(true);
+            };
+            const icon = n.isSummary ? <Bell className="w-6 h-6" /> : n.type === 'mail' || n.type === 'mail_theatrical' ? <Mail className="w-6 h-6" /> : n.type === 'weekly' || n.type === 'monthly' || n.type === 'report_update' ? <FileText className="w-6 h-6" /> : String(n.type || '').includes('committee') || n.broadcastType === 'committee_update' ? <ShieldCheck className="w-6 h-6" /> : n.type === 'morning_theatrical' ? <Sun className="w-6 h-6" /> : n.type === 'profile_theatrical' ? <UserCircle className="w-6 h-6" /> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6" /> : <Bell className="w-6 h-6" />;
+            return (
             <motion.div
-               initial={{ opacity: 0 }}
-               animate={{ opacity: 1 }}
-               exit={{ opacity: 0 }}
-               className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md pointer-events-auto"
+               key={n.id}
+               role="status"
+               aria-live="polite"
+               initial={{ y: -80, opacity: 0 }}
+               animate={{ y: 0, opacity: 1 }}
+               exit={{ y: -80, opacity: 0 }}
+               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+               className="fixed z-[9999] top-[calc(env(safe-area-inset-top,0px)+0.5rem)] left-1/2 -translate-x-1/2 w-[calc(100%-1rem)] max-w-md print:hidden"
                dir="rtl"
             >
-               <motion.div
-                  initial={{ scale: 0.9, y: 24, opacity: 0 }}
-                  animate={{ scale: 1, y: 0, opacity: 1 }}
-                  exit={{ scale: 0.92, y: 16, opacity: 0 }}
-                  transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-                  className="relative w-full max-w-md rounded-3xl overflow-hidden bg-slate-900 border-2 border-indigo-500/40 shadow-[0_0_50px_-10px_rgba(99,102,241,0.45)] p-6 text-right"
-               >
-                  <div className="flex items-start justify-between gap-3 mb-4">
-                     <div className="flex items-center gap-3">
-                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border shadow-inner ${toastNotif.type === 'mail' ? 'bg-rose-500/20 text-rose-400 border-rose-500/40' : toastNotif.type === 'weekly' ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/40' : toastNotif.type === 'monthly' ? 'bg-purple-500/20 text-purple-400 border-purple-500/40' : toastNotif.broadcastType === 'stationery' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' : toastNotif.broadcastType === 'committee_update' ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'}`}>
-                           {toastNotif.type === 'mail' ? <Mail className="w-6 h-6"/> : toastNotif.type === 'weekly' || toastNotif.type === 'monthly' || toastNotif.type === 'report_update' ? <FileText className="w-6 h-6"/> : toastNotif.broadcastType === 'stationery' ? <Package className="w-6 h-6"/> : toastNotif.broadcastType === 'committee_update' ? <ShieldCheck className="w-6 h-6 animate-pulse text-cyan-400"/> : toastNotif.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <Bell className="w-6 h-6"/>}
-                        </div>
-                        <div>
-                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 mb-1">
-                              🔔 إشعار مسرحي (يظهر لمرة واحدة فقط)
-                           </span>
-                           <h4 className="font-black text-base text-white leading-snug">{toastNotif.title}</h4>
-                        </div>
-                     </div>
-                     <button
-                        type="button"
-                        onClick={() => {
-                           markAsRead(toastNotif.id);
-                           setToastNotif(null);
-                        }}
-                        className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
-                        title="تم قراءتها وإغلاق"
-                     >
-                        <X className="w-4 h-4" />
-                     </button>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 mb-5">
-                     <p className="text-xs sm:text-sm font-bold text-slate-200 leading-relaxed">{toastNotif.message}</p>
-                     {toastNotif.dept && (
-                        <p className="mt-2 text-[11px] font-black text-indigo-400">الجهة / التشكيل: {toastNotif.dept}</p>
-                     )}
-                  </div>
-
-                  <div className="flex items-center gap-2.5">
-                     <button
-                        type="button"
-                        onClick={() => {
-                           const n = toastNotif;
-                           markAsRead(n.id);
-                           setToastNotif(null);
-                           if (n.targetUrl) router.push(n.targetUrl);
-                           else if (n.type === 'dept_margin') router.push('/departments/department-followup?tab=manager_mail');
-                           else if (n.type === 'emp_assigned') router.push('/employee-profile?tab=employee_forwarded_mail');
-                           else if (n.type === 'committee_reminder') router.push('/departments/logistics?tab=committees&smartCategory=uncompleted');
-                           else if (n.type === 'mail') setShowInbox(true);
-                           else if (n.type === 'inquiry') router.push('/departments/central?tab=inquiries');
-                           else if (n.type === 'weekly' || n.type === 'monthly' || n.type === 'report_update') router.push(`${getDeptRoute(n.dept)}?tab=positions`);
-                           else setShowNotifications(true);
-                        }}
-                        className="flex-1 py-3 px-4 rounded-xl font-black text-xs sm:text-sm text-white bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95"
-                     >
-                        <span>فتح والاطلاع</span>
-                        <ArrowRight className="w-4 h-4" />
-                     </button>
-                     <button
-                        type="button"
-                        onClick={() => {
-                           markAsRead(toastNotif.id);
-                           setToastNotif(null);
-                        }}
-                        className="py-3 px-4 rounded-xl font-black text-xs sm:text-sm text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 flex items-center justify-center gap-1.5 transition-all active:scale-95"
-                     >
-                        <CheckCheck className="w-4 h-4" />
-                        <span>تم قراءتها</span>
-                     </button>
-                  </div>
-               </motion.div>
+               <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl">
+                  <button type="button" onClick={openIt} className="w-full text-right flex items-start gap-3 p-3 pl-12">
+                     <span className="w-11 h-11 shrink-0 rounded-full bg-petrol-700 text-white flex items-center justify-center">{icon}</span>
+                     <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                           <span className="text-base font-black text-slate-900 dark:text-white truncate">{n.title}</span>
+                           <span className="text-xs font-bold text-slate-600 dark:text-slate-400 shrink-0">الآن</span>
+                        </span>
+                        {(n.message || n.body) && (
+                           <span className="block text-sm text-slate-700 dark:text-slate-300 leading-6 line-clamp-2">{n.message || n.body}</span>
+                        )}
+                        <span className="block text-xs font-bold text-petrol-700 dark:text-petrol-300 mt-0.5">{n.isSummary ? 'اضغط لعرض الإشعارات' : 'اضغط للفتح • يبقى في زر الإشعارات'}</span>
+                     </span>
+                  </button>
+                  <button
+                     type="button"
+                     onClick={() => setToastNotif(null)}
+                     aria-label="إخفاء الإشعار"
+                     className="absolute left-2 top-2 h-9 w-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                     <X className="w-5 h-5" aria-hidden />
+                  </button>
+                  {/* شريط العد التنازلي 3 ثوانٍ */}
+                  <span className="absolute bottom-0 right-0 h-1 bg-gold-500 animate-[opdc-toast-countdown_3s_linear_forwards]" aria-hidden />
+               </div>
             </motion.div>
-         )}
+            );
+         })()}
       </AnimatePresence>
 
       <AnimatePresence>

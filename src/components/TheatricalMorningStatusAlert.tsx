@@ -150,7 +150,7 @@ export default function TheatricalMorningStatusAlert() {
   useEffect(() => {
     if (!user || isExternal) return;
     if (!isMorningNotifEnabled) return;
-    if (hasTheatricalShownOnce(morningNotifId) || isNotifRead(morningNotifId)) return;
+    if (isNotifRead(morningNotifId)) return;
 
     // عدم إطلاق التنبيه التلقائي إذا كان المستخدم يتصفح داخل إحدى صفحات الشعب لتجنب إبطاء أو حجب الدخول
     if (pathname && pathname.includes('/departments/')) return;
@@ -172,12 +172,8 @@ export default function TheatricalMorningStatusAlert() {
       : (targetDeptId ? !isSubmitted : false);
 
     if (shouldTrigger) {
-      markTheatricalShownOnce(morningNotifId);
+      // لا نافذة كاملة: يذهب للجرس ويظهر منبثقاً صغيراً 3 ثوانٍ مرة واحدة (النافذة الكاملة تبقى عند فتحها يدوياً)
       logTheatricalToBell({ id: String(morningNotifId), title: 'تذكير الموقف الصباحي', body: isCentralAdmin ? `عدد الشعب التي لم ترسل الموقف: ${pendingCount}` : 'لم يُرسل الموقف الصباحي لشعبتك اليوم بعد', type: 'morning_theatrical' });
-      setIsOpen(true);
-      try {
-        soundEffects.playTheatricalChime();
-      } catch (e) { }
     }
   }, [user, isExternal, isMorningNotifEnabled, morningNotifId, todayDate, statuses, userDivision, pathname, isCentralAdmin, pendingCount]);
 

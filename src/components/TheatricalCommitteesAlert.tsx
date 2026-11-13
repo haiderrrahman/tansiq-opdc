@@ -182,12 +182,10 @@ export default function TheatricalCommitteesAlert() {
     if (incompleteCommittees.length === 0) return;
 
     if (typeof window !== 'undefined') {
-      if (!hasTheatricalShownOnce(currentCycleNotifId) && !isNotifRead(currentCycleNotifId)) {
+      if (!isNotifRead(currentCycleNotifId)) {
         const timer = setTimeout(() => {
-          markTheatricalShownOnce(currentCycleNotifId);
           logTheatricalToBell({ id: String(currentCycleNotifId), title: 'متابعة اللجان غير المنجزة', body: `عدد اللجان قيد الإنجاز أو المتأخرة: ${incompleteCommittees.length}`, type: 'committees_theatrical', targetUrl: '/departments/logistics?tab=committees' });
-          setIsOpen(true);
-          soundEffects.playTheatricalChime();
+          // لا نافذة كاملة: يذهب للجرس ويظهر منبثقاً صغيراً مرة واحدة
         }, 1200);
         return () => clearTimeout(timer);
       }

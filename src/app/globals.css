@@ -678,3 +678,6 @@ td,
   width: auto;
   padding-inline: 0.2rem;
 }
+
+/* شريط العد التنازلي للإشعار المنبثق (3 ثوانٍ) */
+@keyframes opdc-toast-countdown { from { width: 100%; } to { width: 0%; } }
