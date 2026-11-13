@@ -2295,6 +2295,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
         <main ref={mainRef} className={`flex-1 overflow-y-auto min-h-0 pt-4 sm:pt-7 md:pt-9 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
            {children}
+          <div className="mt-10 pb-2 text-center text-[11px] sm:text-xs font-black tracking-[0.2em] uppercase select-none print:hidden text-slate-500/80 dark:text-slate-400/60">
+            Designed by Haider Rahman
+          </div>
         </main>
 
         {/* شريط التنقل السفلي الفخم للهواتف الذكية - خالي من التكرار وسهل الوصول */}
@@ -2803,9 +2806,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         <DeveloperSupportChat isOpen={true} onClose={() => setIsChatOpen(false)} />
       )}
 
-      <div className={`hidden lg:block fixed bottom-3 left-1/2 -translate-x-1/2 text-[10px] font-black pointer-events-none z-[100] tracking-[0.2em] uppercase drop-shadow-md print:hidden text-slate-400/70 dark:text-slate-500/50`}>
-         Designed by Haider Rahman
-      </div>
     </div>
   );
 }

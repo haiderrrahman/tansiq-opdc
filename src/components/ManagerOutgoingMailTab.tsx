@@ -18,6 +18,7 @@ import { logActivity } from '@/lib/activityLog';
 import { isExecutiveMarginRole, isProgrammerRole } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import OfficialDocumentModal from '@/components/OfficialDocumentModal';
+import ScanButton from '@/components/ScanButton';
 import { 
   OfficialDocType, OfficialDocumentData, OFFICIAL_TEMPLATES, 
   getSignerForDepartment, exportOfficialDocx, printOfficialDocumentDirect 
@@ -1369,6 +1370,7 @@ export default function ManagerOutgoingMailTab({
                 <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
                   مرفق الكتاب (صورة أو سكنر):
                 </label>
+                <ScanButton onScanned={setDraftAttachment} className="w-full mb-2" />
                 <input
                   type="file"
                   accept="image/*"

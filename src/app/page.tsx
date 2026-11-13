@@ -68,98 +68,102 @@ interface DivisionOverride {
   count?: string;
 }
 
-// بطاقة اللوحة الرئيسية المحسنة والخفيفة مع إمكانية التعديل للمخولين
+// لون مميز لكل شعبة (فاتح للنهاري، مضيء لليلي) حتى يُعرف كل تشكيل من لونه ورمزه بنظرة واحدة
+const DIVISION_ACCENTS: Record<string, [string, string]> = {
+  admin: ['#0f766e', '#2dd4bf'],
+  logistics: ['#0e7490', '#22d3ee'],
+  tankers: ['#be123c', '#fb7185'],
+  'private-transport': ['#a16207', '#facc15'],
+  central: ['#a21caf', '#e879f9'],
+  western: ['#c2410c', '#fb923c'],
+  'middle-euphrates': ['#0f766e', '#5eead4'],
+  southern: ['#047857', '#34d399'],
+  performance: ['#15803d', '#4ade80'],
+  'office-unit': ['#0369a1', '#38bdf8'],
+  'department-followup': ['#b45309', '#fbbf24'],
+  users: ['#6d28d9', '#a78bfa'],
+};
+
+// بطاقة الشعبة في الواجهة الرئيسية: اسم كبير واضح، رمز كبير بلون الشعبة، زر دخول بارز
 const DashboardCard = React.memo(function DashboardCard({
   item,
-  canEditCard,
-  onEditCard,
 }: {
   item: DivisionItem;
   canEditCard?: boolean;
   onEditCard?: (item: DivisionItem) => void;
 }) {
   const isAvailable = item.link !== '#';
-
-  const cardInner = (
-    <div className="flex flex-col justify-between h-full p-3 sm:p-5 w-full relative">
-
-      {/* القسم العلوي: الأيقونة والعناوين */}
-      <div className="flex flex-col items-center text-center w-full">
-        {/* حاوية الأيقونة مع منع الانكماش */}
-        <div
-          className={`shrink-0 w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl border flex items-center justify-center mb-2 sm:mb-3 shadow-sm transition-transform duration-150 group-hover:scale-105 ${item.iconColor} bg-slate-50 border-slate-100 dark:bg-[#0d2318] dark:border-slate-700/80 [&>svg]:w-6 [&>svg]:h-6 sm:[&>svg]:w-8 sm:[&>svg]:h-8`}
-        >
-          {item.icon}
-        </div>
-
-        {/* عنوان البطاقة: 18px للحاسوب، 14px للموبايل، font-bold */}
-        <h3 className="text-[13px] sm:text-[16px] md:text-[18px] font-black text-slate-900 dark:text-white leading-snug line-clamp-2 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors duration-150">
-          {item.name}
-        </h3>
-
-        {/* اسم المسؤول: بادج تعريفي هادئ 13px حاسوب، 11px موبايل، font-medium */}
-        {item.subtitle && (
-          <div className="mt-1.5 sm:mt-2 w-full flex justify-center">
-            <span className="inline-flex items-center justify-center px-2 py-0.5 sm:px-2.5 rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800/90 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/60 text-[10px] sm:text-[12px] md:text-[13px] font-medium max-w-full text-center select-none truncate">
-              {item.subtitle}
-            </span>
-          </div>
-        )}
-
-        {/* بادج الإحصائيات أو التخصص: 13px للحاسوب، 11px للموبايل */}
-        {item.badge && (
-          <div className="mt-1 sm:mt-1.5 w-full flex justify-center">
-            <span className="inline-flex items-center justify-center px-2 py-0.5 sm:px-2.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-800 dark:text-cyan-300 text-[10px] sm:text-[12px] md:text-[13px] font-medium truncate">
-              {item.badge}
-            </span>
-          </div>
-        )}
-
-        {/* إحصائية كادر الشعبة المتطابقة 100% مع جدول الملاك والهيكلية */}
-        {item.cadreCount !== undefined && item.cadreCount > 0 && (
-          <div className="mt-1 sm:mt-1.5 w-full flex justify-center">
-            <span className="inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[10px] sm:text-[11px] font-bold truncate">
-              <Users className="w-3 h-3" />
-              <span>الكادر المعتمد: {item.cadreCount}</span>
-            </span>
-          </div>
-        )}
-
-        {/* النص الفرعي / الوصف */}
-        {item.count && (
-          <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-[12px] md:text-[13px] font-normal text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
-            {item.count}
-          </p>
-        )}
-      </div>
-
-      {/* القسم السفلي: زر الإجراء محاذى بدقة في أسفل البطاقة عبر mt-auto */}
-      <div className="mt-auto pt-2.5 sm:pt-4 w-full flex justify-center">
-        {isAvailable ? (
-          <span className="w-full sm:w-auto px-2.5 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-[13px] font-bold rounded-lg sm:rounded-xl border flex items-center justify-center gap-1 sm:gap-1.5 transition-colors duration-150 bg-cyan-50 text-cyan-800 border-cyan-200 group-hover:bg-cyan-600 group-hover:text-white dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/30 dark:group-hover:bg-cyan-500 dark:group-hover:text-white">
-            <span>{item.btnLabel || 'دخول'}</span>
-            <ArrowLeft className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 group-hover:translate-x-[-2px] transition-transform duration-150" />
-          </span>
-        ) : (
-          <span className="w-full sm:w-auto px-2.5 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-[13px] font-bold rounded-lg sm:rounded-xl border flex items-center justify-center gap-1 sm:gap-1.5 transition-colors duration-150 bg-slate-100 text-slate-400 border-slate-200 dark:bg-slate-800/80 dark:text-slate-500 dark:border-slate-700">
-            <span>قريباً</span>
-            <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-          </span>
-        )}
-      </div>
-    </div>
-  );
-
-  const cardContainerClass =
-    "group relative rounded-2xl sm:rounded-3xl border transition-transform duration-150 ease-out hover:-translate-y-1 active:scale-[0.99] overflow-hidden flex flex-col justify-between h-full min-h-[210px] sm:min-h-[280px] bg-white/95 border-slate-200/90 shadow-sm hover:shadow-md hover:border-cyan-400/70 dark:bg-slate-900/85 dark:border-slate-800/90 dark:hover:border-cyan-500/50 dark:hover:shadow-[0_4px_25px_rgba(6,182,212,0.12)]";
+  const [acc, accDark] = DIVISION_ACCENTS[item.id] || ['#0f766e', '#2dd4bf'];
+  const vars = { ['--acc' as any]: acc, ['--accd' as any]: accDark } as React.CSSProperties;
 
   return (
     <Link
       href={item.link}
       prefetch={true}
-      className={cardContainerClass}
+      style={vars}
+      aria-label={`${item.btnLabel || 'دخول'}: ${item.name}`}
+      className="opdc-div-card group relative flex flex-col h-full min-h-[230px] sm:min-h-[300px] rounded-[1.25rem] sm:rounded-[1.75rem] overflow-hidden border-2 border-slate-200 bg-white shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-1 hover:shadow-xl hover:border-[color:var(--acc)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[color:var(--acc)] active:scale-[0.99] dark:bg-[#0a1812] dark:border-slate-700/80 dark:hover:border-[color:var(--accd)]"
     >
-      {cardInner}
+      {/* شريط لون الشعبة + توهج خلفي هادئ + شبكة خطوط خفيفة (طابع مستقبلي لا يشتت القراءة) */}
+      <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 sm:h-2 bg-[color:var(--acc)] dark:bg-[color:var(--accd)]" />
+      <span aria-hidden className="pointer-events-none absolute -top-20 -left-20 w-56 h-56 rounded-full opacity-[0.10] dark:opacity-[0.16] blur-3xl bg-[color:var(--acc)] dark:bg-[color:var(--accd)] transition-opacity duration-300 group-hover:opacity-25" />
+      <span aria-hidden className="opdc-card-grid pointer-events-none absolute inset-0" />
+
+      <div className="relative flex flex-col items-center text-center flex-1 px-2.5 pt-5 pb-3 sm:px-5 sm:pt-7 sm:pb-5">
+        {/* الرمز */}
+        <div className="relative shrink-0 mb-3 sm:mb-4">
+          <span aria-hidden className="absolute inset-0 rounded-2xl sm:rounded-3xl rotate-6 opacity-25 bg-[color:var(--acc)] dark:bg-[color:var(--accd)] transition-transform duration-300 group-hover:rotate-12" />
+          <div className="relative w-16 h-16 sm:w-20 sm:h-20 lg:w-[5.5rem] lg:h-[5.5rem] rounded-2xl sm:rounded-3xl flex items-center justify-center bg-white border-2 border-[color:var(--acc)] text-[color:var(--acc)] shadow-md dark:bg-[#0f2219] dark:border-[color:var(--accd)] dark:text-[color:var(--accd)] [&>svg]:w-9 [&>svg]:h-9 sm:[&>svg]:w-11 sm:[&>svg]:h-11 lg:[&>svg]:w-12 lg:[&>svg]:h-12 [&>svg]:stroke-[2.2]">
+            {item.icon}
+          </div>
+        </div>
+
+        {/* اسم الشعبة: كبير وعريض وبلا قص */}
+        <h3 className="text-[15px] leading-[1.45] sm:text-[20px] lg:text-[22px] sm:leading-[1.5] font-black text-slate-950 dark:text-white">
+          {item.name}
+        </h3>
+
+        {item.subtitle && (
+          <p className="mt-2 text-[12px] sm:text-[14px] font-bold text-slate-700 dark:text-slate-200 leading-snug">
+            {item.subtitle}
+          </p>
+        )}
+
+        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+          {item.badge && (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] sm:text-[13px] font-bold border border-current text-[color:var(--acc)] bg-white/70 dark:bg-white/5 dark:text-[color:var(--accd)]">
+              {item.badge}
+            </span>
+          )}
+          {item.cadreCount !== undefined && item.cadreCount > 0 && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] sm:text-[13px] font-bold border border-emerald-600/30 text-emerald-800 bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-400/30">
+              <Users className="w-3.5 h-3.5" aria-hidden />
+              الكادر: {item.cadreCount}
+            </span>
+          )}
+        </div>
+
+        {item.count && (
+          <p className="hidden sm:block mt-2 text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
+            {item.count}
+          </p>
+        )}
+
+        {/* زر الدخول */}
+        <div className="mt-auto pt-3 sm:pt-4 w-full">
+          {isAvailable ? (
+            <span className="w-full min-h-[44px] px-3 rounded-xl flex items-center justify-center gap-1.5 text-[13px] sm:text-[15px] font-black text-white bg-[color:var(--acc)] shadow-sm transition-[filter,box-shadow] duration-200 group-hover:brightness-110 group-hover:shadow-md dark:text-[#04110b] dark:bg-[color:var(--accd)]">
+              <span>{item.btnLabel || 'دخول'}</span>
+              <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-transform duration-200 group-hover:-translate-x-1" aria-hidden />
+            </span>
+          ) : (
+            <span className="w-full min-h-[44px] px-3 rounded-xl flex items-center justify-center gap-1.5 text-[13px] sm:text-[15px] font-bold bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+              <span>قريباً</span>
+              <Lock className="w-4 h-4 shrink-0" aria-hidden />
+            </span>
+          )}
+        </div>
+      </div>
     </Link>
   );
 });
@@ -944,81 +948,92 @@ export default function Home() {
   return (
     <DashboardLayout>
        <div className="min-h-full flex flex-col justify-start w-full relative z-10 pt-2 sm:pt-4 pb-8">
-         {/* العنوان الرئيسي للوحة المركزية */}
-         <div className="text-center mb-6 sm:mb-8 space-y-2.5 relative z-10 px-4">
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-slate-900 dark:text-white leading-tight">
-               وزارة النفط - شركة توزيع المنتجات النفطية
-            </h2>
-            <h3 className="text-base sm:text-xl md:text-2xl font-black text-cyan-700 dark:text-cyan-300">
-               قسم التنسيق والمتابعة المركزي
-            </h3>
-            <div className="inline-flex items-center gap-2 mt-1 px-5 sm:px-7 py-1.5 sm:py-2 border rounded-full shadow-sm bg-white/90 border-cyan-300 dark:bg-slate-800/90 dark:border-cyan-500/30">
-               <p className="text-xs sm:text-sm font-extrabold text-cyan-700 dark:text-cyan-400">
-                  اللوحة المركزية لإدارة الشعب والوحدات
-               </p>
-            </div>
-            {canEditPortalCards && (
-              <div className="flex flex-wrap items-center justify-center gap-2 mt-2.5">
-                <Link
-                  href="/departments/performance?tab=org_chart"
-                  className="text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 transition flex items-center gap-1.5 shadow-sm"
-                  title="الانتقال إلى مخطط الهيكلية التنظيمية في وحدة الجودة"
-                >
-                  <Network className="w-3.5 h-3.5 text-emerald-500 group-hover:text-white" />
-                  <span>مخطط الهيكلية بوحدة الجودة (تزامن فوري) 🔗</span>
-                </Link>
-              </div>
-            )}
-         </div>
+         {/* الواجهة: لوحة عنوان بهوية نفطية (أخضر بترولي + ذهبي) */}
+         <section className="max-w-7xl mx-auto w-full px-3 sm:px-6 mb-5 sm:mb-7 relative z-10">
+           <div className="relative overflow-hidden rounded-[1.5rem] sm:rounded-[2rem] bg-gradient-to-l from-[#06231a] via-[#0b3a2b] to-[#0f4c39] text-white shadow-xl border border-[#d4a72c]/40">
+             <span aria-hidden className="opdc-hero-grid pointer-events-none absolute inset-0" />
+             <span aria-hidden className="pointer-events-none absolute -top-24 -left-16 w-72 h-72 rounded-full bg-[#d4a72c] opacity-20 blur-3xl" />
+             <span aria-hidden className="pointer-events-none absolute -bottom-28 right-10 w-72 h-72 rounded-full bg-[#2dd4bf] opacity-15 blur-3xl" />
+             <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-l from-transparent via-[#e6c35c] to-transparent" />
 
-         {/* بطاقة مميزة لملف الموظف الشخصي في الصفحة الرئيسية */}
-         <div className="max-w-7xl mx-auto mb-6 sm:mb-8 px-4 sm:px-6 relative z-10 w-full">
-            <Link 
-              href="/employee-profile" 
+             <div className="relative px-4 py-6 sm:px-10 sm:py-9 text-center">
+               <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[12px] sm:text-sm font-bold text-[#f3d98a]">
+                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" aria-hidden />
+                 وزارة النفط • شركة توزيع المنتجات النفطية
+               </p>
+               <h1 className="mt-3 text-[26px] leading-tight sm:text-4xl lg:text-5xl font-black tracking-tight">
+                 قسم التنسيق والمتابعة المركزي
+               </h1>
+               <p className="mt-2.5 text-[15px] sm:text-lg font-bold text-emerald-50/90">
+                 اللوحة المركزية لإدارة الشعب والوحدات
+               </p>
+               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-[13px] sm:text-sm font-bold">
+                   <LayoutDashboard className="w-4 h-4 text-[#f3d98a]" aria-hidden />
+                   {visibleDivisions.length} تشكيلات متاحة لك
+                 </span>
+                 {canEditPortalCards && (
+                   <Link
+                     href="/departments/performance?tab=org_chart"
+                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#d4a72c] hover:bg-[#e6c35c] text-[#1d1503] text-[13px] sm:text-sm font-black transition-colors"
+                     title="الانتقال إلى مخطط الهيكلية التنظيمية في وحدة الجودة"
+                   >
+                     <Network className="w-4 h-4" aria-hidden />
+                     مخطط الهيكلية التنظيمية
+                   </Link>
+                 )}
+               </div>
+             </div>
+           </div>
+         </section>
+
+         {/* ملفي الشخصي */}
+         <div className="max-w-7xl mx-auto mb-5 sm:mb-7 px-3 sm:px-6 relative z-10 w-full">
+            <Link
+              href="/employee-profile"
               prefetch={true}
-              className="group relative flex flex-col sm:flex-row items-center justify-between p-4 sm:p-5 md:p-6 rounded-3xl bg-white/95 dark:bg-slate-900/90 border border-cyan-500/30 hover:border-cyan-400 shadow-sm hover:shadow-md transition-transform duration-200 ease-out hover:-translate-y-0.5 gap-4 sm:gap-6 overflow-hidden"
+              className="group relative flex flex-col sm:flex-row items-center gap-4 sm:gap-6 p-4 sm:p-5 rounded-[1.25rem] sm:rounded-[1.75rem] bg-white border-2 border-slate-200 shadow-sm hover:shadow-lg hover:border-[#d4a72c] transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-0.5 overflow-hidden dark:bg-[#0a1812] dark:border-slate-700/80 dark:hover:border-[#e6c35c]"
             >
-               <div className="flex items-center gap-3.5 sm:gap-5 z-10 w-full sm:w-auto">
+               <span aria-hidden className="absolute inset-y-0 right-0 w-1.5 sm:w-2 bg-gradient-to-b from-[#d4a72c] to-[#0f766e]" />
+               <div className="flex items-center gap-4 w-full sm:flex-1 min-w-0">
                   <div className="relative shrink-0">
-                     <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl border-2 border-cyan-500/50 shadow-sm overflow-hidden flex items-center justify-center bg-slate-50 dark:bg-slate-800 transition-transform duration-200 group-hover:scale-105">
+                     <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl border-2 border-[#d4a72c] overflow-hidden flex items-center justify-center bg-slate-50 dark:bg-[#0f2219]">
                         {displayPhoto ? (
-                           <img src={displayPhoto} alt="Profile" className="w-full h-full object-cover" />
+                           <img src={displayPhoto} alt="" className="w-full h-full object-cover" />
                         ) : (
-                           <UserCheck className="w-7 h-7 sm:w-8 sm:h-8 text-cyan-600 dark:text-cyan-400" />
+                           <UserCheck className="w-9 h-9 text-[#0f766e] dark:text-[#5eead4]" aria-hidden />
                         )}
                      </div>
-                     <div className="absolute -bottom-1 -right-1 p-1 bg-emerald-500 rounded-lg text-white shadow-sm">
-                        <Sparkles className="w-3 h-3" />
-                     </div>
+                     <span className="absolute -bottom-1 -left-1 p-1 bg-emerald-600 rounded-lg text-white shadow">
+                        <Sparkles className="w-3.5 h-3.5" aria-hidden />
+                     </span>
                   </div>
-                  
                   <div className="text-right flex-1 min-w-0">
-                     <div className="flex items-center gap-2">
-                        <span className="text-[11px] sm:text-[12px] font-medium px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25">
-                           الخدمات الشخصية للموظف
-                        </span>
-                        <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                     </div>
-                     <h3 className="text-[16px] md:text-[18px] font-bold text-slate-900 dark:text-white mt-1 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors duration-200 truncate">
-                        ملفي الشخصي {displayName ? `(${displayName})` : ''}
-                     </h3>
-                     <p className="text-[12px] md:text-[13px] font-normal text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
-                        سجل الخدمات، الإجازات، الزمنيات، الحضور، الإيفادات، وتغيير كلمة المرور والصورة
+                     <span className="text-[12px] sm:text-[13px] font-bold text-[#8a6a12] dark:text-[#f3d98a]">الخدمات الشخصية للموظف</span>
+                     <h2 className="text-[18px] sm:text-[22px] font-black text-slate-950 dark:text-white leading-snug mt-0.5">
+                        ملفي الشخصي{displayName ? ` — ${displayName}` : ''}
+                     </h2>
+                     <p className="text-[13px] sm:text-[14px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                        الخدمات، الإجازات، الزمنيات، الحضور، الإيفادات، وكلمة المرور والصورة
                      </p>
                   </div>
                </div>
-
-               <div className="z-10 shrink-0 w-full sm:w-auto">
-                  <div className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-semibold text-[13px] flex items-center justify-center gap-2 shadow-sm group-hover:from-cyan-500 group-hover:to-blue-500 transition-colors duration-200">
-                     <span>دخول لملفي الشخصي</span>
-                     <ArrowLeft className="w-4 h-4 shrink-0 group-hover:translate-x-[-2px] transition-transform duration-200" />
-                  </div>
-               </div>
+               <span className="w-full sm:w-auto shrink-0 min-h-[44px] px-6 rounded-xl flex items-center justify-center gap-2 text-[14px] sm:text-[15px] font-black text-white bg-[#0f766e] group-hover:bg-[#115e59] dark:bg-[#2dd4bf] dark:text-[#04110b] dark:group-hover:bg-[#5eead4] transition-colors">
+                  دخول لملفي الشخصي
+                  <ArrowLeft className="w-5 h-5 shrink-0 transition-transform group-hover:-translate-x-1" aria-hidden />
+               </span>
             </Link>
          </div>
 
-         {/* شبكة البطاقات المتجاوبة بدقة: عمودين للموبايل الرأسي (2×2)، 3 أعمدة للوضع الأفقي، 4 للشاشات الكبيرة */}
-         <div className="grid grid-cols-2 portrait:grid-cols-2 landscape:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 xl:gap-5 px-3 sm:px-6 max-w-7xl mx-auto w-full no-print">
+         {/* عنوان قسم الشعب */}
+         <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 mb-3 sm:mb-4 flex items-center gap-3">
+           <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-[#d4a72c] to-[#0f766e]" aria-hidden />
+           <h2 className="text-[18px] sm:text-[22px] font-black text-slate-950 dark:text-white">الشعب والوحدات</h2>
+           <span className="flex-1 h-px bg-slate-200 dark:bg-slate-700/70" aria-hidden />
+         </div>
+
+         {/* الشبكة: عمودان للموبايل العمودي، 3 للأفقي والتابلت، 4 للحاسوب العريض */}
+         <div className="grid grid-cols-2 landscape:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 px-3 sm:px-6 max-w-7xl mx-auto w-full no-print">
             {visibleDivisions.map((item) => (
                <DashboardCard
                   key={`card-${item.id}`}

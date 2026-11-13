@@ -1,5 +1,6 @@
 "use client";
 
+import { scannerPing, scannerFetchScan, openScannerSetup } from '@/lib/scannerBridge';
 import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -150,16 +151,16 @@ export default function EmployeeForwardedMailTab() {
     const handleDraftScanner = async () => {
         globalShowAlert('جاري فحص اتصال السكنر...', 'info');
         try {
-            const pingCheck = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2000) });
+            const pingCheck = await scannerPing();
             if (!pingCheck.ok) throw new Error('Bridge offline');
         } catch {
-            globalShowAlert('خدمة السكنر غير متصلة حالياً. يمكنك استخدام زر "اختيار ملف" لإرفاق المستند كصورة أو PDF.', 'warning');
+            openScannerSetup();
             return;
         }
 
         try {
             globalShowAlert('تم الاتصال بالسكنر! يرجى وضع المستند وتأكيد السحب...', 'info');
-            const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(120000) });
+            const response = await scannerFetchScan();
             if (!response.ok) throw new Error('فشل السحب من الماسح الضوئي');
             const data = await response.json();
             if (data?.image) {

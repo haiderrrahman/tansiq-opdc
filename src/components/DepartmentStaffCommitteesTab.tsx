@@ -1,5 +1,6 @@
 "use client";
 
+import { scannerPing, scannerFetchScan, openScannerSetup } from '@/lib/scannerBridge';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
 import { 
@@ -189,17 +190,17 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
   // Scanner Integration
   const handleScanDocument = async () => {
     try {
-      const pingCheck = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2000) });
+      const pingCheck = await scannerPing();
       if (!pingCheck.ok) throw new Error('Bridge offline');
     } catch {
-      globalShowAlert('تعذر الاتصال بخدمة السكنر على الحاسوب (127.0.0.1:8000). يرجى التأكد من تشغيل ملف (تشغيل_السكنر_فوري.bat) في جهازك.', 'warning');
+      openScannerSetup();
       return;
     }
 
     try {
       globalShowAlert('تم الاتصال بالسكنر! يرجى وضع الأمر الإداري في السكنر والانتظار...', 'info');
       setScannerLoading(true);
-      const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(120000) });
+      const response = await scannerFetchScan();
       if (!response.ok) {
         const errJson = await response.json().catch(() => null);
         throw new Error(errJson?.error || 'فشل سحب المستند من الماسح الضوئي');

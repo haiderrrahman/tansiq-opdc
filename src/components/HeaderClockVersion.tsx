@@ -22,10 +22,11 @@ function fmtNow(d: Date) {
     return {
       time: d.toLocaleTimeString('ar-IQ-u-nu-latn', { hour: 'numeric', minute: '2-digit', hour12: true }),
       date: d.toLocaleDateString('ar-IQ-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }),
+      short: `${d.getDate()}/${d.getMonth() + 1}`,
     };
   } catch {
     const p = (n: number) => String(n).padStart(2, '0');
-    return { time: `${p(d.getHours())}:${p(d.getMinutes())}`, date: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}` };
+    return { time: `${p(d.getHours())}:${p(d.getMinutes())}`, date: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`, short: `${d.getDate()}/${d.getMonth() + 1}` };
   }
 }
 
@@ -55,22 +56,29 @@ export default function HeaderClockVersion() {
 
   return (
     <>
-      <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100" dir="rtl">
+      {/* الهاتف: سطران صغيران (الوقت، ثم التاريخ المختصر والإصدار). التابلت: سطر واحد. الحاسوب: التاريخ الكامل مع اليوم */}
+      <button
+        type="button"
+        onClick={() => setOpen('history')}
+        title={f ? `${f.date} — ${f.time} — الإصدار ${CURRENT_VERSION} (اضغط لعرض سجل التحديثات)` : `الإصدار ${CURRENT_VERSION}`}
+        aria-label={`${f ? `${f.date} ${f.time}، ` : ''}الإصدار ${CURRENT_VERSION} — عرض سجل التحديثات`}
+        className="flex flex-col sm:flex-row items-center gap-0 sm:gap-2 leading-tight rounded-lg px-1 sm:px-1.5 py-0.5 text-slate-800 dark:text-slate-100 hover:bg-black/5 dark:hover:bg-white/10"
+        dir="rtl"
+      >
         {f && (
-          <time dateTime={now!.toISOString()} className="text-xs sm:text-sm font-bold whitespace-nowrap" title={`${f.date} ${f.time}`}>
-            <span className="hidden lg:inline">{f.date} • </span>{f.time}
+          <time dateTime={now!.toISOString()} className="text-[12px] sm:text-sm font-black whitespace-nowrap tabular-nums">
+            <span className="hidden sm:inline lg:hidden">{f.short} • </span>
+            <span className="hidden lg:inline">{f.date} • </span>
+            {f.time}
           </time>
         )}
-        <button
-          type="button"
-          onClick={() => setOpen('history')}
-          title="سجل التحديثات"
-          aria-label={`الإصدار ${CURRENT_VERSION} — عرض سجل التحديثات`}
-          className="hidden sm:inline-flex px-2 py-0.5 rounded-full text-xs font-black bg-gold-100 text-gold-900 dark:bg-gold-900/40 dark:text-gold-100 hover:ring-2 hover:ring-gold-400"
-        >
-          v{CURRENT_VERSION}
-        </button>
-      </div>
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          {f && <span className="sm:hidden text-[11px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">{f.short} •</span>}
+          <span className="px-1.5 sm:px-2 py-0 sm:py-0.5 rounded-full text-[11px] sm:text-xs font-black bg-gold-100 text-gold-900 dark:bg-gold-900/40 dark:text-gold-100">
+            v{CURRENT_VERSION}
+          </span>
+        </span>
+      </button>
 
       {open && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[10030] bg-black/60 flex items-center justify-center p-4" dir="rtl" role="dialog" aria-modal="true" aria-labelledby="whatsnew-title" onClick={close}>

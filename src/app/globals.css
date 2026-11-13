@@ -681,3 +681,27 @@ td,
 
 /* شريط العد التنازلي للإشعار المنبثق (3 ثوانٍ) */
 @keyframes opdc-toast-countdown { from { width: 100%; } to { width: 0%; } }
+
+/* ── الواجهة الرئيسية: شبكة خطوط خفيفة داخل بطاقات الشعب (طابع مستقبلي هادئ) ── */
+.opdc-card-grid {
+  background-image:
+    linear-gradient(to right, rgba(15, 118, 110, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 118, 110, 0.06) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 55%);
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 55%);
+}
+.dark .opdc-card-grid {
+  background-image:
+    linear-gradient(to right, rgba(94, 234, 212, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(94, 234, 212, 0.06) 1px, transparent 1px);
+}
+.opdc-hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .opdc-div-card, .opdc-div-card * { transition: none !important; }
+}

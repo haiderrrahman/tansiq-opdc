@@ -1,5 +1,6 @@
 "use client";
 
+import { scannerPing, scannerFetchScan, openScannerSetup } from '@/lib/scannerBridge';
 import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { db } from '@/lib/firebase';
@@ -101,7 +102,6 @@ export default function BranchMailSystem({
     const [targetDept, setTargetDept] = useState('');
     const [forwardDirective, setForwardDirective] = useState('');
     const [showIncomingMailForm, setShowIncomingMailForm] = useState(false);
-    const [showScannerInstallDialog, setShowScannerInstallDialog] = useState(false);
     const [incomingMailData, setIncomingMailData] = useState({ 
         incomingNumber: '', 
         incomingDate: '', 
@@ -1147,18 +1147,18 @@ export default function BranchMailSystem({
         globalShowAlert('جاري فحص اتصال السكنر...', 'info');
         try {
             // فحص سريع أولي (2 ثانية) للتأكد من أن خادم السكنر يعمل على المنفذ 8000
-            const pingCheck = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2000) });
+            const pingCheck = await scannerPing();
             if (!pingCheck.ok) throw new Error('Bridge offline');
         } catch {
             // إذا كان الخادم غير مشغل، نفتح نافذة التحميل والتشغيل السريع فوراً
-            setShowScannerInstallDialog(true);
+            openScannerSetup();
             return;
         }
 
         try {
             globalShowAlert('تم الاتصال بخدمة السكنر بنجاح! يرجى وضع المستند وتأكيد السحب من نافذة ويندوز...', 'info');
             // طلب السحب مع مهلة كافية (120 ثانية) لإتاحة الوقت للماسح الضوئي الفيزيائي
-            const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(120000) });
+            const response = await scannerFetchScan();
             if (!response.ok) {
                 const errJson = await response.json().catch(() => null);
                 throw new Error(errJson?.error || 'فشل سحب المستند من الماسح الضوئي');
@@ -2120,17 +2120,17 @@ export default function BranchMailSystem({
                                                                     onClick={async () => {
                                                                         globalShowAlert('جاري فحص اتصال السكنر بالحاسوب...', 'info');
                                                                         try {
-                                                                            const pingCheck = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2000) });
+                                                                            const pingCheck = await scannerPing();
                                                                             if (!pingCheck.ok) throw new Error('Bridge offline');
                                                                         } catch {
-                                                                            setShowScannerInstallDialog(true);
+                                                                            openScannerSetup();
                                                                             return;
                                                                         }
 
                                                                         try {
                                                                             globalShowAlert('تم الاتصال بالسكنر! يرجى وضع كتاب الرد وتأكيد السحب من نافذة ويندوز...', 'info');
                                                                             setCompletionUploading(true);
-                                                                            const response = await fetch('http://127.0.0.1:8000/scan', { signal: AbortSignal.timeout(120000) });
+                                                                            const response = await scannerFetchScan();
                                                                             if (!response.ok) {
                                                                                 const errJson = await response.json().catch(() => null);
                                                                                 throw new Error(errJson?.error || 'فشل سحب المستند من الماسح الضوئي');
@@ -2773,133 +2773,6 @@ export default function BranchMailSystem({
                 )}
             </AnimatePresence>
 
-            {/* ── Scanner Install Dialog ── */}
-            {showScannerInstallDialog && (
-                <div className="fixed inset-0 z-[500] flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
-                    <div className="bg-slate-900/95 backdrop-blur-2xl rounded-[2rem] shadow-[0_20px_60px_rgb(0,0,0,0.6)] w-full max-w-lg overflow-hidden border border-slate-700/60 flex flex-col">
-                        {/* Header */}
-                        <div className="px-6 py-5 bg-gradient-to-r from-indigo-900/60 via-slate-800/60 to-slate-900/60 border-b border-slate-700/50 flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center flex-shrink-0 shadow-lg shadow-indigo-500/10">
-                                <Printer className="w-6 h-6 text-indigo-400 animate-pulse"/>
-                            </div>
-                            <div className="flex-1">
-                                <h3 className="text-lg font-black text-white">ربط السكنر مع حاسوب ويندوز</h3>
-                                <p className="text-xs text-indigo-300 font-bold mt-0.5">OPDC Windows Scanner Bridge (WIA & TWAIN)</p>
-                            </div>
-                            <button
-                                onClick={() => setShowScannerInstallDialog(false)}
-                                className="p-2 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
-                            >
-                                <X className="w-5 h-5"/>
-                            </button>
-                        </div>
-
-                        {/* Body */}
-                        <div className="px-6 py-5 space-y-4 text-xs sm:text-sm">
-                            <p className="text-slate-300 leading-6">
-                                لتمكين المتصفح من سحب الكتب مباشرة من جهاز السكنر أو الطابعة المعرفة على حاسوبك (Windows 10/11)، يجب تشغيل أداة الربط المحلية الآمنة.
-                            </p>
-
-                            <div className="bg-slate-800/70 rounded-2xl p-4 border border-slate-700/60 space-y-2.5">
-                                <p className="text-xs font-black text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
-                                    <span>خطوات التشغيل السريع (دقيقة واحدة):</span>
-                                </p>
-                                <div className="flex items-start gap-2.5 text-slate-300">
-                                    <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">1</span>
-                                    <span>حمّل حزمة السكنر عبر الزر أدناه وفك ضغط المجلد.</span>
-                                </div>
-                                <div className="flex items-start gap-2.5 text-slate-300">
-                                    <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">2</span>
-                                    <span>انقر نقراً مزدوجاً على <strong className="text-amber-300">تشغيل_السكنر_فوري.bat</strong> أو <strong className="text-amber-300">تثبيت_تشغيل_تلقائي.bat</strong> (لا يتطلب تثبيت بايثون).</span>
-                                </div>
-                                <div className="flex items-start gap-2.5 text-slate-300">
-                                    <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">3</span>
-                                    <span>ستفتح نافذة ويندوز الرسمية للماسح الضوئي وتتعرف على طابعتك/السكنر فوراً.</span>
-                                </div>
-                                <div className="flex items-start gap-2.5 text-slate-300">
-                                    <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">4</span>
-                                    <span>اضغط <strong className="text-emerald-400">&quot;تجربة الاتصال والسحب الآن&quot;</strong> لإتمام السحب بنجاح.</span>
-                                </div>
-                            </div>
-
-                            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs leading-5">
-                                <strong className="text-amber-400 block mb-0.5 font-black">🛡️ ملاحظة أمان ويندوز (Windows Defender):</strong>
-                                الحزمة آمنة ومحدثة بدون أي مشفرات. إذا ظهرت لك شاشة &quot;Windows protected your PC&quot;، اضغط على <u className="font-bold">More info</u> ثم <u className="font-bold">Run anyway</u> لتشغيل السكنر فوراً.
-                            </div>
-
-                            <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-slate-300 text-xs leading-5">
-                                <span className="font-black text-indigo-400 block mb-1">الأجهزة المدعومة:</span>
-                                يدعم جميع أجهزة السكنر والطابعات (Canon, HP, Epson, Brother, Ricoh, Fujitsu) المتصلة عبر USB أو شبكة الشركة.
-                            </div>
-                        </div>
-
-                        {/* Footer Actions */}
-                        <div className="px-6 pb-6 flex flex-col gap-2.5">
-                            <a
-                                href="/OPDC_Scanner_Bridge.zip"
-                                download="OPDC_Scanner_Bridge.zip"
-                                onClick={() => {
-                                    globalShowAlert('جاري تحميل حزمة السكنر (ZIP)... فك ضغطها وشغّل ملف تثبيت_برنامج_سكنر_الأرشفة.bat', 'success');
-                                }}
-                                className="w-full py-3 px-4 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-black rounded-xl shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2 text-sm"
-                            >
-                                <Download className="w-5 h-5"/> تحميل برنامج ربط السكنر الشامل لويندوز (ZIP)
-                            </a>
-
-                            <div className="flex gap-2">
-                                <a
-                                    href="/OPDCScannerBridge_Setup.bat"
-                                    download="تثبيت_سكنر_ويندوز_تلقائي.bat"
-                                    onClick={() => {
-                                        globalShowAlert('جاري تحميل مثبت السكنر التلقائي... شغله كمسؤول لتنصيبه كخدمة دائمة!', 'success');
-                                    }}
-                                    className="flex-1 py-2.5 px-3 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-bold rounded-xl border border-emerald-500/30 text-xs flex items-center justify-center gap-1.5 transition-colors"
-                                >
-                                    <Download className="w-3.5 h-3.5 text-emerald-400"/> برنامج التثبيت الدائم (.BAT)
-                                </a>
-                                <a
-                                    href="/Start_Scanner_Now.bat"
-                                    download="تشغيل_السكنر_فوري.bat"
-                                    onClick={() => {
-                                        globalShowAlert('جاري تحميل ملف التشغيل الفوري المباشر... انقر عليه لفتح نافذة السكنر فوراً!', 'success');
-                                    }}
-                                    className="flex-1 py-2.5 px-3 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-200 font-bold rounded-xl border border-indigo-500/30 text-xs flex items-center justify-center gap-1.5 transition-colors"
-                                >
-                                    <FileText className="w-3.5 h-3.5 text-indigo-400"/> تشغيل فوري بدون تثبيت
-                                </a>
-                            </div>
-
-                            <button
-                                onClick={async () => {
-                                    try {
-                                        const res = await fetch('http://127.0.0.1:8000/ping', { signal: AbortSignal.timeout(2500) });
-                                        if (res.ok) {
-                                            globalShowAlert('تم الاتصال بخدمة سكنر ويندوز بنجاح! جاري بدء السحب...', 'success');
-                                            setShowScannerInstallDialog(false);
-                                            await new Promise(r => setTimeout(r, 400));
-                                            handleScanner();
-                                        } else {
-                                            throw new Error('Not ready');
-                                        }
-                                    } catch {
-                                        globalShowAlert('تعذر الاتصال بالخدمة على المنفذ 8000. تأكد من تشغيل ملف (تشغيل_السكنر_فوري.bat) أولاً.', 'error');
-                                    }
-                                }}
-                                className="w-full py-3 bg-emerald-700 hover:bg-emerald-600 text-white font-black rounded-xl transition-all flex items-center justify-center gap-2 text-sm shadow-md shadow-emerald-700/20"
-                            >
-                                <CheckCircle className="w-5 h-5"/> تجربة الاتصال والسحب الآن
-                            </button>
-
-                            <button
-                                onClick={() => setShowScannerInstallDialog(false)}
-                                className="w-full py-2 text-slate-400 hover:text-slate-200 font-bold text-xs transition-colors"
-                            >
-                                إغلاق وإرفاق الملف يدوياً بدلاً من ذلك
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
 
             {/* مودال المحرر والمخاطبات الرسمية المعتمدة بنموذج Word كود IMS/04/F2 */}
             <OfficialDocumentModal
