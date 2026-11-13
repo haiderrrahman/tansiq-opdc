@@ -8,6 +8,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { CURRENT_VERSION } from '@/lib/releaseNotes';
 
 const CURRENT = process.env.NEXT_PUBLIC_BUILD_ID || '';
 const CHECK_EVERY_MS = 3 * 60 * 1000;
@@ -68,7 +69,7 @@ export default function UpdateNotifier() {
       <RefreshCw className="w-6 h-6 text-gold-300 shrink-0" aria-hidden />
       <div className="flex-1 min-w-0">
         <div className="text-base font-black">يتوفر تحديث جديد للنظام</div>
-        <div className="text-sm text-petrol-100">احفظ عملك ثم اضغط تحديث لعرض النسخة الجديدة.</div>
+        <div className="text-sm text-petrol-100">احفظ عملك ثم اضغط تحديث. ستظهر لك قائمة «ما الجديد» بعد التحديث. (نسختك الحالية v{CURRENT_VERSION})</div>
       </div>
       <button
         type="button"

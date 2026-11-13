@@ -38,6 +38,7 @@ import dynamic from 'next/dynamic';
 import { isStandaloneMode } from '@/components/PwaInstaller';
 import MorningStatusModal from '@/components/MorningStatusModal';
 import DisplaySettings from '@/components/DisplaySettings';
+import HeaderClockVersion from '@/components/HeaderClockVersion';
 
 const SuggestionsBox = dynamic(() => import('@/components/SuggestionsBox'), { ssr: false });
 const DeveloperSupportChat = dynamic(
@@ -2225,6 +2226,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               <span className={`hidden md:block text-[10px] lg:text-[11px] font-black tracking-wide text-slate-900 dark:text-white truncate`}>
                  وزارة النفط - شركة توزيع المنتجات النفطية
               </span>
+              <HeaderClockVersion />
            </div>
            
            {/* الهاتف: قائمة «المزيد» تجمع الأزرار الثانوية حتى لا يزدحم الشريط العلوي */}
