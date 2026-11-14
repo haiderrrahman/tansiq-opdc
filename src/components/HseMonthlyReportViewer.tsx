@@ -22,6 +22,7 @@ import {
 } from '@/lib/hseReportParser';
 import { getDefaultReportMonth } from '@/lib/branchReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import { rtlSheetJsWorkbook } from '@/lib/exportRtl';
 
 interface HseMonthlyReportViewerProps {
   onBack: () => void;
@@ -396,6 +397,8 @@ export default function HseMonthlyReportViewer({
       ]),
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pipeSheetRows), 'جدول 8 الأنابيب');
+
+    rtlSheetJsWorkbook(wb);
 
     const outBuf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
     const blob = new Blob([outBuf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });

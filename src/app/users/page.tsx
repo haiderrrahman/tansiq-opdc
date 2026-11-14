@@ -117,6 +117,7 @@ import { ActionSet, levelFromActions, normalizeActions, getUserActions, PERM_ACT
 import PermissionsMatrix from '@/components/PermissionsMatrix';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
+import { rtlSheetJsWorkbook } from '@/lib/exportRtl';
 
 const USERS_ACCOUNTS_CACHE_KEY = 'opdc_users_accounts_cache_v1';
 
@@ -2261,6 +2262,7 @@ function UsersContent() {
     const worksheet = XLSX.utils.json_to_sheet(rows);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'سجل العمليات');
+    rtlSheetJsWorkbook(workbook);
     const wbout = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
     const filename = `سجل_عمليات_${(viewingLogsUser.name || 'المستخدم').replace(/\\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`;
     saveAs(new Blob([wbout], { type: 'application/octet-stream' }), filename);

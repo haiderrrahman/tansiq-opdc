@@ -4,6 +4,7 @@ import { saveAs } from 'file-saver';
 import { BranchReportConfig, normalizeMonthKey } from './branchReports';
 import { auth } from '@/lib/firebase';
 import { logActivity } from '@/lib/activityLog';
+import { rtlExcelJsWorkbook } from '@/lib/exportRtl';
 
 export type XlsxField = { name: string; label: string; type?: string; total?: boolean; aliases?: string[] };
 
@@ -312,6 +313,8 @@ export async function exportReportXlsx(options: {
   applyStylesToSheet(worksheet, fields, options.title, options.meta || '');
   addDataRowsToSheet(worksheet, fields, sourceRows, totalsMap.size > 0 ? totalsMap : undefined);
 
+  rtlExcelJsWorkbook(workbook);
+
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   saveAs(blob, `${sanitizeXlsxFileName(options.fileName)}.xlsx`);
@@ -372,6 +375,8 @@ export async function exportAllEmptyReportsXlsx(divisionTitle: string, reports: 
     dummyTotals.set('dummy', '');
       
     addDataRowsToSheet(worksheet, report.fields, rows, dummyTotals);
+    
+    rtlExcelJsWorkbook(workbook);
     
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -1224,6 +1229,7 @@ export async function exportOfficialMinisterXlsx(options: {
   sheet.getColumn(7).width = 40;  // توضيح عدم الإنجاز
 
   // تصدير وتنزيل الملف
+  rtlExcelJsWorkbook(workbook);
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const finalFileName = options.fileName || `${options.title || 'موقف_البريد_الرسمي'}_${options.month || '2026'}.xlsx`;

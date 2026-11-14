@@ -2,6 +2,7 @@ import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, Align
 import { saveAs } from 'file-saver';
 import JSZip from 'jszip';
 import { DIVISION_HEADS, normalizeDepartmentName, getOfficialDivisionHead } from './departments';
+import { rtlDocxBlob } from '@/lib/exportRtl';
 
 export type OfficialDocType = 
   | 'dept_memo'        // مذكرة صادرة من القسم للهيئات والأقسام (بتوقيع مدير القسم)
@@ -710,7 +711,7 @@ export async function exportOfficialDocx(data: OfficialDocumentData, customFileN
     ]
   });
 
-  const blob = await Packer.toBlob(doc);
+  const blob = await rtlDocxBlob(await Packer.toBlob(doc));
   saveAs(blob, `${cleanName}.docx`);
 }
 

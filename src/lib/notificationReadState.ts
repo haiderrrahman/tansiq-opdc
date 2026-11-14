@@ -38,15 +38,44 @@ export function expandNotifAliases(id: string): string[] {
   );
 }
 
+/** المعرف الأساسي للإشعار (بدون البادئة) — يُخزَّن هو فقط بدل 7 أسماء لكل إشعار */
+export function baseNotifId(id: string): string {
+  return expandNotifAliases(id)[1] || id;
+}
+
+/* حدّ التخزين المحلي أكبر بكثير من حدّ قاعدة البيانات، حتى لا تُطرد قراءة جديدة عند المزامنة */
+const MAX_LOCAL = 8000;
+
+/* ما قُرئ في هذه الجلسة يبقى في الذاكرة حتى لو امتلأت ذاكرة المتصفح أو تأخرت المزامنة */
+const memRead = new Set<string>();
+const memShown = new Set<string>();
+
+function readKey(key: string): string[] {
+  try { return safeParseArray(localStorage.getItem(key)); } catch { return []; }
+}
+
+/** حفظ آمن: إذا امتلأت ذاكرة المتصفح نحذف الأقدم ونعيد المحاولة بدل أن يفشل الحفظ بصمت */
+function writeKey(key: string, list: string[]): void {
+  const uniq = Array.from(new Set(list.filter(Boolean)));
+  for (const cap of [MAX_LOCAL, 3000, 1000, 300]) {
+    try { localStorage.setItem(key, JSON.stringify(uniq.slice(-cap))); return; } catch { /* نجرّب أصغر */ }
+  }
+}
+
 export function getReadNotifIds(): string[] {
   if (typeof window === 'undefined') return [];
-  return safeParseArray(localStorage.getItem(READ_NOTIFS_KEY));
+  return Array.from(new Set([...readKey(READ_NOTIFS_KEY), ...Array.from(memRead)]));
+}
+
+/** يبني دالة فحص سريعة من قائمة المقروء (تطابق الاسم الأساسي وكل البادئات) */
+export function makeReadChecker(readIds: string[]): (id: string) => boolean {
+  const set = new Set(readIds);
+  return (id: string) => !!id && expandNotifAliases(id).some((alias) => set.has(alias));
 }
 
 export function isNotifRead(id: string): boolean {
   if (!id || typeof window === 'undefined') return false;
-  const readSet = new Set(getReadNotifIds());
-  return expandNotifAliases(id).some((alias) => readSet.has(alias));
+  return makeReadChecker(getReadNotifIds())(id);
 }
 
 /* "ظهر مرة واحدة" صار دائماً (localStorage + قاعدة البيانات) بدل sessionStorage
@@ -56,10 +85,9 @@ const THEATRICAL_SHOWN_KEY = 'opdc_theatrical_shown_v2';
 export function getTheatricalSeenIds(): string[] {
   if (typeof window === 'undefined') return [];
   try {
-    return Array.from(new Set([
-      ...safeParseArray(localStorage.getItem(THEATRICAL_SHOWN_KEY)),
-      ...safeParseArray(sessionStorage.getItem(THEATRICAL_SEEN_KEY)),
-    ]));
+    let session: string[] = [];
+    try { session = safeParseArray(sessionStorage.getItem(THEATRICAL_SEEN_KEY)); } catch { /* */ }
+    return Array.from(new Set([...readKey(THEATRICAL_SHOWN_KEY), ...session, ...Array.from(memShown)]));
   } catch { return []; }
 }
 
@@ -93,19 +121,13 @@ export function hasTheatricalShownOnce(id: string): boolean {
  */
 export function markTheatricalShownOnce(ids: string | string[]): void {
   if (typeof window === 'undefined') return;
-  const idList = Array.isArray(ids) ? ids : [ids];
-  const expanded = idList.flatMap((i) => expandNotifAliases(i));
-  if (expanded.length === 0) return;
-
-  try {
-    const current = safeParseArray(localStorage.getItem(THEATRICAL_SHOWN_KEY));
-    const merged = Array.from(new Set([...current, ...expanded])).slice(-3000);
-    localStorage.setItem(THEATRICAL_SHOWN_KEY, JSON.stringify(merged));
-    window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT));
-    pushToCloud('shown', idList);
-  } catch (e) {
-    console.warn('Failed to persist theatrical seen state in session:', e);
-  }
+  const idList = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+  if (idList.length === 0) return;
+  const bases = idList.map(baseNotifId);
+  bases.forEach((b) => memShown.add(b));
+  writeKey(THEATRICAL_SHOWN_KEY, [...readKey(THEATRICAL_SHOWN_KEY), ...bases]);
+  try { window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT)); } catch { /* */ }
+  pushToCloud('shown', idList);
 }
 
 /**
@@ -113,26 +135,18 @@ export function markTheatricalShownOnce(ids: string | string[]): void {
  */
 export function markNotifAsRead(ids: string | string[]): string[] {
   if (typeof window === 'undefined') return [];
-  const idList = Array.isArray(ids) ? ids : [ids];
-  const expanded = idList.flatMap((i) => expandNotifAliases(i));
-  if (expanded.length === 0) return getReadNotifIds();
-
-  try {
-    const currentRead = getReadNotifIds();
-    const mergedRead = Array.from(new Set([...currentRead, ...expanded]));
-    localStorage.setItem(READ_NOTIFS_KEY, JSON.stringify(mergedRead));
-
-    const currentSeen = safeParseArray(localStorage.getItem(THEATRICAL_SHOWN_KEY));
-    const mergedSeen = Array.from(new Set([...currentSeen, ...expanded])).slice(-3000);
-    localStorage.setItem(THEATRICAL_SHOWN_KEY, JSON.stringify(mergedSeen));
-
-    window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT, { detail: { readIds: mergedRead } }));
-    pushToCloud('ids', idList);
-    return mergedRead;
-  } catch (e) {
-    console.warn('Failed to persist read notifications:', e);
-    return getReadNotifIds();
-  }
+  const idList = (Array.isArray(ids) ? ids : [ids]).filter(Boolean).map(String);
+  if (idList.length === 0) return getReadNotifIds();
+  // نخزّن المعرف كما هو + الأساسي؛ الفحص يطابق كل البادئات
+  const toStore = idList.flatMap((i) => [i, baseNotifId(i)]);
+  toStore.forEach((i) => { memRead.add(i); memShown.add(i); });
+  writeKey(READ_NOTIFS_KEY, [...readKey(READ_NOTIFS_KEY), ...toStore]);
+  writeKey(THEATRICAL_SHOWN_KEY, [...readKey(THEATRICAL_SHOWN_KEY), ...toStore]);
+  const merged = getReadNotifIds();
+  try { window.dispatchEvent(new CustomEvent(NOTIF_STATE_EVENT, { detail: { readIds: merged } })); } catch { /* */ }
+  // قاعدة البيانات تقبل 400 عنصراً في كل دفعة
+  for (let i = 0; i < idList.length; i += 400) pushToCloud('ids', idList.slice(i, i + 400));
+  return merged;
 }
 
 /**
@@ -219,11 +233,12 @@ export function startReadStateCloudSync(uid: string): () => void {
   // إذا تعذّر الوصول لقاعدة البيانات خلال 6 ثوانٍ نعتمد الحالة المحلية حتى لا تتوقف الإشعارات
   const fallback = window.setTimeout(setReadStateReady, 6000);
 
+  // دمج غير مُتلِف: ما في القاعدة يُضاف قبل المحلي (المحلي أحدث)، ولا يُطرد شيء قرأه المستخدم للتو
   const mergeLocal = (key: string, cloudIds: string[]) => {
-    const local = safeParseArray(localStorage.getItem(key));
+    const local = readKey(key);
     const localSet = new Set(local);
-    const toAdd = cloudIds.flatMap((i) => expandNotifAliases(i)).filter((i) => !localSet.has(i));
-    if (toAdd.length) localStorage.setItem(key, JSON.stringify([...local, ...toAdd].slice(-4000)));
+    const toAdd = Array.from(new Set(cloudIds.map(baseNotifId))).filter((i) => !localSet.has(i));
+    if (toAdd.length) writeKey(key, [...toAdd, ...local]);
     return { local, added: toAdd.length };
   };
 

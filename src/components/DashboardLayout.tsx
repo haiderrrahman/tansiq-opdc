@@ -27,6 +27,7 @@ import {
   NOTIF_STATE_EVENT,
   getTheatricalBellLog,
   THEATRICAL_BELL_EVENT,
+  makeReadChecker,
 } from '@/lib/notificationReadState';
 import { soundEffects } from '@/lib/soundEffects';
 import seedCommitteesRaw from '@/data/committees_2026_seed.json';
@@ -584,7 +585,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     }
 
     const prevIds = new Set(previousNotifsRef.current.map(n => n.id));
-    const newNotifs = notifications.filter(n => !prevIds.has(n.id) && !readNotifs.includes(n.id));
+    const newNotifs = notifications.filter(n => !prevIds.has(n.id) && !makeReadChecker(readNotifs)(n.id));
     
     void newNotifs; // الإشعار المنبثق يُدار من مكان واحد فقط (أدناه) حتى لا يظهر مرتين
 
@@ -1459,7 +1460,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
      return perms[module] === 'view' || isWriteLevel(perms[module]) || perms[module] === true;
   };
 
-  const unreadNotifs = displayNotifs.filter(n => !readNotifs.includes(n.id));
+  const isReadId = makeReadChecker(readNotifs);
+  const unreadNotifs = displayNotifs.filter(n => !isReadId(n.id));
 
   return (
     <div className={`flex h-screen h-[100dvh] font-sans overflow-hidden relative antialiased transition-colors duration-150 print:h-auto print:overflow-visible print:bg-white bg-slate-50 text-slate-800 dark:bg-[#07110c] dark:text-slate-100`} dir="rtl">
@@ -2537,7 +2539,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         </div>
                      ) : (
                          displayNotifs.map((n, idx) => {
-                             const isRead = readNotifs.includes(n.id);
+                             const isRead = isReadId(n.id);
                              return (
                              <div key={n.id || idx} onClick={() => { 
                                  setShowNotifications(false); 

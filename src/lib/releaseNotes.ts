@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.4.1',
+    date: '2026-11-14',
+    title: 'إصلاح «تم قراءتها» وتصدير من اليمين لليسار',
+    items: [
+      { type: 'fix', text: 'زر «تم قراءتها» و«قراءة الكل» يعملان فوراً ويثبتان، حتى مع كثرة الإشعارات المقروءة سابقاً' },
+      { type: 'improve', text: 'كل ملفات Word وExcel المصدَّرة تفتح من اليمين لليسار، والجداول يبدأ عمودها الأول من اليمين' },
+    ],
+  },
+  {
     version: '3.4.0',
     date: '2026-11-13',
     title: 'خط موحّد وقراءة أريح',

@@ -18,6 +18,7 @@ import {
   VerticalAlign,
 } from 'docx';
 import { OPDC_LOGO_BASE64, OPDC_LOGO_DATA_URL } from './opdcLogoBase64';
+import { rtlExcelJsWorkbook, rtlDocxBlob } from '@/lib/exportRtl';
 
 export interface CommitteeSubCase {
   id: string;
@@ -711,6 +712,8 @@ export async function exportComprehensiveCommitteesXlsx(committees: CommitteeIte
   const mainTitle = `جدول متابعة أعمال وقضايا اللجان التحقيقية والإدارية المعتمد لعام 2026 ${titleSuffix ? `(${titleSuffix})` : ''}`;
   populateCommitteeWorksheetGroupedByEntity(worksheet, mainTitle, 'مرتب ومعزول في جداول مستقلة لكل جهة وهيأة وفرع', committees);
 
+  rtlExcelJsWorkbook(workbook);
+
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const cleanSuffix = titleSuffix ? `_${titleSuffix.replace(/\s+/g, '_')}` : '';
@@ -981,6 +984,8 @@ export async function exportMultiSheetCommitteesXlsx(committees: CommitteeItem[]
     populateCommitteeWorksheet(ws, customSheet, 'لجنة تحقيقية دائمية مخصصة', customItems);
   });
 
+  rtlExcelJsWorkbook(workbook);
+
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const filename = cleanEntity
@@ -997,6 +1002,8 @@ export async function exportCurrentTabCommitteesXlsx(committees: CommitteeItem[]
   const safeSheetName = tabTitle.replace(/[\\\/\?\*\[\]\:]/g, '').slice(0, 31);
   const ws = workbook.addWorksheet(safeSheetName);
   populateCommitteeWorksheetGroupedByEntity(ws, tabTitle, 'موقف اللجان والقضايا مرتب ومعزول في جداول مستقلة حسب الجهات', committees);
+
+  rtlExcelJsWorkbook(workbook);
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -1075,6 +1082,8 @@ export async function exportSampleCommitteesXlsx(
       sampleItems
     );
   }
+
+  rtlExcelJsWorkbook(workbook);
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -1258,6 +1267,8 @@ export async function exportFinancialAuditXlsx(committees: CommitteeItem[]) {
   distRow.getCell(1).alignment = { wrapText: true };
   worksheet.mergeCells(`A${lastDataRow + 8}:H${lastDataRow + 8}`);
   distRow.height = 110;
+
+  rtlExcelJsWorkbook(workbook);
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -1720,7 +1731,7 @@ export async function exportOfficialAuditDocx(committees: CommitteeItem[]) {
       ],
     });
 
-    const outBlob = await Packer.toBlob(doc);
+    const outBlob = await rtlDocxBlob(await Packer.toBlob(doc));
     const filename = `كتاب_موقف_اللجان_التحقيقية_الرسمي_${new Date().toISOString().slice(0, 10)}.docx`;
     saveAs(outBlob, filename);
   } catch (err: any) {

@@ -21,6 +21,7 @@ import { listenUnifiedActivityLogs, getActivityLogTimeMs, formatLogStamp } from 
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { AnimatePresence } from 'motion/react';
+import { rtlSheetJsWorkbook } from '@/lib/exportRtl';
 
 interface ActivityLogItem {
   id: string;
@@ -479,6 +480,8 @@ export default function DepartmentActivityLogsTab({
     const fileName = isCentralDirector 
       ? `سجل_العمليات_المركزي_لموظفي_القسم_${new Date().toISOString().split('T')[0]}.xlsx`
       : `سجل_حركات_${departmentName.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`;
+
+    rtlSheetJsWorkbook(workbook);
 
     const wbout = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
     saveAs(new Blob([wbout], { type: 'application/octet-stream' }), fileName);
