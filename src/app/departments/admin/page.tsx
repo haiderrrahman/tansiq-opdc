@@ -671,7 +671,7 @@ function AdminContent() {
     <DashboardLayout>
       <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
         
-        <div className="flex items-center gap-4 mb-8 relative z-10 no-print print:hidden">
+        <div className="flex items-center gap-4 mb-8 relative z-10 no-print opdc-div-hero print:hidden">
            <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl"><Cpu className="w-7 h-7 text-slate-600 dark:text-slate-300 drop-shadow-[0_0_10px_rgba(203,213,225,0.5)]" /></div>
            <div><h2 className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white tracking-tight drop-shadow-md">شعبة الإدارة والحاسبة</h2><p className="text-sm font-bold text-slate-400 mt-1">إدارة الموارد، القرطاسية، التعاميم، والبريد الرسمي</p></div>
         </div>

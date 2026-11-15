@@ -29,7 +29,7 @@ function EmployeeProfileContent() {
     return (
         <DashboardLayout>
             <div className="max-w-[1600px] mx-auto space-y-6 pb-20 animate-in fade-in duration-200 mt-6">
-                <div className="flex items-center gap-4 mb-8 relative z-10 no-print">
+                <div className="flex items-center gap-4 mb-8 relative z-10 no-print opdc-div-hero">
                     <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-orange-500/20 border-orange-500/50">
                         <Briefcase className="w-7 h-7 text-orange-500" />
                     </div>

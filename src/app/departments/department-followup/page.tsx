@@ -97,7 +97,7 @@ function DepartmentFollowupContent() {
         {/* الترويسة القيادية لمكتب مدير القسم */}
         {activeTab === 'home' && (
           <>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print mt-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print opdc-div-hero mt-6">
               <div className="flex items-center gap-4">
                 <div className="h-16 w-16 rounded-2xl flex items-center justify-center border shadow-lg bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border-blue-500/40">
                   <LayoutDashboard className="w-8 h-8 text-blue-500 dark:text-blue-400" />

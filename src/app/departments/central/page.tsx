@@ -256,7 +256,7 @@ function CentralContent() {
           </div>
         )}
 
-        {activeTab === 'home' && !isExternal && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
+        {activeTab === 'home' && !isExternal && <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print opdc-div-hero">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-cyan-500/20 border-cyan-500/50"><MapPin className="w-7 h-7 text-cyan-400" /></div>
             <div>

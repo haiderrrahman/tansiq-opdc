@@ -2090,7 +2090,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         </aside>
       )}
 
-      <div className="flex-1 flex flex-col h-screen h-[100dvh] overflow-hidden w-full relative z-10 lg:z-30 print:h-auto print:overflow-visible">
+      <div className="flex-1 min-w-0 flex flex-col h-screen h-[100dvh] overflow-hidden w-full relative z-10 lg:z-30 print:h-auto print:overflow-visible">
         <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)] pl-[max(0.5rem,env(safe-area-inset-left,0px))] pr-[max(0.5rem,env(safe-area-inset-right,0px))] min-h-[calc(3.25rem+env(safe-area-inset-top,0px))] sm:min-h-[4rem] flex-shrink-0 flex items-center justify-between sm:px-4 lg:px-6 shadow-sm w-full print:hidden transition-colors duration-150 bg-white/95 border-b border-slate-200/90 dark:bg-[#07110c]/95 dark:border-slate-800/90">
            {/* الجهة اليمنى: أزرار التحكم والملف الشخصي والوظائف السريعة */}
            <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
@@ -2295,7 +2295,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </div>
         </header>
 
-        <main ref={mainRef} className={`flex-1 overflow-y-auto min-h-0 pt-4 sm:pt-7 md:pt-9 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
+        <main ref={mainRef} className={`flex-1 overflow-y-auto overflow-x-auto min-w-0 min-h-0 pt-4 sm:pt-7 md:pt-9 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
            {children}
           <div className="mt-10 pb-2 text-center text-[11px] sm:text-xs font-black tracking-[0.2em] uppercase select-none print:hidden text-slate-500/80 dark:text-slate-400/60">
             Designed by Haider Rahman

@@ -373,7 +373,7 @@ function LogisticsContent() {
         
         {/* الترويسة الرئيسية */}
         {activeTab === 'home' && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10 no-print">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10 no-print opdc-div-hero">
            <div className="flex items-center gap-4">
               <div className={`h-14 w-14 rounded-2xl flex items-center justify-center shadow-xl border ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a1c13]/80 border-slate-600/60' : 'bg-white border-slate-200'}`}>
                   <Layers className={`w-7 h-7 ${theme === 'dark' ? 'text-cyan-400' : 'text-cyan-600'}`} />

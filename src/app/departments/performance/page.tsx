@@ -593,7 +593,7 @@ function PerformanceContent() {
       <div className="max-w-[1600px] mx-auto space-y-6 pb-20">
         {/* الترويسة */}
         {activeTab === 'home' && (
-          <div className="flex items-center gap-4 mb-6 relative z-10 no-print">
+          <div className="flex items-center gap-4 mb-6 relative z-10 no-print opdc-div-hero">
              <div className={`h-14 w-14 rounded-2xl flex items-center justify-center shadow-xl border ${theme === 'dark' ? 'bg-white/80 dark:bg-[#0a1c13]/80 border-slate-600/60' : 'bg-white border-slate-200'}`}>
                  <TrendingUp className={`w-7 h-7 ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-600'}`} />
              </div>

@@ -1988,6 +1988,15 @@ function UsersContent() {
   // Helper to match a log to a user (both actions performed by the user and operations on/for the user)
   // دالة تطبيع الحروف العربية لمنع أي تباين في الهمزات والتاء المربوطة والألف
   const normalizeArabicText = (s: any): string => {
+    const key = String(s ?? '');
+    const hit = NORM_AR_CACHE.get(key);
+    if (hit !== undefined) return hit;
+    const out = normalizeArabicTextRaw(key);
+    if (NORM_AR_CACHE.size > 20000) NORM_AR_CACHE.clear();
+    NORM_AR_CACHE.set(key, out);
+    return out;
+  };
+  const normalizeArabicTextRaw = (s: any): string => {
     return String(s || '')
       .trim()
       .toLowerCase()
@@ -1999,6 +2008,15 @@ function UsersContent() {
   };
 
   const normalizeIdText = (s: any): string => {
+    const key = String(s ?? '');
+    const hit = NORM_ID_CACHE.get(key);
+    if (hit !== undefined) return hit;
+    const out = normalizeIdTextRaw(key);
+    if (NORM_ID_CACHE.size > 20000) NORM_ID_CACHE.clear();
+    NORM_ID_CACHE.set(key, out);
+    return out;
+  };
+  const normalizeIdTextRaw = (s: any): string => {
     return String(s || '')
       .trim()
       .toLowerCase()
@@ -2162,7 +2180,7 @@ function UsersContent() {
     const totalCounts: Record<string, number> = {};
     if (!allRecentLogs.length || !users.length) return { todayCounts, totalCounts };
 
-    const todayLogs = allRecentLogs.filter(isLogToday);
+    const todaySet = new Set(allRecentLogs.filter(isLogToday));
 
     users.forEach(u => {
       const uKey = u.id || u.uid || u.username;
@@ -2172,7 +2190,7 @@ function UsersContent() {
       if (u.uid) totalCounts[u.uid] = matchedAll.length;
       if (u.username) totalCounts[u.username] = matchedAll.length;
 
-      const matchedToday = todayLogs.filter(log => matchLogToUser(log, u));
+      const matchedToday = matchedAll.filter(log => todaySet.has(log));
       todayCounts[uKey] = matchedToday.length;
       if (u.id) todayCounts[u.id] = matchedToday.length;
       if (u.uid) todayCounts[u.uid] = matchedToday.length;
@@ -3403,7 +3421,7 @@ function UsersContent() {
       <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
 
         {/* ===== الترويسة ===== */}
-        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 opdc-div-hero">
           <div className="flex items-center gap-4 min-w-0">
             <div className="h-14 w-14 shrink-0 rounded-2xl bg-petrol-700 text-gold-300 flex items-center justify-center shadow-md">
               <ShieldCheck className="w-8 h-8" aria-hidden />
@@ -3627,7 +3645,7 @@ function UsersContent() {
                                 <div className="w-11 h-11 shrink-0 rounded-full bg-petrol-100 dark:bg-petrol-900/60 text-petrol-800 dark:text-petrol-100 flex items-center justify-center text-base font-black" aria-hidden>{initials(safeStr(u.name))}</div>
                                 <div className="min-w-0">
                                   <div className="text-base font-black text-slate-900 dark:text-white">{safeStr(u.name) || '-'}</div>
-                                  <Badges u={u} />
+                                  {Badges({ u })}
                                 </div>
                               </div>
                             </td>
@@ -3643,9 +3661,9 @@ function UsersContent() {
                               <div className="text-base font-bold text-slate-900 dark:text-white">{roleLabel(u)}</div>
                               {u.jobTitle && <div className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">{u.jobTitle}</div>}
                             </td>
-                            <td className="p-4 text-center"><StatusPill u={u} /></td>
-                            <td className="p-4"><PermsButton u={u} /></td>
-                            <td className="p-4"><Actions u={u} /></td>
+                            <td className="p-4 text-center">{StatusPill({ u })}</td>
+                            <td className="p-4">{PermsButton({ u })}</td>
+                            <td className="p-4">{Actions({ u })}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -3661,18 +3679,18 @@ function UsersContent() {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">
                               <div className="text-lg font-black text-slate-900 dark:text-white">{safeStr(u.name) || '-'}</div>
-                              <StatusPill u={u} />
+                              {StatusPill({ u })}
                             </div>
                             <div className="text-base text-slate-700 dark:text-slate-200">{roleLabel(u)}{u.jobTitle ? ` — ${u.jobTitle}` : ''}</div>
-                            <Badges u={u} />
+                            {Badges({ u })}
                           </div>
                         </div>
                         <div className="flex items-center justify-between gap-2 flex-wrap text-sm font-bold text-slate-700 dark:text-slate-200">
                           <span className="font-mono" dir="ltr">{u.username || u.email?.split('@')[0] || '-'}</span>
                           {(u.phone || u.phoneNumber) && <span className="font-mono flex items-center gap-1" dir="ltr">{u.phone || u.phoneNumber} <Phone className="w-4 h-4" aria-hidden /></span>}
-                          <PermsButton u={u} />
+                          {PermsButton({ u })}
                         </div>
-                        <Actions u={u} labeled />
+                        {Actions({ u, labeled: true })}
                       </li>
                     ))}
                   </ul>
@@ -5141,6 +5159,10 @@ function UsersContent() {
     </DashboardLayout>
   );
 }
+
+// ذاكرة مؤقتة لتطبيع النصوص: نفس الاسم يُطبَّع مرة واحدة بدل مئات الآلاف من المرات عند كل تحديث
+const NORM_AR_CACHE = new Map<string, string>();
+const NORM_ID_CACHE = new Map<string, string>();
 
 export default function UsersPage() {
   return (

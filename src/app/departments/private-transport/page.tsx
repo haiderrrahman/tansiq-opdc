@@ -607,7 +607,7 @@ function PrivateTransportContent() {
         {/* الصفحة الرئيسية للشعبة */}
         {activeTab === 'home' && (
           <>
-            <div className="flex items-center gap-4 mb-6 relative z-10 no-print">
+            <div className="flex items-center gap-4 mb-6 relative z-10 no-print opdc-div-hero">
               <div className="h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm bg-purple-500/20 border-purple-500/50">
                 <Truck className="w-7 h-7 text-purple-400" />
               </div>

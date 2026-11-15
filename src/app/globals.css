@@ -739,3 +739,88 @@ td,
 @media (prefers-reduced-motion: reduce) {
   .opdc-div-card, .opdc-div-card * { transition: none !important; }
 }
+
+/* ── فلتر الأعمدة الموحّد لكل الجداول (TableColumnFilters) ── */
+tr[data-tf-hidden] { display: none !important; }
+.tf-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; margin-inline-start: 6px; vertical-align: middle;
+  border-radius: 8px; border: 1.5px solid transparent; cursor: pointer;
+  color: currentColor; opacity: 0.55; background: transparent;
+  transition: opacity .15s, background-color .15s;
+}
+.tf-btn:hover, .tf-btn:focus-visible { opacity: 1; background: rgba(15, 118, 110, 0.12); outline: none; border-color: rgba(15, 118, 110, 0.35); }
+.tf-btn[data-active] { opacity: 1; color: #1d1503; background: #e6c35c; border-color: #b8860b; }
+.dark .tf-btn:hover, .dark .tf-btn:focus-visible { background: rgba(94, 234, 212, 0.14); border-color: rgba(94, 234, 212, 0.35); }
+@media (pointer: coarse) { .tf-btn { width: 32px; height: 32px; opacity: 0.8; } }
+@media print { .tf-btn { display: none !important; } }
+
+/* ==========================================================================
+   ترويسة الشعب والملف الشخصي والصلاحيات بنفس تصميم الواجهة الرئيسية (opdc-div-hero):
+   لوحة خضراء نفطية بشبكة خفيفة وخط ذهبي وعلامة شعار الشركة، بنص أبيض واضح في النهاري والليلي.
+   تُطبَّق على الترويسات القائمة دون تغيير محتواها (الشارات والعدادات تبقى كما هي).
+   ========================================================================== */
+.opdc-div-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 1.25rem 1.25rem 1.4rem;
+  border-radius: 1.5rem;
+  color: #fff;
+  background:
+    linear-gradient(to right, rgba(255,255,255,0.07) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(to bottom, rgba(255,255,255,0.07) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(270deg, #06231a 0%, #0b3a2b 55%, #0f4c39 100%);
+  border: 1px solid rgba(212, 167, 44, 0.45);
+  box-shadow: 0 12px 30px -12px rgba(6, 35, 26, 0.55);
+}
+@media (min-width: 640px) { .opdc-div-hero { padding: 1.6rem 2rem 1.8rem; border-radius: 2rem; } }
+/* الخط الذهبي السفلي */
+.opdc-div-hero::before {
+  content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 4px; z-index: -1;
+  background: linear-gradient(90deg, transparent, #e6c35c, transparent);
+}
+/* علامة شعار الشركة الخفيفة في الجهة اليسرى */
+.opdc-div-hero::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  left: -2.5rem; top: 50%; width: 11rem; height: 11rem; transform: translateY(-50%);
+  background: url('/logo.svg') center / contain no-repeat;
+  opacity: 0.13;
+}
+@media (min-width: 640px) { .opdc-div-hero::after { width: 14rem; height: 14rem; left: -2rem; } }
+/* العنوان والنصوص: أبيض وواضح */
+.opdc-div-hero h1, .opdc-div-hero h2 {
+  color: #fff !important; text-shadow: none !important; filter: none !important;
+  font-size: clamp(1.35rem, 1.05rem + 1.2vw, 2rem) !important; line-height: 1.35 !important;
+}
+.opdc-div-hero p, .opdc-div-hero p * { color: rgba(236, 253, 245, 0.92) !important; }
+.opdc-div-hero p span[class*="font-black"] { color: #f3d98a !important; }
+/* أيقونة الشعبة: قرص أبيض بإطار ذهبي (تحتفظ بلونها) */
+.opdc-div-hero [class*="h-14"][class*="w-14"],
+.opdc-div-hero [class*="h-16"][class*="w-16"] {
+  background: #fff !important; border: 2px solid #d4a72c !important;
+  box-shadow: 0 6px 16px -6px rgba(0,0,0,0.45) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+.opdc-div-hero [class*="h-14"][class*="w-14"] svg,
+.opdc-div-hero [class*="h-16"][class*="w-16"] svg { filter: none !important; }
+/* الشارات والعدادات داخل الترويسة: خلفية زجاجية فاتحة ونص فاتح مقروء */
+.opdc-div-hero span[class*="rounded-full"][class*="border"],
+.opdc-div-hero div[class*="rounded-xl"][class*="border"],
+.opdc-div-hero div[class*="rounded-2xl"][class*="border"]:not([class*="h-14"]):not([class*="h-16"]) {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #f1f5f4 !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important;
+}
+.opdc-div-hero span[class*="rounded-full"][class*="border"] *,
+.opdc-div-hero div[class*="rounded-xl"][class*="border"] *,
+.opdc-div-hero div[class*="rounded-2xl"][class*="border"]:not([class*="h-14"]):not([class*="h-16"]) * { color: inherit !important; }
+.opdc-div-hero div[class*="rounded-2xl"][class*="border"] span[class*="font-black"] { color: #f3d98a !important; }
+/* أزرار داخل الترويسة (مثل «حساب جديد») تبقى بارزة */
+.opdc-div-hero button { box-shadow: 0 6px 16px -8px rgba(0,0,0,0.5); }
+@media print { .opdc-div-hero { background: none !important; color: #000 !important; border: none !important; box-shadow: none !important; } .opdc-div-hero::after, .opdc-div-hero::before { display: none !important; } }
+
+/* الصفحة تتسع لشاشة المتصفح وتظهر بالكامل: الصور والوسائط لا تتجاوز العرض، والجداول العريضة تُمرَّر أفقياً داخل الصفحة بدل أن تُقصّ */
+main img, main video, main canvas, main iframe { max-width: 100%; }
+main pre { max-width: 100%; overflow-x: auto; }

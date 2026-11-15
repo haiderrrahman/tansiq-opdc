@@ -63,7 +63,7 @@ function OfficeUnitContent() {
         {/* الترويسة الرئيسية لوحدة المكتب */}
         {activeTab === 'home' && (
           <>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print mt-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 relative z-10 no-print opdc-div-hero mt-6">
               <div className="flex items-center gap-4">
                 <div className="h-16 w-16 rounded-2xl flex items-center justify-center border shadow-lg bg-gradient-to-br from-sky-500/20 to-blue-500/20 border-sky-500/40">
                   <Building2 className="w-8 h-8 text-sky-500 dark:text-sky-400" />

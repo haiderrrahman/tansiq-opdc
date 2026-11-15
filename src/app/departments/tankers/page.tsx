@@ -245,7 +245,7 @@ function TankersContent() {
       <div className="max-w-screen-xl mx-auto space-y-6 pb-20">
         
         {/* Header الرئيسي */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10 no-print print:hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10 no-print opdc-div-hero print:hidden">
            <div className="flex items-center gap-4">
               <div className="h-14 w-14 rounded-2xl bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-md border border-slate-300/60 dark:border-slate-600/60 flex items-center justify-center shadow-xl">
                  <Truck className="w-7 h-7 text-rose-500 drop-shadow-[0_0_10px_rgba(244,63,94,0.5)]" />
