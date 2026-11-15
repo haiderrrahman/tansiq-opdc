@@ -36,12 +36,27 @@ import { logActivity } from '@/lib/activityLog';
 import { useAuth } from '@/modules/auth/AuthContext';
 
 // Import our new specialized components
-import DivisionComplianceMatrix from './components/DivisionComplianceMatrix';
-import NationalPulseCards from './components/NationalPulseCards';
-import NationalCharts from './components/NationalCharts';
-import SmartReportDirectory from './components/SmartReportDirectory';
-import CrossDivisionMatrix from './components/CrossDivisionMatrix';
 import TableControlToolbar from '@/components/TableControlToolbar';
+import dynamic from 'next/dynamic';
+import TabLoading from '@/components/TabLoading';
+
+// التبويبات تُحمَّل عند الحاجة (كانت الصفحة تنزّل كل التبويبات قبل أن تفتح فتتأخر أول مرة)،
+// ثم تُجلب بهدوء بعد فتح الصفحة لتكون جاهزة عند الضغط عليها
+const loadDivisionComplianceMatrix = () => import('./components/DivisionComplianceMatrix');
+const DivisionComplianceMatrix = dynamic(loadDivisionComplianceMatrix, { ssr: false, loading: () => <TabLoading /> });
+const loadNationalPulseCards = () => import('./components/NationalPulseCards');
+const NationalPulseCards = dynamic(loadNationalPulseCards, { ssr: false, loading: () => <TabLoading /> });
+const loadNationalCharts = () => import('./components/NationalCharts');
+const NationalCharts = dynamic(loadNationalCharts, { ssr: false, loading: () => <TabLoading /> });
+const loadSmartReportDirectory = () => import('./components/SmartReportDirectory');
+const SmartReportDirectory = dynamic(loadSmartReportDirectory, { ssr: false, loading: () => <TabLoading /> });
+const loadCrossDivisionMatrix = () => import('./components/CrossDivisionMatrix');
+const CrossDivisionMatrix = dynamic(loadCrossDivisionMatrix, { ssr: false, loading: () => <TabLoading /> });
+if (typeof window !== 'undefined') {
+  const warm = () => { loadDivisionComplianceMatrix().catch(() => {}); loadNationalPulseCards().catch(() => {}); loadNationalCharts().catch(() => {}); loadSmartReportDirectory().catch(() => {}); loadCrossDivisionMatrix().catch(() => {}); };
+  const ric = (window as any).requestIdleCallback;
+  window.setTimeout(() => (ric ? ric(warm, { timeout: 4000 }) : warm()), 1200);
+}
 
 const todayMonth = () => getDefaultReportMonth();
 

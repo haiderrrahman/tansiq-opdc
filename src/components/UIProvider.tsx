@@ -71,6 +71,12 @@ export let globalShowPrompt: (
 
 /** يضيف is-scrolling لوسم html أثناء التمرير في أي حاوية (لإيقاف المؤثرات الثقيلة مؤقتاً) */
 function ScrollSmoother() {
+  // إرسال تلقائي في الخلفية لأي موقف حُفظ على الجهاز ولم يصل لقاعدة البيانات
+  React.useEffect(() => {
+    let stop = () => {};
+    import('@/lib/pendingSync').then((m) => { stop = m.startPendingSync(); }).catch(() => {});
+    return () => stop();
+  }, []);
   React.useEffect(() => {
     let t: number | undefined;
     let on = false;

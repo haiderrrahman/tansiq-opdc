@@ -5,7 +5,7 @@ import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, Suspense, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info, MoreVertical } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info, MoreVertical, MessagesSquare } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
@@ -42,10 +42,16 @@ import DisplaySettings from '@/components/DisplaySettings';
 import HeaderClockVersion from '@/components/HeaderClockVersion';
 
 const SuggestionsBox = dynamic(() => import('@/components/SuggestionsBox'), { ssr: false });
-const DeveloperSupportChat = dynamic(
-  () => import('@/components/DeveloperSupportChat'),
-  { ssr: false, loading: () => null }
-);
+const StaffChat = dynamic(() => import('@/components/StaffChat'), { ssr: false, loading: () => null });
+const openStaffChat = () => { try { window.dispatchEvent(new CustomEvent('open-staff-chat')); } catch { /* */ } };
+const loadDeveloperSupportChat = () => import('@/components/DeveloperSupportChat');
+const DeveloperSupportChat = dynamic(loadDeveloperSupportChat, { ssr: false, loading: () => null });
+// تحميل الدردشة مسبقاً بهدوء بعد فتح الصفحة حتى تفتح فوراً عند الضغط عليها
+if (typeof window !== 'undefined') {
+  const warmChat = () => { loadDeveloperSupportChat().catch(() => {}); import('@/components/SuggestionsBox').catch(() => {}); };
+  const ric = (window as any).requestIdleCallback;
+  window.setTimeout(() => (ric ? ric(warmChat, { timeout: 5000 }) : warmChat()), 2000);
+}
 
 const getDeptRoute = (dept: string) => {
     switch(dept) {
@@ -479,6 +485,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [viewMailDetails, setViewMailDetails] = useState<any>(null);
   const [readNotifs, setReadNotifs] = useState<string[]>([]);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  // عدد محادثات دردشة القسم غير المقروءة (يرسلها مكوّن StaffChat)
+  const [staffChatUnread, setStaffChatUnread] = useState(0);
+  useEffect(() => {
+    const h = (e: Event) => setStaffChatUnread(Number((e as CustomEvent).detail?.count) || 0);
+    window.addEventListener('staff-chat-unread', h);
+    return () => window.removeEventListener('staff-chat-unread', h);
+  }, []);
   const [historyNotifs, setHistoryNotifs] = useState<any[]>([]);
   const previousNotifsRef = useRef<any[]>([]);
   const mainRef = useRef<HTMLElement>(null);
@@ -2197,6 +2210,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               )}
 
               {/* زر محادثة حيدر رحمن والمساعد الذكي - ظاهر دائماً على الآيفون والكمبيوتر */}
+              <button
+                 type="button"
+                 onClick={openStaffChat}
+                 aria-label={`دردشة القسم${staffChatUnread ? ` (${staffChatUnread} غير مقروءة)` : ''}`}
+                 title="دردشة القسم: مراسلة الزملاء والمجموعات"
+                 className="hidden sm:flex relative p-1.5 sm:px-3 sm:py-1.5 rounded-full items-center gap-1.5 border shadow-sm bg-[#008069]/10 border-[#008069]/40 text-[#006e5a] dark:text-[#25d366] hover:bg-[#008069]/20 active:scale-95"
+              >
+                 <MessagesSquare className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden />
+                 <span className="hidden lg:inline text-xs font-black">دردشة القسم</span>
+                 {staffChatUnread > 0 && <span className="absolute -top-1 -left-1 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-[#25d366] text-white text-[10px] font-black flex items-center justify-center">{staffChatUnread}</span>}
+              </button>
               <button 
                  onClick={() => setIsChatOpen(true)} 
                  aria-label="محادثة الدعم"
@@ -2254,6 +2278,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                          className="w-full h-12 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white">
                          {theme === 'dark' ? <Sun className="w-5 h-5 text-gold-500" aria-hidden /> : <Moon className="w-5 h-5 text-petrol-700" aria-hidden />}
                          {theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي'}
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => { openStaffChat(); setMobileMoreOpen(false); }}
+                         className="w-full h-12 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white">
+                         <MessagesSquare className="w-5 h-5 text-[#008069]" aria-hidden />
+                         دردشة القسم{staffChatUnread > 0 ? ` (${staffChatUnread})` : ''}
                       </button>
                       <button type="button" role="menuitem" onClick={() => { setIsChatOpen(true); setMobileMoreOpen(false); }}
                          className="w-full h-12 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white">
@@ -2804,6 +2833,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
+      {/* دردشة القسم: تعمل دائماً لاستقبال الإشعارات */}
+      <StaffChat />
       {isChatOpen && (
         <DeveloperSupportChat isOpen={true} onClose={() => setIsChatOpen(false)} />
       )}

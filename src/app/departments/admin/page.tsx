@@ -9,29 +9,16 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import UnifiedHomeCard from '@/components/HomeCard';
-import BranchMailbox from '@/components/BranchMailbox';
-import BranchMailSystem from '@/components/BranchMailSystem';
-import BroadcastsComponent from '@/components/BroadcastsComponent';
 import { db, storage } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, serverTimestamp, where, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
 import { Briefcase, Cpu, BookOpen, Megaphone, PenTool, Mail, ClipboardList, Plus, X, Search, Clock, FileText, Trash2, Send, Eye, Download, CheckCircle, QrCode, MessageSquare, User, Fingerprint, Archive, Radio, Table2, Users, GraduationCap, TrendingUp, Plane, Calendar, Lightbulb, Award, Printer, Activity, Sun, Edit2, Check } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
-import StaffTable from '@/components/StaffTable';
 import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
-import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
-import CentralMorningStatusDashboard from '@/components/CentralMorningStatusDashboard';
-import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
-import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
-import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
-import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import CentralArchiveUnitTab from '@/components/CentralArchiveUnitTab';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { registerKnownParty } from '@/lib/knownParties';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 
 import { QRCodeSVG } from 'qrcode.react';
 import { logActivity } from '@/lib/activityLog';
@@ -39,6 +26,38 @@ import { compressDocumentScan, compressAvatarFile } from '@/lib/imageCompression
 import { isSupervisoryRole, isProgrammerRole, isDivisionSupervisory, isTopDepartmentLeadership } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions, isNameMatch, syncStaffMemberChange } from '@/lib/syncEngine';
 import { getUnitManagerFromRoster, readStaffCache, buildQualityStaffRoster, listenQualityStaffRoster, isStaffContract, isStaffDeputedOutside, isStaffLongLeave, saveStaffOverrideToHubAndStorage } from '@/lib/qualityRoster';
+import dynamic from 'next/dynamic';
+import TabLoading from '@/components/TabLoading';
+
+// التبويبات تُحمَّل عند الحاجة (كانت الصفحة تنزّل كل التبويبات قبل أن تفتح فتتأخر أول مرة)،
+// ثم تُجلب بهدوء بعد فتح الصفحة لتكون جاهزة عند الضغط عليها
+const loadBranchMailbox = () => import('@/components/BranchMailbox');
+const BranchMailbox = dynamic(loadBranchMailbox, { ssr: false, loading: () => <TabLoading /> });
+const loadBranchMailSystem = () => import('@/components/BranchMailSystem');
+const BranchMailSystem = dynamic(loadBranchMailSystem, { ssr: false, loading: () => <TabLoading /> });
+const loadBroadcastsComponent = () => import('@/components/BroadcastsComponent');
+const BroadcastsComponent = dynamic(loadBroadcastsComponent, { ssr: false, loading: () => <TabLoading /> });
+const loadStaffTable = () => import('@/components/StaffTable');
+const StaffTable = dynamic(loadStaffTable, { ssr: false, loading: () => <TabLoading /> });
+const loadCentralEmployeeRecordManager = () => import('@/components/CentralEmployeeRecordManager');
+const CentralEmployeeRecordManager = dynamic(loadCentralEmployeeRecordManager, { ssr: false, loading: () => <TabLoading /> });
+const loadCentralMorningStatusDashboard = () => import('@/components/CentralMorningStatusDashboard');
+const CentralMorningStatusDashboard = dynamic(loadCentralMorningStatusDashboard, { ssr: false, loading: () => <TabLoading /> });
+const loadDivisionMorningStatusSection = () => import('@/components/DivisionMorningStatusSection');
+const DivisionMorningStatusSection = dynamic(loadDivisionMorningStatusSection, { ssr: false, loading: () => <TabLoading /> });
+const loadDivisionStaffForwardedMailTab = () => import('@/components/DivisionStaffForwardedMailTab');
+const DivisionStaffForwardedMailTab = dynamic(loadDivisionStaffForwardedMailTab, { ssr: false, loading: () => <TabLoading /> });
+const loadDivisionStaffEvaluationTab = () => import('@/components/DivisionStaffEvaluationTab');
+const DivisionStaffEvaluationTab = dynamic(loadDivisionStaffEvaluationTab, { ssr: false, loading: () => <TabLoading /> });
+const loadDepartmentActivityLogsTab = () => import('@/components/DepartmentActivityLogsTab');
+const DepartmentActivityLogsTab = dynamic(loadDepartmentActivityLogsTab, { ssr: false, loading: () => <TabLoading /> });
+const loadCentralArchiveUnitTab = () => import('@/components/CentralArchiveUnitTab');
+const CentralArchiveUnitTab = dynamic(loadCentralArchiveUnitTab, { ssr: false, loading: () => <TabLoading /> });
+if (typeof window !== 'undefined') {
+  const warm = () => { loadBranchMailbox().catch(() => {}); loadBranchMailSystem().catch(() => {}); loadBroadcastsComponent().catch(() => {}); loadStaffTable().catch(() => {}); loadCentralEmployeeRecordManager().catch(() => {}); loadCentralMorningStatusDashboard().catch(() => {}); loadDivisionMorningStatusSection().catch(() => {}); loadDivisionStaffForwardedMailTab().catch(() => {}); loadDivisionStaffEvaluationTab().catch(() => {}); loadDepartmentActivityLogsTab().catch(() => {}); loadCentralArchiveUnitTab().catch(() => {}); };
+  const ric = (window as any).requestIdleCallback;
+  window.setTimeout(() => (ric ? ric(warm, { timeout: 4000 }) : warm()), 1200);
+}
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const formatDateSafe = (date: any) => { if (!date) return '-'; const d = date.toDate ? date.toDate() : new Date(date); return isNaN(d.getTime()) ? '-' : d.toLocaleString('ar-IQ'); };
@@ -1850,6 +1869,8 @@ function InquiriesTracker({ inquiries, onAdd, onDelete, displayFullName, resolve
     });
 
     const exportToPDF = async () => {
+        const { default: jsPDF } = await import('jspdf');
+        const { default: html2canvas } = await import('html2canvas');
         setIsExporting(true);
         try {
             const tableElement = document.getElementById('print-table-container');

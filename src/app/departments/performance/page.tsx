@@ -10,22 +10,11 @@ import { db, auth } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, getDocs, writeBatch, where } from 'firebase/firestore';
 import { Archive, Briefcase,  BarChart3, ClipboardCheck, Download, Home, Plus, Trash2, TrendingUp, Users, UserPlus, FolderOpen, Award, FileBadge, GraduationCap, X, CheckCircle, UploadCloud, Send, Mail, PenTool, ClipboardList, BookOpen, Network, Table2, Upload, FileDown, ShieldCheck, Activity, Clock, Sun } from 'lucide-react';
 import Link from 'next/link';
-import BranchMailSystem from '@/components/BranchMailSystem';
-import BroadcastsComponent from '@/components/BroadcastsComponent';
-import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import ArchivesTab from '@/app/departments/logistics/components/ArchivesTab';
-import OrgChart from '@/components/OrgChart';
-import StaffTable from '@/components/StaffTable';
-import DivisionHeadsEvaluationTab from '@/components/DivisionHeadsEvaluationTab';
-import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
-import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
-import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import DepartmentStaffCommitteesTab from '@/components/DepartmentStaffCommitteesTab';
 import { STAFF_DATA } from '@/lib/staffData';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 import { logActivity, listenUnifiedActivityLogs } from '@/lib/activityLog';
-import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
 import { 
   isSupervisoryRole, 
   isProgrammerRole,
@@ -72,6 +61,38 @@ import {
   readActiveStaffCount,
   writeActiveStaffCount
 } from '@/lib/qualityRoster';
+import dynamic from 'next/dynamic';
+import TabLoading from '@/components/TabLoading';
+
+// التبويبات تُحمَّل عند الحاجة (كانت الصفحة تنزّل كل التبويبات قبل أن تفتح فتتأخر أول مرة)،
+// ثم تُجلب بهدوء بعد فتح الصفحة لتكون جاهزة عند الضغط عليها
+const loadBranchMailSystem = () => import('@/components/BranchMailSystem');
+const BranchMailSystem = dynamic(loadBranchMailSystem, { ssr: false, loading: () => <TabLoading /> });
+const loadBroadcastsComponent = () => import('@/components/BroadcastsComponent');
+const BroadcastsComponent = dynamic(loadBroadcastsComponent, { ssr: false, loading: () => <TabLoading /> });
+const loadCentralEmployeeRecordManager = () => import('@/components/CentralEmployeeRecordManager');
+const CentralEmployeeRecordManager = dynamic(loadCentralEmployeeRecordManager, { ssr: false, loading: () => <TabLoading /> });
+const loadOrgChart = () => import('@/components/OrgChart');
+const OrgChart = dynamic(loadOrgChart, { ssr: false, loading: () => <TabLoading /> });
+const loadStaffTable = () => import('@/components/StaffTable');
+const StaffTable = dynamic(loadStaffTable, { ssr: false, loading: () => <TabLoading /> });
+const loadDivisionHeadsEvaluationTab = () => import('@/components/DivisionHeadsEvaluationTab');
+const DivisionHeadsEvaluationTab = dynamic(loadDivisionHeadsEvaluationTab, { ssr: false, loading: () => <TabLoading /> });
+const loadDivisionStaffForwardedMailTab = () => import('@/components/DivisionStaffForwardedMailTab');
+const DivisionStaffForwardedMailTab = dynamic(loadDivisionStaffForwardedMailTab, { ssr: false, loading: () => <TabLoading /> });
+const loadDivisionStaffEvaluationTab = () => import('@/components/DivisionStaffEvaluationTab');
+const DivisionStaffEvaluationTab = dynamic(loadDivisionStaffEvaluationTab, { ssr: false, loading: () => <TabLoading /> });
+const loadDepartmentActivityLogsTab = () => import('@/components/DepartmentActivityLogsTab');
+const DepartmentActivityLogsTab = dynamic(loadDepartmentActivityLogsTab, { ssr: false, loading: () => <TabLoading /> });
+const loadDepartmentStaffCommitteesTab = () => import('@/components/DepartmentStaffCommitteesTab');
+const DepartmentStaffCommitteesTab = dynamic(loadDepartmentStaffCommitteesTab, { ssr: false, loading: () => <TabLoading /> });
+const loadDivisionMorningStatusSection = () => import('@/components/DivisionMorningStatusSection');
+const DivisionMorningStatusSection = dynamic(loadDivisionMorningStatusSection, { ssr: false, loading: () => <TabLoading /> });
+if (typeof window !== 'undefined') {
+  const warm = () => { loadBranchMailSystem().catch(() => {}); loadBroadcastsComponent().catch(() => {}); loadCentralEmployeeRecordManager().catch(() => {}); loadOrgChart().catch(() => {}); loadStaffTable().catch(() => {}); loadDivisionHeadsEvaluationTab().catch(() => {}); loadDivisionStaffForwardedMailTab().catch(() => {}); loadDivisionStaffEvaluationTab().catch(() => {}); loadDepartmentActivityLogsTab().catch(() => {}); loadDepartmentStaffCommitteesTab().catch(() => {}); loadDivisionMorningStatusSection().catch(() => {}); };
+  const ric = (window as any).requestIdleCallback;
+  window.setTimeout(() => (ric ? ric(warm, { timeout: 4000 }) : warm()), 1200);
+}
 
 function PerformanceContent() {
   const { user, loading, profile } = useAuth() as any;

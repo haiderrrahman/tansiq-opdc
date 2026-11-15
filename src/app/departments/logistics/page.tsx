@@ -16,23 +16,44 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import BranchMailSystem from '@/components/BranchMailSystem';
-import BroadcastsComponent from '@/components/BroadcastsComponent';
-import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
-import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
-import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
-import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import { isSupervisoryRole, isSameDepartment, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory } from '@/lib/departments';
 import { listenUnifiedActivityLogs } from '@/lib/activityLog';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
+import dynamic from 'next/dynamic';
+import TabLoading from '@/components/TabLoading';
 
-import DivisionMorningStatusSection from '@/components/DivisionMorningStatusSection';
+// التبويبات تُحمَّل عند الحاجة (كانت الصفحة تنزّل كل التبويبات قبل أن تفتح فتتأخر أول مرة)،
+// ثم تُجلب بهدوء بعد فتح الصفحة لتكون جاهزة عند الضغط عليها
+const loadBroadcastsComponent = () => import('@/components/BroadcastsComponent');
+const BroadcastsComponent = dynamic(loadBroadcastsComponent, { ssr: false, loading: () => <TabLoading /> });
+const loadDivisionStaffForwardedMailTab = () => import('@/components/DivisionStaffForwardedMailTab');
+const DivisionStaffForwardedMailTab = dynamic(loadDivisionStaffForwardedMailTab, { ssr: false, loading: () => <TabLoading /> });
+const loadDivisionStaffEvaluationTab = () => import('@/components/DivisionStaffEvaluationTab');
+const DivisionStaffEvaluationTab = dynamic(loadDivisionStaffEvaluationTab, { ssr: false, loading: () => <TabLoading /> });
+const loadDepartmentActivityLogsTab = () => import('@/components/DepartmentActivityLogsTab');
+const DepartmentActivityLogsTab = dynamic(loadDepartmentActivityLogsTab, { ssr: false, loading: () => <TabLoading /> });
+const loadCentralEmployeeRecordManager = () => import('@/components/CentralEmployeeRecordManager');
+const CentralEmployeeRecordManager = dynamic(loadCentralEmployeeRecordManager, { ssr: false, loading: () => <TabLoading /> });
+const loadDivisionMorningStatusSection = () => import('@/components/DivisionMorningStatusSection');
+const DivisionMorningStatusSection = dynamic(loadDivisionMorningStatusSection, { ssr: false, loading: () => <TabLoading /> });
+const loadCommitteesTab = () => import('./components/CommitteesTab');
+const CommitteesTab = dynamic(loadCommitteesTab, { ssr: false, loading: () => <TabLoading /> });
+const loadGeneratorsTab = () => import('./components/GeneratorsTab');
+const GeneratorsTab = dynamic(loadGeneratorsTab, { ssr: false, loading: () => <TabLoading /> });
+const loadReportsTab = () => import('./components/ReportsTab');
+const ReportsTab = dynamic(loadReportsTab, { ssr: false, loading: () => <TabLoading /> });
+const loadArchivesTab = () => import('./components/ArchivesTab');
+const ArchivesTab = dynamic(loadArchivesTab, { ssr: false, loading: () => <TabLoading /> });
+const loadElectronicSystemsTab = () => import('./components/ElectronicSystemsTab');
+const ElectronicSystemsTab = dynamic(loadElectronicSystemsTab, { ssr: false, loading: () => <TabLoading /> });
+if (typeof window !== 'undefined') {
+  const warm = () => { loadBroadcastsComponent().catch(() => {}); loadDivisionStaffForwardedMailTab().catch(() => {}); loadDivisionStaffEvaluationTab().catch(() => {}); loadDepartmentActivityLogsTab().catch(() => {}); loadCentralEmployeeRecordManager().catch(() => {}); loadDivisionMorningStatusSection().catch(() => {}); loadCommitteesTab().catch(() => {}); loadGeneratorsTab().catch(() => {}); loadReportsTab().catch(() => {}); loadArchivesTab().catch(() => {}); loadElectronicSystemsTab().catch(() => {}); };
+  const ric = (window as any).requestIdleCallback;
+  window.setTimeout(() => (ric ? ric(warm, { timeout: 4000 }) : warm()), 1200);
+}
+
 
 // استدعاء مكونات اللوجستية
-import CommitteesTab from './components/CommitteesTab';
-import GeneratorsTab from './components/GeneratorsTab';
-import ReportsTab from './components/ReportsTab';
-import ArchivesTab from './components/ArchivesTab';
-import ElectronicSystemsTab from './components/ElectronicSystemsTab';
 
 const DEPARTMENTS = ['مقر الشركة', 'بغداد', 'البصرة', 'ميسان', 'ذي قار', 'واسط', 'النجف', 'كربلاء', 'بابل', 'الديوانية', 'نينوى', 'كركوك', 'صلاح الدين', 'الأنبار', 'ديالى'];
 

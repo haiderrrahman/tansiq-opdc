@@ -2075,3 +2075,29 @@ export function canExternalUserAccessPath(user: any, pathname: string, currentTa
 }
 
 
+
+/**
+ * شعبة الموظف حسب جدول الملاك الرسمي فقط (بالاسم أو اسم المستخدم)، أو '' إن لم يكن من الملاك.
+ * لا يعود لشعبة افتراضية (بخلاف getExactCoordinationDivision)، فيصلح للتمييز الصارم بين كادر القسم والجهات الخارجية.
+ */
+export function getRosterDivision(user: any): string {
+    if (!user) return '';
+    const cleanName = normalizeEntityString(user.name || user.displayName || '');
+    const cleanUser = String(user.username || '').toLowerCase().trim();
+    const staff = STAFF_DATA.find((s: any) =>
+        (cleanName && normalizeEntityString(s.name) === cleanName) ||
+        (cleanUser && String(s.id || '').toLowerCase() === cleanUser)
+    );
+    return staff?.department ? String(staff.department) : '';
+}
+
+/**
+ * موظف في شعبة المتابعة المركزية أو شعبة الإدارة (أصحاب الاستعلامات): يرى كل الجهات مع فلتر لجهة معينة،
+ * حتى لو بقيت في حسابه حقول جهة خارجية قديمة (اسم الشعبة يحتوي «هيأة توزيع بغداد» فكان يُعامل كجهة خارجية).
+ */
+export function isInquiriesDivisionStaff(user: any): boolean {
+    if (!user) return false;
+    if (user.accountType === 'internal') return true;
+    const src = [getRosterDivision(user), user.department, user.workplace].filter(Boolean).map(String).join(' ');
+    return /شعبة المتابعة المركزية|الإدارة والحاسبة|الادارة والحاسبة/.test(src);
+}

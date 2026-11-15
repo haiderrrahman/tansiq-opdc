@@ -115,10 +115,20 @@ import {
 import { isStaffInDivision } from '@/lib/morningStatus';
 import { readStaffCache } from '@/lib/qualityRoster';
 import { ActionSet, levelFromActions, normalizeActions, getUserActions, PERM_ACTIONS } from '@/lib/permissionActions';
-import PermissionsMatrix from '@/components/PermissionsMatrix';
-import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { rtlSheetJsWorkbook } from '@/lib/exportRtl';
+import dynamic from 'next/dynamic';
+import TabLoading from '@/components/TabLoading';
+
+// التبويبات تُحمَّل عند الحاجة (كانت الصفحة تنزّل كل التبويبات قبل أن تفتح فتتأخر أول مرة)،
+// ثم تُجلب بهدوء بعد فتح الصفحة لتكون جاهزة عند الضغط عليها
+const loadPermissionsMatrix = () => import('@/components/PermissionsMatrix');
+const PermissionsMatrix = dynamic(loadPermissionsMatrix, { ssr: false, loading: () => <TabLoading /> });
+if (typeof window !== 'undefined') {
+  const warm = () => { loadPermissionsMatrix().catch(() => {}); };
+  const ric = (window as any).requestIdleCallback;
+  window.setTimeout(() => (ric ? ric(warm, { timeout: 4000 }) : warm()), 1200);
+}
 
 const USERS_ACCOUNTS_CACHE_KEY = 'opdc_users_accounts_cache_v1';
 
@@ -2269,7 +2279,8 @@ function UsersContent() {
     return list;
   }, [userLogs, logsTimeFilter, logsSearchQuery]);
 
-  const handleExportUserLogsExcel = () => {
+  const handleExportUserLogsExcel = async () => {
+    const XLSX = await import('xlsx');
     if (!viewingLogsUser || !filteredUserLogs.length) {
       showToast('لا توجد سجلات لتصديرها', 'error');
       return;

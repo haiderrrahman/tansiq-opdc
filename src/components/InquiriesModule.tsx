@@ -8,13 +8,11 @@ import { collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, serverT
 import { Search, Plus, Trash2, Send, Download, Image as ImageIcon, QrCode, Lock, Edit2, CheckCircle2, MessageCircle, X, Eye, User, MessageSquare, PenTool, Building } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { compressDocumentScan } from '@/lib/imageCompression';
-import { isExternalInquiryUser, getUserExternalEntity, getUserExternalEntities, isCoordinationStaff, matchesInquiryDestination } from '@/lib/departments';
+import { isExternalInquiryUser, getUserExternalEntity, getUserExternalEntities, isCoordinationStaff, matchesInquiryDestination, isInquiriesDivisionStaff } from '@/lib/departments';
 
 // مقاسات صفحة PDF الموحدة (نسبة A4) — ثابتة على الموبايل والحاسوب
 
@@ -144,15 +142,8 @@ function InquiriesTracker({
     isCoordination?: boolean
 }) {
     const { user, profile } = useAuth() as any;
-    // الافتراضي: كل السجلات (كان «اليوم» فقط فتبدو السجلات السابقة مختفية)، ويُتذكّر اختيار المستخدم
-    const [filterType, setFilterTypeState] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>(() => {
-        try { const v = localStorage.getItem('opdc_inquiries_filter'); if (v === 'all' || v === 'daily' || v === 'weekly' || v === 'monthly' || v === 'custom') return v; } catch { /* */ }
-        return 'all';
-    });
-    const setFilterType = (v: 'all' | 'daily' | 'weekly' | 'monthly' | 'custom') => {
-        setFilterTypeState(v);
-        try { localStorage.setItem('opdc_inquiries_filter', v); } catch { /* */ }
-    };
+    // الافتراضي: معاملات اليوم (السجلات السابقة تظهر باختيار «الكل» أو أسبوعي/شهري)
+    const [filterType, setFilterType] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
     const [statusFilter, setStatusFilter] = useState<'all' | 'نعم' | 'لا'>('all');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
@@ -373,6 +364,8 @@ function InquiriesTracker({
     }).sort((a, b) => getSortTime(b) - getSortTime(a));
 
     const exportToPDF = async () => {
+        const { default: jsPDF } = await import('jspdf');
+        const { default: html2canvas } = await import('html2canvas');
         setIsExporting(true);
         const tableElement = document.getElementById('print-table-container');
         try {
@@ -1220,7 +1213,10 @@ function BasicModal({ title, icon, onClose, onSubmit, btnColor, children }: any)
 
 export default function InquiriesModule({ displayFullName, resolveUserName }: { displayFullName: string, resolveUserName: (s: string) => string }) {
     const { user, profile } = useAuth() as any;
-    const isExternal = isExternalInquiryUser(profile || user);
+    // كادر شعبة المتابعة المركزية وشعبة الإدارة يرون كل الجهات مع فلتر لجهة معينة (انظر isInquiriesDivisionStaff)
+    const meUser = profile || user;
+    const isInquiriesStaff = isInquiriesDivisionStaff(meUser);
+    const isExternal = isExternalInquiryUser(meUser) && !isInquiriesStaff;
     const userEntity = getUserExternalEntity(profile || user);
     const userEntities = getUserExternalEntities(profile || user);
     const isCoordination = isCoordinationStaff(profile || user);

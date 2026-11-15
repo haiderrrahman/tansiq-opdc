@@ -1152,7 +1152,7 @@ function getMorningStatusTimestampMillis(val: any): number {
   return 0;
 }
 
-function isNewerMorningStatus(existing: DivisionMorningStatus | undefined, incoming: DivisionMorningStatus): boolean {
+export function isNewerMorningStatus(existing: DivisionMorningStatus | undefined, incoming: DivisionMorningStatus): boolean {
   if (!existing) return true;
   const tExisting = Math.max(
     getMorningStatusTimestampMillis(existing.updatedAt),

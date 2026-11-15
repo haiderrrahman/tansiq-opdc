@@ -18,7 +18,6 @@ import {
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache, buildQualityStaffRoster, isStaffActive, listenQualityStaffRoster } from '@/lib/qualityRoster';
 import { listenUnifiedActivityLogs, getActivityLogTimeMs, formatLogStamp } from '@/lib/activityLog';
-import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { AnimatePresence } from 'motion/react';
 import { rtlSheetJsWorkbook } from '@/lib/exportRtl';
@@ -453,7 +452,8 @@ export default function DepartmentActivityLogsTab({
   }, [filteredLogs]);
 
   // 5. Excel Export Function
-  const exportToExcel = () => {
+  const exportToExcel = async () => {
+    const XLSX = await import('xlsx');
     if (filteredLogs.length === 0) return;
 
     const rows = filteredLogs.map((log, index) => {
