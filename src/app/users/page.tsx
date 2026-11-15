@@ -1,5 +1,6 @@
 "use client";
 
+import { COMMITTEE_SCOPE_OPTIONS } from '@/lib/committeeScope';
 import { enrichErrorMessage } from '@/lib/smartErrors';
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { createPortal } from 'react-dom';
@@ -1249,6 +1250,8 @@ function UsersContent() {
   const [userPermissions, setUserPermissions] = useState<Record<string, 'none' | 'view' | 'edit' | 'delete'>>({});
   // أزرار الصفحة بالتفصيل (عرض/إضافة/تعديل/حذف/استيراد/تصدير/طباعة/اعتماد)؛ الصفحات غير الموجودة هنا تُشتق من المستوى
   const [userActions, setUserActions] = useState<Record<string, ActionSet>>({});
+  // نطاق اللجان التحقيقية: الجهات التي تظهر لجانها لهذا الحساب ([] = تلقائي حسب مكان العمل، ['ALL'] = كل اللجان)
+  const [committeeEntities, setCommitteeEntities] = useState<string[]>([]);
   const [userNotifications, setUserNotifications] = useState<Record<string, boolean>>({});
   const [assignedReportKey, setAssignedReportKey] = useState<string>('none');
   const [reportAccessLevel, setReportAccessLevel] = useState<'edit' | 'view' | 'delete'>('edit');
@@ -1378,6 +1381,10 @@ function UsersContent() {
         setFormName(sanitizedEditing.name || '');
         setFormUsername(sanitizedEditing.username || '');
         setFormPhone(sanitizedEditing.phone || sanitizedEditing.phoneNumber || '');
+        {
+          const ce: any = (editingUser as any).committeeEntities ?? (sanitizedEditing as any).committeeEntities;
+          setCommitteeEntities(Array.isArray(ce) ? ce.map(String) : []);
+        }
         setFormPassword('');
         setFormRole(sanitizedEditing.role || 'employee');
         setFormUnit(sanitizedEditing.unit || '');
@@ -1541,6 +1548,7 @@ function UsersContent() {
       setUserPermissions(initPerms);
       setUserActions({});
       setUserNotifications(initNotifs);
+      setCommitteeEntities([]);
     }
   }, [editingUser, showModal]);
 
@@ -2684,6 +2692,7 @@ function UsersContent() {
         assignedReportKey: assignedReportKey || 'none',
         reportAccessLevel,
         workTraining,
+        committeeEntities,
       };
 
       if (editingUser) {
@@ -2708,6 +2717,7 @@ function UsersContent() {
           notifications: cleanNotifications,
           permissionsCustomized: true,
           preservePermissions: true,
+          committeeEntities,
           updatedAt: nowIso,
           _localUpdated: adminStampNow,
           adminUpdatedAt: adminStampNow,
@@ -2738,6 +2748,7 @@ function UsersContent() {
           assignedReportKey: assignedReportKey || 'none',
           reportAccessLevel: reportAccessLevel || 'edit',
           assignedReports: (assignedReportKey && assignedReportKey !== 'none') ? [assignedReportKey] : [],
+          committeeEntities,
           name,
           username,
           role,
@@ -4052,7 +4063,55 @@ function UsersContent() {
                 </div>
 
                 {/* ===== التبويب الثاني: صلاحيات الصفحات والأزرار ===== */}
-                <div className={modalTab === 'internal_perms' ? 'animate-in fade-in duration-200' : 'hidden'}>
+                <div className={modalTab === 'internal_perms' ? 'animate-in fade-in duration-200 space-y-4' : 'hidden'}>
+                  {/* نطاق اللجان التحقيقية: أي لجان (مقر/هيئات/فروع) تظهر لهذا الحساب وأين تُحفظ قضاياه */}
+                  <section className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3" aria-labelledby="comm-scope-title">
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div>
+                        <h3 id="comm-scope-title" className="text-base font-black text-slate-900 dark:text-white">نطاق اللجان التحقيقية (المؤقتة والدائمية)</h3>
+                        <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
+                          تظهر للموظف لجان الجهات المختارة فقط، وتُحفظ قضاياه في لجان جهته. اتركها فارغة ليُحدَّد تلقائياً حسب مكان عمله.
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => setCommitteeEntities([])}
+                          className={`h-9 px-3 rounded-lg text-sm font-black border-2 ${committeeEntities.length === 0 ? 'bg-petrol-700 text-white border-petrol-700' : 'border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100'}`}>
+                          تلقائي
+                        </button>
+                        <button type="button" onClick={() => setCommitteeEntities(['ALL'])}
+                          className={`h-9 px-3 rounded-lg text-sm font-black border-2 ${committeeEntities.includes('ALL') ? 'bg-petrol-700 text-white border-petrol-700' : 'border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100'}`}>
+                          كل اللجان
+                        </button>
+                      </div>
+                    </div>
+                    {COMMITTEE_SCOPE_OPTIONS.map((g) => (
+                      <div key={g.group}>
+                        <div className="text-sm font-black text-slate-700 dark:text-slate-200 mb-1.5">{g.group}</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {g.items.map((ent) => {
+                            const on = committeeEntities.includes(ent);
+                            return (
+                              <button key={ent} type="button" aria-pressed={on}
+                                onClick={() => setCommitteeEntities((prev) => {
+                                  const base = prev.filter((x) => x !== 'ALL');
+                                  return base.includes(ent) ? base.filter((x) => x !== ent) : [...base, ent];
+                                })}
+                                className={`h-9 px-3 rounded-lg text-sm font-bold border-2 transition-colors ${on ? 'bg-gold-100 border-gold-500 text-gold-900 dark:bg-gold-900/40 dark:text-gold-100' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400'}`}>
+                                {on ? '✓ ' : ''}{ent}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                    <p className="text-sm font-bold text-petrol-800 dark:text-petrol-200" aria-live="polite">
+                      {committeeEntities.includes('ALL')
+                        ? 'يرى كل لجان النظام.'
+                        : committeeEntities.length
+                          ? `يرى لجان: ${committeeEntities.join('، ')} فقط.`
+                          : 'تلقائي: موظف فرع يرى لجان فرعه فقط، وكادر اللوجستية والمسؤولون يرون الكل.'}
+                    </p>
+                  </section>
                   <PermissionsMatrix
                     groups={PERMISSION_GROUPS as any}
                     permissions={userPermissions}

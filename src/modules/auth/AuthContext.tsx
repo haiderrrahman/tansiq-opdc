@@ -128,6 +128,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           notifications: rawProfileData?.notifications,
           isActive: rawProfileData?.isActive,
           assignedReportKey: rawProfileData?.assignedReportKey,
+          committeeEntities: rawProfileData?.committeeEntities,
         });
         if (lastAppliedHash && lastAppliedHash === currentDataHash) return;
         lastAppliedHash = currentDataHash;
@@ -191,6 +192,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           assignedBranch: effectiveBranch,
           assignedReportKey: sanitized.assignedReportKey || 'none',
           reportAccessLevel: sanitized.reportAccessLevel || 'edit',
+          committeeEntities: Array.isArray((rawProfileData as any)?.committeeEntities) ? (rawProfileData as any).committeeEntities : [],
           isActive: true,
         };
         try {

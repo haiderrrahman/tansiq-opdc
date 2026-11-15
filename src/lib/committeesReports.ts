@@ -111,7 +111,59 @@ export const PERM_COMMITTEE_DEFINITIONS: PermCommitteeDefinition[] = [
  * تحديد المفتاح المعياري الدائم (Canonical Permanent Key) للجنة وقضاياها بدقة مطلقة
  * يمنع نهائياً تداخل القضايا أو انتقالها للجنة أخرى عند تعديل الاسم أو بيانات رئيس اللجنة
  */
+/* ─────────── فصل لجان الفروع عن لجان مقر الشركة ───────────
+ * اللجان الـ16 المعرّفة أعلاه هي لجان مقر الشركة/بغداد. قضية أدخلها موظف فرع (مثل فرع واسط)
+ * لا يجوز أن تُنسب لها لمجرد تشابه الاسم ("الدائمية الأولى")، بل تذهب للجنة الفرع المقابلة:
+ *   perm_br_<الفرع>__<مفتاح اللجنة>   مثل: perm_br_فرع_واسط__perm_hq_1  ← «دائمية أولى — فرع واسط»
+ */
+const HQ_DEF_KEYS = new Set(PERM_COMMITTEE_DEFINITIONS.map((d) => d.key));
+
+/** هل الجهة هي مقر الشركة/بغداد (أو غير محددة)؟ */
+export function isHqEntity(entity: any): boolean {
+  const e = String(entity ?? '').trim();
+  if (!e || e === '-' || e === 'غير محدد') return true;
+  return /مقر|الشركة|بغداد|اللجان المشتركة|المركزي/.test(e);
+}
+
+const branchSlug = (entity: string) => String(entity).trim().replace(/[\s/\\.]+/g, '_').replace(/_+/g, '_');
+
+export function makeBranchPermKey(entity: string, baseKey: string): string {
+  return `perm_br_${branchSlug(entity)}__${baseKey}`;
+}
+
+export function parseBranchPermKey(key: string): { entity: string; baseKey: string } | null {
+  const m = /^perm_br_(.+?)__(perm_[a-zA-Z0-9_]+)$/.exec(String(key || ''));
+  return m ? { entity: m[1].replace(/_/g, ' '), baseKey: m[2] } : null;
+}
+
+/** جهة القضية الحقيقية: الجهة المالكة (تُسجَّل عند إدخال موظف الفرع) ثم مكان العمل */
+function caseOwnerEntity(c: any): string {
+  return String(c?.ownerEntity || c?.workplace || '').trim();
+}
+
+/** يحوّل مفتاح لجنة مقر الشركة إلى لجنة الفرع المقابلة إذا كانت القضية تخص فرعاً */
+function scopeToBranch(c: any, key: string | undefined): string | undefined {
+  if (!key || !HQ_DEF_KEYS.has(key)) return key;
+  const owner = caseOwnerEntity(c);
+  if (isHqEntity(owner)) return key;
+  // لجنة نقوصات البصرة هي أصلاً لجنة فرع البصرة
+  if (key === 'perm_shortage_basra' && /البصر[ةه]/.test(owner)) return key;
+  return makeBranchPermKey(owner, key);
+}
+
 export function resolveCanonicalPermanentKey(c: any): string | undefined {
+  const k = resolveCanonicalPermanentKeyRaw(c);
+  if (!k || !c) return k;
+  // القضايا الأصلية المستوردة من شيتات لجان المقر (معرّف البذرة) والمنقولة يدوياً تبقى كما هي
+  if (c.isManuallyTransferred === true || c._manuallyAssignedPermKey) return k;
+  if (SEED_ID_RE.test(String(c.seedId || c.id || ''))) return k;
+  return scopeToBranch(c, k);
+}
+
+/** معرّف البذرة الأصلي فقط (مثل comm_perm_perm_nazaha_3_12) — مثبّت من البداية والنهاية حتى لا يُقرأ معرف عشوائي خطأً */
+const SEED_ID_RE = /^comm_perm_(perm_[a-zA-Z0-9_]+?)__?(\d+)$/;
+
+function resolveCanonicalPermanentKeyRaw(c: any): string | undefined {
   if (!c) return undefined;
   // استبعاد اللجان المؤقتة
   if (c.isTemporary === true) return undefined;
@@ -129,7 +181,7 @@ export function resolveCanonicalPermanentKey(c: any): string | undefined {
   // 1. فحص المعرف الأصلي غير القابل للتغيير للبذرة مثل comm_perm_perm_nazaha_3_1
   // يضمن هذا عدم انتقال أي قضية من لجنتها الأصلية مهما تغير اسمها أو رئيسها
   const idStr = String(c.seedId || c.id || '');
-  const idMatch = idStr.match(/comm_perm_(perm_[a-zA-Z0-9_]+)__?\d+/);
+  const idMatch = idStr.match(SEED_ID_RE);
   if (idMatch && idMatch[1]) {
     return idMatch[1];
   }
@@ -184,11 +236,18 @@ export function resolveCanonicalPermanentKey(c: any): string | undefined {
 }
 
 export function getCanonicalPermanentTitle(key: string): string | undefined {
+  const br = parseBranchPermKey(key);
+  if (br) {
+    const base = PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === br.baseKey);
+    const baseTitle = (base?.title || 'لجنة دائمية').replace(/\s*\(مقر الشركة\)\s*/g, '').trim();
+    return `${baseTitle} — ${br.entity}`;
+  }
   const def = PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === key);
   return def ? def.title : undefined;
 }
 
 export function getCanonicalPermanentSheet(key: string): string | undefined {
+  if (parseBranchPermKey(key)) return getCanonicalPermanentTitle(key);
   const def = PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === key);
   return def ? def.sheetName : undefined;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 
+import { getCommitteeScope, scopeIncludesHq, HQ_SCOPE_ENTITY } from '@/lib/committeeScope';
 import { enrichErrorMessage } from '@/lib/smartErrors';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 
@@ -138,6 +139,9 @@ import {
   resolveCommitteeWorkplace,
   getCanonicalPermanentTitle,
   getCanonicalPermanentSheet,
+  isHqEntity,
+  parseBranchPermKey,
+  makeBranchPermKey,
   type PermCommitteeDefinition,
   type CommitteeItem,
   type CommitteeSubCase,
@@ -1212,16 +1216,25 @@ export default function CommitteesTab({
 
   // كشف صلاحيات وبيانات الهيأة أو الفرع الخارجي
   const isExternalEntity = isExternalEntityUser(dbUser || user);
-  const userExternalEntity = getUserExternalEntity(dbUser || user);
-  const userExternalEntities = getUserExternalEntities(dbUser || user);
-  // أي مستخدم يتبع فرعاً أو جهة خارجية (مثل فرع واسط) يتم تقييده حصراً بفرعه ولا تظهر له لجان الفروع الأخرى أو لجان بغداد
-  const isUserRestrictedToEntity = Boolean(
-    isExternalEntity || 
-    userExternalEntity || 
-    (dbUser?.accountType === 'external') || 
-    Boolean(dbUser?.isExternalEntity) ||
-    (dbUser?.externalType === 'branch')
-  ) && !isProgrammer && dbUser?.role !== 'admin';
+  // نطاق اللجان لهذا الحساب (src/lib/committeeScope.ts): null = كل اللجان، وإلا الجهات المسموح بها فقط.
+  // سابقاً كان التقييد يعتمد على وسم «جهة خارجية» فقط، فموظف فرع مسجّل كحساب داخلي يرى لجان مقر الشركة ويُدخل قضاياه فيها.
+  const committeeScope = useMemo(() => getCommitteeScope(dbUser || user), [dbUser, user]);
+  const userExternalEntities = useMemo(() => committeeScope || [], [committeeScope]);
+  const userExternalEntity = committeeScope?.[0] || '';
+  const isUserRestrictedToEntity = committeeScope !== null;
+  // لجان مقر الشركة الدائمية المسموح بها لهذا النطاق
+  const scopeHqKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (committeeScope === null || scopeIncludesHq(committeeScope)) {
+      PERM_COMMITTEE_DEFINITIONS.forEach((d) => keys.add(d.key));
+      return keys;
+    }
+    committeeScope.forEach((e) => {
+      if (/البصر[ةه]/.test(e) && /فرع/.test(e)) keys.add('perm_shortage_basra');
+      if (/توزيع\s*بغداد/.test(e)) keys.add('perm_baghdad');
+    });
+    return keys;
+  }, [committeeScope]);
 
   // صلاحية إدخال وتعديل وحذف اللجان والقضايا الفرعية (للمؤقتة والدائمية)
   const hasEditOrAddPerm = (val: any) =>
@@ -1443,7 +1456,7 @@ export default function CommitteesTab({
     if (!itemWorkplace) return false;
 
     const entitiesToCheck = userExternalEntities.length > 0 ? userExternalEntities : (userExternalEntity ? [userExternalEntity] : []);
-    if (entitiesToCheck.length === 0) return true;
+    if (entitiesToCheck.length === 0) return false;
 
     const normItem = normalizeEntityString(itemWorkplace);
 
@@ -1479,16 +1492,29 @@ export default function CommitteesTab({
       return true;
     }
 
+    // 1-ب. لجان مقر الشركة الدائمية المسموح بها لنطاقه (مثل: من نطاقه مقر الشركة، أو نقوصات البصرة لفرع البصرة)
+    const permK = resolveCanonicalPermanentKey(c) || (c as any).permanentKey;
+    if (permK && scopeHqKeys.has(permK)) {
+      const owner = String((c as any).ownerEntity || '').trim();
+      // قضية لجنة المقر المملوكة لفرع آخر لا تظهر
+      if (!owner || isHqEntity(owner) || matchesUserEntity(owner)) return true;
+    }
+    // 1-ج. لجان الفرع الدائمية (perm_br_<الفرع>__...) تُطابق بالفرع المكتوب في مفتاحها
+    const br = permK ? parseBranchPermKey(permK) : null;
+    if (br) return matchesUserEntity(br.entity);
+
     // 2. مطابقة مكان العمل أو الهيأة أو الفرع
     const wp = getSafeWorkplace(c);
     if (wp && matchesUserEntity(wp)) return true;
+    // نطاقه يشمل مقر الشركة: لجان المقر المؤقتة أيضاً
+    if (scopeIncludesHq(committeeScope) && isHqEntity(String((c as any).ownerEntity || wp || ''))) return true;
 
     // 3. مطابقة العنوان الدائمي أو المسمى
     const permTitle = c.permanentTitle || c.name || '';
     if (permTitle && matchesUserEntity(permTitle)) return true;
 
     return false;
-  }, [isUserRestrictedToEntity, user?.uid, user?.email, currentDataEntrantName, matchesUserEntity]);
+  }, [isUserRestrictedToEntity, user?.uid, user?.email, currentDataEntrantName, matchesUserEntity, scopeHqKeys, committeeScope]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     if (type === 'error') message = enrichErrorMessage(message);
@@ -2418,7 +2444,13 @@ export default function CommitteesTab({
     if (isBranchFilter) {
       // قاعدة حاسمة قطعية: اللجان التحقيقية الدائمية الـ 16 لمقر الشركة في بغداد لا تتبع فروع المحافظات أبداً
       // حتى لو كانت القضية تحقق في حدث وقع بمستودع أو محطة بالمحافظة، فاللجنة المحققة لجنة مركزية بمقر الشركة
-      if (isCanonicalPerm || isPermItem) {
+      // لجنة دائمية خاصة بفرع (perm_br_<الفرع>__...): تظهر تحت فرعها فقط
+      const brKey = parseBranchPermKey(String(resolveCanonicalPermanentKey(c) || c.permanentKey || ''));
+      if (brKey) {
+        const kw = cleanFilter.replace(/^(هيأة|فرع)\s+/, '').replace(/\s*(الأشرف|المقدسة|المقدسه)\s*$/, '').trim();
+        return normalizeEntityString(brKey.entity).includes(normalizeEntityString(kw));
+      }
+      if (isCanonicalPerm) {
         return false;
       }
 
@@ -2583,10 +2615,11 @@ export default function CommitteesTab({
 
     // 1. تهيئة اللجان الـ 16 الدائمية المعتمدة رسمياً في بغداد ومقر الشركة
     // حصرياً لشعبة المتابعة اللوجستية (أو عند تصفح السجل المركزي غير المقيد)
-    const shouldSeedBaghdadPerms = !isUserRestrictedToEntity && (!isDivisionView || normDivisionScope === 'logistics');
+    const shouldSeedBaghdadPerms = (!isUserRestrictedToEntity || scopeHqKeys.size > 0) && (!isDivisionView || normDivisionScope === 'logistics');
 
     if (shouldSeedBaghdadPerms) {
       PERM_COMMITTEE_DEFINITIONS.forEach((def) => {
+        if (isUserRestrictedToEntity && !scopeHqKeys.has(def.key)) return;
         const cfg = permanentConfigs[def.key];
         map.set(def.key, {
           key: def.key,
@@ -2644,7 +2677,9 @@ export default function CommitteesTab({
       if (!isPermanentCommitteeItem(c)) return;
 
       let matchedKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
-      if (!matchedKey) {
+      // قضية تخص فرعاً لا تُطابق بالاسم على لجان مقر الشركة (كان هذا سبب ظهور قضايا الفروع في لجان المقر)
+      const caseIsBranch = !isHqEntity((c as any).ownerEntity || c.workplace);
+      if (!matchedKey && !caseIsBranch) {
         const sheetStr = (c.sheetName || '').trim();
         const defBySheet = PERM_COMMITTEE_DEFINITIONS.find((d) => d.sheetName.trim() === sheetStr || d.key === sheetStr);
         if (defBySheet) {
@@ -2669,7 +2704,7 @@ export default function CommitteesTab({
           map.set(matchedKey, {
             key: matchedKey,
             priority: 90,
-            title: cfg?.title || c.permanentTitle || c.name || 'لجنة تحقيقية دائمية',
+            title: cfg?.title || (parseBranchPermKey(matchedKey) ? getCanonicalPermanentTitle(matchedKey) : undefined) || c.permanentTitle || c.name || 'لجنة تحقيقية دائمية',
             orderNo: cfg?.orderNo || c.orderNumber || c.adminOrderNumber || '-',
             orderDate: cfg?.orderDate || c.orderDate || c.adminOrderDate || '-',
             headName: cfg?.headName || c.headName || (c.headAndMembers ? c.headAndMembers.split('/')[0].trim() : '-'),
@@ -4595,6 +4630,7 @@ export default function CommitteesTab({
       headName: headName,
       headAndMembers: headAndMembersCombo,
       workplace: isUserRestrictedToEntity ? userExternalEntity : (entity || 'مقر الشركة / بغداد'),
+      ownerEntity: isUserRestrictedToEntity ? userExternalEntity : (entity || 'مقر الشركة / بغداد'),
       status: 'مستمر',
       statusRaw: 'مستمر',
       notes: 'لجنة تحقيقية دائمية مضافة للنظام',
@@ -4698,7 +4734,14 @@ export default function CommitteesTab({
       return;
     }
     const form = e.currentTarget;
-    const permKey = (form.elements.namedItem('targetPermKey') as HTMLSelectElement)?.value || targetPermKeyForCase;
+    let permKey = (form.elements.namedItem('targetPermKey') as HTMLSelectElement)?.value || targetPermKeyForCase;
+    // موظف الفرع لا يُدخل في لجان مقر الشركة: تُحفظ القضية في لجنة فرعه المقابلة
+    if (isUserRestrictedToEntity && userExternalEntity && !isHqEntity(userExternalEntity) && !scopeHqKeys.has(permKey) && PERM_COMMITTEE_DEFINITIONS.some((d) => d.key === permKey)) {
+      permKey = makeBranchPermKey(userExternalEntity, permKey);
+    }
+    if (!permKey) {
+      return globalShowAlert('اختر اللجنة الدائمية التي تتبعها القضية أولاً.', 'error');
+    }
     const targetPerm = permanentCommitteesList.find((p) => p.key === permKey);
     const caseSubject = (form.elements.namedItem('caseSubject') as HTMLTextAreaElement)?.value?.trim() || '';
     const caseOrderNo = (form.elements.namedItem('caseOrderNo') as HTMLInputElement)?.value?.trim() || '';
@@ -4716,6 +4759,16 @@ export default function CommitteesTab({
     const maxSeq = allCommittees.reduce((m, c) => Math.max(m, Number(c.seq) || 0), 0);
     const docId = doc(collection(db, 'committees')).id;
     const nowIso = new Date().toISOString();
+
+    // جهة القضية: جهة اللجنة المختارة إن كانت ضمن نطاق الموظف، وإلا جهته
+    const brOfKey = parseBranchPermKey(permKey);
+    const targetEntity = brOfKey?.entity || (targetPerm?.entity && targetPerm.entity !== '-' ? targetPerm.entity : '');
+    const caseOwner = isUserRestrictedToEntity
+      ? (targetEntity && matchesUserEntity(targetEntity) ? targetEntity : (scopeHqKeys.has(permKey) && scopeIncludesHq(committeeScope) ? HQ_SCOPE_ENTITY : userExternalEntity))
+      : (targetEntity || HQ_SCOPE_ENTITY);
+    if (isUserRestrictedToEntity && !scopeHqKeys.has(permKey) && !brOfKey && targetPerm && targetEntity && !matchesUserEntity(targetEntity)) {
+      return globalShowAlert('هذه اللجنة لا تتبع جهتك. اختر لجنة من لجان فرعك.', 'error');
+    }
 
     const newCaseDoc: CommitteeItem = {
       id: docId,
@@ -4738,7 +4791,9 @@ export default function CommitteesTab({
       adminOrderNumberAndDate: caseOrderNo && caseOrderDate ? `${caseOrderNo} في ${caseOrderDate}` : (caseOrderNo || caseOrderDate || ''),
       headName: targetPerm?.headName || '',
       headAndMembers: targetPerm?.members || targetPerm?.headName || '',
-      workplace: isUserRestrictedToEntity ? userExternalEntity : (targetPerm?.entity && targetPerm.entity !== '-' ? targetPerm.entity : 'مقر الشركة / بغداد'),
+      workplace: caseOwner,
+      // الجهة المالكة للقضية: تحدد لجنتها (فرع أو مقر) ولا تتغير بتغيير الاسم
+      ownerEntity: caseOwner,
       status: caseStatus,
       statusRaw: caseStatus,
       followupInquiries: followupInquiries,
