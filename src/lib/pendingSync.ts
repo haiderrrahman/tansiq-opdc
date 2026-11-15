@@ -5,9 +5,9 @@
  * يعمل بعد فتح أي صفحة بلحظات، وكل دقيقة، وفور عودة الإنترنت — دون انتظار فتح الموقف نفسه.
  * لا يكتب فوق نسخة أحدث في السحابة (الموقف الصباحي يُقارن قبل الرفع).
  */
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, serverTimestamp, collection, query, where } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
-import { getPendingRecords, clearPendingRecords, toUploadableRecord } from '@/lib/branchReportBaseline';
+import { getPendingRecords, clearPendingRecords, toUploadableRecord, isPendingSuperseded, recordPeriodKey } from '@/lib/branchReportBaseline';
 import { unifiedDeptDocRef, isNewerMorningStatus, pendingKeyFor } from '@/lib/morningStatus';
 
 const REPORT_PREFIX = 'opdc_report_pending_';
@@ -29,8 +29,21 @@ async function flushReports(): Promise<number> {
   let sent = 0;
   for (const key of keysWith(REPORT_PREFIX)) {
     const col = key.slice(REPORT_PREFIX.length);
+    // نجلب سجلات الفترة من قاعدة البيانات مرة واحدة لكل فترة: لا نرفع نسخة أقدم مما هو محفوظ
+    const serverByPeriod = new Map<string, any[]>();
     for (const rec of getPendingRecords(col)) {
       if (!rec?.id) continue;
+      const pk = recordPeriodKey(rec);
+      if (pk && !serverByPeriod.has(pk)) {
+        try {
+          const field = rec.periodKey ? 'periodKey' : (rec.weekId ? 'weekId' : (rec.periodDate ? 'periodDate' : 'periodMonth'));
+          const snap = await getDocs(query(collection(db, col), where(field, '==', pk)));
+          serverByPeriod.set(pk, snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        } catch { serverByPeriod.set(pk, []); }
+      }
+      const serverDocs = serverByPeriod.get(pk) || [];
+      if (serverDocs.some((d) => String(d.id) === String(rec.id))) { clearPendingRecords(col, [String(rec.id)]); continue; }
+      if (isPendingSuperseded(rec, serverDocs)) { clearPendingRecords(col, [String(rec.id)]); continue; }
       try {
         await setDoc(doc(db, col, String(rec.id)), toUploadableRecord(rec, serverTimestamp), { merge: true });
         clearPendingRecords(col, [String(rec.id)]);

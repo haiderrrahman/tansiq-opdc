@@ -199,3 +199,37 @@ export function toUploadableRecord(rec: any, serverTs: () => any): Record<string
   out.updatedAt = serverTs();
   return out;
 }
+
+/** فترة القيد (شهر/أسبوع/يوم) لمقارنة القيود المعلّقة بما في قاعدة البيانات */
+export function recordPeriodKey(r: any): string {
+  return String(r?.periodKey || r?.weekId || r?.periodDate || r?.periodMonth || r?.month || '').trim();
+}
+
+/** استيراد جديد لفترة يلغي أي نسخ معلّقة أقدم لنفس الفترة (حتى لا تعود بعد التحديث) */
+export function dropPendingForPeriods(colName: string, periodKeys: string[]): void {
+  if (typeof window === 'undefined' || !colName || !periodKeys?.length) return;
+  const keys = new Set(periodKeys.filter(Boolean).map(String));
+  const list = readPending(colName);
+  const next = list.filter((r) => !keys.has(recordPeriodKey(r)) && !keys.has(String(r?.periodMonth || r?.month || '')));
+  if (next.length !== list.length) writePending(colName, next);
+}
+
+/** وقت آخر تعديل لسجل من قاعدة البيانات (ميلي ثانية) */
+export function serverRecordTimeMs(d: any): number {
+  const t = d?.updatedAt ?? d?._serverUpdated ?? d?.timestamp;
+  if (t?.toMillis) return t.toMillis();
+  if (typeof t?.seconds === 'number') return t.seconds * 1000;
+  if (typeof t === 'string' && !isNaN(Date.parse(t))) return Date.parse(t);
+  return 0;
+}
+
+/**
+ * هل القيد المعلّق قديم ولا يجوز رفعه؟ نعم إذا كان في قاعدة البيانات سجل لنفس الفترة أحدث منه
+ * (أي أن الموقف أُعيد إدخاله أو استيراده بعد حفظ هذه النسخة).
+ */
+export function isPendingSuperseded(pending: any, serverDocsOfCollection: any[]): boolean {
+  const pk = recordPeriodKey(pending);
+  const at = Number(pending?._pendingAt || 0);
+  if (!pk || !at) return false;
+  return serverDocsOfCollection.some((d) => recordPeriodKey(d) === pk && serverRecordTimeMs(d) > at);
+}

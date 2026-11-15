@@ -22,6 +22,8 @@ import {
   clearPendingRecords,
   getPendingRecords,
   toUploadableRecord,
+  dropPendingForPeriods,
+  isPendingSuperseded,
   syncBaselineToFirestoreBackground,
   isUnenteredMonth,
   isSyntheticDoc
@@ -620,7 +622,22 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           }
         }
       });
-      setRawDocs(Array.from(mergedMap.values()));
+      // نسخة مصفّرة قديمة لنفس القيد (نفس الفترة والفرع والجهة والملاحظات) بجانب نسخة أحدث فيها أرقام: تُخفى
+      const mergedList = Array.from(mergedMap.values());
+      const numOrEmptyZero = (v: any) => v === '' || v === null || v === undefined || Number(String(v).replace(/,/g, '')) === 0;
+      const isAllZero = (d: any) => {
+        const nums = Object.keys(d).filter((k) => !SUBJECT_META_KEYS.has(k) && !k.startsWith('_') && (typeof d[k] === 'number' || (typeof d[k] === 'string' && /^[\d,.\s]*$/.test(d[k]))));
+        return nums.length > 0 && nums.every((k) => numOrEmptyZero(d[k]));
+      };
+      const sibKey = (d: any) => `${String(d.periodKey || d.weekId || d.month || d.periodMonth || d.date || '')}___${normalizeBranchName(d.branch)}___${String(getPayloadSubject(d)).replace(/_[0-9a-f]{1,8}$/, '')}___${String(d.notes || '').trim()}`;
+      const tOf = (d: any) => d.updatedAt?.seconds || d.timestamp?.seconds || 0;
+      const newestNonZero = new Map<string, number>();
+      mergedList.forEach((d) => { if (!d?.isReportMeta && !isAllZero(d)) { const k = sibKey(d); newestNonZero.set(k, Math.max(newestNonZero.get(k) || 0, tOf(d))); } });
+      setRawDocs(mergedList.filter((d) => {
+        if (d?.isReportMeta || !isAllZero(d)) return true;
+        const t = newestNonZero.get(sibKey(d));
+        return !(t !== undefined && t >= tOf(d));
+      }));
     };
 
     // التحديث الأولي الفوري من السجلات الأساسية والمحلية
@@ -658,7 +675,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           const pending = getPendingRecords(col);
           const confirmed = pending.filter((r) => serverIds.has(String(r.id))).map((r) => String(r.id));
           if (confirmed.length) clearPendingRecords(col, confirmed);
-          const missing = pending.filter((r) => !serverIds.has(String(r.id)));
+          const notOnServer = pending.filter((r) => !serverIds.has(String(r.id)));
+          // نسخة معلّقة قديمة (الموقف أُعيد إدخاله/استيراده بعدها) تُلغى ولا تُرفع — كانت تُعيد قيوداً مصفّرة بعد التحديث
+          const stale = notOnServer.filter((r) => isPendingSuperseded(r, docs));
+          if (stale.length) clearPendingRecords(col, stale.map((r) => String(r.id)));
+          const missing = notOnServer.filter((r) => !isPendingSuperseded(r, docs));
           if (missing.length) {
             collectionDocsMap.set(`__pending_${col}__`, missing);
             missing.forEach((r) => {
@@ -2166,6 +2187,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }
     });
 
+    // الاستيراد الجديد يلغي أي نسخ معلّقة أقدم لنفس الفترة، والقيود المحذوفة لا تبقى بانتظار الرفع
+    dropPendingForPeriods(collectionName, Array.from(new Set(allPayloads.map((p) => String(p.periodKey || '')).concat([targetFinalMonth]))));
+    clearPendingRecords(collectionName, operations.filter((o) => o.type === 'delete').map((o) => String(o.ref.id)));
     // القيود المستوردة تُسجَّل «بانتظار التأكيد» حتى يؤكدها الخادم (لا تُصفَّر لو فشل الرفع)
     markPendingRecords(collectionName, allPayloads.map((p) => ({ ...p, updatedAt: { seconds: Math.floor(Date.now() / 1000) } })));
 
