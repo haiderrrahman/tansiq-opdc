@@ -29,6 +29,7 @@ import {
   isSyntheticDoc
 } from '@/lib/branchReportBaseline';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields, cleanArabicHeader } from '@/lib/xlsxReports';
+import { smartReadNonSpreadsheet, isSpreadsheetFile, notifyUploadDone } from '@/lib/smartImport';
 import { buildHeaderIndexMap } from '@/lib/branchReports';
 import { parseDocxReportData } from '@/lib/docxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -352,8 +353,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     rowsCount: number;
     branches: string[];
     isWord?: boolean;
+    via?: 'excel' | 'word' | 'ai';
   } | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [smartReading, setSmartReading] = useState<string | null>(null);
 
   const handleMonthChange = (newMonth: string) => {
     if (!newMonth) return;
@@ -1786,10 +1789,23 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         return;
       }
       try {
-        const parsed = await readReportWorkbook(file, fields);
+        // إكسل/CSV ← قراءة محلية ذكية؛ Word ← جداول المستند؛ صورة/PDF ← الذكاء الاصطناعي (بدون حفظ الملف الأصلي)
+        let via: 'excel' | 'word' | 'ai' = 'excel';
+        let parsed: any;
+        if (isSpreadsheetFile(file)) {
+          parsed = await readReportWorkbook(file, fields);
+        } else {
+          setSmartReading(/\.(docx?)$/i.test(file.name) ? 'جاري قراءة جداول مستند Word…' : 'جاري قراءة الملف بالذكاء الاصطناعي واستخراج البيانات…');
+          try {
+            const r = await smartReadNonSpreadsheet(file, fields, { reportTitle: report.title, branches: DEPARTMENTS || [] });
+            parsed = r; via = r.via;
+          } finally {
+            setSmartReading(null);
+          }
+        }
         const header: string[] = Array.isArray(parsed.header) ? parsed.header.map(cleanArabicHeader) : [];
         if (!parsed.rows || parsed.rows.length === 0) {
-          showToast('ملف Excel فارغ أو لا يحتوي على أسطر صالحة لهذا الموقف', 'error');
+          showToast('لم يُعثر في الملف على بيانات لهذا الموقف', 'error');
           return;
         }
 
@@ -1825,7 +1841,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         const detectedBranches: string[] = [];
         const branchIdx = header.findIndex(h => h.includes('فرع') || h === 'الفرع');
         if (branchIdx >= 0) {
-          parsed.rows.forEach(r => {
+          parsed.rows.forEach((r: any[]) => {
             const b = String(r[branchIdx] || '').trim();
             if (b && !b.includes('المجموع') && b !== 'الفرع' && !detectedBranches.includes(b)) {
               detectedBranches.push(b);
@@ -1846,11 +1862,12 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           detectedWeek,
           rowsCount: parsed.rows.length,
           branches: detectedBranches.slice(0, 6),
-          isWord: false
+          isWord: via === 'word',
+          via,
         });
         } catch (e: any) {
           console.error('Select Excel error:', e);
-          showToast('تعذر قراءة أو فحص ملف Excel', 'error');
+          showToast(e?.message && !/^[A-Za-z]/.test(e.message) ? e.message : 'تعذر قراءة أو فحص الملف', 'error');
         } finally {
           if (fileRef.current) fileRef.current.value = '';
         }
@@ -2249,58 +2266,30 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       return filtered;
     });
 
-    // حفظ ملف الإكسل المرفوع كمرفق رسمي معتمد لهذا الشهر/اليوم تلقائياً
+    // لا يُحفظ الملف الأصلي (إكسل/Word/صورة/PDF) — يُحفظ فقط إيصال الرفع: من رفع، متى، وكم قيد
     const targetMetaId = isDaily ? `meta_${selectedDate}` : (isWeekly ? `meta_${makeWeekId(targetFinalMonth, targetFinalWeek)}` : `meta_${targetFinalMonth}`);
-    try {
-      if (file.size <= 700 * 1024) {
-        const reader = new FileReader();
-        reader.onload = async () => {
-          const dataUrl = reader.result as string;
-          await setDoc(doc(db, collectionName, targetMetaId), {
-            isReportMeta: true,
-            periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : targetFinalMonth),
-            periodMonth: targetFinalMonth,
-            periodDate: isDaily ? selectedDate : null,
-            date: isDaily ? selectedDate : null,
-            month: targetFinalMonth,
-            weekNumber: isWeekly ? Number(targetFinalWeek) : null,
-            weekId: isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : null,
-            fileName: file.name,
-            fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            fileSize: file.size,
-            fileUrl: dataUrl,
-            uploadedBy: effectiveUser?.name || effectiveUser?.username || 'المستخدم',
-            uploadedAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            source: isWord ? 'word_import' : 'excel_import'
-          }, { merge: true });
-        };
-        reader.readAsDataURL(file);
-      } else {
-        const sRef = storageRef(storage, `report_attachments/${collectionName}/${targetMetaId}_${Date.now()}_${file.name}`);
-        uploadBytes(sRef, file).then(res => getDownloadURL(res.ref)).then(dlUrl => {
-          setDoc(doc(db, collectionName, targetMetaId), {
-            isReportMeta: true,
-            periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : targetFinalMonth),
-            periodMonth: targetFinalMonth,
-            periodDate: isDaily ? selectedDate : null,
-            date: isDaily ? selectedDate : null,
-            month: targetFinalMonth,
-            weekNumber: isWeekly ? Number(targetFinalWeek) : null,
-            weekId: isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : null,
-            fileName: file.name,
-            fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            fileSize: file.size,
-            fileUrl: dlUrl,
-            uploadedBy: effectiveUser?.name || effectiveUser?.username || 'المستخدم',
-            uploadedAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            source: isWord ? 'word_import' : 'excel_import'
-          }, { merge: true });
-        }).catch(console.warn);
-      }
-    } catch (attachErr) {
-      console.warn('Auto-save excel attachment error:', attachErr);
+    const importReceipt = {
+      fileName: file.name,
+      rows: allPayloads.length,
+      by: effectiveUser?.name || effectiveUser?.username || 'المستخدم',
+      branch: cleanUserBranch || '',
+      via: pending.via || (isWord ? 'word' : 'excel'),
+      atMs: Date.now(),
+    };
+    const receiptMeta = {
+      isReportMeta: true,
+      periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : targetFinalMonth),
+      periodMonth: targetFinalMonth,
+      periodDate: isDaily ? selectedDate : null,
+      date: isDaily ? selectedDate : null,
+      month: targetFinalMonth,
+      weekNumber: isWeekly ? Number(targetFinalWeek) : null,
+      weekId: isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : null,
+      lastImport: importReceipt,
+    };
+    if (!clientBatchError) {
+      setDoc(doc(db, collectionName, targetMetaId), { ...receiptMeta, updatedAt: serverTimestamp() }, { merge: true })
+        .catch((e) => console.warn('import receipt:', e));
     }
 
       // 3. مزامنة خادمة مضمونة بصلاحيات الإدارة (Server Admin Fallback)
@@ -2313,21 +2302,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           items: allPayloads,
           deleteDocIds: operations.filter(o => o.type === 'delete').map(o => o.ref.id),
           metaDocId: targetMetaId,
-          meta: {
-            isReportMeta: true,
-            periodKey: isDaily ? selectedDate : (isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : targetFinalMonth),
-            periodMonth: targetFinalMonth,
-            periodDate: isDaily ? selectedDate : null,
-            date: isDaily ? selectedDate : null,
-            month: targetFinalMonth,
-            weekNumber: isWeekly ? Number(targetFinalWeek) : null,
-            weekId: isWeekly ? makeWeekId(targetFinalMonth, targetFinalWeek) : null,
-            fileName: file.name,
-            fileType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            fileSize: file.size,
-            uploadedBy: effectiveUser?.name || effectiveUser?.username || 'المستخدم',
-            source: isWord ? 'word_import' : 'excel_import'
-          }
+          meta: receiptMeta
         })
       }).catch((err) => console.warn('Server batch save warning:', err));
 
@@ -2338,10 +2313,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       }
       let imported = allPayloads.length;
       await logActivity(effectiveUser, 'استيراد موقف من إكسل', `تم استيراد ${imported} سجلاً من ملف Excel (${file.name}) لموقف ${report.title}${branchSuffix}`).catch(() => null);
-      showToast(`تم استيراد ${imported} إدخال من ملف Excel وحفظه رسمياً ${isDaily ? `ليوم ${selectedDate}` : `لشهر ${selectedMonth}`} بنجاح`);
       const periodDesc = isWeekly ? `الأسبوع ${targetFinalWeek} لشهر ${targetFinalMonth}` : `شهر ${targetFinalMonth}`;
       await logActivity(effectiveUser, isWord ? 'استيراد مستند Word' : 'استيراد موقف من إكسل', `تم استيراد ${imported} سجلاً من ملف (${file.name}) لموقف ${report.title}${branchSuffix} (${periodDesc})`).catch(() => null);
-      showToast(`تم استيراد ${imported} إدخال وحفظه رسمياً بنجاح لـ (${periodDesc})`);
+      showToast(`✓ تم الحفظ والرفع لقاعدة البيانات: ${imported} قيد لـ (${periodDesc})`);
+      notifyUploadDone(report.title, imported, periodDesc);
       setPendingImport(null);
     } catch (error: any) {
       console.error('Import error:', error);
@@ -2458,66 +2433,35 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           await batch.commit();
         }
 
-          // حفظ ملف Word المرفوع كمرفق رسمي معتمد تلقائياً
+          // لا يُحفظ مستند Word الأصلي — فقط إيصال الرفع
           try {
             const targetMetaId = isDaily ? `meta_${targetDate}` : (isWeekly ? `meta_${makeWeekId(targetMonth, targetWeek)}` : `meta_${targetMonth}`);
-            if (file.size <= 700 * 1024) {
-              const reader = new FileReader();
-              reader.onload = async () => {
-                const dataUrl = reader.result as string;
-                await setDoc(doc(db, collectionName, targetMetaId), {
-                  isReportMeta: true,
-                  periodKey: isDaily ? targetDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
-                  periodMonth: targetMonth,
-                  periodDate: isDaily ? targetDate : null,
-                  date: isDaily ? targetDate : null,
-                  month: targetMonth,
-                  weekNumber: isWeekly ? Number(targetWeek) : null,
-                  weekId: isWeekly ? makeWeekId(targetMonth, targetWeek) : null,
-                  fileName: file.name,
-                  fileType: file.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                  fileSize: file.size,
-                  fileUrl: dataUrl,
-                  uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
-                  uploadedAt: serverTimestamp(),
-                  updatedAt: serverTimestamp(),
-                  source: 'word_import',
-                  reportTitle: report.title,
-                  preparedBy: parsed.preparedBy || null,
-                  divisionHead: parsed.divisionHead || null
-                }, { merge: true });
-              };
-              reader.readAsDataURL(file);
-            } else {
-              const sRef = storageRef(storage, `report_attachments/${collectionName}/${targetMetaId}_${Date.now()}_${file.name}`);
-              uploadBytes(sRef, file).then(res => getDownloadURL(res.ref)).then(dlUrl => {
-                setDoc(doc(db, collectionName, targetMetaId), {
-                  isReportMeta: true,
-                  periodKey: isDaily ? targetDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
-                  periodMonth: targetMonth,
-                  periodDate: isDaily ? targetDate : null,
-                  date: isDaily ? targetDate : null,
-                  month: targetMonth,
-                  fileName: file.name,
-                  fileType: file.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                  fileSize: file.size,
-                  fileUrl: dlUrl,
-                  uploadedBy: dbUser?.name || dbUser?.username || 'المستخدم',
-                  uploadedAt: serverTimestamp(),
-                  updatedAt: serverTimestamp(),
-                  source: 'word_import',
-                  reportTitle: report.title,
-                  preparedBy: parsed.preparedBy || null,
-                  divisionHead: parsed.divisionHead || null
-                }, { merge: true });
-              }).catch(console.warn);
-            }
+            setDoc(doc(db, collectionName, targetMetaId), {
+              isReportMeta: true,
+              periodKey: isDaily ? targetDate : (isWeekly ? makeWeekId(targetMonth, targetWeek) : targetMonth),
+              periodMonth: targetMonth,
+              periodDate: isDaily ? targetDate : null,
+              date: isDaily ? targetDate : null,
+              month: targetMonth,
+              lastImport: {
+                fileName: file.name,
+                rows: allPayloads.length,
+                by: dbUser?.name || dbUser?.username || 'المستخدم',
+                branch: cleanUserBranch || '',
+                via: 'word',
+                atMs: Date.now(),
+              },
+              preparedBy: parsed.preparedBy || null,
+              divisionHead: parsed.divisionHead || null,
+              updatedAt: serverTimestamp(),
+            }, { merge: true }).catch((e) => console.warn('word import receipt:', e));
           } catch (attachErr) {
-            console.warn('Auto-save word attachment error:', attachErr);
+            console.warn('word import receipt error:', attachErr);
           }
 
           await logActivity(effectiveUser, 'استيراد مستند Word رسمي للموقف', `تم استيراد ${allPayloads.length} سجلاً من مستند Word (${file.name}) لموقف ${report.title}`);
-          showToast(`تم استيراد ${allPayloads.length} سجلاً من مستند Word وحفظه رسمياً ${isDaily ? `ليوم ${targetDate}` : `لشهر ${targetMonth}`} بنجاح`);
+          showToast(`✓ تم الحفظ والرفع لقاعدة البيانات: ${allPayloads.length} قيد ${isDaily ? `ليوم ${targetDate}` : `لشهر ${targetMonth}`}`);
+          notifyUploadDone(report.title, allPayloads.length, isDaily ? `يوم ${targetDate}` : `شهر ${targetMonth}`);
         } catch (error: any) {
           console.error('Error importing Word file:', error);
           const isPermError = error?.code === 'permission-denied' || String(error?.message || '').toLowerCase().includes('permission');
@@ -2721,17 +2665,19 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   <input
                     ref={fileRef}
                     type="file"
-                    accept=".xlsx,.xls,.html,.csv,.txt"
+                    accept=".xlsx,.xlsm,.xls,.csv,.html,.txt,.docx,.pdf,.png,.jpg,.jpeg,.webp,image/*"
                     className="hidden"
                     onChange={(e) => e.target.files?.[0] && handleSelectExcelForImport(e.target.files[0])}
                   />
                   {canImport && <button
                     type="button"
+                    disabled={!!smartReading}
                     onClick={() => fileRef.current?.click()}
-                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
+                    title="يقبل ملف إكسل (بعنوان أو بدون، مع المجموع أو بدونه) أو Word أو PDF أو صورة للموقف — تُستخرج البيانات فقط ولا يُحفظ الملف الأصلي"
+                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
                   >
-                    <Upload className="w-4 h-4" />
-                    <span>استيراد إكسل</span>
+                    {smartReading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                    <span>{smartReading ? 'جاري القراءة…' : 'استيراد ذكي (إكسل / Word / صورة / PDF)'}</span>
                   </button>}
 
                   <input
@@ -2839,7 +2785,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                         <Upload className="w-6 h-6" />
                       </div>
                       <div>
-                        <h3 className="text-lg font-black text-white">تحديد وجهة استيراد ملف {pendingImport.isWord ? 'Word' : 'Excel'}</h3>
+                        <h3 className="text-lg font-black text-white">تحديد وجهة استيراد {pendingImport.via === 'ai' ? 'القراءة الذكية' : pendingImport.isWord ? 'ملف Word' : 'ملف Excel'}</h3>
                         <p className="text-xs text-slate-400 font-bold">{report.title}</p>
                       </div>
                     </div>
@@ -2871,6 +2817,44 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                       </div>
                     )}
                   </div>
+
+                  {/* معاينة البيانات المستخرجة قبل الحفظ */}
+                  {(() => {
+                    const hdr: string[] = pendingImport.header || [];
+                    const idxMap = buildHeaderIndexMap(fields as any, hdr);
+                    const cols = fields.filter((f: any) => (idxMap[f.name] ?? -1) >= 0);
+                    const missing = fields.filter((f: any) => (idxMap[f.name] ?? -1) < 0 && f.name !== 'notes');
+                    const sample = (pendingImport.parsed?.rows || []).slice(0, 6);
+                    if (!cols.length) return null;
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-black text-slate-300 flex items-center justify-between">
+                          <span>معاينة البيانات المستخرجة{pendingImport.via === 'ai' ? ' (راجعها قبل الحفظ)' : ''}:</span>
+                          {pendingImport.rowsCount > sample.length && <span className="text-slate-500">أول {sample.length} من {pendingImport.rowsCount}</span>}
+                        </div>
+                        <div className="max-h-56 overflow-auto rounded-xl border border-slate-700">
+                          <table className="w-full text-[11px] text-right">
+                            <thead className="bg-slate-800 sticky top-0">
+                              <tr>{cols.map((f: any) => <th key={f.name} className="px-2 py-1.5 font-black text-slate-300 whitespace-nowrap">{f.label}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                              {sample.map((r: any[], i: number) => (
+                                <tr key={i} className="border-t border-slate-800">
+                                  {cols.map((f: any) => {
+                                    const v = cellToFieldValue(r[idxMap[f.name]], f.type);
+                                    return <td key={f.name} className="px-2 py-1 text-slate-200 whitespace-nowrap max-w-[180px] truncate">{f.type === 'number' ? Number(v || 0).toLocaleString('en-US') : String(v ?? '')}</td>;
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        {missing.length > 0 && (
+                          <div className="text-[11px] text-amber-300 font-bold">أعمدة لم تُعثر في الملف (ستُحفظ فارغة/صفر): {missing.map((f: any) => f.label).join('، ')}</div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* تحديد الشهر المستهدف */}
                   <div className="space-y-2">
@@ -2979,7 +2963,35 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 <Loader2 className="w-5 h-5 animate-spin" />
                 <span>جاري معالجة ورفع وحفظ مستند الموقف الرسمي في النظام...</span>
               </div>
-            ) : monthAttachment ? (
+            ) : smartReading ? (
+              <div className="p-4 rounded-2xl bg-slate-900/80 border border-purple-500/50 shadow-lg flex items-center justify-center gap-3 text-purple-200 font-bold animate-pulse">
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>{smartReading}</span>
+              </div>
+            ) : monthAttachment && !monthAttachment.fileUrl && monthAttachment.lastImport ? (
+              <div className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-400 shrink-0"><CheckCircle2 className="w-5 h-5" /></div>
+                  <div>
+                    <div className="text-sm font-black text-emerald-300">
+                      تم الحفظ والرفع لقاعدة البيانات ({isDaily ? `يوم ${selectedDate}` : isBimonthly ? `دورة ${selectedMonth}` : `شهر ${selectedMonth}`})
+                    </div>
+                    <div className="text-xs text-slate-300 font-bold mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                      <span>{monthAttachment.lastImport.rows} قيد</span>
+                      <span>الرافع: {monthAttachment.lastImport.by}{monthAttachment.lastImport.branch ? ` / ${monthAttachment.lastImport.branch}` : ''}</span>
+                      {monthAttachment.lastImport.atMs ? <span>{new Date(monthAttachment.lastImport.atMs).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' })}</span> : null}
+                      <span className="text-slate-400">المصدر: {monthAttachment.lastImport.via === 'ai' ? 'قراءة ذكية (صورة/PDF)' : monthAttachment.lastImport.via === 'word' ? 'مستند Word' : 'ملف إكسل'} — {monthAttachment.lastImport.fileName}</span>
+                    </div>
+                  </div>
+                </div>
+                {canEdit && (
+                  <button type="button" onClick={() => attachmentFileRef.current?.click()}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5">
+                    <Paperclip className="w-4 h-4" /> إرفاق كتاب الموقف (اختياري)
+                  </button>
+                )}
+              </div>
+            ) : monthAttachment && monthAttachment.fileUrl ? (
               <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900/95 via-slate-800/90 to-slate-900/95 border border-emerald-500/40 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-start sm:items-center gap-3.5">
                   <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 shrink-0">

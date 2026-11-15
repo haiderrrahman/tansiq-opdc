@@ -5,6 +5,7 @@ import { BranchReportConfig, normalizeMonthKey, buildHeaderIndexMap, coreHeader 
 import { auth } from '@/lib/firebase';
 import { logActivity } from '@/lib/activityLog';
 import { rtlExcelJsWorkbook } from '@/lib/exportRtl';
+import { extractSmartTable, transposedBranchColumns, headerScore, parseLooseNumber } from '@/lib/smartTable';
 
 export type XlsxField = { name: string; label: string; type?: string; total?: boolean; aliases?: string[] };
 
@@ -48,24 +49,24 @@ export function extractMonthInfoFromText(text: any, fallbackYear?: string): Dete
   const yrMatch = str.match(/20[2-3][0-9]/);
   const year = yrMatch ? yrMatch[0] : (fallbackYear || new Date().getFullYear().toString());
 
-  // 1. فحص أسماء الأشهر العربية
-  for (const m of ARABIC_MONTHS) {
-    for (const name of m.names) {
-      if (str.includes(name)) {
-        return {
-          monthKey: `${year}-${m.num}`,
-          year,
-          monthNum: m.num,
-          arabicName: m.label,
-          monthLabel: `${m.label} ${year}`,
-          source: 'content_text'
-        };
-      }
-    }
+  // 1. صيغة YYYY-MM أو YYYY/MM
+  const iso1 = str.match(/(20[2-3][0-9])[-/.](0?[1-9]|1[0-2])(?![0-9])/);
+  if (iso1) {
+    const y = iso1[1];
+    const mNum = iso1[2].padStart(2, '0');
+    const m = ARABIC_MONTHS.find(x => x.num === mNum);
+    return {
+      monthKey: `${y}-${mNum}`,
+      year: y,
+      monthNum: mNum,
+      arabicName: m ? m.label : `شهر ${mNum}`,
+      monthLabel: `${m ? m.label : `شهر ${mNum}`} ${y}`,
+      source: 'content_text'
+    };
   }
 
   // 2. فحص "شهر X" بالأرقام (مثل: شهر 7، شهر 07)
-  const monthWordMatch = str.match(/(?:شهر|ش)\s*(\d{1,2})/);
+  const monthWordMatch = str.match(/(?:شهر|(?:^|\s)ش)\s*(\d{1,2})/);
   if (monthWordMatch) {
     const rawNum = parseInt(monthWordMatch[1], 10);
     if (rawNum >= 1 && rawNum <= 12) {
@@ -82,20 +83,22 @@ export function extractMonthInfoFromText(text: any, fallbackYear?: string): Dete
     }
   }
 
-  // 3. صيغة YYYY-MM أو YYYY/MM
-  const iso1 = str.match(/(20[2-3][0-9])[-/.](0?[1-9]|1[0-2])(?![0-9])/);
-  if (iso1) {
-    const y = iso1[1];
-    const mNum = iso1[2].padStart(2, '0');
-    const m = ARABIC_MONTHS.find(x => x.num === mNum);
-    return {
-      monthKey: `${y}-${mNum}`,
-      year: y,
-      monthNum: mNum,
-      arabicName: m ? m.label : `شهر ${mNum}`,
-      monthLabel: `${m ? m.label : `شهر ${mNum}`} ${y}`,
-      source: 'content_text'
-    };
+  // 3. فحص أسماء الأشهر العربية
+  for (const m of ARABIC_MONTHS) {
+    for (const name of m.names) {
+      // اسم الشهر ككلمة مستقلة (كان «اب» يطابق داخل كلمات مثل «حساب» فيُكتشف شهر 8 خطأً)
+      const re = new RegExp(`(^|[^\\u0600-\\u06FF])${name}($|[^\\u0600-\\u06FF])`);
+      if (re.test(str)) {
+        return {
+          monthKey: `${year}-${m.num}`,
+          year,
+          monthNum: m.num,
+          arabicName: m.label,
+          monthLabel: `${m.label} ${year}`,
+          source: 'content_text'
+        };
+      }
+    }
   }
 
   // 4. صيغة MM-YYYY أو MM/YYYY
@@ -130,6 +133,8 @@ const safeText = (value: any) => String(value ?? '');
 
 export const toNumber = (value: any) => {
   if (value == null || value === '') return 0;
+  if (typeof value === 'number') return isNaN(value) ? 0 : value;
+  if (/[٬٫]/.test(String(value))) return parseLooseNumber(value);
   const s = safeText(value).replace(/\s+/g, '').replace(/,/g, '');
   const cleaned = cleanArabicHeader(s);
   if (['لايوجد', 'لا_يوجد', 'لاتوجد', 'ــــــــ', '-', 'لايوجد.', 'لايوجد '].includes(cleaned)) return 0;
@@ -468,20 +473,16 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
   };
 
   const tryHandleTransposed = (rawRows: any[][], detectedMonth: string | null) => {
-    // Check if any of the top 5 rows has >= 3 branch names as column headers
+    // جدول مقلوب (الفروع عناوين أعمدة): فقط إذا كان في السطر 3 فروع مختلفة على الأقل بخلايا قصيرة،
+    // وليس سطر عنوان مدمج يذكر اسم فرع (كان عنوان «شعبة متابعة المنطقة الجنوبية وفرع واسط» يُفسَّر خطأً كجدول مقلوب)
+    // ولا سطر عناوين يطابق حقول الموقف
     for (let r = 0; r < Math.min(5, rawRows.length); r++) {
       const row = rawRows[r] || [];
-      const rowCleaned = row.map(cleanArabicHeader);
-      const branchIndices: { col: number; branch: string }[] = [];
-      
-      rowCleaned.forEach((cell, colIdx) => {
-        const found = KNOWN_BRANCHES.find(b => cell === cleanArabicHeader(b) || (cell.length > 2 && cell.includes(cleanArabicHeader(b))));
-        if (found) {
-          // Standardize branch label
-          const stdBranch = found.includes('كربلاء') ? 'كربلاء المقدسة' : found.includes('النجف') ? 'النجف الاشرف' : found;
-          branchIndices.push({ col: colIdx, branch: stdBranch });
-        }
-      });
+      if (headerScore(fields as any, row) >= 2) continue;
+      const branchIndices = transposedBranchColumns(row).map(({ col, branch }) => ({
+        col,
+        branch: branch.includes('كربلاء') ? 'كربلاء المقدسة' : branch.includes('النجف') ? 'النجف الاشرف' : branch,
+      }));
 
       if (branchIndices.length >= 3) {
         // Transposed table detected! Pivot columns to rows
@@ -532,7 +533,8 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
     const arrayBuffer = await getBuffer();
     const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
     if (wb && wb.SheetNames && wb.SheetNames.length > 0) {
-      const sheetName = wb.SheetNames[0];
+      let best: { header: string[]; rows: any[][]; detectedMonth: string | null; score: number; positional: boolean } | null = null;
+      for (const sheetName of wb.SheetNames) {
       const ws = wb.Sheets[sheetName];
       if (ws && ws['!merges']) {
         ws['!merges'].forEach((range: any) => {
@@ -557,61 +559,12 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
         const transposed = tryHandleTransposed(rawRows, detectedMonth);
         if (transposed) return transposed;
 
-        // Find header row matching field labels or aliases using cleanArabicHeader
-        let headerIndex = rawRows.findIndex((row) => {
-          const rowCleaned = (row || []).map(cleanArabicHeader);
-          const rowCores = (row || []).map(coreHeader);
-          // مطابقة الاسم كاملاً أو بعد إزالة وحدات القياس (مثل «(لتر)»)
-          const matchCount = labels.filter((label, li) => rowCleaned.includes(label) || (labelCores[li] && rowCores.includes(labelCores[li]))).length;
-          const aliasMatchCount = fields.filter(f => f.aliases && f.aliases.some(a => rowCleaned.includes(cleanArabicHeader(a)))).length;
-          return (matchCount + aliasMatchCount) >= Math.max(1, Math.min(2, labels.length));
-        });
-
-        // فحص مرن إضافي في حال كانت العناوين تحتوي على كلمات مركبة أو أسماء فرعية
-        if (headerIndex < 0) {
-          let bestScore = 0;
-          let bestIdx = -1;
-          rawRows.slice(0, 15).forEach((row, rIdx) => {
-            const rowCleaned = (row || []).map(cleanArabicHeader);
-            const score = fields.filter(f => {
-              const cL = cleanArabicHeader(f.label);
-              return rowCleaned.some(c => c && (c === cL || c.includes(cL) || (cL.length > 3 && cL.includes(c)) || (f.aliases && f.aliases.some(a => c.includes(cleanArabicHeader(a))))));
-            }).length;
-            if (score > bestScore) {
-              bestScore = score;
-              bestIdx = rIdx;
-            }
-          });
-          if (bestIdx >= 0 && bestScore >= 1) {
-            headerIndex = bestIdx;
-          }
-        }
-
-        if (headerIndex >= 0) {
-          let header = (rawRows[headerIndex] || []).map(cleanArabicHeader);
-          let dataStartIndex = headerIndex + 1;
-
-          // فحص وجود صف عناوين فرعي مدمج أسفل الهيدر (مثل: معامل الطابوق -> الكمية المجهزة)
-          const nextRow = rawRows[headerIndex + 1] || [];
-          const nextRowCleaned = nextRow.map(cleanArabicHeader);
-          const nextRowHasSubHeaders = nextRowCleaned.some((c: string) => 
-            ['الكلي', 'المجهزه', 'المجهزة', 'الكميه', 'الكمية', 'المنفذ', 'العامله', 'العاملة', 'سعه', 'سعة', 'حجم', 'لتر', 'طن'].some(w => c && c.includes(w))
-          );
-
-          if (nextRowHasSubHeaders && rawRows.length > headerIndex + 2) {
-            header = header.map((h, cIdx) => {
-              const subH = nextRowCleaned[cIdx] || '';
-              if (!h) return subH;
-              if (!subH || h === subH) return h;
-              return `${h} ${subH}`.trim();
-            });
-            dataStartIndex = headerIndex + 2;
-          }
-
-          const rows = rawRows.slice(dataStartIndex).filter(r => r && r.some((c: any) => c !== '' && c !== null && c !== undefined && c !== 'لا توجد بيانات'));
-          return { header, rows, detectedMonth, isTransposed: false, sheetNames: wb.SheetNames };
-        }
+        const t = extractSmartTable(rawRows, fields as any);
+        const cand = { header: t.header, rows: t.rows, detectedMonth: detectedMonth || detectMonth([[sheetName]]), score: t.positional ? t.score - 0.5 : t.score, positional: t.positional };
+        if (t.rows.length && (!best || cand.score > best.score)) best = cand;
       }
+      }
+      if (best) return { header: best.header, rows: best.rows, detectedMonth: best.detectedMonth, isTransposed: false, sheetNames: wb.SheetNames };
     }
   } catch (err) {
     console.warn('SheetJS read fallback:', err);
@@ -645,18 +598,8 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
         const transposed = tryHandleTransposed(tableRows, detectedMonth);
         if (transposed) return transposed;
 
-        let headerIndex = tableRows.findIndex((row) => {
-          const rowCleaned = (row || []).map(cleanArabicHeader);
-          const rowCores = (row || []).map(coreHeader);
-          // مطابقة الاسم كاملاً أو بعد إزالة وحدات القياس (مثل «(لتر)»)
-          const matchCount = labels.filter((label, li) => rowCleaned.includes(label) || (labelCores[li] && rowCores.includes(labelCores[li]))).length;
-          const aliasMatchCount = fields.filter(f => f.aliases && f.aliases.some(a => rowCleaned.includes(cleanArabicHeader(a)))).length;
-          return (matchCount + aliasMatchCount) >= Math.max(1, Math.min(2, labels.length));
-        });
-        if (headerIndex < 0) headerIndex = 0;
-        const header = (tableRows[headerIndex] || []).map(cleanArabicHeader);
-        const rows = tableRows.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && cell !== 'لا توجد بيانات'));
-        return { header, rows, detectedMonth, isTransposed: false, sheetNames: workbook.worksheets.map(w => w.name) };
+        const t = extractSmartTable(tableRows, fields as any);
+        return { header: t.header, rows: t.rows, detectedMonth, isTransposed: false, sheetNames: workbook.worksheets.map(w => w.name) };
       }
     } catch (err) {
       console.warn('ExcelJS read fallback:', err);
@@ -675,11 +618,8 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
     const transposed = tryHandleTransposed(tableRows, detectedMonth);
     if (transposed) return transposed;
 
-    let headerIndex = tableRows.findIndex((row) => labels.filter((label) => row.includes(label)).length >= 1);
-    if (headerIndex < 0) headerIndex = 0;
-    const header = tableRows[headerIndex] || [];
-    const rows = tableRows.slice(headerIndex + 1).filter((row) => row.some((cell) => cell && cell !== 'لا توجد بيانات'));
-    return { header, rows, detectedMonth, isTransposed: false };
+    const t = extractSmartTable(tableRows, fields as any);
+    return { header: t.header, rows: t.rows, detectedMonth, isTransposed: false };
   }
 
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -688,9 +628,8 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
   const transposed = tryHandleTransposed(table, detectedMonth);
   if (transposed) return transposed;
 
-  let headerIndex = table.findIndex((row) => labels.filter((label) => row.includes(label)).length >= 1);
-  if (headerIndex < 0) headerIndex = 0;
-  return { header: table[headerIndex] || [], rows: table.slice(headerIndex + 1), detectedMonth, isTransposed: false };
+  const t = extractSmartTable(table, fields as any);
+  return { header: t.header, rows: t.rows, detectedMonth, isTransposed: false };
 }
 
 export function cellToFieldValue(value: any, type?: string) {
