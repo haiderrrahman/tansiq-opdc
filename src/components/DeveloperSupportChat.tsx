@@ -20,7 +20,9 @@ import {
   increment,
   arrayUnion,
   limit,
-  deleteDoc
+  deleteDoc,
+  deleteField,
+  writeBatch
 } from 'firebase/firestore';
 import { 
   MessageSquareCode, 
@@ -133,6 +135,35 @@ const EMOJI_CATEGORIES = [
   }
 ];
 
+// محرك صوت واحد مشترك: المتصفحات تسمح بعدد محدود من محركات الصوت، وكان إنشاء محرك لكل نغمة يُسكت الصوت بعد فترة.
+// يُفعَّل مع أول لمسة/نقرة في الصفحة (شرط المتصفحات لتشغيل الصوت تلقائياً).
+let sharedAudioCtx: AudioContext | null = null;
+function getSharedAudioCtx(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    if (!sharedAudioCtx) {
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContextClass) return null;
+      sharedAudioCtx = new AudioContextClass();
+    }
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
+    return sharedAudioCtx;
+  } catch { return null; }
+}
+if (typeof window !== 'undefined') {
+  const unlock = () => {
+    const ctx = getSharedAudioCtx();
+    if (ctx && ctx.state === 'running') {
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+      window.removeEventListener('touchstart', unlock, true);
+    }
+  };
+  window.addEventListener('pointerdown', unlock, true);
+  window.addEventListener('keydown', unlock, true);
+  window.addEventListener('touchstart', unlock, true);
+}
+
 // توليد أصوات الواتساب والإشعارات المسرحية باستخدام Web Audio API بدون الحاجة لملفات خارجية
 function playWhatsAppTone(type: 'sent' | 'received' | 'pop' | 'theatrical') {
   if (typeof window === 'undefined') return;
@@ -140,11 +171,11 @@ function playWhatsAppTone(type: 'sent' | 'received' | 'pop' | 'theatrical') {
     const isMuted = localStorage.getItem('opdc_chat_sound_muted') === 'true';
     if (isMuted) return;
 
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+    const ctx = getSharedAudioCtx();
+    if (!ctx) return;
+    // اهتزاز خفيف على الموبايل مع الرسائل الواردة
+    if ((type === 'received' || type === 'theatrical') && typeof navigator !== 'undefined' && (navigator as any).vibrate) {
+      try { (navigator as any).vibrate(type === 'theatrical' ? [60, 40, 60] : 40); } catch { /* */ }
     }
 
     const now = ctx.currentTime;
@@ -614,10 +645,23 @@ export default function DeveloperSupportChat({
     senderWorkplace: string;
     text: string;
     time: string;
+    count?: number;
+    key?: number;
   } | null>(null);
 
   const stageTimerRef = useRef<any>(null);
   const prevThreadsCountMapRef = useRef<Record<string, number>>({});
+  const threadsSeededRef = useRef(false);
+  const unreadWhileHiddenRef = useRef(0);
+  const baseTitleRef = useRef<string>('نظام قسم التنسيق والمتابعة المركزي');
+  const isOpenRef = useRef(false);
+  const isMinimizedRef = useRef(false);
+  const lastIncomingIdRef = useRef<string>('');
+  const lastEmpNotifKeyRef = useRef<string>('');
+  // الاتصال اللحظي يعمل؟ (إن انقطع نرجع لسؤال الخادم كل 20 ثانية)
+  const realtimeOkRef = useRef(false);
+  // المحادثات التي نُقلت رسائلها القديمة من وثيقة المحادثة إلى مجموعة الرسائل في هذه الجلسة
+  const compactedThreadsRef = useRef<Set<string>>(new Set());
   const allThreadsRef = useRef<any[]>([]);
   useEffect(() => {
     allThreadsRef.current = allThreads;
@@ -1029,6 +1073,8 @@ export default function DeveloperSupportChat({
     if (!isOpen || !user) return;
 
     const poll = async () => {
+      // الاتصال اللحظي يعمل: لا حاجة لسؤال الخادم (كان كل 3 ثوانٍ ويُبطئ المحادثة)
+      if (realtimeOkRef.current || (typeof document !== 'undefined' && document.hidden)) return;
       const curTid = isProgrammer ? selectedEmployeeIdRef.current : user.uid;
       if (curTid) {
         try {
@@ -1082,25 +1128,121 @@ export default function DeveloperSupportChat({
       }
     };
 
-    const intervalId = setInterval(poll, 3000);
+    const intervalId = setInterval(poll, 20000);
     return () => clearInterval(intervalId);
   }, [isOpen, user, isProgrammer]);
 
+  /**
+   * تخفيف المحادثات القديمة: كانت كل رسائل المحادثة (مع الصور والصوت) مخزنة داخل وثيقة واحدة تكبر بلا حد
+   * وتُنزَّل كاملة مع كل رسالة. ننقل الرسائل الناقصة إلى مجموعة الرسائل أولاً، وبعد نجاح النقل فقط نفرغ الوثيقة.
+   */
+  const compactLegacyThread = async (threadId: string, legacy: any[]) => {
+    if (!threadId || !Array.isArray(legacy) || legacy.length === 0) return;
+    if (compactedThreadsRef.current.has(threadId)) return;
+    compactedThreadsRef.current.add(threadId);
+    // رسالة بلا معرف أو بمعرف غير صالح كمسار: نترك الوثيقة كما هي حتى لا يضيع شيء
+    if (legacy.some((m: any) => !m || !m.id || String(m.id).includes('/'))) return;
+    try {
+      const col = collection(db, 'developer_chats', threadId, 'messages');
+      const existing = await getDocs(col);
+      const have = new Set(existing.docs.map((d) => String((d.data() as any)?.id || d.id)));
+      const missing = legacy.filter((m: any) => !have.has(String(m.id)));
+      for (let i = 0; i < missing.length; i += 300) {
+        const batch = writeBatch(db);
+        missing.slice(i, i + 300).forEach((m: any) => batch.set(doc(col, String(m.id)), cleanFirestoreData(m), { merge: true }));
+        await batch.commit();
+      }
+      await updateDoc(doc(db, 'developer_chats', threadId), { messages: deleteField() });
+    } catch (e) {
+      compactedThreadsRef.current.delete(threadId);
+      console.warn('compactLegacyThread notice:', e);
+    }
+  };
+
   // دالة تشغيل الإشعار المسرحي الملكي
   const triggerStageNotification = (threadId: string, senderName: string, senderWorkplace: string, text: string) => {
-    setStageNotification({
-      threadId,
-      senderName,
-      senderWorkplace,
-      text,
-      time: new Date().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })
+    const time = new Date().toLocaleTimeString('ar-IQ-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+    setStageNotification((prev: any) => {
+      // رسائل متتالية من نفس المرسل تُجمَع في بطاقة واحدة مع العدد (مثل الواتساب)
+      const sameSender = prev && prev.threadId === threadId;
+      return { threadId, senderName, senderWorkplace, text, time, count: sameSender ? (prev.count || 1) + 1 : 1, key: Date.now() };
     });
-    playWhatsAppTone('theatrical');
+    playWhatsAppTone('received');
     if (stageTimerRef.current) clearTimeout(stageTimerRef.current);
     stageTimerRef.current = setTimeout(() => {
       setStageNotification(null);
-    }, 12000);
+    }, 7000);
+
+    // الصفحة في الخلفية: إشعار نظام التشغيل + عدّاد في عنوان التبويب
+    if (typeof document !== 'undefined' && document.hidden) {
+      unreadWhileHiddenRef.current += 1;
+      try { document.title = `(${unreadWhileHiddenRef.current}) رسالة جديدة — ${baseTitleRef.current}`; } catch { /* */ }
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const n = new Notification(senderName, {
+            body: text.length > 140 ? text.slice(0, 140) + '…' : text,
+            icon: '/icons/icon-192.png',
+            badge: '/icons/icon-192.png',
+            tag: `opdc-chat-${threadId}`,
+            renotify: true,
+            dir: 'rtl',
+            lang: 'ar',
+          } as any);
+          n.onclick = () => {
+            window.focus();
+            if (isProgrammer) setSelectedEmployeeId(threadId);
+            setIsOpen(true);
+            setIsMinimized(false);
+            n.close();
+          };
+        }
+      } catch { /* بعض المتصفحات القديمة لا تدعم */ }
+    }
   };
+
+  // ── حالة النافذة الحالية دائماً (كانت المستمعات تقرأ قيمة قديمة فيظهر الإشعار والمحادثة مفتوحة أو لا يظهر) ──
+  isOpenRef.current = Boolean(isOpen);
+
+  // عودة الموظف للتبويب: إعادة العنوان وتصفير العداد
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (!document.hidden) baseTitleRef.current = document.title.replace(/^\(\d+\)\s*رسالة جديدة\s*—\s*/, '') || baseTitleRef.current;
+    const onVis = () => {
+      if (!document.hidden && unreadWhileHiddenRef.current > 0) {
+        unreadWhileHiddenRef.current = 0;
+        document.title = baseTitleRef.current;
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  // طلب إذن إشعارات النظام مرة واحدة عند أول فتح للمحادثة (بعد نقرة المستخدم كما تشترط المتصفحات)
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      if (Notification.permission === 'default' && !localStorage.getItem('opdc_chat_notif_asked')) {
+        localStorage.setItem('opdc_chat_notif_asked', '1');
+        Notification.requestPermission().catch(() => {});
+      }
+    } catch { /* */ }
+  }, [isOpen]);
+
+  // نغمة استلام عند وصول رسالة جديدة في المحادثة المفتوحة أمام المستخدم (مثل الواتساب)
+  useEffect(() => {
+    if (!messages.length || !user) return;
+    const last = messages[messages.length - 1];
+    const key = String(last?.id || '');
+    const thread = isProgrammer ? selectedEmployeeId : user.uid;
+    const tagged = `${thread}|${key}`;
+    if (!lastIncomingIdRef.current.startsWith(`${thread}|`)) { lastIncomingIdRef.current = tagged; return; } // أول تحميل للمحادثة: بلا صوت
+    if (tagged === lastIncomingIdRef.current) return;
+    lastIncomingIdRef.current = tagged;
+    const incoming = last && last.senderId !== user.uid && last.senderRole !== 'system';
+    if (incoming && isOpenRef.current && !isMinimizedRef.current && !(typeof document !== 'undefined' && document.hidden)) {
+      playWhatsAppTone('pop');
+    }
+  }, [messages, user, isProgrammer, selectedEmployeeId]);
 
   // Input states
   const [newMessage, setNewMessage] = useState('');
@@ -1113,6 +1255,7 @@ export default function DeveloperSupportChat({
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  isMinimizedRef.current = isMinimized;
   const [previewZoomImage, setPreviewZoomImage] = useState<string | null>(null);
   const [isAiAnswering, setIsAiAnswering] = useState(false);
 
@@ -1227,11 +1370,16 @@ export default function DeveloperSupportChat({
             const next = mergeAndSortMessages(prev, d.messages);
             return areMessageListsEqual(prev, next) ? prev : next;
           });
+          compactLegacyThread(snap.id, d.messages);
         }
 
-        // إذا وصلت رسالة جديدة من حيدر رحمن أو الذكاء الاصطناعي وكانت المحادثة مغلقة -> إشعار مسرحي
+        // إشعار مسرحي مرة واحدة لكل رسالة واردة جديدة (وليس مع كل تحديث للوثيقة)
         const unread = Number(d.unreadByEmployee) || 0;
-        if (unread > 0 && (!isOpen || isMinimized)) {
+        const notifKey = `${parseMsgTimestamp(d.lastMessageAt || d.updatedAt)}|${d.lastMessage || ''}`;
+        const isFirstLoad = lastEmpNotifKeyRef.current === '';
+        const isNew = notifKey !== lastEmpNotifKeyRef.current;
+        lastEmpNotifKeyRef.current = notifKey;
+        if (!isFirstLoad && isNew && unread > 0 && d.lastSenderRole !== 'employee' && (!isOpenRef.current || isMinimizedRef.current || (typeof document !== 'undefined' && document.hidden))) {
           triggerStageNotification(
             user.uid,
             d.lastSenderRole === 'assistant' ? '🤖 المساعد الذكي لنظام التنسيق' : 'فريق الدعم الفني 🎧',
@@ -1250,16 +1398,17 @@ export default function DeveloperSupportChat({
     let unsubSub = () => {};
     try {
       const msgsRef = collection(db, 'developer_chats', user.uid, 'messages');
-      const q = query(msgsRef, limit(150));
+      const q = query(msgsRef, limit(400));
       unsubSub = onSnapshot(q, (snap) => {
-        const subMsgs = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
+        realtimeOkRef.current = true;
+        const subMsgs = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data(), _docId: docSnap.id }));
         if (subMsgs.length > 0) {
           setMessages(prev => {
             const next = mergeAndSortMessages(prev, subMsgs);
             return areMessageListsEqual(prev, next) ? prev : next;
           });
         }
-      }, () => {});
+      }, () => { realtimeOkRef.current = false; });
     } catch {}
 
     // جلب من السيرفر كـ Fallback فوري ومباشر لضمان عدم ضياع أي رسالة
@@ -1406,11 +1555,23 @@ export default function DeveloperSupportChat({
       });
       setAllThreads(threads);
 
+      // تخفيف المحادثات القديمة في الخلفية واحدة تلو الأخرى (تصبح قائمة المحادثات أسرع بعد أول مرة)
+      (async () => {
+        for (const t of threads as any[]) {
+          if (!Array.isArray(t.messages) || t.messages.length === 0 || compactedThreadsRef.current.has(t.id)) continue;
+          const own = t.messages.filter((m: any) => isMessageForThread(m, t.id, t.employeeName));
+          await compactLegacyThread(t.id, own);
+        }
+      })();
+
       // فحص وصول رسائل جديدة لتشغيل الإشعار المسرحي بالصوت المميز
+      const seeded = threadsSeededRef.current;
+      threadsSeededRef.current = true;
       threads.forEach((t: any) => {
         const currentUnread = Number(t.unreadByProgrammer) || 0;
         const prevUnread = prevThreadsCountMapRef.current[t.id] ?? 0;
-        if (currentUnread > prevUnread && (!isOpen || isMinimized || selectedEmployeeIdRef.current !== t.id)) {
+        // أول تحميل: نسجل العدادات بصمت حتى لا تنهال الإشعارات القديمة دفعة واحدة
+        if (seeded && currentUnread > prevUnread && (!isOpenRef.current || isMinimizedRef.current || selectedEmployeeIdRef.current !== t.id || (typeof document !== 'undefined' && document.hidden))) {
           const emp = resolveEmployeeInfo(t);
           triggerStageNotification(
             t.id,
@@ -1517,12 +1678,8 @@ export default function DeveloperSupportChat({
             return areMessageListsEqual(validPrev, next) ? prev : next;
           });
 
-          // إذا كانت الوثيقة تحتوي رسائل متداخلة لموظف آخر، نظفها في فايربيس فوراً لمنع تكرار المشكلة
-          if (cleanDocMsgs.length < rawMsgs.length) {
-            setDoc(threadDocRef, {
-              messages: cleanFirestoreData(cleanDocMsgs)
-            }, { merge: true }).catch(() => {});
-          }
+          // نقل الرسائل الصحيحة لمجموعة الرسائل وتفريغ الوثيقة الثقيلة (والدخيلة لموظف آخر لا تُنقل)
+          compactLegacyThread(currentTid, cleanDocMsgs);
         } else if (d.lastMessage) {
           setMessages(prev => {
             if (prev.length > 0) return prev;
@@ -1547,10 +1704,11 @@ export default function DeveloperSupportChat({
     let unsubSub = () => {};
     try {
       const msgsRef = collection(db, 'developer_chats', currentTid, 'messages');
-      const q = query(msgsRef, limit(150));
+      const q = query(msgsRef, limit(400));
       unsubSub = onSnapshot(q, (snap) => {
+        realtimeOkRef.current = true;
         if (selectedEmployeeIdRef.current !== currentTid) return;
-        const subMsgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        const subMsgs = snap.docs.map(d => ({ id: d.id, ...d.data(), _docId: d.id }));
         if (subMsgs.length > 0) {
           const sanitizedSub = subMsgs.filter(m => isMessageForThread(m, currentTid, expectedEmpName));
           setMessages(prev => {
@@ -1562,6 +1720,15 @@ export default function DeveloperSupportChat({
       }, () => {});
     } catch {}
 
+    return () => {
+      unsubDoc();
+      unsubSub();
+    };
+  }, [user, isProgrammer, selectedEmployeeId]);
+
+  // تعليم رسائل الموظف كمقروءة عند فتح محادثته (منفصل حتى لا يُعاد تحميل المحادثة عند الفتح والإغلاق)
+  useEffect(() => {
+    if (!user || !isProgrammer || !selectedEmployeeId) return;
     const curThreadObj = allThreadsRef.current.find(t => t.id === selectedEmployeeId);
     const unread = Number(curThreadObj?.unreadByProgrammer) || 0;
     const hasUnreadEmpMsgs = messages.some(m => (m.senderRole === 'employee' || !m.senderRole) && !m.read);
@@ -1595,11 +1762,7 @@ export default function DeveloperSupportChat({
       }
     }
 
-    return () => {
-      unsubDoc();
-      unsubSub();
-    };
-  }, [user, isProgrammer, selectedEmployeeId, isOpen]);
+  }, [user, isProgrammer, selectedEmployeeId, isOpen, allThreads]);
 
   // التنظيف التلقائي للصور والمرفقات التي تجاوزت 5 أيام لحفظ مساحة التخزين وحجم قاعدة البيانات
   useEffect(() => {
@@ -1627,9 +1790,13 @@ export default function DeveloperSupportChat({
         return m;
       });
 
-      setDoc(doc(db, 'developer_chats', targetThreadId), {
-        messages: cleanFirestoreData(cleanedMessages)
-      }, { merge: true }).catch(() => {});
+      // تحديث الرسائل المعنية فقط في مجموعة الرسائل (لا نعيد كتابة كل المحادثة)
+      cleanedMessages.forEach((m: any, i: number) => {
+        const orig: any = messages[i];
+        if (orig?._docId && orig.attachment?.url && m.attachment?.expired) {
+          updateDoc(doc(db, 'developer_chats', targetThreadId, 'messages', orig._docId), { attachment: cleanFirestoreData(m.attachment) }).catch(() => {});
+        }
+      });
     }
   }, [messages, selectedEmployeeId, user, isProgrammer]);
 
@@ -1827,6 +1994,12 @@ export default function DeveloperSupportChat({
           });
           await setDoc(threadRef, { messages: cleanFirestoreData(updatedMsgs) }, { merge: true });
         }
+      }
+      const target: any = messages.find((m: any) => m.id === messageId);
+      if (target?._docId) {
+        const reactions = { ...(target.reactions || {}) };
+        if (reactions[emoji]) delete reactions[emoji]; else reactions[emoji] = 1;
+        await updateDoc(doc(db, 'developer_chats', targetThreadId, 'messages', target._docId), { reactions });
       }
     } catch (fsErr) {
       console.warn('Direct Firestore reaction save notice:', fsErr);
@@ -2101,7 +2274,7 @@ export default function DeveloperSupportChat({
         lastSenderRole: isProgrammer ? 'programmer' : 'employee',
         updatedAt: serverTimestamp(),
         lastMessageAt: serverTimestamp(),
-        messages: arrayUnion(cleanMsg)
+        // الرسالة تُحفظ في مجموعة الرسائل فقط؛ وثيقة المحادثة تبقى خفيفة (آخر رسالة والعدادات) فتصل التحديثات فوراً
       };
 
       if (isProgrammer) {
@@ -2197,7 +2370,6 @@ export default function DeveloperSupportChat({
           status: newStatus,
           updatedAt: serverTimestamp(),
           lastMessage: `تم تحديث الحالة: ${STATUS_MAP[newStatus]?.label || newStatus}`,
-          messages: arrayUnion(statusMsg)
         }, { merge: true });
 
         await addDoc(collection(db, 'developer_chats', selectedEmployeeId, 'messages'), {
@@ -2411,76 +2583,70 @@ export default function DeveloperSupportChat({
     <>
       {/* الإشعار المسرحي الأنيق لظهور الرسائل في النظام (الموبايل، التابلت، الحاسوب) */}
       {stageNotification && (
-        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[999999] w-[95%] sm:w-auto sm:min-w-[560px] max-w-2xl animate-in slide-in-from-top-4 fade-in duration-500 no-print" dir="rtl">
-          <div className="relative rounded-3xl bg-gradient-to-r from-[#031d18] via-[#09352c] to-[#031d18] border-2 border-emerald-400/70 shadow-[0_15px_60px_rgba(16,185,129,0.45)] p-4 text-white overflow-hidden backdrop-blur-2xl">
-            {/* أضواء المسرح المنبثقة (Stage Spotlights) */}
-            <div className="absolute -top-12 -left-12 w-40 h-40 bg-emerald-400/25 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -top-12 -right-12 w-40 h-40 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent animate-pulse" />
-
-            <div className="flex items-center justify-between gap-3 mb-2.5 border-b border-emerald-500/25 pb-2">
-              <div className="flex items-center gap-2">
-                <span className="flex h-3 w-3 rounded-full bg-emerald-400 animate-ping" />
-                <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-xs font-black flex items-center gap-1.5 shadow-sm">
-                  <span>🎭 إشعار مسرحي عاجل في النظام</span>
-                  <span className="text-emerald-500/50">|</span>
-                  <span>رسالة واردة جديدة</span>
-                </span>
-              </div>
-              <button
-                onClick={() => setStageNotification(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-xl hover:bg-white/10 transition-colors"
-                title="إغلاق الإشعار"
-              >
-                <X className="w-4 h-4" />
+        <div
+          key={stageNotification.key}
+          role="alert"
+          dir="rtl"
+          className="fixed z-[999999] top-[max(0.75rem,env(safe-area-inset-top))] inset-x-3 sm:inset-x-auto sm:left-5 sm:w-[24rem] animate-in slide-in-from-top-4 fade-in duration-300 no-print"
+          onMouseEnter={() => { if (stageTimerRef.current) clearTimeout(stageTimerRef.current); }}
+          onMouseLeave={() => { stageTimerRef.current = setTimeout(() => setStageNotification(null), 3000); }}
+        >
+          {/* بطاقة بنمط الواتساب: شريط علوي أخضر، صورة المرسل، الاسم والجهة، نص الرسالة، وأزرار الرد */}
+          <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#111b21] shadow-2xl ring-1 ring-black/10 dark:ring-white/10">
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-[#008069] text-white">
+              <MessageSquareCode className="w-4 h-4" aria-hidden />
+              <span className="text-[12px] font-black flex-1">
+                {(stageNotification.count || 1) > 1 ? `${stageNotification.count} رسائل جديدة` : 'رسالة جديدة'} • دردشة النظام
+              </span>
+              <span className="text-[11px] font-bold opacity-90 tabular-nums">{stageNotification.time}</span>
+              <button type="button" onClick={() => setStageNotification(null)} aria-label="إغلاق الإشعار" className="h-7 w-7 -ml-1 rounded-full flex items-center justify-center hover:bg-white/15">
+                <X className="w-4 h-4" aria-hidden />
               </button>
             </div>
 
-            <div className="flex items-start gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-500 to-emerald-700 flex items-center justify-center text-slate-950 font-black text-lg shadow-xl shadow-emerald-500/30 flex-shrink-0">
-                {stageNotification.senderName.substring(0, 2)}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-sm sm:text-base font-black text-white truncate">
-                    {stageNotification.senderName}
-                  </h4>
-                  <span className="text-[11px] font-bold text-emerald-300/80 font-mono flex-shrink-0">
-                    {stageNotification.time}
-                  </span>
-                </div>
-                <p className="text-xs text-emerald-300 font-bold truncate flex items-center gap-1 mt-0.5 mb-1.5">
-                  <Building className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-                  <span>{stageNotification.senderWorkplace}</span>
-                </p>
-                <div className="p-2.5 rounded-2xl bg-black/40 border border-emerald-500/20 text-xs sm:text-sm text-slate-100 font-medium leading-relaxed line-clamp-2 select-text">
-                  {stageNotification.text}
-                </div>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (isProgrammer) setSelectedEmployeeId(stageNotification.threadId);
+                setIsOpen(true);
+                setIsMinimized(false);
+                setStageNotification(null);
+              }}
+              className="w-full flex items-start gap-3 px-3 py-3 text-right hover:bg-slate-50 dark:hover:bg-white/5"
+            >
+              <span className="w-11 h-11 shrink-0 rounded-full bg-[#25d366] text-white flex items-center justify-center text-base font-black" aria-hidden>
+                {((stageNotification.senderName.match(/[\u0600-\u06FFA-Za-z]/) || ['•'])[0])}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-black text-slate-900 dark:text-[#e9edef] truncate">{stageNotification.senderName}</span>
+                {stageNotification.senderWorkplace && (
+                  <span className="block text-[12px] font-bold text-[#008069] dark:text-[#25d366] truncate">{stageNotification.senderWorkplace}</span>
+                )}
+                <span className="block mt-1 text-[14px] leading-snug text-slate-700 dark:text-[#d1d7db] line-clamp-2">{stageNotification.text}</span>
+              </span>
+            </button>
 
-            <div className="mt-3.5 flex items-center justify-between gap-2 pt-1 border-t border-emerald-500/15">
+            <div className="flex border-t border-slate-200 dark:border-white/10">
               <button
+                type="button"
                 onClick={() => {
-                  if (isProgrammer) {
-                    setSelectedEmployeeId(stageNotification.threadId);
-                  }
+                  if (isProgrammer) setSelectedEmployeeId(stageNotification.threadId);
                   setIsOpen(true);
                   setIsMinimized(false);
                   setStageNotification(null);
+                  setTimeout(() => { try { (document.querySelector('[data-chat-input]') as HTMLElement | null)?.focus(); } catch { /* */ } }, 250);
                 }}
-                className="flex-1 py-2.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500 hover:from-emerald-300 hover:to-teal-300 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xl shadow-emerald-500/35 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+                className="flex-1 h-11 text-[14px] font-black text-[#008069] dark:text-[#25d366] hover:bg-slate-50 dark:hover:bg-white/5"
               >
-                <MessageSquareCode className="w-4 h-4 text-slate-950" />
-                <span>فتح المحادثة والرد الآن 🎬</span>
+                رد
               </button>
-              <button
-                onClick={() => setStageNotification(null)}
-                className="py-2.5 px-4 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs transition-colors"
-              >
-                إغلاق
+              <span className="w-px bg-slate-200 dark:bg-white/10" aria-hidden />
+              <button type="button" onClick={() => setStageNotification(null)} className="flex-1 h-11 text-[14px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5">
+                تجاهل
               </button>
             </div>
+            {/* شريط العدّ التنازلي حتى الاختفاء التلقائي */}
+            <span aria-hidden className="absolute bottom-0 right-0 h-[3px] bg-[#25d366]" style={{ animation: 'opdc-toast-countdown 7s linear forwards' }} />
           </div>
         </div>
       )}
@@ -3454,6 +3620,7 @@ export default function DeveloperSupportChat({
                     {/* حقل كتابة الرسالة */}
                     <input
                       type="text"
+                      data-chat-input
                       value={newMessage}
                       onChange={(e) => setNewMessage(e.target.value)}
                       onFocus={() => {

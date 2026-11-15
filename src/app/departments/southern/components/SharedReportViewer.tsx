@@ -18,6 +18,10 @@ import {
   getPermanentStoredDocs,
   savePermanentRecord,
   removePermanentRecord,
+  markPendingRecords,
+  clearPendingRecords,
+  getPendingRecords,
+  toUploadableRecord,
   syncBaselineToFirestoreBackground,
   isUnenteredMonth,
   isSyntheticDoc
@@ -552,12 +556,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       collectionDocsMap.set('__baseline__', baselineDocs);
     }
 
-    // 2. إدراج السجلات المحفوظة في التخزين الدائم
+    // 2. إدراج السجلات المحفوظة في التخزين الدائم + القيود التي لم يؤكد الخادم وصولها بعد
     candidateColNames.forEach((col) => {
       const permDocs = getPermanentStoredDocs(col);
       if (permDocs.length > 0) {
         collectionDocsMap.set(`__perm_${col}__`, permDocs);
       }
+      const pend = getPendingRecords(col);
+      if (pend.length > 0) collectionDocsMap.set(`__pending_${col}__`, pend);
     });
 
     // 3. استرجاع السجلات فورياً من الكاش المحلي لتسريع العرض مع استبعاد أي سجلات مصطنعة لشهر 10 أو 11
@@ -623,22 +629,47 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     candidateColNames.forEach((col) => {
       try {
         const colRef = collection(db, col);
-        const unsub = onSnapshot(colRef, (snap) => {
+        const unsub = onSnapshot(colRef, { includeMetadataChanges: false }, (snap) => {
           const docs: any[] = [];
           snap.docs.forEach((d) => {
             if (d.id.startsWith('meta_')) return;
             const data = d.data();
             const rec = { id: d.id, ...data };
-            if (isSyntheticDoc(rec) && isUnenteredMonth(rec)) {
-              // حذف أي سجل مصطنع لشهر 10 أو 11 كان قد رفع سابقاً لتنظيف قاعدة البيانات
-              deleteDoc(doc(db, col, d.id)).catch(() => { });
-              return;
-            }
+            // السجلات التجريبية تُستبعد من العرض فقط (لم نعد نحذف أي سجل من قاعدة البيانات أثناء القراءة)
+            if (isSyntheticDoc(rec) && isUnenteredMonth(rec)) return;
             docs.push(rec);
           });
 
-          // بعد وصول بيانات قاعدة البيانات لهذه المجموعة تصبح هي المرجع الوحيد:
-          // نحذف النسخ المحلية القديمة (قد تحتوي قيوداً حُذفت أو لم تُحفظ فعلياً)
+          // نسخة جزئية من ذاكرة المتصفح (قبل رد الخادم): لا تُمسح بها أي بيانات معروضة
+          if (snap.metadata.fromCache) {
+            if (docs.length > 0) {
+              const prevDocs = collectionDocsMap.get(col) || [];
+              const byId = new Map<string, any>(prevDocs.map((x: any) => [x.id, x]));
+              docs.forEach((x) => byId.set(x.id, x));
+              collectionDocsMap.set(col, Array.from(byId.values()));
+              updateCombinedDocs();
+            }
+            return;
+          }
+
+          // رد الخادم المؤكد: القيود المؤكدة تُرفع من قائمة الانتظار، وما لم يصل بعد يبقى ظاهراً ويُعاد رفعه
+          const serverIds = new Set(docs.map((x) => String(x.id)));
+          const pending = getPendingRecords(col);
+          const confirmed = pending.filter((r) => serverIds.has(String(r.id))).map((r) => String(r.id));
+          if (confirmed.length) clearPendingRecords(col, confirmed);
+          const missing = pending.filter((r) => !serverIds.has(String(r.id)));
+          if (missing.length) {
+            collectionDocsMap.set(`__pending_${col}__`, missing);
+            missing.forEach((r) => {
+              setDoc(doc(db, col, String(r.id)), toUploadableRecord(r, serverTimestamp), { merge: true })
+                .then(() => clearPendingRecords(col, [String(r.id)]))
+                .catch((e) => console.warn('إعادة رفع قيد معلّق لم تنجح بعد:', e));
+            });
+          } else {
+            collectionDocsMap.delete(`__pending_${col}__`);
+          }
+
+          // بعد وصول بيانات الخادم المؤكدة لهذه المجموعة تصبح هي المرجع للقيود المؤكدة
           collectionDocsMap.delete(`__perm_${col}__`);
           if (docs.length > 0 || collectionDocsMap.has(col)) {
             collectionDocsMap.set(col, docs);
@@ -1318,6 +1349,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     // حفظ محلي دائم فائق الأمان يمنع فقدان البيانات نهائياً
     try {
       savePermanentRecord(collectionName, optimisticRecord);
+      markPendingRecords(collectionName, [optimisticRecord]);
       if (typeof window !== 'undefined') {
         const savedRaw = localStorage.getItem(`opdc_shared_raw_${collectionName}`);
         let list = savedRaw ? JSON.parse(savedRaw) : [];
@@ -1332,6 +1364,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     try {
       // استخدام setDoc مع { merge: true } يضمن الحفظ والإضافة دون أي فشل سواء كان السجل جديداً أو معدلاً
       await setDoc(doc(db, collectionName, docId), payload, { merge: true });
+      clearPendingRecords(collectionName, [docId]);
       await logActivity(effectiveUser, editingItem?.id ? 'تعديل موقف' : 'إضافة موقف', `تم ${editingItem?.id ? 'تعديل' : 'إضافة'} قيد في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
       await logActivityEvent({
         action: editingItem?.id ? 'تعديل قيد في الموقف الدوري' : 'إضافة قيد في الموقف الدوري',
@@ -1373,6 +1406,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       try {
         setRawDocs((prev) => prev.filter((r) => r.id !== id));
         removePermanentRecord(collectionName, id);
+        clearPendingRecords(collectionName, [id]);
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('opdc_report_saved', { detail: { collectionName, id } }));
         }
@@ -2122,14 +2156,18 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       if (newDeterministicDocIds.has(d.id)) return;
 
       const rowData = d.data();
+      // الحذف بعد الكتابة: لو تعثرت دفعة لاحقة لا يضيع القديم قبل وصول الجديد
       if (isRestrictedBranch && cleanUserBranch) {
         if (isMatchingBranch(rowData.branch, cleanUserBranch)) {
-          operations.unshift({ type: 'delete', ref: d.ref });
+          operations.push({ type: 'delete', ref: d.ref });
         }
       } else {
-        operations.unshift({ type: 'delete', ref: d.ref });
+        operations.push({ type: 'delete', ref: d.ref });
       }
     });
+
+    // القيود المستوردة تُسجَّل «بانتظار التأكيد» حتى يؤكدها الخادم (لا تُصفَّر لو فشل الرفع)
+    markPendingRecords(collectionName, allPayloads.map((p) => ({ ...p, updatedAt: { seconds: Math.floor(Date.now() / 1000) } })));
 
     // 1. محاولة الحفظ عبر batch على مستوى العميل
     let clientBatchError: any = null;
@@ -2144,6 +2182,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         });
         await batch.commit();
       }
+      clearPendingRecords(collectionName, allPayloads.map((p) => String(p.id)));
     } catch (clientBatchErr) {
       clientBatchError = clientBatchErr;
       console.error('Client batch write failed:', clientBatchErr);
@@ -2270,7 +2309,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
       if (clientBatchError) {
         const code = clientBatchError?.code || clientBatchError?.message || 'unknown';
-        showToast(`تعذر اعتماد ملف الإكسل في قاعدة البيانات (${code}). لم تُحفظ القيود، تحقق من الاتصال أو الصلاحية وأعد الاستيراد.`, 'error');
+        showToast(`لم يصل الموقف لقاعدة البيانات بعد (${code}). القيود محفوظة على هذا الجهاز وستُرفع تلقائياً عند فتح الموقف مع توفر الاتصال — لا تمسح بيانات المتصفح.`, 'error');
         return;
       }
       let imported = allPayloads.length;

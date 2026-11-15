@@ -501,10 +501,8 @@ export default function BranchCategoryReportsDirectory({
               if (d.id.startsWith('meta_')) return;
               const data = d.data();
               const rec = { id: d.id, ...data };
-              if (isSyntheticDoc(rec) && isUnenteredMonth(rec)) {
-                deleteDoc(doc(db, colName, d.id)).catch(() => {});
-                return;
-              }
+              // تُستبعد من العرض فقط؛ لا يُحذف أي سجل من قاعدة البيانات أثناء القراءة
+              if (isSyntheticDoc(rec) && isUnenteredMonth(rec)) return;
               docs.push(rec);
             });
 

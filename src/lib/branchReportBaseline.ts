@@ -141,3 +141,61 @@ export async function syncBaselineToFirestoreBackground(
   // لا يتم إدخال أو مزامنة أي بيانات مصطنعة للسحابة
   return;
 }
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * قيود بانتظار تأكيد قاعدة البيانات (ضمان عدم تصفير أي موقف):
+ * كل قيد يُحفظ أو يُستورد يُسجَّل هنا حتى تؤكد قاعدة البيانات وصوله.
+ * ما لم يُؤكد يبقى ظاهراً ويُعاد رفعه تلقائياً عند فتح الموقف، ولا يُمسح بوصول نسخة خالية من الخادم.
+ * ────────────────────────────────────────────────────────────────────────── */
+const PENDING_PREFIX = 'opdc_report_pending_';
+
+function readPending(colName: string): any[] {
+  if (typeof window === 'undefined' || !colName) return [];
+  try {
+    const raw = localStorage.getItem(`${PENDING_PREFIX}${colName}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+function writePending(colName: string, list: any[]) {
+  try {
+    if (list.length === 0) localStorage.removeItem(`${PENDING_PREFIX}${colName}`);
+    else localStorage.setItem(`${PENDING_PREFIX}${colName}`, JSON.stringify(list.slice(-2000)));
+  } catch { /* ذاكرة المتصفح ممتلئة: يبقى الحفظ عبر قاعدة البيانات */ }
+}
+
+export function markPendingRecords(colName: string, records: any[]): void {
+  if (typeof window === 'undefined' || !colName || !records?.length) return;
+  const now = Date.now();
+  const byId = new Map<string, any>(readPending(colName).map((r) => [String(r.id), r]));
+  records.forEach((r) => { if (r && r.id && !r.isReportMeta) byId.set(String(r.id), { ...r, _pendingAt: now }); });
+  writePending(colName, Array.from(byId.values()));
+}
+
+export function clearPendingRecords(colName: string, ids: string[]): void {
+  if (typeof window === 'undefined' || !colName || !ids?.length) return;
+  const drop = new Set(ids.map(String));
+  const list = readPending(colName);
+  const next = list.filter((r) => !drop.has(String(r.id)));
+  if (next.length !== list.length) writePending(colName, next);
+}
+
+export function getPendingRecords(colName: string): any[] {
+  return readPending(colName);
+}
+
+/** تحويل قيد محفوظ محلياً إلى صيغة قابلة للرفع (طوابع الوقت تُعاد من الخادم) */
+export function toUploadableRecord(rec: any, serverTs: () => any): Record<string, any> {
+  const out: Record<string, any> = {};
+  Object.entries(rec || {}).forEach(([k, v]) => {
+    if (k === '_pendingAt') return;
+    if (v && typeof v === 'object' && !Array.isArray(v) && ('_methodName' in (v as any) || 'seconds' in (v as any))) {
+      if (k === 'updatedAt' || k === 'createdAt') out[k] = serverTs();
+      return;
+    }
+    if (v !== undefined) out[k] = v;
+  });
+  out.updatedAt = serverTs();
+  return out;
+}
