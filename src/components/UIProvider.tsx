@@ -68,6 +68,29 @@ export let globalShowPrompt: (
   options?: PromptOptions
 ) => void = () => {};
 
+
+/** يضيف is-scrolling لوسم html أثناء التمرير في أي حاوية (لإيقاف المؤثرات الثقيلة مؤقتاً) */
+function ScrollSmoother() {
+  React.useEffect(() => {
+    let t: number | undefined;
+    let on = false;
+    const root = document.documentElement;
+    const onScroll = (e: Event) => {
+      // إيقاف تأثيرات الفأرة فقط عند تمرير الصفحة نفسها (وليس جدولاً أو قائمة داخلية)
+      const tgt = e.target as any;
+      const isPage = tgt === document || tgt === document.documentElement || tgt === document.body || (tgt && tgt.tagName === 'MAIN');
+      if (!on) { on = true; root.classList.add('is-scrolling'); }
+      root.classList.toggle('is-scrolling-page', isPage);
+      window.clearTimeout(t);
+      t = window.setTimeout(() => { on = false; root.classList.remove('is-scrolling', 'is-scrolling-page'); }, 140);
+    };
+    // التقاط تمرير أي عنصر (scroll لا ينتشر للأعلى، لكن مرحلة الالتقاط تراه)
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true } as any);
+    return () => { document.removeEventListener('scroll', onScroll, { capture: true } as any); window.clearTimeout(t); root.classList.remove('is-scrolling', 'is-scrolling-page'); };
+  }, []);
+  return null;
+}
+
 export function UIProvider({ children }: { children: ReactNode }) {
   const [alertState, setAlertState] = useState<{
     isOpen: boolean;
@@ -159,6 +182,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
     <UIContext.Provider value={{ showAlert, showConfirm, showPrompt }}>
       {children}
       <SmartStatus />
+      <ScrollSmoother />
       <TableColumnFilters />
       <ScannerSetupDialog />
 

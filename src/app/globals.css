@@ -764,8 +764,10 @@ tr[data-tf-hidden] { display: none !important; }
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  padding: 1.25rem 1.25rem 1.4rem;
-  border-radius: 1.5rem;
+  padding: 0.8rem 1rem 0.95rem;
+  border-radius: 1.25rem;
+  margin-bottom: 1rem !important;
+  gap: 0.75rem !important;
   color: #fff;
   background:
     linear-gradient(to right, rgba(255,255,255,0.07) 1px, transparent 1px) 0 0 / 28px 28px,
@@ -774,7 +776,7 @@ tr[data-tf-hidden] { display: none !important; }
   border: 1px solid rgba(212, 167, 44, 0.45);
   box-shadow: 0 12px 30px -12px rgba(6, 35, 26, 0.55);
 }
-@media (min-width: 640px) { .opdc-div-hero { padding: 1.6rem 2rem 1.8rem; border-radius: 2rem; } }
+@media (min-width: 640px) { .opdc-div-hero { padding: 1rem 1.5rem 1.15rem; border-radius: 1.5rem; } }
 /* الخط الذهبي السفلي */
 .opdc-div-hero::before {
   content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 4px; z-index: -1;
@@ -783,15 +785,15 @@ tr[data-tf-hidden] { display: none !important; }
 /* علامة شعار الشركة الخفيفة في الجهة اليسرى */
 .opdc-div-hero::after {
   content: ""; position: absolute; z-index: -1; pointer-events: none;
-  left: -2.5rem; top: 50%; width: 11rem; height: 11rem; transform: translateY(-50%);
+  left: -1.5rem; top: 50%; width: 7rem; height: 7rem; transform: translateY(-50%);
   background: url('/logo.svg') center / contain no-repeat;
   opacity: 0.13;
 }
-@media (min-width: 640px) { .opdc-div-hero::after { width: 14rem; height: 14rem; left: -2rem; } }
+@media (min-width: 640px) { .opdc-div-hero::after { width: 9rem; height: 9rem; left: -1.5rem; } }
 /* العنوان والنصوص: أبيض وواضح */
 .opdc-div-hero h1, .opdc-div-hero h2 {
   color: #fff !important; text-shadow: none !important; filter: none !important;
-  font-size: clamp(1.35rem, 1.05rem + 1.2vw, 2rem) !important; line-height: 1.35 !important;
+  font-size: clamp(1.1rem, 0.95rem + 0.8vw, 1.6rem) !important; line-height: 1.35 !important;
 }
 .opdc-div-hero p, .opdc-div-hero p * { color: rgba(236, 253, 245, 0.92) !important; }
 .opdc-div-hero p span[class*="font-black"] { color: #f3d98a !important; }
@@ -824,3 +826,60 @@ tr[data-tf-hidden] { display: none !important; }
 /* الصفحة تتسع لشاشة المتصفح وتظهر بالكامل: الصور والوسائط لا تتجاوز العرض، والجداول العريضة تُمرَّر أفقياً داخل الصفحة بدل أن تُقصّ */
 main img, main video, main canvas, main iframe { max-width: 100%; }
 main pre { max-width: 100%; overflow-x: auto; }
+
+/* ==========================================================================
+   سلاسة التمرير في كل صفحات النظام (حاسوب/تابلت/موبايل، ويندوز 7 فما فوق)
+   كانت الصفحة تعيد رسم مؤثرات ثقيلة مع كل حركة تمرير، وأسوأها على الأجهزة بلا كرت شاشة.
+   ========================================================================== */
+
+/* 1) الزجاج الضبابي (backdrop-blur): أثقل مؤثر أثناء التمرير — نستبدله بالخلفية شبه المعتمة نفسها */
+[class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* 2) هالات الإضاءة الزخرفية: بدل فلتر الضبابية (يُعاد حسابه) نستخدم تدرجاً شعاعياً بنفس الشكل وتكلفة شبه صفرية */
+.blur-3xl:not([class*="backdrop-blur"]),
+.blur-2xl:not([class*="backdrop-blur"]),
+.blur-xl:not([class*="backdrop-blur"]),
+.blur-lg:not([class*="backdrop-blur"]),
+[class*=" blur-["]:not([class*="backdrop-blur"]),
+[class^="blur-["] {
+  filter: none !important;
+  -webkit-mask-image: radial-gradient(closest-side, #000 0%, rgba(0,0,0,0.55) 45%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 0%, rgba(0,0,0,0.55) 45%, transparent 100%);
+}
+
+/* 3) أثناء التمرير فقط: إيقاف الحركات المستمرة مؤقتاً وتأثيرات المرور بالفأرة (تعود فور التوقف) */
+html.is-scrolling *,
+html.is-scrolling *::before,
+html.is-scrolling *::after {
+  animation-play-state: paused !important;
+}
+html.is-scrolling-page main * {
+  pointer-events: none !important;
+}
+
+/* 4) البطاقات خارج الشاشة لا تُرسم حتى تقترب منها */
+.opdc-div-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
+/* 5) حاوية التمرير الرئيسية: تمرير ناعم باللمس وعدم سحب الصفحة كلها في الموبايل */
+main {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+/* ترويسة مضغوطة: أيقونة الشعبة أصغر حتى تظهر بطاقات الأقسام من أول نظرة */
+.opdc-div-hero [class*="h-14"][class*="w-14"],
+.opdc-div-hero [class*="h-16"][class*="w-16"] { width: 2.75rem !important; height: 2.75rem !important; border-radius: 0.85rem !important; }
+.opdc-div-hero [class*="h-14"][class*="w-14"] svg,
+.opdc-div-hero [class*="h-16"][class*="w-16"] svg { width: 1.4rem !important; height: 1.4rem !important; }
+.opdc-div-hero p { font-size: 0.8125rem !important; margin-top: 0.15rem !important; }
+@media (min-width: 640px) {
+  .opdc-div-hero [class*="h-14"][class*="w-14"],
+  .opdc-div-hero [class*="h-16"][class*="w-16"] { width: 3.25rem !important; height: 3.25rem !important; }
+  .opdc-div-hero p { font-size: 0.875rem !important; }
+}

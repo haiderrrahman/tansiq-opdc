@@ -102,18 +102,18 @@ const DashboardCard = React.memo(function DashboardCard({
       prefetch={true}
       style={vars}
       aria-label={`${item.btnLabel || 'دخول'}: ${item.name}`}
-      className="opdc-div-card group relative flex flex-col h-full min-h-[230px] sm:min-h-[300px] rounded-[1.25rem] sm:rounded-[1.75rem] overflow-hidden border-2 border-slate-200 bg-white shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-1 hover:shadow-xl hover:border-[color:var(--acc)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[color:var(--acc)] active:scale-[0.99] dark:bg-[#0a1812] dark:border-slate-700/80 dark:hover:border-[color:var(--accd)]"
+      className="opdc-div-card group relative flex flex-col h-full min-h-[210px] sm:min-h-[250px] rounded-[1.25rem] sm:rounded-[1.75rem] overflow-hidden border-2 border-slate-200 bg-white shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-1 hover:shadow-xl hover:border-[color:var(--acc)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[color:var(--acc)] active:scale-[0.99] dark:bg-[#0a1812] dark:border-slate-700/80 dark:hover:border-[color:var(--accd)]"
     >
       {/* شريط لون الشعبة + توهج خلفي هادئ + شبكة خطوط خفيفة (طابع مستقبلي لا يشتت القراءة) */}
       <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 sm:h-2 bg-[color:var(--acc)] dark:bg-[color:var(--accd)]" />
       <span aria-hidden className="pointer-events-none absolute -top-20 -left-20 w-56 h-56 rounded-full opacity-[0.10] dark:opacity-[0.16] blur-3xl bg-[color:var(--acc)] dark:bg-[color:var(--accd)] transition-opacity duration-300 group-hover:opacity-25" />
       <span aria-hidden className="opdc-card-grid pointer-events-none absolute inset-0" />
 
-      <div className="relative flex flex-col items-center text-center flex-1 px-2.5 pt-5 pb-3 sm:px-5 sm:pt-7 sm:pb-5">
+      <div className="relative flex flex-col items-center text-center flex-1 px-2.5 pt-4 pb-3 sm:px-5 sm:pt-5 sm:pb-4">
         {/* الرمز */}
         <div className="relative shrink-0 mb-3 sm:mb-4">
           <span aria-hidden className="absolute inset-0 rounded-2xl sm:rounded-3xl rotate-6 opacity-25 bg-[color:var(--acc)] dark:bg-[color:var(--accd)] transition-transform duration-300 group-hover:rotate-12" />
-          <div className="relative w-16 h-16 sm:w-20 sm:h-20 lg:w-[5.5rem] lg:h-[5.5rem] rounded-2xl sm:rounded-3xl flex items-center justify-center bg-white border-2 border-[color:var(--acc)] text-[color:var(--acc)] shadow-md dark:bg-[#0f2219] dark:border-[color:var(--accd)] dark:text-[color:var(--accd)] [&>svg]:w-9 [&>svg]:h-9 sm:[&>svg]:w-11 sm:[&>svg]:h-11 lg:[&>svg]:w-12 lg:[&>svg]:h-12 [&>svg]:stroke-[2.2]">
+          <div className="relative w-14 h-14 sm:w-[4.5rem] sm:h-[4.5rem] rounded-2xl sm:rounded-3xl flex items-center justify-center bg-white border-2 border-[color:var(--acc)] text-[color:var(--acc)] shadow-md dark:bg-[#0f2219] dark:border-[color:var(--accd)] dark:text-[color:var(--accd)] [&>svg]:w-8 [&>svg]:h-8 sm:[&>svg]:w-10 sm:[&>svg]:h-10 [&>svg]:stroke-[2.2]">
             {item.icon}
           </div>
         </div>
@@ -949,42 +949,37 @@ export default function Home() {
     <DashboardLayout>
        <div className="min-h-full flex flex-col justify-start w-full relative z-10 pt-2 sm:pt-4 pb-8">
          {/* الواجهة: لوحة عنوان بهوية نفطية (أخضر بترولي + ذهبي) */}
-         <section className="max-w-7xl mx-auto w-full px-3 sm:px-6 mb-5 sm:mb-7 relative z-10">
-           <div className="relative overflow-hidden rounded-[1.5rem] sm:rounded-[2rem] bg-gradient-to-l from-[#06231a] via-[#0b3a2b] to-[#0f4c39] text-white shadow-xl border border-[#d4a72c]/40">
+         <section className="max-w-7xl mx-auto w-full px-3 sm:px-6 mb-3 sm:mb-4 relative z-10">
+           <div className="relative overflow-hidden rounded-2xl sm:rounded-[1.5rem] bg-gradient-to-l from-[#06231a] via-[#0b3a2b] to-[#0f4c39] text-white shadow-xl border border-[#d4a72c]/40">
              <span aria-hidden className="opdc-hero-grid pointer-events-none absolute inset-0" />
              <span aria-hidden className="pointer-events-none absolute -top-24 -left-16 w-72 h-72 rounded-full bg-[#d4a72c] opacity-20 blur-3xl" />
              <span aria-hidden className="pointer-events-none absolute -bottom-28 right-10 w-72 h-72 rounded-full bg-[#2dd4bf] opacity-15 blur-3xl" />
              <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-l from-transparent via-[#e6c35c] to-transparent" />
 
-             <div className="relative px-4 py-6 sm:px-10 sm:py-9 text-center">
-               {/* شعار شركة توزيع المنتجات النفطية على قرص أبيض حتى يظهر بألوانه الأصلية في النهاري والليلي */}
-               <div className="mx-auto mb-4 w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full bg-white p-2.5 sm:p-3 shadow-xl ring-4 ring-[#d4a72c]/50">
+             <div className="relative px-3 py-3 sm:px-6 sm:py-4 flex items-center gap-3 sm:gap-5">
+               {/* شعار الشركة: قرص أبيض صغير */}
+               <div className="shrink-0 w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-white p-1.5 sm:p-2 shadow-lg ring-2 sm:ring-4 ring-[#d4a72c]/50">
                  {/* eslint-disable-next-line @next/next/no-img-element */}
                  <img src="/logo.svg" alt="شعار شركة توزيع المنتجات النفطية" className="w-full h-full object-contain" />
                </div>
-               <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[12px] sm:text-sm font-bold text-[#f3d98a]">
-                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" aria-hidden />
-                 وزارة النفط • شركة توزيع المنتجات النفطية
-               </p>
-               <h1 className="mt-3 text-[26px] leading-tight sm:text-4xl lg:text-5xl font-black tracking-tight">
-                 قسم التنسيق والمتابعة المركزي
-               </h1>
-               <p className="mt-2.5 text-[15px] sm:text-lg font-bold text-emerald-50/90">
-                 اللوحة المركزية لإدارة الشعب والوحدات
-               </p>
-               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-[13px] sm:text-sm font-bold">
+               <div className="min-w-0 flex-1 text-right">
+                 <p className="hidden sm:block text-[12px] sm:text-[13px] font-bold text-[#f3d98a] truncate">وزارة النفط • شركة توزيع المنتجات النفطية</p>
+                 <h1 className="text-[18px] leading-snug sm:text-2xl lg:text-[28px] font-black tracking-tight">قسم التنسيق والمتابعة المركزي</h1>
+                 <p className="text-[12px] sm:text-sm font-bold text-emerald-50/85 truncate">اللوحة المركزية لإدارة الشعب والوحدات</p>
+               </div>
+               <div className="hidden md:flex shrink-0 flex-col items-end gap-1.5">
+                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/10 border border-white/15 text-sm font-bold">
                    <LayoutDashboard className="w-4 h-4 text-[#f3d98a]" aria-hidden />
                    {visibleDivisions.length} تشكيلات متاحة لك
                  </span>
                  {canEditPortalCards && (
                    <Link
                      href="/departments/performance?tab=org_chart"
-                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#d4a72c] hover:bg-[#e6c35c] text-[#1d1503] text-[13px] sm:text-sm font-black transition-colors"
+                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#d4a72c] hover:bg-[#e6c35c] text-[#1d1503] text-sm font-black transition-colors"
                      title="الانتقال إلى مخطط الهيكلية التنظيمية في وحدة الجودة"
                    >
                      <Network className="w-4 h-4" aria-hidden />
-                     مخطط الهيكلية التنظيمية
+                     مخطط الهيكلية
                    </Link>
                  )}
                </div>
@@ -993,16 +988,16 @@ export default function Home() {
          </section>
 
          {/* ملفي الشخصي */}
-         <div className="max-w-7xl mx-auto mb-5 sm:mb-7 px-3 sm:px-6 relative z-10 w-full">
+         <div className="max-w-7xl mx-auto mb-4 sm:mb-5 px-3 sm:px-6 relative z-10 w-full">
             <Link
               href="/employee-profile"
               prefetch={true}
-              className="group relative flex flex-col sm:flex-row items-center gap-4 sm:gap-6 p-4 sm:p-5 rounded-[1.25rem] sm:rounded-[1.75rem] bg-white border-2 border-slate-200 shadow-sm hover:shadow-lg hover:border-[#d4a72c] transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-0.5 overflow-hidden dark:bg-[#0a1812] dark:border-slate-700/80 dark:hover:border-[#e6c35c]"
+              className="group relative flex flex-row items-center gap-3 sm:gap-5 p-2.5 sm:p-3 pr-4 sm:pr-5 rounded-2xl sm:rounded-[1.25rem] bg-white border-2 border-slate-200 shadow-sm hover:shadow-lg hover:border-[#d4a72c] transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-0.5 overflow-hidden dark:bg-[#0a1812] dark:border-slate-700/80 dark:hover:border-[#e6c35c]"
             >
                <span aria-hidden className="absolute inset-y-0 right-0 w-1.5 sm:w-2 bg-gradient-to-b from-[#d4a72c] to-[#0f766e]" />
-               <div className="flex items-center gap-4 w-full sm:flex-1 min-w-0">
+               <div className="flex items-center gap-3 flex-1 min-w-0">
                   <div className="relative shrink-0">
-                     <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl border-2 border-[#d4a72c] overflow-hidden flex items-center justify-center bg-slate-50 dark:bg-[#0f2219]">
+                     <div className="h-11 w-11 sm:h-14 sm:w-14 rounded-xl border-2 border-[#d4a72c] overflow-hidden flex items-center justify-center bg-slate-50 dark:bg-[#0f2219]">
                         {displayPhoto ? (
                            <img src={displayPhoto} alt="" className="w-full h-full object-cover" />
                         ) : (
@@ -1014,24 +1009,24 @@ export default function Home() {
                      </span>
                   </div>
                   <div className="text-right flex-1 min-w-0">
-                     <span className="text-[12px] sm:text-[13px] font-bold text-[#8a6a12] dark:text-[#f3d98a]">الخدمات الشخصية للموظف</span>
-                     <h2 className="text-[18px] sm:text-[22px] font-black text-slate-950 dark:text-white leading-snug mt-0.5">
+                     <span className="hidden sm:inline text-[12px] font-bold text-[#8a6a12] dark:text-[#f3d98a]">الخدمات الشخصية للموظف</span>
+                     <h2 className="text-[15px] sm:text-[18px] font-black text-slate-950 dark:text-white leading-snug truncate">
                         ملفي الشخصي{displayName ? ` — ${displayName}` : ''}
                      </h2>
-                     <p className="text-[13px] sm:text-[14px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                     <p className="hidden lg:block text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed truncate">
                         الخدمات، الإجازات، الزمنيات، الحضور، الإيفادات، وكلمة المرور والصورة
                      </p>
                   </div>
                </div>
-               <span className="w-full sm:w-auto shrink-0 min-h-[44px] px-6 rounded-xl flex items-center justify-center gap-2 text-[14px] sm:text-[15px] font-black text-white bg-[#0f766e] group-hover:bg-[#115e59] dark:bg-[#2dd4bf] dark:text-[#04110b] dark:group-hover:bg-[#5eead4] transition-colors">
-                  دخول لملفي الشخصي
+               <span className="shrink-0 min-h-[40px] sm:min-h-[44px] px-3 sm:px-5 rounded-xl flex items-center justify-center gap-1.5 text-[13px] sm:text-[15px] font-black text-white bg-[#0f766e] group-hover:bg-[#115e59] dark:bg-[#2dd4bf] dark:text-[#04110b] dark:group-hover:bg-[#5eead4] transition-colors">
+                  <span className="hidden sm:inline">دخول لملفي الشخصي</span><span className="sm:hidden">دخول</span>
                   <ArrowLeft className="w-5 h-5 shrink-0 transition-transform group-hover:-translate-x-1" aria-hidden />
                </span>
             </Link>
          </div>
 
          {/* عنوان قسم الشعب */}
-         <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 mb-3 sm:mb-4 flex items-center gap-3">
+         <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 mb-2.5 sm:mb-3 flex items-center gap-3">
            <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-[#d4a72c] to-[#0f766e]" aria-hidden />
            <h2 className="text-[18px] sm:text-[22px] font-black text-slate-950 dark:text-white">الشعب والوحدات</h2>
            <span className="flex-1 h-px bg-slate-200 dark:bg-slate-700/70" aria-hidden />

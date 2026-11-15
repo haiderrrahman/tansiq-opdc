@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.6.1',
+    date: '2026-11-15',
+    title: 'تمرير أسرع وترويسة مضغوطة',
+    items: [
+      { type: 'fix', text: 'الصعود والنزول أسرع بنحو 3 مرات في كل الصفحات والشعب والوحدات، خصوصاً على الحواسيب القديمة' },
+      { type: 'improve', text: 'ترويسة الواجهة الرئيسية والشعب أصغر، فتظهر بطاقات الشعب والوحدات من أول نظرة بلا نزول' },
+    ],
+  },
+  {
     version: '3.6.0',
     date: '2026-11-15',
     title: 'تصميم موحّد وفلتر لكل جدول وسرعة الصلاحيات',

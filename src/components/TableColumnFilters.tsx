@@ -159,7 +159,7 @@ export default function TableColumnFilters() {
         schedule(); return;
       }
     });
-    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    mo.observe(document.body, { childList: true, subtree: true });
     return () => { mo.disconnect(); window.clearTimeout(t); };
   }, [scan]);
 
