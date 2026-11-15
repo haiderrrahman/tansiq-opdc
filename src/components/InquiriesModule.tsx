@@ -17,6 +17,28 @@ import { compressDocumentScan } from '@/lib/imageCompression';
 import { isExternalInquiryUser, getUserExternalEntity, getUserExternalEntities, isCoordinationStaff, matchesInquiryDestination } from '@/lib/departments';
 
 // مقاسات صفحة PDF الموحدة (نسبة A4) — ثابتة على الموبايل والحاسوب
+
+/** وقت السجل بالمللي ثانية: حقل الوقت، ثم وقت الإنشاء، ثم التاريخ المكتوب (بالأرقام العربية أو الإنجليزية) */
+function inquiryTimeMs(item: any): number {
+    const t = item?.timestamp ?? item?.createdAt ?? item?.updatedAt;
+    if (t?.toMillis) return t.toMillis();
+    if (typeof t?.seconds === 'number') return t.seconds * 1000;
+    if (typeof t === 'number') return t;
+    if (typeof t === 'string' && !isNaN(Date.parse(t))) return Date.parse(t);
+    const raw = String(item?.date || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[\u200f\u200e\u061c]/g, '');
+    const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[^\d]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(ص|م|AM|PM|am|pm)?)?/.exec(raw);
+    if (m) {
+        let h = Number(m[4] || 0);
+        const pm = m[7] === 'م' || /pm/i.test(m[7] || '');
+        const am = m[7] === 'ص' || /am/i.test(m[7] || '');
+        if (pm && h < 12) h += 12;
+        if (am && h === 12) h = 0;
+        // التاريخ المسجل بتوقيت بغداد (UTC+3)
+        return Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1]), h - 3, Number(m[5] || 0), Number(m[6] || 0));
+    }
+    return 0;
+}
+
 const PRINT_PAGE_WIDTH = 1200;
 const PRINT_PAGE_HEIGHT = 1697;
 const PRINT_ROW_HEIGHT = 74;
@@ -122,7 +144,15 @@ function InquiriesTracker({
     isCoordination?: boolean
 }) {
     const { user, profile } = useAuth() as any;
-    const [filterType, setFilterType] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>('daily');
+    // الافتراضي: كل السجلات (كان «اليوم» فقط فتبدو السجلات السابقة مختفية)، ويُتذكّر اختيار المستخدم
+    const [filterType, setFilterTypeState] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'custom'>(() => {
+        try { const v = localStorage.getItem('opdc_inquiries_filter'); if (v === 'all' || v === 'daily' || v === 'weekly' || v === 'monthly' || v === 'custom') return v; } catch { /* */ }
+        return 'all';
+    });
+    const setFilterType = (v: 'all' | 'daily' | 'weekly' | 'monthly' | 'custom') => {
+        setFilterTypeState(v);
+        try { localStorage.setItem('opdc_inquiries_filter', v); } catch { /* */ }
+    };
     const [statusFilter, setStatusFilter] = useState<'all' | 'نعم' | 'لا'>('all');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
@@ -288,11 +318,7 @@ function InquiriesTracker({
         setIsUploadingEdit(false);
     };
 
-    const getSortTime = (item: any) => {
-        if (item.timestamp?.toMillis) return item.timestamp.toMillis();
-        if (item.timestamp?.seconds) return item.timestamp.seconds * 1000;
-        return Date.now(); // Fallback for pending writes
-    };
+    const getSortTime = (item: any) => inquiryTimeMs(item) || Date.now();
 
     const formatBaghdadTime = (item: any) => {
         const timeMillis = getSortTime(item);
@@ -1206,7 +1232,13 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
     const [viewQR, setViewQR] = useState<any>(null);
 
     useEffect(() => {
-        const unsub = onSnapshot(query(collection(db, 'admin_inquiries'), orderBy('timestamp', 'desc')), (s) => setInquiries(s.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => console.warn("Firebase Warning:", err.message));
+        // بلا orderBy: قاعدة البيانات كانت تُسقط من النتائج أي سجل لا يحمل حقل timestamp فتختفي سجلات قديمة. الترتيب يتم في الواجهة.
+        const unsub = onSnapshot(collection(db, 'admin_inquiries'), (s) => setInquiries(
+            s.docs
+                .map(d => ({ ...d.data(), id: d.id }))
+                .filter((d: any) => d.isDeleted !== true)
+                .sort((a: any, b: any) => inquiryTimeMs(b) - inquiryTimeMs(a))
+        ), (err) => console.warn("Firebase Warning:", err.message));
         return () => unsub();
     }, []);
 
@@ -1302,11 +1334,21 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                 if (oldImage) imageUrl = oldImage;
             }
 
-            await setDoc(newDocRef, { ...newInq, visitorIdImage: imageUrl });
+            try {
+                await setDoc(newDocRef, { ...newInq, visitorIdImage: imageUrl });
+            } catch (firstErr: any) {
+                // صورة الهوية كبيرة جداً (حد قاعدة البيانات 1 ميغابايت): نحفظ المعاملة بدون الصورة بدل ضياعها كلياً
+                if (imageUrl) {
+                    await setDoc(newDocRef, { ...newInq, visitorIdImage: '', imageTooLarge: true });
+                    globalShowAlert("حُفظت المعاملة، لكن صورة الهوية كبيرة جداً فلم تُرفق. صوّرها بدقة أقل ثم أضفها من «تعديل».", "warning");
+                } else {
+                    throw firstErr;
+                }
+            }
             await logActivity(user, 'إضافة معاملة', `تمت إضافة معاملة جديدة باسم: ${visitorName}`);
         } catch(err: any) { 
             console.error("Upload error:", err);
-            globalShowAlert("فشل في الرفع، يرجى التحقق من الاتصال", "error"); 
+            globalShowAlert("فشل حفظ المعاملة، يرجى التحقق من الاتصال ثم إعادة الإدخال", "error"); 
         } finally { setIsUploadingInquiry(false); }
     };
 
