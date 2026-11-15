@@ -54,6 +54,13 @@ export default function DivisionMorningStatusSection({
   const departmentName = divisionName || propDepartmentName || 'الشعبة';
 
   const { user, profile } = useAuth() as any;
+  // مفتاح فريد لكل موظف (المعرف، وإن غاب فالاسم بعد التوحيد) — لا يتأثر موظفان ببعض
+  const keyOf = (r: { employeeId?: string; employeeName?: string }) =>
+    (r.employeeId && String(r.employeeId).trim()) || normalizeArabicText(r.employeeName || '');
+  // تعديلات محلية لم تُحفظ بعد: أي تحديث يصل من الخادم لا يمسحها
+  const editSeqRef = useRef(0);
+  const savedSeqRef = useRef(0);
+  const hasUnsavedEdits = () => editSeqRef.current > savedSeqRef.current;
   const effectiveUser = useMemo(() => profile || user || {}, [profile, user]);
 
   // فحص مستوى الصلاحية (عرض فقط أو عرض وإضافة) تلقائياً
@@ -307,8 +314,8 @@ export default function DivisionMorningStatusSection({
       const normName = normalizeArabicText(s.employeeName);
       const matchedLeave = approvedLeaves.find(l => {
         const lName = normalizeArabicText(l.employeeName || '');
-        return (l.employeeId && l.employeeId === s.employeeId) ||
-               (lName && (lName === normName || normName.includes(lName) || lName.includes(normName)));
+        return (l.employeeId && s.employeeId && String(l.employeeId).trim() === String(s.employeeId).trim()) ||
+               (lName && lName === normName);
       });
       if (matchedLeave) {
         const isSick = matchedLeave.type === 'sick_leaves';
@@ -326,6 +333,8 @@ export default function DivisionMorningStatusSection({
   useEffect(() => {
     setIsEditing(false);
     isEditingRef.current = false;
+    // تاريخ/شعبة جديدة: التعديلات غير المحفوظة تخص الموقف السابق فقط
+    savedSeqRef.current = editSeqRef.current;
 
     const currentUsers = firestoreUsersRef.current;
     const initialStaff = getDefaultStaffForDepartment(departmentId, currentUsers);
@@ -336,8 +345,8 @@ export default function DivisionMorningStatusSection({
     const unsub = listenDivisionMorningStatus(selectedDate, departmentId, (status) => {
       setSavedStatus(status);
 
-      // إذا كان المستخدم قد فعّل وضع التعديل اليدوي على موقف مرسل، نحافظ على تعديلاته الحالية
-      if (isEditingRef.current) {
+      // إذا كان المستخدم قد فعّل وضع التعديل اليدوي أو لديه تعديلات لم تُحفظ، نحافظ على تعديلاته الحالية
+      if (isEditingRef.current || hasUnsavedEdits()) {
         return;
       }
 
@@ -376,8 +385,10 @@ export default function DivisionMorningStatusSection({
             map.set(normalizeArabicText(def.employeeName), {
               ...def,
               status: (r.status as MorningAttendanceStatus) || def.status || 'حضور',
-              notes: (r.notes !== undefined && r.notes !== null && String(r.notes).trim() !== '') ? r.notes : (def.notes || '')
-            });
+              notes: (r.notes !== undefined && r.notes !== null && String(r.notes).trim() !== '') ? r.notes : (def.notes || ''),
+              // الإبقاء على موافقة مدير القسم حتى لا تضيع عند إعادة حفظ الموقف
+              ...((r as any).directorApproved ? { directorApproved: true, directorApprovedAt: (r as any).directorApprovedAt || '', directorApprovedBy: (r as any).directorApprovedBy || '' } : {}),
+            } as any);
           }
         });
 
@@ -399,8 +410,8 @@ export default function DivisionMorningStatusSection({
           const normName = normalizeArabicText(s.employeeName);
           const matchedLeave = currLeaves.find(l => {
             const lName = normalizeArabicText(l.employeeName || '');
-            return (l.employeeId && l.employeeId === s.employeeId) ||
-                   (lName && (lName === normName || normName.includes(lName) || lName.includes(normName)));
+            return (l.employeeId && s.employeeId && String(l.employeeId).trim() === String(s.employeeId).trim()) ||
+                   (lName && lName === normName);
           });
           if (matchedLeave) {
             const isSick = matchedLeave.type === 'sick_leaves';
@@ -476,12 +487,13 @@ export default function DivisionMorningStatusSection({
   const silentSyncTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // دالة مزامنة صامتة مجدولة لرفع أي تعديل أولاً بأول إلى وحدة البصمة المركزية دون إغراق الخادم
-  const syncRecordsToFingerprintSilently = (nextRecords: MorningStaffRecord[], nextGeneralNotes?: string) => {
+  const syncRecordsToFingerprintSilently = (nextRecords: MorningStaffRecord[], nextGeneralNotes?: string, delayMs = 1200) => {
     if (!canEdit || nextRecords.length === 0) return;
     if (silentSyncTimerRef.current) {
       clearTimeout(silentSyncTimerRef.current);
     }
     silentSyncTimerRef.current = setTimeout(async () => {
+      const seqAtSave = editSeqRef.current;
       try {
         const total = nextRecords.length;
         const present = nextRecords.filter(r => r.status === 'حضور').length;
@@ -517,10 +529,12 @@ export default function DivisionMorningStatusSection({
           dataEntryBy: dataEntryName.trim() || effectiveUser?.name || effectiveUser?.displayName || 'مدخل البيانات',
           dataEntryByUid: effectiveUser?.uid || '',
         }, effectiveUser);
+        savedSeqRef.current = Math.max(savedSeqRef.current, seqAtSave);
       } catch (e) {
         console.warn('Auto silent sync notice:', e);
+        globalShowAlert('لم يُحفظ آخر تعديل على الموقف الصباحي بعد. تحقق من الإنترنت ثم اضغط «حفظ».', 'warning');
       }
-    }, 1200);
+    }, delayMs);
   };
 
   // تحديث حالة موظف فردي (مع رفع لحظي تلقائي لوحدة البصمة إذا كان الموقف معتمداً)
@@ -528,10 +542,15 @@ export default function DivisionMorningStatusSection({
     const targetItem = filteredRecords[indexInFiltered];
     if (!targetItem) return;
 
+    editSeqRef.current += 1;
+    const targetKey = keyOf(targetItem);
     setRecords(prev => {
       const updated = prev.map(item => {
-        if (item.employeeId === targetItem.employeeId || item.employeeName === targetItem.employeeName) {
-          return { ...item, status: newStatus };
+        if (keyOf(item) === targetKey) {
+          if (item.status === newStatus) return item;
+          // تغيير الحالة يُسقط موافقة المدير السابقة (تحتاج موافقة جديدة إن بقيت إجازة)
+          const { directorApproved, directorApprovedAt, directorApprovedBy, ...rest } = item as any;
+          return { ...rest, status: newStatus } as MorningStaffRecord;
         }
         return item;
       });
@@ -547,16 +566,19 @@ export default function DivisionMorningStatusSection({
     const targetItem = filteredRecords[indexInFiltered];
     if (!targetItem) return;
 
-    setRecords(prev => prev.map(item => {
-      if (item.employeeId === targetItem.employeeId || item.employeeName === targetItem.employeeName) {
-        return { ...item, notes };
-      }
-      return item;
-    }));
+    editSeqRef.current += 1;
+    const targetKey = keyOf(targetItem);
+    setRecords(prev => {
+      const updated = prev.map(item => (keyOf(item) === targetKey ? { ...item, notes } : item));
+      // بعد إرسال الموقف تُحفظ الملاحظة تلقائياً بعد توقف الكتابة
+      if (savedStatus) syncRecordsToFingerprintSilently(updated, undefined, 2500);
+      return updated;
+    });
   };
 
   // تعيين الكل حضور بنقرة واحدة (مع رفع فوري تلقائي لوحدة البصمة)
   const handleMarkAllPresent = () => {
+    editSeqRef.current += 1;
     setRecords(prev => {
       const updated = prev.map(item => ({ ...item, status: 'حضور' as MorningAttendanceStatus }));
       if (savedStatus) {
@@ -582,6 +604,7 @@ export default function DivisionMorningStatusSection({
     }
 
     setSaving(true);
+    const seqAtSave = editSeqRef.current;
     try {
       const isAlreadySubmitted = Boolean(savedStatus);
       const res = await saveDivisionMorningStatus({
@@ -636,6 +659,7 @@ export default function DivisionMorningStatusSection({
         lastModifiedBy: effectiveUser?.name || effectiveUser?.displayName || 'موظف الشعبة',
         isModified: isAlreadySubmitted || !res.isNewSubmission,
       };
+      savedSeqRef.current = Math.max(savedSeqRef.current, seqAtSave);
       setSavedStatus(updatedStatus);
       setSaveSuccess(true);
       isEditingRef.current = false;
@@ -1569,7 +1593,7 @@ export default function DivisionMorningStatusSection({
                             const normName = normalizeArabicText(r.employeeName || '');
                             const isLeaveApproved = Boolean(r.directorApproved) || approvedLeaves.some(l => {
                               const lName = normalizeArabicText(l.employeeName || '');
-                              return (l.employeeId && l.employeeId === r.employeeId) || (lName && (lName === normName || normName.includes(lName) || lName.includes(normName)));
+                              return (l.employeeId && r.employeeId && String(l.employeeId).trim() === String(r.employeeId).trim()) || (lName && lName === normName);
                             });
                             return (
                               <span className={`inline-flex items-center gap-1 text-[10px] font-black mt-0.5 ${
@@ -1764,7 +1788,7 @@ export default function DivisionMorningStatusSection({
                                 const normName = normalizeArabicText(r.employeeName || '');
                                 const isLeaveApproved = Boolean(r.directorApproved) || approvedLeaves.some(l => {
                                   const lName = normalizeArabicText(l.employeeName || '');
-                                  return (l.employeeId && l.employeeId === r.employeeId) || (lName && (lName === normName || normName.includes(lName) || lName.includes(normName)));
+                                  return (l.employeeId && r.employeeId && String(l.employeeId).trim() === String(r.employeeId).trim()) || (lName && lName === normName);
                                 });
                                 return (
                                   <span className={`inline-flex items-center gap-1 text-[10px] font-black mt-0.5 ${

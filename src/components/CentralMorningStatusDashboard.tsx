@@ -30,6 +30,8 @@ import { getOfficialDivisionHead } from '@/lib/departments';
 // MorningStatusModal removed: CentralMorningStatusDashboard is strictly view-only for Fingerprint Unit monitoring
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
+import MorningLeaveApprovalsPanel, { type LeaveApprovalRow } from '@/components/MorningLeaveApprovalsPanel';
+import { approveMorningLeave } from '@/lib/leaveApprovals';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { soundEffects } from '@/lib/soundEffects';
 
@@ -208,122 +210,50 @@ export default function CentralMorningStatusDashboard({
     if (!leaveDocId) return;
     setApprovingLeaveId(leaveDocId);
     try {
-      const nowIso = new Date().toISOString();
-      const approvalData = {
-        stage: 'completed',
-        status: 'approved_by_director',
-        statusLabel: 'معتمدة بموافقة مدير القسم',
-        directorApproved: true,
-        decidedBy: 'مدير قسم التنسيق والمتابعة المركزي',
-        decidedAt: nowIso,
-        approvedAt: nowIso,
-        approvedBy: 'مدير قسم التنسيق والمتابعة المركزي',
-        updatedAt: nowIso,
-      };
-      await setDoc(doc(db, 'developer_chats', 'morning_status_records', 'messages', leaveDocId), approvalData, { merge: true }).catch(() => {});
-      await setDoc(doc(db, 'central_employee_records', leaveDocId), approvalData, { merge: true }).catch(() => {});
-      await setDoc(doc(db, 'employee_records', leaveDocId), approvalData, { merge: true }).catch(() => {});
-
-      if (employeeName) {
-        const cleanKey = employeeName.trim().replace(/[\s/\\.]+/g, '_');
-        const aliasId = `leave_approval_${selectedDate}_${cleanKey}`;
-        await setDoc(doc(db, 'central_employee_records', aliasId), {
-          ...approvalData,
-          id: aliasId,
-          type: 'leaves',
-          employeeName,
-          morningStatusDate: selectedDate,
-          date: selectedDate,
-        }, { merge: true }).catch(() => {});
-      }
-
-      // تحديث وثائق الموقف الصباحي للشعبة في قاعدة البيانات وقنوات المزامنة
-      try {
-        const updateRecsInDoc = async (docRef: any) => {
-          const s = await getDoc(docRef);
-          if (s.exists()) {
-            const d = s.data() as any;
-            const updated = (d?.records || []).map((r: any) => {
-              if (r.employeeName === employeeName || (employeeName && r.employeeName && (r.employeeName.includes(employeeName) || employeeName.includes(r.employeeName)))) {
-                return {
-                  ...r,
-                  directorApproved: true,
-                  directorApprovedAt: nowIso,
-                  directorApprovedBy: 'مدير قسم التنسيق والمتابعة المركزي',
-                  statusLabel: 'معتمدة بموافقة مدير القسم'
-                };
-              }
-              return r;
-            });
-            await setDoc(docRef, { records: updated, updatedAt: nowIso }, { merge: true });
-          }
-        };
-
-        const matchingCadre = unifiedCadre.find(u => u.employeeName === employeeName);
-        const deptId = matchingCadre?.departmentId || '';
-        if (deptId) {
-          const statusDocId = `${selectedDate}_${deptId}`;
-          await updateRecsInDoc(doc(db, 'daily_morning_status', statusDocId)).catch(() => {});
-          await updateRecsInDoc(doc(db, 'developer_chats', 'morning_status_hub', 'messages', statusDocId)).catch(() => {});
-        }
-      } catch (_) {}
-
-      // إنشاء إشعار رسمي فوري لـ (وحدة البصمة) و (الشعبة المعنية)
-      try {
-        const matchingCadre = unifiedCadre.find(u => u.employeeName === employeeName);
-        const notifBase = {
-          leaveDocId,
-          employeeName,
-          department: matchingCadre?.departmentName || 'الشعبة',
-          departmentId: matchingCadre?.departmentId || '',
-          directorApproved: true,
-          timestamp: serverTimestamp(),
-          createdAt: nowIso,
-        };
-
-        // إشعار لوحدة البصمة
-        await addDoc(collection(db, 'admin_broadcasts'), {
-          ...notifBase,
-          type: 'leave_approval_confirmed_fp',
-          target: 'fingerprint_unit',
-          title: 'تأكيد مصادقة إجازة (وحدة البصمة)',
-          message: `تمت مصادقة مدير القسم على إجازة الموظف (${employeeName}) للشعبة (${matchingCadre?.departmentName || 'الشعبة'}) واعتمادها بالبصمة ✓`,
-          department: 'شعبة الإدارة والحاسبة',
-        }).catch(() => {});
-
-        // نسخة للشعبة المعنية
-        await addDoc(collection(db, 'admin_broadcasts'), {
-          ...notifBase,
-          type: 'leave_approval_division_copy',
-          target: 'concerned_division',
-          title: 'نسخة الشعبة: موافقة مدير القسم على الإجازة بالموقف الصباحي',
-          message: `تمت مصادقة وموافقة مدير القسم الرسمية على إجازة الموظف (${employeeName}) المرفوعة ضمن الموقف الصباحي لشعبتكم ✓`,
-          department: matchingCadre?.departmentName || 'الكل',
-        }).catch(() => {});
-      } catch (_) {}
-
+      const cadre = unifiedCadre.find(u => u.employeeName === employeeName || normalizeArabicText(u.employeeName) === normalizeArabicText(employeeName));
+      const approvalData = await approveMorningLeave({
+        leaveDocId,
+        employeeName,
+        employeeId: cadre?.employeeId,
+        date: selectedDate,
+        departmentId: cadre?.departmentId,
+        departmentName: cadre?.departmentName,
+        approverName: String((effectiveUser as any)?.name || (effectiveUser as any)?.displayName || ''),
+      });
       setMorningLeavesApprovals(prev => ({
         ...prev,
         [leaveDocId]: { ...(prev[leaveDocId] || {}), ...approvalData },
         [employeeName]: { ...(prev[employeeName] || {}), ...approvalData },
         ...(normalizeArabicText(employeeName) ? { [normalizeArabicText(employeeName)]: { ...(prev[normalizeArabicText(employeeName)] || {}), ...approvalData } } : {})
       }));
-
-      // إطلاق حدث محلي في المتصفح لتحديث كافة الشاشات فوراً
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('opdc_morning_leave_approved', {
-          detail: { leaveDocId, employeeName, approvalPayload: approvalData }
-        }));
-      }
-
-      globalShowAlert?.(`تمت مصادقة مدير القسم على إجازة (${employeeName}) ورجوع الموافقة لوحدة البصمة والملف الشخصي بنجاح ✓`, 'success');
+      globalShowAlert?.(`تمت الموافقة على إجازة (${employeeName}) وإبلاغ وحدة البصمة والشعبة ✓`, 'success');
     } catch (err: any) {
       console.warn('Error approving leave:', err);
-      globalShowAlert?.('حدث خطأ أثناء مصادقة الإجازة', 'error');
+      globalShowAlert?.('تعذّر تسجيل الموافقة على الإجازة. تحقق من الاتصال ثم أعد المحاولة.', 'error');
     } finally {
       setApprovingLeaveId(null);
     }
   };
+
+  // قاعدة واحدة لمعرفة هل صادق مدير القسم على إجازة موظف في اليوم المحدد
+  // (سجلات بلا تاريخ لا تُحتسب، حتى لا تُعتبر إجازة جديدة مصادقاً عليها بسبب موافقة قديمة)
+  const leaveDocIdFor = useCallback((item: { employeeId?: string; employeeName: string }) => {
+    const cleanEmpKey = (item.employeeId || item.employeeName || '').replace(/[\s/\\.]+/g, '_');
+    return `morning_leave_${selectedDate}_${cleanEmpKey}`;
+  }, [selectedDate]);
+
+  const getLeaveApproval = useCallback((item: UnifiedMorningCadreItem) => {
+    const leaveDocId = leaveDocIdFor(item);
+    const isApprovedRec = (a: any) => !!a && (a.directorApproved || a.status === 'approved_by_director' || a.status === 'approved' || a.stage === 'completed');
+    const sameDay = (a: any) => !!a && (a.morningStatusDate === selectedDate || a.date === selectedDate || a.startDate === selectedDate);
+    const byId = morningLeavesApprovals[leaveDocId];
+    const normName = normalizeArabicText(item.employeeName);
+    const byKey = [morningLeavesApprovals[item.employeeName], normName ? morningLeavesApprovals[normName] : null, item.employeeId ? morningLeavesApprovals[item.employeeId] : null]
+      .find((a) => sameDay(a));
+    const approval = byId || byKey || null;
+    const approved = Boolean(item.directorApproved) || isApprovedRec(byId) || (isApprovedRec(byKey) && sameDay(byKey));
+    return { leaveDocId: approval?.id && String(approval.id).includes(selectedDate) ? String(approval.id) : leaveDocId, approval, approved };
+  }, [morningLeavesApprovals, selectedDate, leaveDocIdFor]);
 
   // 1. الاستماع المباشر لمستخدمي النظام وجدول الملاك في وحدة الجودة لحظياً 100%
   useEffect(() => {
@@ -584,6 +514,29 @@ export default function CentralMorningStatusDashboard({
   }, [unifiedCadre, statusesMap, getDivisionStatus]);
 
   // 5. تصفية جدول الكادر بحسب خيارات البحث والشعبة والحالة
+  const leaveApprovalRows = useMemo<LeaveApprovalRow[]>(() => unifiedCadre
+    .filter((it) => it.status === 'إجازة' || it.status === 'مرضية')
+    .map((it) => {
+      const { leaveDocId, approval, approved } = getLeaveApproval(it);
+      return {
+        leaveDocId,
+        date: selectedDate,
+        employeeId: it.employeeId,
+        employeeName: it.employeeName,
+        departmentId: it.departmentId,
+        departmentName: it.departmentName,
+        departmentShortName: it.departmentShortName,
+        unit: it.unit,
+        jobTitle: it.jobTitle,
+        kind: it.status as 'إجازة' | 'مرضية',
+        notes: it.notes,
+        submittedBy: it.submittedBy,
+        approved,
+        approvedAt: approval?.approvedAt || approval?.decidedAt || it.directorApprovedAt,
+        approvedBy: approval?.approvedBy || it.directorApprovedBy,
+      };
+    }), [unifiedCadre, getLeaveApproval, selectedDate]);
+
   const filteredCadre = useMemo(() => {
     return unifiedCadre.filter((item) => {
       // فلتر الشعبة
@@ -892,6 +845,15 @@ export default function CentralMorningStatusDashboard({
           </div>
         </div>
       </div>
+
+      {/* موافقات إجازات الموظفين: قائمة مرتبة للمدير، وما يُصادق عليه ينتقل لـ«تمت المصادقة» */}
+      <MorningLeaveApprovalsPanel
+        rows={leaveApprovalRows}
+        canApprove={isDeptManager}
+        approvingId={approvingLeaveId}
+        onApprove={(r) => handleDirectorApproveLeave(r.leaveDocId, r.employeeName)}
+        dateLabel={`من الموقف الصباحي ليوم ${selectedDate}`}
+      />
 
       {/* سرة البطاقات الإحصائية الإجمالية للقسم كاملاً (قابلة للنقر للتصفية المباشرة) */}
       <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-12 landscape:grid-cols-6 xl:landscape:grid-cols-12 gap-2.5 sm:gap-3 no-print">
@@ -1616,14 +1578,7 @@ export default function CentralMorningStatusDashboard({
                                   </span>
                                 )}
                                 {(() => {
-                                  const normName = normalizeArabicText(item.employeeName);
-                                  const cleanEmpKey = (item.employeeId || item.employeeName || '').replace(/[\s/\\.]+/g, '_');
-                                  const leaveDocId = `morning_leave_${selectedDate}_${cleanEmpKey}`;
-                                  const approval = morningLeavesApprovals[item.employeeName] || 
-                                                   (normName ? morningLeavesApprovals[normName] : null) || 
-                                                   (item.employeeId ? morningLeavesApprovals[item.employeeId] : null) ||
-                                                   morningLeavesApprovals[leaveDocId];
-                                  const isApproved = approval?.directorApproved || approval?.status === 'approved_by_director' || approval?.status === 'approved' || approval?.stage === 'completed' || Boolean(item.directorApproved);
+                                  const { approval, approved: isApproved } = getLeaveApproval(item);
                                   if (isApproved) {
                                     return (
                                       <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
@@ -1906,11 +1861,7 @@ export default function CentralMorningStatusDashboard({
 
                                 {/* بطاقة مصادقة وموافقة مدير القسم على الإجازة */}
                                 {(isLeave || isSick) && (() => {
-                                  const cleanEmpKey = (item.employeeId || item.employeeName || '').replace(/[\s/\\.]+/g, '_');
-                                  const leaveDocId = `morning_leave_${selectedDate}_${cleanEmpKey}`;
-                                  const normName = normalizeArabicText(item.employeeName);
-                                  const approval = morningLeavesApprovals[item.employeeName] || (normName ? morningLeavesApprovals[normName] : null) || (item.employeeId ? morningLeavesApprovals[item.employeeId] : null) || morningLeavesApprovals[leaveDocId];
-                                  const isApproved = approval?.directorApproved || approval?.status === 'approved_by_director' || approval?.status === 'approved' || approval?.stage === 'completed' || Boolean(item.directorApproved);
+                                  const { leaveDocId, approval, approved: isApproved } = getLeaveApproval(item);
 
                                   return (
                                     <div className={`p-3.5 rounded-xl border space-y-2 mt-2 ${isApproved ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800' : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'}`}>
@@ -1941,12 +1892,12 @@ export default function CentralMorningStatusDashboard({
                                         <div className="pt-1 flex justify-end">
                                           <button
                                             type="button"
-                                            disabled={approvingLeaveId === (approval?.id || leaveDocId)}
-                                            onClick={() => handleDirectorApproveLeave(approval?.id || leaveDocId, item.employeeName)}
+                                            disabled={approvingLeaveId === leaveDocId}
+                                            onClick={() => handleDirectorApproveLeave(leaveDocId, item.employeeName)}
                                             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50 cursor-pointer"
                                           >
                                             <CheckCircle2 className="w-3.5 h-3.5" />
-                                            <span>{approvingLeaveId === (approval?.id || leaveDocId) ? 'جارٍ تسجيل المصادقة...' : 'مصادقة واعتماد مدير القسم للإجازة فوراً'}</span>
+                                            <span>{approvingLeaveId === leaveDocId ? 'جارٍ تسجيل المصادقة...' : 'مصادقة واعتماد مدير القسم للإجازة فوراً'}</span>
                                           </button>
                                         </div>
                                       )}

@@ -1,4 +1,4 @@
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasExplicitActions, canDo } from '@/lib/permissionActions';
 import { db, auth, storage } from '@/lib/firebase';
 import { 
   collection, doc, setDoc, getDoc, getDocs, query, where, 
@@ -526,6 +526,9 @@ export function getDefaultStaffForDepartment(
  * يتم إرساله مرة واحدة في اليوم وفي حال وجود تعديل يتم تحديث الموقف المحفوظ دون تكرار
  * يتيح لكافة الموظفين والمخولين في الشعبة الحفظ بنجاح 100% عبر الخادم مع خطة احتياطية مباشرة.
  */
+/** علامة «حُفظ على هذا الجهاز ولم يصل للسحابة بعد» */
+export const pendingKeyFor = (docId: string) => `opdc_morning_status_pending_${docId}`;
+
 export async function saveDivisionMorningStatus(
   statusData: Omit<DivisionMorningStatus, 'id'>,
   userProfile?: any
@@ -547,7 +550,11 @@ export async function saveDivisionMorningStatus(
     employmentType: String(r.employmentType || 'ملاك').trim(),
     fingerprintNumber: String(r.fingerprintNumber || '').trim(),
     status: (r.status as MorningAttendanceStatus) || 'حضور',
-    notes: String(r.notes || '').trim()
+    notes: String(r.notes || '').trim(),
+    // إبقاء موافقة مدير القسم إذا أعادت الشعبة حفظ الموقف ولم تتغير حالة الموظف
+    ...((r as any).directorApproved && ((r.status as any) === 'إجازة' || (r.status as any) === 'مرضية')
+      ? { directorApproved: true, directorApprovedAt: String((r as any).directorApprovedAt || ''), directorApprovedBy: String((r as any).directorApprovedBy || '') }
+      : {}),
   }));
 
   const presentCount = records.filter(r => r.status === 'حضور').length;
@@ -599,11 +606,13 @@ export async function saveDivisionMorningStatus(
   };
 
   const cleanPayload = JSON.parse(JSON.stringify(rawPayload));
+  cleanPayload.updatedAt = nowIso;
 
   // حفظ فوري في الذاكرة المحلية (Optimistic Cache) لضمان السرعة الفائقة 0ms
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(`opdc_morning_status_${docId}`, JSON.stringify(cleanPayload));
+      localStorage.setItem(pendingKeyFor(docId), '1');
       const dailyKey = `opdc_daily_morning_statuses_${statusData.date}`;
       const dailyCached = localStorage.getItem(dailyKey);
       const map = dailyCached ? JSON.parse(dailyCached) : {};
@@ -792,6 +801,7 @@ export async function saveDivisionMorningStatus(
 
   // ب) إطلاق التحديث الفوري الموضعي وعبر النوافذ المفتوحة فوراً (0ms)
   if (typeof window !== 'undefined') {
+    try { localStorage.removeItem(pendingKeyFor(docId)); } catch { /* */ }
     try {
       localStorage.setItem(`opdc_morning_status_${docId}`, JSON.stringify(cleanPayload));
       const dailyKey = `opdc_daily_morning_statuses_${statusData.date}`;
@@ -1158,10 +1168,10 @@ function isNewerMorningStatus(existing: DivisionMorningStatus | undefined, incom
   );
   const modExisting = Number(existing.modificationCount) || 0;
   const modIncoming = Number(incoming.modificationCount) || 0;
+  // مقارنة صارمة: النسخة الأقدم لا تحلّ محل الأحدث أبداً، والمتساوية لا تُعاد (حتى لا تُمسح تعديلات لم تُحفظ)
   if (tIncoming > tExisting) return true;
-  if (tExisting > tIncoming && modExisting > modIncoming) return false;
-  if (modIncoming >= modExisting) return true;
-  return true;
+  if (tIncoming < tExisting) return false;
+  return modIncoming > modExisting;
 }
 
 async function fetchDivisionStatusFromCloudStorage(
@@ -1474,9 +1484,14 @@ export function listenDivisionMorningStatus(
   let isCancelled = false;
   const unsubs: (() => void)[] = [];
 
-  const applyResolved = (incoming: DivisionMorningStatus | null) => {
+  // authoritative = المستند الحي في قاعدة البيانات (آخر حفظ فعلي) أو حفظ المستخدم نفسه للتو؛
+  // باقي المصادر (ذاكرة المتصفح، الخادم، المسارات القديمة) لا تُطبَّق إلا إذا كانت أحدث فعلاً
+  let haveLive = false;
+  const applyResolved = (incoming: DivisionMorningStatus | null, authoritative = false) => {
     if (isCancelled || !incoming || !Array.isArray(incoming.records) || incoming.records.length === 0) return;
-    if (latestResolved && !isNewerMorningStatus(latestResolved, incoming)) return;
+    if (!authoritative && latestResolved && !isNewerMorningStatus(latestResolved, incoming)) return;
+    if (authoritative && latestResolved && JSON.stringify(latestResolved.records) === JSON.stringify(incoming.records)
+        && (latestResolved.generalNotes || '') === (incoming.generalNotes || '')) { latestResolved = incoming; return; }
     latestResolved = incoming;
     if (typeof window !== 'undefined') {
       try {
@@ -1489,6 +1504,17 @@ export function listenDivisionMorningStatus(
   // دالة لرفع أي موقف محفوظ محلياً في متصفح موظف الشعبة إلى السحابة ووحدة البصمة تلقائياً
   const autoUplinkLocalStatusToCloud = async (localStatus: DivisionMorningStatus) => {
     if (!localStatus || !Array.isArray(localStatus.records) || localStatus.records.length === 0) return;
+    // يُرفع فقط ما حُفظ على هذا الجهاز ولم يصل للسحابة (انقطاع إنترنت)، وفقط إذا كان أحدث مما في السحابة
+    // (سابقاً كانت نسخة قديمة في متصفح أي موظف تُكتب فوق تعديلات زملائه)
+    try { if (!localStorage.getItem(pendingKeyFor(docId))) return; } catch { return; }
+    try {
+      const cloudSnap = await getDoc(unifiedDeptDocRef(date, canonicalDeptId));
+      if (cloudSnap.exists()) {
+        const raw: any = cloudSnap.data();
+        const cloud = (raw?.statusData || raw) as DivisionMorningStatus;
+        if (!isNewerMorningStatus(cloud, localStatus)) { localStorage.removeItem(pendingKeyFor(docId)); return; }
+      }
+    } catch { return; }
     try {
       const clean = JSON.parse(JSON.stringify({
         ...localStatus,
@@ -1514,6 +1540,7 @@ export function listenDivisionMorningStatus(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ docId, statusData: clean }),
       }).catch(() => {});
+      try { localStorage.removeItem(pendingKeyFor(docId)); } catch { /* */ }
     } catch (_) {}
   };
 
@@ -1559,7 +1586,7 @@ export function listenDivisionMorningStatus(
     const handleLocalSaved = (e: any) => {
       const detail = e?.detail;
       if (detail && detail.date === date && (detail.departmentId === canonicalDeptId || detail.departmentId === departmentId || detail.docId === docId) && detail.data) {
-        applyResolved(detail.data);
+        applyResolved(detail.data, true);
       }
     };
     window.addEventListener('opdc_morning_status_saved', handleLocalSaved);
@@ -1570,7 +1597,7 @@ export function listenDivisionMorningStatus(
         const bc = new BroadcastChannel('opdc_morning_status_sync');
         bc.onmessage = (ev) => {
           if (ev.data && ev.data.date === date && (ev.data.departmentId === canonicalDeptId || ev.data.departmentId === departmentId || ev.data.docId === docId) && ev.data.data) {
-            applyResolved(ev.data.data);
+            applyResolved(ev.data.data, true);
           }
         };
         unsubs.push(() => {
@@ -1580,7 +1607,7 @@ export function listenDivisionMorningStatus(
     } catch (_) {}
   }
 
-  const handleDocSnap = (docSnap: any) => {
+  const handleDocSnap = (docSnap: any, authoritative = false) => {
     if (isCancelled || !docSnap.exists()) return;
     const raw = docSnap.data() as any;
     const liveData = {
@@ -1588,14 +1615,14 @@ export function listenDivisionMorningStatus(
       id: docId,
       departmentId: canonicalDeptId,
     };
-    applyResolved(liveData);
+    applyResolved(liveData, authoritative);
   };
 
   // 3. المسار الموحد الدائم: onSnapshot مباشر على daily_morning_status/{date}/departments/{id}
   try {
     const unifiedUnsub = onSnapshot(
       unifiedDeptDocRef(date, canonicalDeptId),
-      (snap) => handleDocSnap(snap),
+      (snap) => { if (snap.exists()) haveLive = true; handleDocSnap(snap, true); },
       (err) => console.warn(`Unified division listener ${canonicalDeptId} notice:`, err?.message)
     );
     unsubs.push(unifiedUnsub);
@@ -1603,6 +1630,11 @@ export function listenDivisionMorningStatus(
 
   // 4. قراءة لمرة واحدة من المسارات القديمة لترحيل أي موقف سابق إلى المسار الموحد
   (async () => {
+    // الترحيل من المسارات القديمة فقط إذا لم يوجد موقف في المسار الموحد (كان يُنسخ فوق الأحدث عند كل فتح)
+    try {
+      const unifiedSnap = await getDoc(unifiedDeptDocRef(date, canonicalDeptId));
+      if (unifiedSnap.exists() || haveLive) return;
+    } catch { return; }
     for (const legacy of [
       doc(db, 'daily_morning_status', docId),
       doc(db, 'developer_chats', 'morning_status_hub', 'messages', docId),
@@ -1848,6 +1880,18 @@ export function canUserManageMorningStatus(
   // إذا تم حظر المستخدم صراحة من الموقف
   if (explicit === 'none') {
     return { canView: false, canEdit: false };
+  }
+
+  // أزرار صريحة حدّدها المبرمج لصفحة الموقف الصباحي لهذه الشعبة: هي وحدها التي تقرر
+  if (hasExplicitActions(user, permKey)) {
+    const edit = canDo(user, permKey, 'add') || canDo(user, permKey, 'edit');
+    return { canView: edit || canDo(user, permKey, 'view'), canEdit: edit };
+  }
+
+  // «عرض فقط» صريح للموقف الصباحي يُحترم حتى لو كان الموظف من منتسبي الشعبة
+  // (سابقاً كان الانتماء للشعبة يتجاوزه ويسمح بالإرسال)
+  if (explicit === 'view') {
+    return { canView: true, canEdit: false };
   }
 
   // إذا كان لديه صلاحية تعديل صريحة للموقف الصباحي

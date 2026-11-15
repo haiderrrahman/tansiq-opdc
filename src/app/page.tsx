@@ -957,6 +957,11 @@ export default function Home() {
              <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-l from-transparent via-[#e6c35c] to-transparent" />
 
              <div className="relative px-4 py-6 sm:px-10 sm:py-9 text-center">
+               {/* شعار شركة توزيع المنتجات النفطية على قرص أبيض حتى يظهر بألوانه الأصلية في النهاري والليلي */}
+               <div className="mx-auto mb-4 w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full bg-white p-2.5 sm:p-3 shadow-xl ring-4 ring-[#d4a72c]/50">
+                 {/* eslint-disable-next-line @next/next/no-img-element */}
+                 <img src="/logo.svg" alt="شعار شركة توزيع المنتجات النفطية" className="w-full h-full object-contain" />
+               </div>
                <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[12px] sm:text-sm font-bold text-[#f3d98a]">
                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" aria-hidden />
                  وزارة النفط • شركة توزيع المنتجات النفطية

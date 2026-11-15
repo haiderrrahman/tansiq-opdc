@@ -2224,7 +2224,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            
            {/* الوسط: شعار النظام والشركة ظاهر بوضوح تام */}
            <div className="flex flex-col items-center justify-center gap-0.5 mx-1 sm:mx-2 flex-shrink-0">
-              <img src="/logo.svg" alt="شعار الشركة" className="h-5 sm:h-7 lg:h-9 w-auto object-contain drop-shadow-sm" />
+              <img src="/logo.svg" alt="شعار شركة توزيع المنتجات النفطية" className="h-7 w-7 sm:h-8 sm:w-8 lg:h-10 lg:w-10 object-contain" />
               <span className={`hidden md:block text-[10px] lg:text-[11px] font-black tracking-wide text-slate-900 dark:text-white truncate`}>
                  وزارة النفط - شركة توزيع المنتجات النفطية
               </span>

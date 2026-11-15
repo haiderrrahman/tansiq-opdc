@@ -21,6 +21,8 @@ import DivisionHeadsEvaluationTab from '@/components/DivisionHeadsEvaluationTab'
 import DivisionStaffForwardedMailTab from '@/components/DivisionStaffForwardedMailTab';
 import DivisionStaffEvaluationTab from '@/components/DivisionStaffEvaluationTab';
 import BroadcastsComponent from '@/components/BroadcastsComponent';
+import DirectorLeaveApprovals from '@/components/DirectorLeaveApprovals';
+import { listenMorningLeaveApprovals } from '@/lib/leaveApprovals';
 import CentralEmployeeRecordManager from '@/components/CentralEmployeeRecordManager';
 import DepartmentActivityLogsTab from '@/components/DepartmentActivityLogsTab';
 import CentralArchiveUnitTab from '@/components/CentralArchiveUnitTab';
@@ -61,55 +63,10 @@ function DepartmentFollowupContent() {
     } catch (e) { console.error(e); }
   }, [user]);
 
-  // متابعة عدد الإجازات المحالة لمدير القسم من الموقف الصباحي للشعب
+  // عدد إجازات الموقف الصباحي بانتظار موافقة مدير القسم (نفس مصدر قائمة الموافقات)
   useEffect(() => {
     if (!user) return;
-    let unsub1: (() => void) | null = null;
-    let unsub2: (() => void) | null = null;
-    try {
-      const pendingMap = new Map<string, boolean>();
-
-      const checkCentral = (s: any) => {
-        s.docs.forEach((d: any) => {
-          const data = d.data();
-          if (data.type !== 'leaves' && data.type !== 'sick_leaves' && !data.leaveType) return;
-          const isPending = (data.stage === 'director_review' || data.status === 'forwarded_to_director' || data.status === 'بانتظار موافقة مدير القسم' || data.status === 'pending_director') && !data.directorApproved && data.status !== 'approved_by_director' && data.status !== 'approved';
-          if (isPending) {
-            pendingMap.set(d.id, true);
-          } else {
-            pendingMap.delete(d.id);
-          }
-        });
-        setPendingLeavesCount(pendingMap.size);
-      };
-
-      const checkDaily = (s: any) => {
-        s.docs.forEach((d: any) => {
-          const docData = d.data();
-          if (!docData?.date || !Array.isArray(docData?.records)) return;
-          docData.records.forEach((r: any) => {
-            const st = String(r.status || '');
-            const isLeave = st === 'إجازة' || st === 'مرضية' || st.includes('إجازة') || st.includes('مرضية');
-            if (!isLeave) return;
-            const cleanEmpKey = (r.employeeId || r.employeeName || '').trim().replace(/[\s/\\.]+/g, '_');
-            const leaveDocId = `morning_leave_${docData.date}_${cleanEmpKey}`;
-            const isApproved = Boolean(r.directorApproved || r.status === 'approved_by_director' || r.status === 'approved');
-            if (!isApproved) {
-              if (!pendingMap.has(leaveDocId)) pendingMap.set(leaveDocId, true);
-            }
-          });
-        });
-        setPendingLeavesCount(pendingMap.size);
-      };
-
-      unsub1 = onSnapshot(collection(db, 'central_employee_records'), checkCentral, (err) => console.warn("Leaves count warning:", err.message));
-      unsub2 = onSnapshot(collection(db, 'daily_morning_status'), checkDaily, () => {});
-
-      return () => {
-        if (unsub1) unsub1();
-        if (unsub2) unsub2();
-      };
-    } catch (e) { console.error(e); }
+    return listenMorningLeaveApprovals((rows) => setPendingLeavesCount(rows.filter((r) => !r.approved).length), { days: 30 });
   }, [user]);
 
   const effectiveUser = profile || user || {};
@@ -570,9 +527,18 @@ function DepartmentFollowupContent() {
                      <p className="text-xs font-bold text-slate-500">استعراض ومصادقة الإجازات الاعتيادية والمرضية المحالة لمدير القسم من الموقف الصباحي لكافة الشعب، وإشعار وحدة البصمة فوراً</p>
                    </div>
                 </div>
-                <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
-                   <CentralEmployeeRecordManager activeTab="leaves" onBack={() => router.push('/departments/department-followup?tab=home')} />
-                </div>
+                <DirectorLeaveApprovals
+                   canApprove={['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(effectiveUser?.role)}
+                   approverName={String(effectiveUser?.name || effectiveUser?.displayName || '')}
+                />
+                <details className="rounded-3xl no-print border bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:border-slate-600/60">
+                   <summary className="cursor-pointer select-none px-5 py-4 text-base font-black text-slate-800 dark:text-white">
+                     السجل التفصيلي لطلبات الإجازات (من الملف الشخصي والسجلات المركزية)
+                   </summary>
+                   <div className="p-4 sm:p-6 pt-0">
+                     <CentralEmployeeRecordManager activeTab="leaves" onBack={() => router.push('/departments/department-followup?tab=home')} />
+                   </div>
+                </details>
             </div>
         )}
 
