@@ -27,6 +27,7 @@ import {
   isSyntheticDoc
 } from '@/lib/branchReportBaseline';
 import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFileName, parseExcelFileForFields, cleanArabicHeader } from '@/lib/xlsxReports';
+import { buildHeaderIndexMap } from '@/lib/branchReports';
 import { parseDocxReportData } from '@/lib/docxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity, logActivityEvent } from '@/lib/activityLog';
@@ -1966,6 +1967,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             }
           } else {
             // الوضع المعياري مع دعم تكرار الفرع وحقول المنافذ (Forward-Fill)
+            // مطابقة ذكية للأعمدة (تتجاهل وحدات القياس مثل «(لتر)» وتقبل الاسم الأقصر/الأطول)
+            const headerIndexMap = buildHeaderIndexMap(fields as any, header);
             let lastBranch = '';
             let lastBranchFields: Record<string, any> = {};
 
@@ -1982,10 +1985,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 payload.bimonthlyLabel = bimonthlyInfo?.label;
               }
               fields.forEach((field) => {
-                let idx = header.indexOf(cleanArabicHeader(field.label));
-                if (idx === -1 && field.aliases) {
-                  idx = header.findIndex(h => field.aliases!.some(a => cleanArabicHeader(a) === h));
-                }
+                const idx = headerIndexMap[field.name] ?? -1;
                 let raw = idx >= 0 ? recordRow[idx] : '';
                 if (raw && typeof raw === 'object' && 'richText' in raw) {
                   raw = (raw as any).richText.map((t: any) => t.text).join('');

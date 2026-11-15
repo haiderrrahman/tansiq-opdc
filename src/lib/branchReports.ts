@@ -1492,3 +1492,65 @@ export function matchesReportPeriod(row: any, options: {
 }
 
 
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * مطابقة أعمدة ملف Excel/Word مع حقول الموقف بذكاء:
+ * كانت المطابقة حرفية، فعمود «البنزين العادي» لا يطابق حقل «البنزين العادي( لتر )» فتُقرأ الكميات أصفاراً.
+ * الآن: نتجاهل وحدات القياس بين الأقواس والكلمات الزائدة، ونقبل الاسم الأقصر/الأطول،
+ * ولا يُستخدم عمود الملف لأكثر من حقل.
+ * ────────────────────────────────────────────────────────────────────────── */
+const UNIT_WORDS = /\b(لتر|طن|كغم|كيلو|م3|متر مكعب|برميل|نسبه|النسبه|عدد|العدد|دينار|مليون)\b/g;
+
+export function coreHeader(s: any): string {
+  return cleanArabicHeader(s)
+    .replace(/[([{][^)\]}]*[)\]}]/g, ' ')   // ما بين الأقواس (وحدات القياس)
+    .replace(/[()[\]{}%:/\\.,،\-_*]/g, ' ')
+    .replace(UNIT_WORDS, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** خريطة: اسم الحقل ← رقم العمود في الملف (أو -1) */
+export function buildHeaderIndexMap(fields: { name: string; label?: string; aliases?: string[] }[], header: any[]): Record<string, number> {
+  const H = (header || []).map((h) => ({ raw: cleanArabicHeader(h), core: coreHeader(h) }));
+  const used = new Set<number>();
+  const out: Record<string, number> = {};
+  const candidates = (f: any) => [f.label, ...(f.aliases || [])].filter(Boolean);
+
+  // 1) تطابق حرفي (بعد التوحيد)
+  fields.forEach((f) => {
+    for (const c of candidates(f)) {
+      const idx = H.findIndex((h, i) => !used.has(i) && h.raw === cleanArabicHeader(c));
+      if (idx >= 0) { out[f.name] = idx; used.add(idx); return; }
+    }
+  });
+  // 2) تطابق الجوهر بعد إزالة الوحدات
+  fields.forEach((f) => {
+    if (out[f.name] !== undefined) return;
+    for (const c of candidates(f)) {
+      const core = coreHeader(c);
+      if (!core) continue;
+      const idx = H.findIndex((h, i) => !used.has(i) && h.core === core);
+      if (idx >= 0) { out[f.name] = idx; used.add(idx); return; }
+    }
+  });
+  // 3) احتواء (اسم أقصر/أطول مثل «غاز سائل» ↔ «غاز سائل فل») — الأقرب طولاً أولاً
+  fields.forEach((f) => {
+    if (out[f.name] !== undefined) return;
+    let best = -1; let bestDiff = Infinity;
+    for (const c of candidates(f)) {
+      const core = coreHeader(c);
+      if (core.length < 3) continue;
+      H.forEach((h, i) => {
+        if (used.has(i) || h.core.length < 3) return;
+        if (h.core.includes(core) || core.includes(h.core)) {
+          const diff = Math.abs(h.core.length - core.length);
+          if (diff < bestDiff) { bestDiff = diff; best = i; }
+        }
+      });
+    }
+    if (best >= 0) { out[f.name] = best; used.add(best); }
+  });
+  fields.forEach((f) => { if (out[f.name] === undefined) out[f.name] = -1; });
+  return out;
+}

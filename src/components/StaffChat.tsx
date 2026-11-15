@@ -90,6 +90,7 @@ export default function StaffChat() {
   const [toast, setToast] = useState<{ chatId: string; title: string; sender: string; text: string; time: string; key: number } | null>(null);
 
   const openRef = useRef(false); openRef.current = open;
+  const chatsRef = useRef<Record<string, Chat>>({});
   const activeRef = useRef<string | null>(null); activeRef.current = activeId;
   const seenRef = useRef<Record<string, number>>({});
   const seededRef = useRef(false);
@@ -103,6 +104,7 @@ export default function StaffChat() {
   useEffect(() => {
     const h = (e: Event) => {
       setOpen(true);
+      setPicking((p) => p || Object.keys(chatsRef.current).length === 0);
       const id = (e as CustomEvent).detail?.chatId;
       if (id) setActiveId(id);
     };
@@ -111,11 +113,8 @@ export default function StaffChat() {
   }, []);
 
   // ── المجموعات المتاحة لي ──
-  const myGroupIds = useMemo(() => {
-    const ids = new Set<string>([DEPT_GROUP_ID]);
-    if (myDivision) ids.add(divGroupId(myDivision));
-    return ids;
-  }, [myDivision]);
+  // محادثات فردية فقط (بطلب الإدارة): لا مجموعات
+  const myGroupIds = useMemo(() => new Set<string>(), []);
 
   // ── قائمة المحادثات (خاصة + مجموعات) ──
   useEffect(() => {
@@ -139,6 +138,7 @@ export default function StaffChat() {
         seenRef.current[c.id] = Math.max(prev, at);
       });
       seededRef.current = true;
+      chatsRef.current = next;
       setChats(next);
     };
     const toChat = (d: any): Chat => ({ id: d.id, ...(d.data() as any) });
@@ -146,10 +146,7 @@ export default function StaffChat() {
       dms = s.docs.map(toChat).filter((c) => c.type === 'dm');
       apply();
     }, () => {});
-    const u2 = onSnapshot(query(collection(db, 'staff_chats'), where('type', '==', 'group')), (s) => {
-      groups = s.docs.map(toChat).filter((c) => isAdmin || myGroupIds.has(c.id));
-      apply();
-    }, () => {});
+    const u2 = () => {};
     const u3 = onSnapshot(doc(db, 'staff_chat_reads', uid), (s) => setReads((s.data() as any) || {}), () => {});
     return () => { u1(); u2(); u3(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -164,7 +161,10 @@ export default function StaffChat() {
         const u: any = d.data();
         const id = String(u.uid || d.id);
         if (!id || id === uid || u.isActive === false) return;
-        if (!(isCoordinationStaff(u) || isProgrammerRole(u))) return;
+        // كادر القسم: من جدول الملاك الرسمي، أو حساب داخلي، أو غير موسوم كجهة خارجية صراحة
+        const explicitExternal = u.accountType === 'external' || u.isExternalEntity === true;
+        const isStaffMember = Boolean(getRosterDivision(u)) || u.accountType === 'internal' || isProgrammerRole(u) || (!explicitExternal && isCoordinationStaff(u));
+        if (!isStaffMember || (explicitExternal && !getRosterDivision(u))) return;
         const name = String(u.name || u.displayName || u.username || '').trim();
         if (!name) return;
         const key = String(u.username || name).toLowerCase();
@@ -178,7 +178,7 @@ export default function StaffChat() {
         });
       });
       setStaff(Array.from(byKey.values()).sort((a, b) => a.name.localeCompare(b.name, 'ar')));
-    }, () => setStaff([]));
+    }, (err) => { console.warn('staff list load failed', err); setStaff([]); });
     return () => unsub();
   }, [open, allowed, staff, uid]);
 
@@ -352,17 +352,19 @@ export default function StaffChat() {
     myGroupIds.forEach((id) => {
       if (!all[id]) all[id] = { id, type: 'group', title: id === DEPT_GROUP_ID ? DEPT_GROUP_TITLE : `مجموعة ${myDivision}` };
     });
-    return Object.values(all).sort((a, b) => {
+    return Object.values(all).filter((c) => c.type === 'dm' || c.id.startsWith('dm_')).sort((a, b) => {
       const ga = a.type === 'group' ? 1 : 0; const gb = b.type === 'group' ? 1 : 0;
       if (!a.lastAtMs && !b.lastAtMs) return gb - ga;
       return Number(b.lastAtMs || 0) - Number(a.lastAtMs || 0);
     });
   }, [chats, myGroupIds, myDivision]);
 
+  // بحث لا يتأثر بالهمزات والتاء المربوطة والألف المقصورة (احمد = أحمد)
   const filteredStaff = useMemo(() => {
-    const q = search.trim();
+    const norm = (x: string) => String(x || '').replace(/[إأآٱا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u065F\u0670]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const q = norm(search);
     const base = staff || [];
-    return q ? base.filter((s) => s.name.includes(q) || s.division.includes(q) || (s.jobTitle || '').includes(q)) : base;
+    return q ? base.filter((s) => norm(s.name).includes(q) || norm(s.division).includes(q) || norm(s.jobTitle || '').includes(q)) : base;
   }, [staff, search]);
 
   if (!allowed) return null;
@@ -451,6 +453,12 @@ export default function StaffChat() {
                 </div>
               ) : (
                 <ul className="flex-1 overflow-y-auto overscroll-contain">
+                  {list.length === 0 && (
+                    <li className="p-8 text-center">
+                      <p className="text-base font-black text-slate-800 dark:text-slate-100">لا توجد محادثات بعد</p>
+                      <button type="button" onClick={() => setPicking(true)} className="mt-3 h-11 px-5 rounded-xl bg-[#008069] text-white font-black">ابدأ محادثة مع زميل</button>
+                    </li>
+                  )}
                   {list.map((c) => {
                     const title = chatTitle(c, c.id);
                     const unread = c.lastSenderId && c.lastSenderId !== uid && Number(c.lastAtMs || 0) > (reads[c.id] || 0);
@@ -488,7 +496,7 @@ export default function StaffChat() {
                 <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center p-8">
                   <MessagesSquare className="w-14 h-14 text-petrol-600/60" aria-hidden />
                   <p className="text-lg font-black text-slate-800 dark:text-slate-100">اختر محادثة أو ابدأ محادثة جديدة مع زميل</p>
-                  <p className="text-sm text-slate-600 dark:text-slate-300">المراسلة متاحة لكادر قسم التنسيق والمتابعة المركزي فقط</p>
+                  <p className="text-sm text-slate-600 dark:text-slate-300">محادثات فردية بين كادر قسم التنسيق والمتابعة المركزي فقط</p>
                 </div>
               ) : (
                 <>

@@ -1,7 +1,7 @@
 import * as ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
-import { BranchReportConfig, normalizeMonthKey } from './branchReports';
+import { BranchReportConfig, normalizeMonthKey, buildHeaderIndexMap, coreHeader } from './branchReports';
 import { auth } from '@/lib/firebase';
 import { logActivity } from '@/lib/activityLog';
 import { rtlExcelJsWorkbook } from '@/lib/exportRtl';
@@ -438,6 +438,7 @@ const readText = async (file: File) => {
 export async function readReportWorkbook(file: File | any, fields: XlsxField[]): Promise<{ header: string[]; rows: any[][]; detectedMonth?: string | null; isTransposed?: boolean; sheetNames?: string[] }> {
   const lower = String(file?.name || '').toLowerCase();
   const labels = fields.map((f) => cleanArabicHeader(f.label));
+  const labelCores = fields.map((f) => coreHeader(f.label));
 
   const getBuffer = async () => {
     if (typeof file?.arrayBuffer === 'function') return await file.arrayBuffer();
@@ -559,7 +560,9 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
         // Find header row matching field labels or aliases using cleanArabicHeader
         let headerIndex = rawRows.findIndex((row) => {
           const rowCleaned = (row || []).map(cleanArabicHeader);
-          const matchCount = labels.filter(label => rowCleaned.includes(label)).length;
+          const rowCores = (row || []).map(coreHeader);
+          // مطابقة الاسم كاملاً أو بعد إزالة وحدات القياس (مثل «(لتر)»)
+          const matchCount = labels.filter((label, li) => rowCleaned.includes(label) || (labelCores[li] && rowCores.includes(labelCores[li]))).length;
           const aliasMatchCount = fields.filter(f => f.aliases && f.aliases.some(a => rowCleaned.includes(cleanArabicHeader(a)))).length;
           return (matchCount + aliasMatchCount) >= Math.max(1, Math.min(2, labels.length));
         });
@@ -644,7 +647,9 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
 
         let headerIndex = tableRows.findIndex((row) => {
           const rowCleaned = (row || []).map(cleanArabicHeader);
-          const matchCount = labels.filter(label => rowCleaned.includes(label)).length;
+          const rowCores = (row || []).map(coreHeader);
+          // مطابقة الاسم كاملاً أو بعد إزالة وحدات القياس (مثل «(لتر)»)
+          const matchCount = labels.filter((label, li) => rowCleaned.includes(label) || (labelCores[li] && rowCores.includes(labelCores[li]))).length;
           const aliasMatchCount = fields.filter(f => f.aliases && f.aliases.some(a => rowCleaned.includes(cleanArabicHeader(a)))).length;
           return (matchCount + aliasMatchCount) >= Math.max(1, Math.min(2, labels.length));
         });
@@ -699,6 +704,7 @@ export function cellToFieldValue(value: any, type?: string) {
 export async function parseExcelFileForFields(file: File, fields: XlsxField[]): Promise<any[]> {
   const { header, rows } = await readReportWorkbook(file, fields);
   const normalizedHeaders = (header || []).map(cleanArabicHeader);
+  const headerIndexMap = buildHeaderIndexMap(fields as any, header || []);
 
   const parsedItems: any[] = [];
 
@@ -707,10 +713,7 @@ export async function parseExcelFileForFields(file: File, fields: XlsxField[]): 
     let hasData = false;
 
     fields.forEach((field) => {
-      let idx = normalizedHeaders.indexOf(cleanArabicHeader(field.label));
-      if (idx === -1 && field.aliases) {
-        idx = normalizedHeaders.findIndex(h => field.aliases!.some(a => cleanArabicHeader(a) === h));
-      }
+      const idx = headerIndexMap[field.name] ?? -1;
       let val = idx >= 0 ? row[idx] : '';
       if (val && typeof val === 'object' && 'richText' in val) {
         val = (val as any).richText.map((t: any) => t.text).join('');
@@ -746,6 +749,7 @@ export async function parseExcelReportWithMonth(
 }> {
   const result = await readReportWorkbook(file, fields);
   const normalizedHeaders = (result.header || []).map(cleanArabicHeader);
+  const headerIndexMap = buildHeaderIndexMap(fields as any, result.header || []);
 
   // 1. محاولة كشف الشهر من محتوى الترويسة والصفوف العليا أولاً (أعلى دقة)
   let detectedInfo: DetectedMonthInfo | null = null;
@@ -791,10 +795,7 @@ export async function parseExcelReportWithMonth(
     let hasData = false;
 
     fields.forEach((field) => {
-      let idx = normalizedHeaders.indexOf(cleanArabicHeader(field.label));
-      if (idx === -1 && field.aliases) {
-        idx = normalizedHeaders.findIndex(h => field.aliases!.some(a => cleanArabicHeader(a) === h));
-      }
+      const idx = headerIndexMap[field.name] ?? -1;
       let val = idx >= 0 ? row[idx] : '';
       if (val && typeof val === 'object' && 'richText' in val) {
         val = (val as any).richText.map((t: any) => t.text).join('');
