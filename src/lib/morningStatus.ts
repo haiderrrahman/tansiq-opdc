@@ -1,8 +1,10 @@
+import { baghdadDateString, nowMs } from './serverClock';
 import { isWriteLevel, hasExplicitActions, canDo } from '@/lib/permissionActions';
 import { db, auth, storage } from '@/lib/firebase';
 import { 
   collection, doc, setDoc, getDoc, getDocs, query, where, 
-  onSnapshot, serverTimestamp, Timestamp, addDoc 
+  onSnapshot, serverTimestamp, Timestamp, addDoc,
+  getDocFromServer,
 } from 'firebase/firestore';
 import { ref as storageRef, uploadString, getDownloadURL } from 'firebase/storage';
 import { OFFICIAL_DEPARTMENTS, normalizeDepartmentName, getOfficialDivisionHead } from './departments';
@@ -198,11 +200,8 @@ export function unifiedDeptCollectionRef(date: string) {
  * إرجاع تاريخ اليوم بصيغة YYYY-MM-DD بالتوقيت المحلي العراقي
  */
 export function getTodayDateString(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  // وقت الخادم بتوقيت بغداد — لا يتأثر بجهاز ساعته أو تاريخه أو منطقته الزمنية غير مضبوطة
+  return baghdadDateString();
 }
 
 /**
@@ -532,7 +531,7 @@ export const pendingKeyFor = (docId: string) => `opdc_morning_status_pending_${d
 export async function saveDivisionMorningStatus(
   statusData: Omit<DivisionMorningStatus, 'id'>,
   userProfile?: any
-): Promise<{ docId: string; isNewSubmission: boolean }> {
+): Promise<{ docId: string; isNewSubmission: boolean; confirmed: boolean; detail?: string }> {
   // مطابقة وتوحيد معرف واسم الشعبة مع التعريفات القياسية للشعب الـ 10
   const matchedDiv = findMorningDivision(statusData.departmentId) || findMorningDivision(statusData.departmentName);
   const canonicalDeptId = matchedDiv ? matchedDiv.id : statusData.departmentId;
@@ -572,7 +571,7 @@ export async function saveDivisionMorningStatus(
   const actorUid = String(userProfile?.uid || userProfile?.id || auth.currentUser?.uid || '').trim();
   const authenticHead = getOfficialDivisionHead(canonicalDeptId || canonicalDeptName);
 
-  const nowIso = new Date().toISOString();
+  const nowIso = new Date(nowMs()).toISOString();
 
   // تجميع الحقول بأمان تام بدون أي قيمة undefined
   const rawPayload: any = {
@@ -609,6 +608,11 @@ export async function saveDivisionMorningStatus(
   cleanPayload.updatedAt = nowIso;
 
   // حفظ فوري في الذاكرة المحلية (Optimistic Cache) لضمان السرعة الفائقة 0ms
+  // النسخة السابقة على هذا الجهاز تُقرأ قبل الكتابة فوقها (لمعرفة هل هذا إرسال أول أم تعديل)
+  let cachedBefore: any = null;
+  if (typeof window !== 'undefined') {
+    try { cachedBefore = JSON.parse(localStorage.getItem(`opdc_morning_status_${docId}`) || 'null'); } catch { /* */ }
+  }
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(`opdc_morning_status_${docId}`, JSON.stringify(cleanPayload));
@@ -631,14 +635,9 @@ export async function saveDivisionMorningStatus(
   // التحقق السريع من وجود حفظ مسبق (من الذاكرة المحلية أولاً لسرعة 0ms أو فحص سريع بمهلة قصوى)
   let existingData: any = null;
   let exists = false;
-  if (typeof window !== 'undefined') {
-    try {
-      const cached = localStorage.getItem(`opdc_morning_status_${docId}`);
-      if (cached) {
-        existingData = JSON.parse(cached);
-        exists = true;
-      }
-    } catch (_) {}
+  if (cachedBefore && Array.isArray(cachedBefore.records) && cachedBefore.records.length > 0) {
+    existingData = cachedBefore;
+    exists = true;
   }
 
   if (!exists) {
@@ -780,28 +779,65 @@ export async function saveDivisionMorningStatus(
     ]),
   ]);
 
-  // التحقق: إذا نجح الخادم (مسار Admin SDK المضمون)، نعتبر الحفظ ناجحاً 100% ولا نتأثر بأي قيود للمتصفح
-  if (!serverResult.ok) {
-    const settledClient = await clientWrites;
-    const clientSuccess =
-      Array.isArray(settledClient) &&
-      settledClient.some(r => r.status === 'fulfilled');
+  // النجاح الحقيقي = وصول مستند الموقف نفسه (لا يكفي نجاح كتابة جانبية مثل فهرس التاريخ أو سجل الموظفين)
+  const settledClient: any[] = await Promise.race([
+    clientWrites as Promise<any[]>,
+    new Promise<any[]>((r) => setTimeout(() => r([]), 9000)),
+  ]);
+  const mainWriteOk = settledClient[0]?.status === 'fulfilled';
+  const hubWriteOk = settledClient[2]?.status === 'fulfilled';
+  const firstReject = settledClient.find((r) => r?.status === 'rejected');
+  const clientErrMsg = String(firstReject?.reason?.code || firstReject?.reason?.message || '');
 
-    if (!clientSuccess) {
-      const clientErrMsg =
-        Array.isArray(settledClient) && settledClient[0]?.status === 'rejected'
-          ? (settledClient[0] as any).reason?.message
-          : '';
-      throw new Error(
-        'تعذر حفظ الموقف الصباحي في السحابة: ' +
-          (serverResult.error || clientErrMsg || 'يرجى التأكد من الصلاحيات والاتصال بالشبكة')
-      );
-    }
+  if (!serverResult.ok && !mainWriteOk && !hubWriteOk) {
+    // يبقى محفوظاً على الجهاز وبانتظار إعادة الإرسال التلقائية
+    throw new Error(
+      'تعذر إرسال الموقف الصباحي إلى وحدة البصمة (حُفظ على هذا الجهاز وسيُعاد إرساله تلقائياً): ' +
+        (serverResult.error || clientErrMsg || 'تحقق من الاتصال بالشبكة وتسجيل الدخول')
+    );
   }
+
+  // تأكيد الوصول: نقرأ المستند من الخادم كما ستقرؤه وحدة البصمة
+  const verifyArrived = async (): Promise<boolean> => {
+    try {
+      const snap: any = await Promise.race([
+        getDocFromServer(unifiedDeptDocRef(statusData.date, canonicalDeptId)),
+        new Promise<null>((r) => setTimeout(() => r(null), 7000)),
+      ]);
+      if (snap && snap.exists?.()) {
+        const d: any = snap.data();
+        const cloud = d?.statusData || d;
+        if (Array.isArray(cloud?.records) && cloud.records.length > 0 && String(cloud.updatedAt || '') >= String(cleanPayload.updatedAt)) return true;
+      }
+    } catch { /* */ }
+    try {
+      const snap2: any = await Promise.race([
+        getDocFromServer(doc(db, 'developer_chats', 'morning_status_hub', 'messages', docId)),
+        new Promise<null>((r) => setTimeout(() => r(null), 5000)),
+      ]);
+      if (snap2 && snap2.exists?.()) {
+        const d2: any = snap2.data();
+        if (Array.isArray(d2?.records) && d2.records.length > 0 && String(d2.updatedAt || '') >= String(cleanPayload.updatedAt)) return true;
+      }
+    } catch { /* */ }
+    return false;
+  };
+
+  let confirmed = await verifyArrived();
+  if (!confirmed) {
+    // محاولة ثانية مباشرة ثم إعادة التحقق
+    try {
+      await setDoc(unifiedDeptDocRef(statusData.date, canonicalDeptId), firestorePayload, { merge: true });
+      await setDoc(doc(db, 'developer_chats', 'morning_status_hub', 'messages', docId), firestorePayload, { merge: true });
+    } catch { /* */ }
+    confirmed = await verifyArrived();
+  }
+  const deliveryDetail = confirmed ? '' : (clientErrMsg || serverResult.error || 'لم يتأكد وصول الموقف من قاعدة البيانات');
 
   // ب) إطلاق التحديث الفوري الموضعي وعبر النوافذ المفتوحة فوراً (0ms)
   if (typeof window !== 'undefined') {
-    try { localStorage.removeItem(pendingKeyFor(docId)); } catch { /* */ }
+    // علامة «بانتظار الإرسال» لا تُرفع إلا بعد تأكيد الوصول — وإلا يعيد النظام الإرسال تلقائياً
+    if (confirmed) { try { localStorage.removeItem(pendingKeyFor(docId)); } catch { /* */ } }
     try {
       localStorage.setItem(`opdc_morning_status_${docId}`, JSON.stringify(cleanPayload));
       const dailyKey = `opdc_daily_morning_statuses_${statusData.date}`;
@@ -1112,7 +1148,7 @@ export async function saveDivisionMorningStatus(
   }
   })();
 
-  return { docId, isNewSubmission: !exists };
+  return { docId, isNewSubmission: !exists, confirmed, detail: deliveryDetail };
 }
 
 /**

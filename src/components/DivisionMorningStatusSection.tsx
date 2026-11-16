@@ -25,6 +25,7 @@ import { syncQualityRosterFromServer, writeStaffCache, listenQualityStaffRoster 
 import { isNameMatch } from '@/lib/syncEngine';
 import { getOfficialDivisionHead, resolveDynamicDivisionHead, getDivisionHeadTitle } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
+import { clockSkewMinutes, syncServerClock } from '@/lib/serverClock';
 import { 
   Clock, Users, CheckCircle2, AlertTriangle, Printer, FileSpreadsheet, 
   Save, RefreshCw, Search, ArrowRight, Sparkles, Building2, UserCheck, 
@@ -98,6 +99,23 @@ export default function DivisionMorningStatusSection({
   const [selectedUnit, setSelectedUnit] = useState<string>('all');
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  // نتيجة آخر إرسال: هل تأكد وصوله لقاعدة البيانات (كما تقرؤه وحدة البصمة)؟
+  const [delivery, setDelivery] = useState<{ confirmed: boolean; detail?: string; date: string } | null>(null);
+  const [skewMin, setSkewMin] = useState<number>(() => clockSkewMinutes());
+  const dateTouchedRef = useRef(false);
+  // تصحيح التاريخ حسب وقت الخادم: جهاز ساعته غير مضبوطة كان يرسل الموقف بتاريخ خاطئ فلا يظهر عند وحدة البصمة
+  useEffect(() => {
+    const apply = () => {
+      setSkewMin(clockSkewMinutes());
+      if (!dateTouchedRef.current) {
+        const t = getTodayDateString();
+        setSelectedDate((cur) => (cur !== t ? t : cur));
+      }
+    };
+    syncServerClock().then(apply).catch(() => {});
+    window.addEventListener('opdc_clock_synced', apply);
+    return () => window.removeEventListener('opdc_clock_synced', apply);
+  }, []);
   const [dataEntryName, setDataEntryName] = useState<string>(() => {
     return effectiveUser?.name || effectiveUser?.displayName || '';
   });
@@ -661,6 +679,7 @@ export default function DivisionMorningStatusSection({
       };
       savedSeqRef.current = Math.max(savedSeqRef.current, seqAtSave);
       setSavedStatus(updatedStatus);
+      setDelivery({ confirmed: res.confirmed, detail: res.detail, date: selectedDate });
       setSaveSuccess(true);
       isEditingRef.current = false;
       setIsEditing(false);
@@ -668,7 +687,9 @@ export default function DivisionMorningStatusSection({
         soundEffects.playTheatricalChime();
       } catch (e) {}
 
-      if (isAlreadySubmitted || !res.isNewSubmission) {
+      if (!res.confirmed) {
+        globalShowAlert(`حُفظ الموقف على هذا الجهاز لكن لم يتأكد وصوله إلى وحدة البصمة بعد — سيعيد النظام الإرسال تلقائياً، وأبقِ الصفحة مفتوحة. (${res.detail || 'تحقق من الاتصال'})`, 'warning');
+      } else if (isAlreadySubmitted || !res.isNewSubmission) {
         globalShowAlert('تم حفظ وتعديل الموقف الصباحي بنجاح وتحديث السجل المعتمد لدى وحدة البصمة', 'success');
         await logActivity(
           effectiveUser,
@@ -892,6 +913,30 @@ export default function DivisionMorningStatusSection({
       {/* الواجهة التفاعلية للشاشة - مخفية تماماً أثناء الطباعة لضمان طباعة صفحة واحدة رسمية فقط */}
       <div className="space-y-6 no-print print:hidden">
 
+        {/* حالة الوصول لوحدة البصمة + تنبيه ساعة الجهاز */}
+        {delivery && delivery.date === selectedDate && (
+          delivery.confirmed ? (
+            <div className="rounded-2xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm font-black text-emerald-800 dark:text-emerald-300">
+              ✓ تأكد وصول موقف يوم {selectedDate} إلى قاعدة البيانات ووحدة البصمة.
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-amber-500/50 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-900 dark:text-amber-200">
+              <div className="font-black">⚠ الموقف محفوظ على هذا الجهاز لكنه لم يصل إلى وحدة البصمة بعد.</div>
+              <div className="mt-1">النظام يعيد الإرسال تلقائياً كل دقيقة. اضغط «حفظ» مرة أخرى للمحاولة الآن. {delivery.detail ? `السبب: ${delivery.detail}` : ''}</div>
+            </div>
+          )
+        )}
+        {selectedDate !== getTodayDateString() && (
+          <div className="rounded-2xl border border-sky-500/40 bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm font-bold text-sky-900 dark:text-sky-200">
+            أنت تعمل على موقف يوم {selectedDate} وليس اليوم ({getTodayDateString()}). وحدة البصمة تعرض موقف اليوم افتراضياً.
+          </div>
+        )}
+        {Math.abs(skewMin) >= 5 && (
+          <div className="rounded-2xl border border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm font-bold text-rose-900 dark:text-rose-200">
+            ساعة هذا الجهاز غير مضبوطة (الفرق عن وقت النظام {Math.abs(skewMin) >= 120 ? `${Math.round(Math.abs(skewMin) / 60)} ساعة` : `${Math.abs(skewMin)} دقيقة`}). النظام يعتمد وقت الخادم بتوقيت بغداد، ويُفضّل ضبط ساعة الجهاز.
+          </div>
+        )}
+
         {/* الترويسة الرئيسية وخيارات التاريخ */}
         <div className={`p-6 sm:p-7 rounded-[2rem] border transition-all ${
           isDark 
@@ -959,7 +1004,7 @@ export default function DivisionMorningStatusSection({
                 <input 
                   type="date"
                   value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
+                  onChange={(e) => { dateTouchedRef.current = true; setSelectedDate(e.target.value); }}
                   className="text-xs font-black bg-transparent outline-none cursor-pointer"
                 />
               </div>
