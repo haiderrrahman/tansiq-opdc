@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import React, { useState, Suspense, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -636,6 +636,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       });
   }, [effectiveUser, dbUserData, profile]);
 
+  // الاستمارات والتعاميم صارت في الملف الشخصي لكل موظف (أُلغيت من صلاحيات الشعب):
+  // إشعارها يصل افتراضياً، ويُحجب فقط إذا أُطفئ جرسها صراحةً لهذا الحساب
+  const isProfileBroadcastNotifEnabled = useCallback((keys: string[]) => {
+      if (isNotificationEnabledForKeys(keys)) return true;
+      const userNotifs = effectiveUser?.notifications || dbUserData?.notifications || profile?.notifications || {};
+      const userPerms = effectiveUser?.permissions || dbUserData?.permissions || profile?.permissions || {};
+      return !keys.some((k) => k && (k in userNotifs || k in userPerms));
+  }, [isNotificationEnabledForKeys, effectiveUser, dbUserData, profile]);
+
   const getDeptMailNotifKeys = useCallback((deptName: string): string[] => {
       const d = (deptName || '').trim();
       const keys = ['admin_incoming_mail', 'admin_archive', 'incoming_mail'];
@@ -693,8 +702,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (n.type === 'leave_approval_fp') return isNotificationEnabledForKeys(['u_fingerprint', 'fp_leaves', 'fp_morning_status', 'admin_and_it']);
       if (n.type === 'leave_approval_division') return isNotificationEnabledForKeys(['morning_status', 'fp_leaves', 'leaves', `${getDivisionKeyFromWorkplace(n.dept)}_morning_status`]);
       if (n.broadcastType === 'stationery') return isNotificationEnabledForKeys(['admin_stationery', 'stationery', 'u_papers', 'admin_and_it', `${getDivisionKeyFromWorkplace(n.dept)}_stationery`]);
-      if (n.broadcastType === 'form') return isNotificationEnabledForKeys(['forms', 'admin_forms', 'director_forms', `${getDivisionKeyFromWorkplace(n.dept)}_forms`]);
-      if (n.broadcastType === 'circular') return isNotificationEnabledForKeys(['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars', `${getDivisionKeyFromWorkplace(n.dept)}_instructions_circulars`]);
+      if (n.broadcastType === 'form') return isProfileBroadcastNotifEnabled(['forms', 'admin_forms', 'director_forms', `${getDivisionKeyFromWorkplace(n.dept)}_forms`]);
+      if (n.broadcastType === 'circular') return isProfileBroadcastNotifEnabled(['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars', `${getDivisionKeyFromWorkplace(n.dept)}_instructions_circulars`]);
       if (n.type === 'inquiry') return isNotificationEnabledForKeys(['inquiries', 'central_inquiries', 'admin_inquiries', 'central_follow_up']);
       if (n.type === 'ban_lift') return isNotificationEnabledForKeys(['private_transport_ban_lift', 'unit_bans', 'private_transport']);
       return true;
@@ -1192,7 +1201,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 if (currentRole === 'admin' || !b.department || b.department === 'الكل' || userDepts.includes(b.department)) {
                     const isForm = b.type === 'form';
                     const notifKeys = isForm ? ['forms', 'admin_forms', 'director_forms'] : ['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars'];
-                    if (isNotificationEnabledForKeys(notifKeys)) {
+                    if (isProfileBroadcastNotifEnabled(notifKeys)) {
                         const typeName = isForm ? 'طلب ملء معلومات' : 'تعميم إداري';
                         const tabName = isForm ? 'forms' : 'instructions_circulars';
                         bNotifs.push({
@@ -1459,6 +1468,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     ? isDivisionSupervisory(effectiveUser, activeDivisionKey)
     : isTopLeader;
 
+  // أدوات متابعة الموظفين (بريد محال/تقييم/سجل حركات/اقتراحات): للمسؤول تلقائياً، ولغيره حسب الصلاحيات
+  const staffTool = (tool: string) => isSupervisory || hasStaffToolPerm(effectiveUser, activeDivisionKey, tool);
+  const staffToolAny = ['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].some((t) => staffTool(t));
+
   const displayFullName = effectiveUser?.name || cachedName || user?.displayName || user?.name || 'مستخدم';
   const displayPhoto = effectiveUser?.photoURL || cachedPhoto || user?.photoURL || '';
 
@@ -1634,12 +1647,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 text-cyan-700 border-slate-200 dark:text-cyan-400 dark:border-slate-800`}><Layers className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">شعبة المتابعة اللوجستية</h3></div>
                     <NavItem theme={theme} href="/departments/logistics?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
                     <NavItem theme={theme} href="/departments/logistics?tab=morning_status" icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للشعبة" active={currentTab === 'morning_status'} />
-                    {isSupervisory && (
+                    {staffToolAny && (
                        <>
-                          <NavItem theme={theme} href="/departments/logistics?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                          <NavItem theme={theme} href="/departments/logistics?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
-                           <NavItem theme={theme} href="/departments/logistics?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />
-                          <NavItem theme={theme} href="/departments/logistics?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
+                          {staffTool('staff_mail') && <NavItem theme={theme} href="/departments/logistics?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />}
+                          {staffTool('staff_evaluations') && <NavItem theme={theme} href="/departments/logistics?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />}
+                           {staffTool('staff_activity_log') && <NavItem theme={theme} href="/departments/logistics?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />}
+                          {staffTool('suggestions') && <NavItem theme={theme} href="/departments/logistics?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />}
                        </>
                     )}
                      {(canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail')) && <NavItem theme={theme} href="/departments/logistics?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
@@ -1686,12 +1699,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <div className={`mb-4 px-2 flex items-center gap-2 border-b pb-2 ${divisionConfig.color}`}><MapPin className="w-5 h-5" /><h3 className="font-black text-sm whitespace-nowrap">{divisionConfig.title}</h3></div>
                     <NavItem theme={theme} href={`${divisionConfig.path}?tab=home`} icon={<Home className="w-5 h-5"/>} label="الرئيسية للشعبة" active={currentTab === 'home'} />
                     <NavItem theme={theme} href={`${divisionConfig.path}?tab=morning_status`} icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للشعبة" active={currentTab === 'morning_status'} />
-                    {isSupervisory && (
+                    {staffToolAny && (
                        <>
-                          <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_mail`} icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                          <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_evaluations`} icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
-                           <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_activity_log`} icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />
-                          <NavItem theme={theme} href={`${divisionConfig.path}?tab=suggestions`} icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
+                          {staffTool('staff_mail') && <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_mail`} icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />}
+                          {staffTool('staff_evaluations') && <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_evaluations`} icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />}
+                           {staffTool('staff_activity_log') && <NavItem theme={theme} href={`${divisionConfig.path}?tab=staff_activity_log`} icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />}
+                          {staffTool('suggestions') && <NavItem theme={theme} href={`${divisionConfig.path}?tab=suggestions`} icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />}
                        </>
                     )}
                      {(canView(`${divisionConfig.permission.replace('_follow_up', '')}_incoming_mail`) ||
@@ -1776,20 +1789,20 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {canView('evaluations') && <NavItem theme={theme} href="/departments/department-followup?tab=evaluations" icon={<Award className="w-5 h-5 text-amber-400"/>} label="تقييم مسؤولي الشعب" active={currentTab === 'evaluations'} />}
 
                     {/* بريد موظفي مدير القسم المحال */}
-                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد موظفي المدير المحال" active={currentTab === 'staff_mail'} />}
+                    {staffTool('staff_mail') && <NavItem theme={theme} href="/departments/department-followup?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد موظفي المدير المحال" active={currentTab === 'staff_mail'} />}
 
                     {/* تقييم موظفي مدير القسم */}
-                    {isSupervisory && <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي المدير" active={currentTab === 'staff_evaluations'} />}
+                    {staffTool('staff_evaluations') && <NavItem theme={theme} href="/departments/department-followup?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي المدير" active={currentTab === 'staff_evaluations'} />}
 
                     {/* إجازات وموافقات الدوام (الموقف الصباحي) */}
-                    <NavItem theme={theme} href="/departments/department-followup?tab=leaves" icon={<Calendar className="w-5 h-5 text-rose-400"/>} label="إجازات وموافقات الدوام" active={currentTab === 'leaves'} />
+                    {(isTopLeader || hasStaffToolPerm(effectiveUser, 'director', 'leave_approvals')) && <NavItem theme={theme} href="/departments/department-followup?tab=leaves" icon={<Calendar className="w-5 h-5 text-rose-400"/>} label="إجازات وموافقات الدوام" active={currentTab === 'leaves'} />}
 
                     {/* احتياجات وتجهيزات مدير القسم */}
                     {canView('stationery') && <NavItem theme={theme} href="/departments/department-followup?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="الاحتياجات والتجهيزات" active={currentTab === 'stationery'} />}
 
                     {/* اقتراحات الموظفين */}
                     <NavItem theme={theme} href="/departments/department-followup?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات الموظفين" active={currentTab === 'suggestions'} />
-                    <NavItem theme={theme} href="/departments/department-followup?tab=operations_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل العمليات والحركات المركزي" active={currentTab === 'operations_log'} />
+                    {(isTopLeader || hasStaffToolPerm(effectiveUser, 'director', 'operations_log')) && <NavItem theme={theme} href="/departments/department-followup?tab=operations_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل العمليات والحركات المركزي" active={currentTab === 'operations_log'} />}
                     
 
                     {/* الموقف الكلي للشعب */}
@@ -1850,11 +1863,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     
                     <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
                        <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الوحدة</span>
-                       {isSupervisory && (
+                       {staffToolAny && (
                           <>
-                             <NavItem theme={theme} href="/departments/performance?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الوحدة المحال" active={currentTab === 'staff_mail'} />
-                             <NavItem theme={theme} href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الوحدة" active={currentTab === 'staff_evaluations'} />
-                             <NavItem theme={theme} href="/departments/performance?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الوحدة" active={currentTab === 'staff_activity_log'} />
+                             {staffTool('staff_mail') && <NavItem theme={theme} href="/departments/performance?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الوحدة المحال" active={currentTab === 'staff_mail'} />}
+                             {staffTool('staff_evaluations') && <NavItem theme={theme} href="/departments/performance?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الوحدة" active={currentTab === 'staff_evaluations'} />}
+                             {staffTool('staff_activity_log') && <NavItem theme={theme} href="/departments/performance?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الوحدة" active={currentTab === 'staff_activity_log'} />}
                           </>
                        )}
                        {(canView('performance_archive') || canView('performance_incoming_mail') || canView('performance_outgoing_mail')) && <NavItem theme={theme} href="/departments/performance?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
@@ -1876,11 +1889,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <NavItem theme={theme} href="/departments/office-unit?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home'} />
                     <NavItem theme={theme} href="/departments/office-unit?tab=morning_status" icon={<Clock className="w-5 h-5 text-amber-400"/>} label="الموقف الصباحي للوحدة" active={currentTab === 'morning_status'} />
                     <NavItem theme={theme} href="/departments/office-unit?tab=office_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="إدارة وأعمال الوحدة" active={currentTab === 'office_mail'} />
-                    {isSupervisory && (
+                    {staffToolAny && (
                        <>
-                          <NavItem theme={theme} href="/departments/office-unit?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد موظفي الوحدة المحال" active={currentTab === 'staff_mail'} />
-                          <NavItem theme={theme} href="/departments/office-unit?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي الوحدة" active={currentTab === 'staff_evaluations'} />
-                          <NavItem theme={theme} href="/departments/office-unit?tab=activity_logs" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الوحدة" active={currentTab === 'activity_logs'} />
+                          {staffTool('staff_mail') && <NavItem theme={theme} href="/departments/office-unit?tab=staff_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="بريد موظفي الوحدة المحال" active={currentTab === 'staff_mail'} />}
+                          {staffTool('staff_evaluations') && <NavItem theme={theme} href="/departments/office-unit?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-emerald-400"/>} label="تقييم موظفي الوحدة" active={currentTab === 'staff_evaluations'} />}
+                          {staffTool('activity_logs') && <NavItem theme={theme} href="/departments/office-unit?tab=activity_logs" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الوحدة" active={currentTab === 'activity_logs'} />}
                        </>
                     )}
                     <NavItem theme={theme} href="/departments/office-unit?tab=archive" icon={<Archive className="w-5 h-5 text-blue-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />
@@ -1951,12 +1964,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     {/* إدارة وأعمال الشعبة */}
                     <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
                        <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الشعبة</span>
-                       {isSupervisory && (
+                       {staffToolAny && (
                           <>
-                             <NavItem theme={theme} href="/departments/private-transport?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                             <NavItem theme={theme} href="/departments/private-transport?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
-                              <NavItem theme={theme} href="/departments/private-transport?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />
-                             <NavItem theme={theme} href="/departments/private-transport?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
+                             {staffTool('staff_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />}
+                             {staffTool('staff_evaluations') && <NavItem theme={theme} href="/departments/private-transport?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />}
+                              {staffTool('staff_activity_log') && <NavItem theme={theme} href="/departments/private-transport?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />}
+                             {staffTool('suggestions') && <NavItem theme={theme} href="/departments/private-transport?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />}
                           </>
                        )}
                        {canView('private_transport_stationery') && <NavItem theme={theme} href="/departments/private-transport?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
@@ -2015,13 +2028,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {/* إدارة وأعمال الشعبة والخدمات المركزية */}
                      <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
                         <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الشعبة والخدمات المركزية</span>
-                        {(isSupervisory || canView('staff_mail')) && (
+                        {staffTool('staff_mail') && (
                            <NavItem theme={theme} href="/departments/admin?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
                         )}
-                        {(isSupervisory || canView('staff_evaluations')) && (
+                        {staffTool('staff_evaluations') && (
                            <NavItem theme={theme} href="/departments/admin?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
                         )}
-                        {isSupervisory && (
+                        {staffTool('staff_activity_log') && (
                            <NavItem theme={theme} href="/departments/admin?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />
                         )}
                         <NavItem theme={theme} href="/departments/admin?tab=admin_forwarded_mail" icon={<Send className="w-5 h-5 text-teal-400"/>} label="البريد المحول للإدارة" active={currentTab === 'admin_forwarded_mail'} />
@@ -2065,12 +2078,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {/* البريد والخدمات */}
                      <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800">
                         <span className="text-[10px] font-black text-slate-400 px-2 block mb-1">إدارة وأعمال الشعبة</span>
-                        {isSupervisory && (
+                        {staffToolAny && (
                            <>
-                              <NavItem theme={theme} href="/departments/tankers?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />
-                              <NavItem theme={theme} href="/departments/tankers?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />
-                               <NavItem theme={theme} href="/departments/tankers?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />
-                              <NavItem theme={theme} href="/departments/tankers?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />
+                              {staffTool('staff_mail') && <NavItem theme={theme} href="/departments/tankers?tab=staff_mail" icon={<Mail className="w-5 h-5 text-amber-400"/>} label="بريد موظفي الشعبة المحال" active={currentTab === 'staff_mail'} />}
+                              {staffTool('staff_evaluations') && <NavItem theme={theme} href="/departments/tankers?tab=staff_evaluations" icon={<Award className="w-5 h-5 text-yellow-400"/>} label="تقييم موظفي الشعبة" active={currentTab === 'staff_evaluations'} />}
+                               {staffTool('staff_activity_log') && <NavItem theme={theme} href="/departments/tankers?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الشعبة" active={currentTab === 'staff_activity_log'} />}
+                              {staffTool('suggestions') && <NavItem theme={theme} href="/departments/tankers?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />}
                            </>
                         )}
                         {canView('tankers_stationery') && <NavItem theme={theme} href="/departments/tankers?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}

@@ -64,6 +64,9 @@ export function isTitleRow(row: any[]): boolean {
 
 export function headerScore(fields: F[], row: any[]): number {
   if (!row || isTitleRow(row)) return 0;
+  // سطر فيه اسم فرع أو أرقام هو سطر بيانات لا سطر عناوين (حتى لو تشابه نصه مع أسماء الحقول)
+  if (row.some((c) => cellBranch(c))) return 0;
+  if (row.filter((c) => !isEmpty(c) && looksNumeric(c)).length >= 2) return 0;
   const cells = row.map((c) => (looksNumeric(c) ? '' : txt(c)));
   const map = buildHeaderIndexMap(fields as any, cells);
   return Object.values(map).filter((i) => i >= 0).length;

@@ -1,5 +1,5 @@
 "use client";
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import { Briefcase, Award, Send, Mail, PenTool, ClipboardList, BookOpen, Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText, MapPin, ShieldAlert, CheckCircle, GraduationCap, TrendingUp, Plane, Calendar, Clock, X, Lightbulb, Archive, Download, Upload, FileDown, Activity } from 'lucide-react';
 
 import React, { Suspense, useEffect, useState, useRef } from 'react';
@@ -480,6 +480,8 @@ function PrivateTransportContent() {
   const dbUser = profile || user || {};
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
   const isSupervisory = isSupervisoryRole(dbUser?.role) || isLeadership;
+  // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
+  const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(dbUser, 'private_transport', t);
   const isBranchManager = ['branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
   const canEdit = isLeadership || isBranchManager || isWriteLevel(dbUser?.permissions?.transport_contracts) || isWriteLevel(dbUser?.permissions?.private_transport);
 
@@ -504,7 +506,7 @@ function PrivateTransportContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !staffToolOk(activeTab)) {
     unauthorizedTab = true;
   }
   if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'unit_accreditation', 'unit_bans', 'unit_admin', 'unit_loading_sites', 'missions', 'leaves', 'time_offs', 'attendance', 'overtime', 'work_duties', 'absences', 'sick_leaves', 'suggestions'].includes(activeTab)) {
@@ -606,7 +608,7 @@ function PrivateTransportContent() {
         )}
         {!unauthorizedTab && activeTab === 'staff_evaluations' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
-                <DivisionStaffEvaluationTab departmentName="شعبة متابعة النقل الأهلي" />
+                <DivisionStaffEvaluationTab departmentName="شعبة متابعة النقل الأهلي" permPrefix="private_transport" />
             </div>
         )}
         {!unauthorizedTab && activeTab === 'staff_activity_log' && (

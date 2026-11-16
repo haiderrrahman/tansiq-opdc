@@ -1,5 +1,5 @@
 "use client";
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import { 
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
   ShieldCheck, ShieldAlert, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
@@ -164,6 +164,8 @@ function WesternContent() {
   const isTopLeader = isTopDepartmentLeadership(effectiveUser);
   const isLeadership = isDivisionSupervisory(effectiveUser, 'western');
   const isSupervisory = isLeadership;
+  // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
+  const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(effectiveUser, 'western', t);
 
   const canView = isProgrammer || isTopLeader || isLeadership || effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' || isWriteLevel(effectiveUser?.permissions?.[PERMISSION_KEY]) || effectiveUser?.permissions?.[PERMISSION_KEY] === true;
 
@@ -197,7 +199,7 @@ function WesternContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !staffToolOk(activeTab)) {
     unauthorizedTab = true;
   }
   if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'admin_archive', 'committees'].includes(activeTab)) {
@@ -337,28 +339,28 @@ function WesternContent() {
         )}
 
         {/* بريد موظفي الشعبة المحال */}
-        {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'staff_mail' && staffToolOk('staff_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="متابعة الغربية وكركوك" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'staff_evaluations' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'staff_evaluations' && staffToolOk('staff_evaluations') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
-                <DivisionStaffEvaluationTab departmentName="متابعة الغربية وكركوك" />
+                <DivisionStaffEvaluationTab departmentName="متابعة الغربية وكركوك" permPrefix="western" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'staff_activity_log' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'staff_activity_log' && staffToolOk('staff_activity_log') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="متابعة الغربية وكركوك" isDirectorView={false} />
             </div>
         )}
 
         {/* اقتراحات موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'suggestions' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'suggestions' && staffToolOk('suggestions') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى" onBack={() => router.push('/departments/western?tab=home')} />
             </div>

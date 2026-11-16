@@ -1,5 +1,5 @@
 "use client";
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import { 
   Briefcase, Send, Mail, PenTool, ClipboardList, BookOpen, Truck, 
   MessageSquare, AlertTriangle, Monitor, Clock, MapPin, FileSignature, 
@@ -67,6 +67,8 @@ function TankersContent() {
   const isAdmin = dbUser?.role === 'admin';
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
   const isSupervisory = isSupervisoryRole(dbUser?.role) || isLeadership;
+  // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
+  const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(dbUser, 'tankers', t);
   const canView = isLeadership || dbUser?.permissions?.['tankers_follow_up'] === 'view' || isWriteLevel(dbUser?.permissions?.['tankers_follow_up']);
 
   const canViewTab = (key: string) => {
@@ -91,7 +93,7 @@ function TankersContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab) && !isSupervisory) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab) && !staffToolOk(activeTab)) {
     unauthorizedTab = true;
   }
   if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions', 'tankers_system_folder', 'archive', 'morning_status'].includes(activeTab)) {
@@ -311,28 +313,28 @@ function TankersContent() {
         )}
 
         {/* بريد موظفي الشعبة المحال */}
-        {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'staff_mail' && staffToolOk('staff_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="شعبة متابعة الحوضيات" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'staff_evaluations' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'staff_evaluations' && staffToolOk('staff_evaluations') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
-                <DivisionStaffEvaluationTab departmentName="شعبة متابعة الحوضيات" />
+                <DivisionStaffEvaluationTab departmentName="شعبة متابعة الحوضيات" permPrefix="tankers" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'staff_activity_log' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'staff_activity_log' && staffToolOk('staff_activity_log') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="شعبة متابعة الحوضيات" isDirectorView={false} />
             </div>
         )}
 
         {/* اقتراحات موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'suggestions' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'suggestions' && staffToolOk('suggestions') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة متابعة الحوضيات" onBack={() => router.push('/departments/tankers?tab=home')} />
             </div>

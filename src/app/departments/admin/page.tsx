@@ -1,7 +1,7 @@
 "use client";
 
 import { scannerPing, scannerFetchScan, openScannerSetup } from '@/lib/scannerBridge';
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import React, { useState, useEffect, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -310,6 +310,8 @@ function AdminContent() {
   const isProgrammer = isProgrammerRole(effectiveUser);
   const isTopLeader = isTopDepartmentLeadership(effectiveUser);
   const isSupervisory = isDivisionSupervisory(effectiveUser, 'admin');
+  // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
+  const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(effectiveUser, 'admin', t);
   const displayFullName = effectiveUser?.name || profile?.name || user?.displayName || user?.name || 'مستخدم';
   const isAdminRole = isProgrammer;
   const isDeptManager = isTopLeader;
@@ -1323,7 +1325,7 @@ function AdminContent() {
             )}
 
             {activeTab === 'staff_mail' && (
-                isSupervisory ? (
+                staffToolOk('staff_mail') ? (
                     <div className="space-y-6">
                         <div className="flex items-center gap-4 mb-4">
                             <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
@@ -1338,12 +1340,12 @@ function AdminContent() {
             )}
 
             {activeTab === 'staff_evaluations' && (
-                isSupervisory ? (
+                staffToolOk('staff_evaluations') ? (
                     <div className="space-y-6">
                         <div className="flex items-center gap-4 mb-4">
                             <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>
                         </div>
-                        <DivisionStaffEvaluationTab departmentName="الإدارة والحاسبة" />
+                        <DivisionStaffEvaluationTab departmentName="الإدارة والحاسبة" permPrefix="admin" />
                     </div>
                 ) : (
                     <div className="rounded-3xl p-8 text-center font-black border bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/30 dark:text-rose-200">
@@ -1353,7 +1355,7 @@ function AdminContent() {
             )}
 
             {activeTab === 'staff_activity_log' && (
-                isSupervisory ? (
+                staffToolOk('staff_activity_log') ? (
                     <div className="space-y-6">
                         <div className="flex items-center gap-4 mb-4">
                             <button onClick={() => router.push('/departments/admin?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لشعبة الإدارة والحاسبة</button>

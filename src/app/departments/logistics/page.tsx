@@ -1,6 +1,6 @@
 "use client";
 
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import React, { useState, useEffect, Suspense } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -250,6 +250,8 @@ function LogisticsContent() {
   const isProgrammer = isProgrammerRole(effectiveUser);
   const isTopLeader = isTopDepartmentLeadership(effectiveUser);
   const isSupervisory = isDivisionSupervisory(effectiveUser, 'logistics');
+  // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
+  const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(effectiveUser, 'logistics', t);
 
   const canView = (module: string) => {
     if (isProgrammer) return true;
@@ -386,6 +388,10 @@ function LogisticsContent() {
     }
   }
 
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].includes(activeTab) && !staffToolOk(activeTab)) {
+    unauthorizedTab = true;
+  }
+
   const hasAnyUnit = true;
 
   return (
@@ -511,7 +517,7 @@ function LogisticsContent() {
         {/* استمارة تقييم موظفي الشعبة */}
         {!unauthorizedTab && activeTab === 'staff_evaluations' && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
-                <DivisionStaffEvaluationTab departmentName="شعبة المتابعة اللوجستية" />
+                <DivisionStaffEvaluationTab departmentName="شعبة المتابعة اللوجستية" permPrefix="logistics" />
             </div>
         )}
 

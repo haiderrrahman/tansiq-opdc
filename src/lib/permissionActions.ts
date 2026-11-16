@@ -117,3 +117,30 @@ export function canDo(user: any, pageKeys: string | string[], action: PermAction
 export function isWriteLevel(v: any): boolean {
   return v === 'edit' || v === 'delete' || v === 'manager' || v === 'full' || v === 'add' || v === true || v === 'true';
 }
+
+/* ───────── أدوات متابعة الموظفين داخل كل شعبة/وحدة (بريد محال، تقييم، سجل حركات، اقتراحات) ─────────
+ * كانت تظهر لمسؤول الشعبة فقط. صارت صفحات في الصلاحيات لكل شعبة: `<الشعبة>_staff_evaluations` ...
+ * المسؤول يبقى يراها تلقائياً، وغيره يراها إذا مُنحت له.
+ */
+const STAFF_TOOL_ALIASES: Record<string, string> = {
+  activity_logs: 'staff_activity_log',
+  activity_log: 'staff_activity_log',
+};
+const STAFF_TOOL_LEGACY = new Set(['staff_mail', 'staff_evaluations', 'staff_activity_log']);
+
+export function staffToolKey(prefix: string, tool: string): string {
+  const p = prefix === 'department_followup' ? 'director' : prefix;
+  const t = STAFF_TOOL_ALIASES[tool] || tool;
+  return `${p}_${t}`;
+}
+
+/** هل مُنح الحساب هذه الأداة بالصلاحيات (بدون النظر للمنصب)؟ */
+export function hasStaffToolPerm(user: any, prefix: string, tool: string, action: PermAction = 'view'): boolean {
+  if (!user || !prefix) return false;
+  if (isAdminLike(user)) return true;
+  const t = STAFF_TOOL_ALIASES[tool] || tool;
+  const keys = [staffToolKey(prefix, t)];
+  // المفاتيح العامة القديمة كانت تعمل في شعبة الإدارة فقط — تبقى كذلك حتى لا يتوسع وصول أحد دون قصد
+  if (prefix === 'admin' && STAFF_TOOL_LEGACY.has(t)) keys.push(t);
+  return canDo(user, keys, action);
+}

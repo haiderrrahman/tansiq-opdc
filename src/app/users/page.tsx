@@ -17,6 +17,7 @@ import {
   Lock,
   Users,
   ShieldCheck,
+  Lightbulb,
   Plus,
   Trash2,
   Edit,
@@ -99,6 +100,7 @@ import {
   getExactCoordinationDivision, isProgrammerRole
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
+import { BRANCH_REPORTS } from '@/lib/branchReports';
 import { logActivity, listenUnifiedActivityLogs, formatLogStamp } from '@/lib/activityLog';
 import {
   syncStaffMemberChange,
@@ -767,6 +769,10 @@ const PERMISSION_GROUPS = [
       { key: 'u_archive', label: 'وحدة الأرشفة', shortLabel: 'وحدة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
       { key: 'u_papers', label: 'وحدة الإبراق والأوراق الرسمية', shortLabel: 'وحدة الإبراق والأوراق الرسمية', indent: 1, icon: <Radio className="w-4 h-4" /> },
       { key: 'admin_inquiries', label: 'الاستعلامات وشؤون المواطنين (الإدارة)', shortLabel: 'الاستعلامات وشؤون المواطنين', indent: 1, icon: <Search className="w-4 h-4 text-indigo-400" /> },
+      { key: 'hdr_admin_staff_tools', label: 'متابعة موظفي الشعبة', isHeader: true, indent: 1 },
+      { key: 'admin_staff_mail', label: 'بريد موظفي الشعبة المحال (الإدارة)', shortLabel: 'بريد الموظفين المحال', indent: 2, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'admin_staff_evaluations', label: 'تقييم موظفي الشعبة (الإدارة) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الشعبة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+      { key: 'admin_staff_activity_log', label: 'سجل عمليات وحركات موظفي الشعبة (الإدارة)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
     ]
   },
   {
@@ -775,8 +781,6 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'logistics_follow_up', label: 'الرئيسية (الشعبة اللوجستية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'logistics_morning_status', label: 'الموقف الصباحي للشعبة (اللوجستية)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
-      { key: 'logistics_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
-      { key: 'logistics_instructions_circulars', label: 'التعليمات والتعاميم (اللوجستية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'logistics_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'logistics_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -788,6 +792,11 @@ const PERMISSION_GROUPS = [
       { key: 'minister', label: 'تقارير السيد الوزير', shortLabel: 'تقارير الوزير', indent: 2, icon: <FileText className="w-4 h-4" /> },
       { key: 'deputy', label: 'تقارير السيد الوكيل', shortLabel: 'تقارير الوكيل', indent: 2, icon: <FileText className="w-4 h-4" /> },
       { key: 'generators', label: 'المولدات السكنية', shortLabel: 'المولدات السكنية', indent: 2, icon: <Zap className="w-4 h-4" /> },
+      { key: 'hdr_logistics_staff_tools', label: 'متابعة موظفي الشعبة', isHeader: true, indent: 1 },
+      { key: 'logistics_staff_mail', label: 'بريد موظفي الشعبة المحال (اللوجستية)', shortLabel: 'بريد الموظفين المحال', indent: 2, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'logistics_staff_evaluations', label: 'تقييم موظفي الشعبة (اللوجستية) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الشعبة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+      { key: 'logistics_staff_activity_log', label: 'سجل عمليات وحركات موظفي الشعبة (اللوجستية)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
+      { key: 'logistics_suggestions', label: 'اقتراحات موظفي الشعبة (اللوجستية)', shortLabel: 'اقتراحات الموظفين', indent: 2, sensitive: true, icon: <Lightbulb className="w-4 h-4 text-yellow-400" /> },
     ]
   },
   {
@@ -796,8 +805,6 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'southern_follow_up', label: 'الرئيسية (الجنوبية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'southern_morning_status', label: 'الموقف الصباحي للشعبة (الجنوبية)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
-      { key: 'southern_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
-      { key: 'southern_instructions_circulars', label: 'التعليمات والتعاميم (الجنوبية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'southern_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'southern_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'southern_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -809,6 +816,11 @@ const PERMISSION_GROUPS = [
       { key: 'southern_factories', label: 'المعامل ودوائر الدولة', shortLabel: 'المعامل ودوائر الدولة', indent: 2, icon: <Factory className="w-4 h-4" /> },
       { key: 'southern_stations', label: 'المحطات والمولدات', shortLabel: 'المحطات والمولدات', indent: 2, icon: <Zap className="w-4 h-4" /> },
       { key: 'southern_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
+      { key: 'hdr_southern_staff_tools', label: 'متابعة موظفي الشعبة', isHeader: true, indent: 1 },
+      { key: 'southern_staff_mail', label: 'بريد موظفي الشعبة المحال (الجنوبية)', shortLabel: 'بريد الموظفين المحال', indent: 2, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'southern_staff_evaluations', label: 'تقييم موظفي الشعبة (الجنوبية) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الشعبة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+      { key: 'southern_staff_activity_log', label: 'سجل عمليات وحركات موظفي الشعبة (الجنوبية)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
+      { key: 'southern_suggestions', label: 'اقتراحات موظفي الشعبة (الجنوبية)', shortLabel: 'اقتراحات الموظفين', indent: 2, sensitive: true, icon: <Lightbulb className="w-4 h-4 text-yellow-400" /> },
     ]
   },
   {
@@ -817,8 +829,6 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'middle_euphrates_follow_up', label: 'الرئيسية (الفرات الأوسط)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'middle_euphrates_morning_status', label: 'الموقف الصباحي للشعبة (الفرات الأوسط)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
-      { key: 'middle_euphrates_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
-      { key: 'middle_euphrates_instructions_circulars', label: 'التعليمات والتعاميم (الفرات الأوسط)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'middle_euphrates_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'middle_euphrates_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'middle_euphrates_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -830,6 +840,11 @@ const PERMISSION_GROUPS = [
       { key: 'middle_euphrates_factories', label: 'المعامل ودوائر الدولة', shortLabel: 'المعامل ودوائر الدولة', indent: 2, icon: <Factory className="w-4 h-4" /> },
       { key: 'middle_euphrates_stations', label: 'المحطات والمولدات', shortLabel: 'المحطات والمولدات', indent: 2, icon: <Zap className="w-4 h-4" /> },
       { key: 'middle_euphrates_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
+      { key: 'hdr_middle_euphrates_staff_tools', label: 'متابعة موظفي الشعبة', isHeader: true, indent: 1 },
+      { key: 'middle_euphrates_staff_mail', label: 'بريد موظفي الشعبة المحال (الفرات الأوسط)', shortLabel: 'بريد الموظفين المحال', indent: 2, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'middle_euphrates_staff_evaluations', label: 'تقييم موظفي الشعبة (الفرات الأوسط) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الشعبة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+      { key: 'middle_euphrates_staff_activity_log', label: 'سجل عمليات وحركات موظفي الشعبة (الفرات الأوسط)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
+      { key: 'middle_euphrates_suggestions', label: 'اقتراحات موظفي الشعبة (الفرات الأوسط)', shortLabel: 'اقتراحات الموظفين', indent: 2, sensitive: true, icon: <Lightbulb className="w-4 h-4 text-yellow-400" /> },
     ]
   },
   {
@@ -838,8 +853,6 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'central_follow_up', label: 'الرئيسية (المركزية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'central_morning_status', label: 'الموقف الصباحي للشعبة (المركزية)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
-      { key: 'central_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
-      { key: 'central_instructions_circulars', label: 'التعليمات والتعاميم (المركزية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'central_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'central_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'central_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -855,6 +868,11 @@ const PERMISSION_GROUPS = [
       { key: 'central_stations', label: 'المحطات والمولدات', shortLabel: 'المحطات والمولدات', indent: 2, icon: <Zap className="w-4 h-4" /> },
       { key: 'central_inquiries', label: 'متابعة الاستعلامات (المركزية)', shortLabel: 'متابعة الاستعلامات', indent: 1, icon: <Search className="w-4 h-4 text-indigo-400" /> },
       { key: 'central_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
+      { key: 'hdr_central_staff_tools', label: 'متابعة موظفي الشعبة', isHeader: true, indent: 1 },
+      { key: 'central_staff_mail', label: 'بريد موظفي الشعبة المحال (المركزية)', shortLabel: 'بريد الموظفين المحال', indent: 2, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'central_staff_evaluations', label: 'تقييم موظفي الشعبة (المركزية) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الشعبة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+      { key: 'central_staff_activity_log', label: 'سجل عمليات وحركات موظفي الشعبة (المركزية)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
+      { key: 'central_suggestions', label: 'اقتراحات موظفي الشعبة (المركزية)', shortLabel: 'اقتراحات الموظفين', indent: 2, sensitive: true, icon: <Lightbulb className="w-4 h-4 text-yellow-400" /> },
     ]
   },
   {
@@ -863,8 +881,6 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'western_follow_up', label: 'الرئيسية (الغربية)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'western_morning_status', label: 'الموقف الصباحي للشعبة (الغربية)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
-      { key: 'western_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
-      { key: 'western_instructions_circulars', label: 'التعليمات والتعاميم (الغربية)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'western_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'western_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'western_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -877,6 +893,11 @@ const PERMISSION_GROUPS = [
       { key: 'western_stations', label: 'المحطات والمولدات', shortLabel: 'المحطات والمولدات', indent: 2, icon: <Zap className="w-4 h-4" /> },
       { key: 'western_hse', label: 'الصحة والسلامة والبيئة (HSE)', shortLabel: 'الصحة والسلامة والبيئة', indent: 2, icon: <ShieldAlert className="w-4 h-4 text-emerald-400" /> },
       { key: 'western_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
+      { key: 'hdr_western_staff_tools', label: 'متابعة موظفي الشعبة', isHeader: true, indent: 1 },
+      { key: 'western_staff_mail', label: 'بريد موظفي الشعبة المحال (الغربية)', shortLabel: 'بريد الموظفين المحال', indent: 2, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'western_staff_evaluations', label: 'تقييم موظفي الشعبة (الغربية) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الشعبة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+      { key: 'western_staff_activity_log', label: 'سجل عمليات وحركات موظفي الشعبة (الغربية)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
+      { key: 'western_suggestions', label: 'اقتراحات موظفي الشعبة (الغربية)', shortLabel: 'اقتراحات الموظفين', indent: 2, sensitive: true, icon: <Lightbulb className="w-4 h-4 text-yellow-400" /> },
     ]
   },
   {
@@ -885,8 +906,6 @@ const PERMISSION_GROUPS = [
     permissions: [
       { key: 'tankers_follow_up', label: 'الرئيسية (الحوضيات)', shortLabel: 'الرئيسية للشعبة', indent: 0, icon: <Home className="w-4 h-4" /> },
       { key: 'tankers_morning_status', label: 'الموقف الصباحي للشعبة (الحوضيات)', shortLabel: 'الموقف الصباحي للشعبة', indent: 1, icon: <Sun className="w-4 h-4 text-amber-400" /> },
-      { key: 'tankers_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
-      { key: 'tankers_instructions_circulars', label: 'التعليمات والتعاميم (الحوضيات)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'tankers_incoming_mail', label: 'البريد الوارد', shortLabel: 'البريد الوارد', indent: 1, icon: <Mail className="w-4 h-4" /> },
       { key: 'tankers_outgoing_mail', label: 'البريد الصادر', shortLabel: 'البريد الصادر', indent: 1, icon: <Send className="w-4 h-4" /> },
       { key: 'u_tankers_archive', label: 'وحدة إدارة الأرشفة', shortLabel: 'وحدة إدارة الأرشفة', indent: 1, icon: <Archive className="w-4 h-4" /> },
@@ -898,6 +917,11 @@ const PERMISSION_GROUPS = [
       { key: 'tankers_chat', label: 'مجموعة المشرفين', shortLabel: 'مجموعة المشرفين', indent: 1, icon: <MessageSquare className="w-4 h-4" /> },
       { key: 'tankers_corrections', label: 'طلبات تصحيح المواقع', shortLabel: 'طلبات تصحيح المواقع', indent: 1, icon: <AlertTriangle className="w-4 h-4" /> },
       { key: 'tankers_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 1, icon: <PenTool className="w-4 h-4" /> },
+      { key: 'hdr_tankers_staff_tools', label: 'متابعة موظفي الشعبة', isHeader: true, indent: 1 },
+      { key: 'tankers_staff_mail', label: 'بريد موظفي الشعبة المحال (الحوضيات)', shortLabel: 'بريد الموظفين المحال', indent: 2, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'tankers_staff_evaluations', label: 'تقييم موظفي الشعبة (الحوضيات) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الشعبة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+      { key: 'tankers_staff_activity_log', label: 'سجل عمليات وحركات موظفي الشعبة (الحوضيات)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
+      { key: 'tankers_suggestions', label: 'اقتراحات موظفي الشعبة (الحوضيات)', shortLabel: 'اقتراحات الموظفين', indent: 2, sensitive: true, icon: <Lightbulb className="w-4 h-4 text-yellow-400" /> },
     ]
   },
   {
@@ -922,9 +946,12 @@ const PERMISSION_GROUPS = [
       { key: 'hdr_loading_sites', label: 'وحدة متابعة مواقع التحميل والتفريغ', shortLabel: 'مواقع التحميل والتفريغ', isHeader: true, indent: 1 },
       { key: 'private_transport_tanker_reports', label: 'الحوادث والمعوقات', shortLabel: 'الحوادث والمعوقات', indent: 2, icon: <AlertTriangle className="w-4 h-4 text-amber-400" /> },
       { key: 'hdr_division_admin', label: 'إدارة وأعمال الشعبة', shortLabel: 'إدارة وأعمال الشعبة', isHeader: true, indent: 1 },
-      { key: 'private_transport_forms', label: 'استمارات ومعلومات الشعبة', shortLabel: 'الاستمارات والمعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
-      { key: 'private_transport_instructions_circulars', label: 'التعليمات والتعاميم (النقل الأهلي)', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'private_transport_stationery', label: 'احتياجات الشعبة', shortLabel: 'احتياجات الشعبة', indent: 2, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
+      { key: 'hdr_private_transport_staff_tools', label: 'متابعة موظفي الشعبة', isHeader: true, indent: 1 },
+      { key: 'private_transport_staff_mail', label: 'بريد موظفي الشعبة المحال (النقل الأهلي)', shortLabel: 'بريد الموظفين المحال', indent: 2, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'private_transport_staff_evaluations', label: 'تقييم موظفي الشعبة (النقل الأهلي) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الشعبة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+      { key: 'private_transport_staff_activity_log', label: 'سجل عمليات وحركات موظفي الشعبة (النقل الأهلي)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
+      { key: 'private_transport_suggestions', label: 'اقتراحات موظفي الشعبة (النقل الأهلي)', shortLabel: 'اقتراحات الموظفين', indent: 2, sensitive: true, icon: <Lightbulb className="w-4 h-4 text-yellow-400" /> },
     ]
   },
   {
@@ -942,19 +969,12 @@ const PERMISSION_GROUPS = [
       { key: 'performance_courses', label: 'الدورات التدريبية', shortLabel: 'الدورات', indent: 1, icon: <GraduationCap className="w-4 h-4 text-indigo-400" /> },
       { key: 'performance_bonuses', label: 'العلاوات وتغيير عنوان', shortLabel: 'العلاوات وتغيير عنوان', indent: 1, icon: <TrendingUp className="w-4 h-4 text-pink-400" /> },
       { key: 'hdr_perf_admin', label: 'إدارة وأعمال الوحدة', shortLabel: 'إدارة وأعمال الوحدة', isHeader: true, indent: 1 },
-      { key: 'performance_forms', label: 'استمارات ومعلومات الوحدة', shortLabel: 'الاستمارات والمعلومات', indent: 2, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
-      { key: 'performance_instructions_circulars', label: 'التعليمات والتعاميم (الجودة)', shortLabel: 'التعليمات والتعاميم', indent: 2, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
       { key: 'performance_archive', label: 'البريد الوارد والصادر والأرشفة', shortLabel: 'البريد الوارد والصادر', indent: 2, icon: <Archive className="w-4 h-4 text-emerald-400" /> },
       { key: 'performance_stationery', label: 'احتياجات الوحدة', shortLabel: 'احتياجات الوحدة', indent: 2, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
-    ]
-  },
-  {
-    title: 'أدوات مشتركة في كل الشعب',
-    divisionKey: 'shared_tools',
-    permissions: [
-      { key: 'staff_mail', label: 'بريد موظفي الشعبة المحال (يظهر في شعبة الموظف)', shortLabel: 'بريد الموظفين المحال', indent: 0, icon: <Mail className="w-4 h-4 text-amber-400" /> },
-      { key: 'staff_evaluations', label: 'تقييم موظفي الشعبة (يظهر في شعبة الموظف)', shortLabel: 'تقييم الموظفين', indent: 0, icon: <CheckCircle className="w-4 h-4 text-yellow-500" /> },
-      { key: 'staff_activity_log', label: 'سجل حركات موظفي الشعبة (يظهر في شعبة الموظف)', shortLabel: 'سجل حركات الموظفين', indent: 0, icon: <Clock className="w-4 h-4 text-cyan-500" /> },
+      { key: 'hdr_performance_staff_tools', label: 'متابعة موظفي الوحدة', isHeader: true, indent: 1 },
+      { key: 'performance_staff_mail', label: 'بريد موظفي الوحدة المحال (الجودة)', shortLabel: 'بريد الموظفين المحال', indent: 2, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'performance_staff_evaluations', label: 'تقييم موظفي الوحدة (الجودة) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الوحدة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+      { key: 'performance_staff_activity_log', label: 'سجل عمليات وحركات موظفي الوحدة (الجودة)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
     ]
   },
   {
@@ -968,18 +988,34 @@ const PERMISSION_GROUPS = [
       { key: 'director_incoming_mail', label: 'البريد الوارد (مكتب المدير)', shortLabel: 'البريد الوارد للمكتب', indent: 1, icon: <Mail className="w-4 h-4 text-indigo-400" /> },
       { key: 'director_outgoing_mail', label: 'البريد الصادر (مكتب المدير)', shortLabel: 'البريد الصادر للمكتب', indent: 1, icon: <Send className="w-4 h-4 text-sky-400" /> },
       { key: 'mail_tracking', label: 'متابعة إنجاز البريد المركزي', shortLabel: 'متابعة إنجاز البريد', indent: 1, icon: <Clock className="w-4 h-4 text-indigo-400" /> },
-      { key: 'director_instructions', label: 'التعليمات والتعاميم (مكتب المدير)', shortLabel: 'التعليمات والتعاميم', indent: 1, icon: <BookOpen className="w-4 h-4 text-blue-400" /> },
-      { key: 'director_forms', label: 'استمارات ومعلومات (مكتب المدير)', shortLabel: 'الاستمارات والمعلومات', indent: 1, icon: <ClipboardList className="w-4 h-4 text-emerald-400" /> },
       { key: 'evaluations', label: 'تقييم مسؤولي الشعب والوكلاء', shortLabel: 'تقييم مسؤولي الشعب', indent: 1, icon: <Award className="w-4 h-4 text-amber-400" /> },
       { key: 'national_center_reports', label: 'الموقف الكلي للشعب', shortLabel: 'الموقف الكلي للشعب', indent: 1, icon: <BarChart3 className="w-4 h-4 text-blue-400" /> },
       { key: 'stationery', label: 'احتياجات مدير القسم', shortLabel: 'احتياجات مدير القسم', indent: 1, icon: <PenTool className="w-4 h-4 text-purple-400" /> },
       { key: 'director_stationery', label: 'احتياجات مكتب المدير', shortLabel: 'احتياجات مكتب المدير', indent: 1, icon: <PenTool className="w-4 h-4 text-pink-400" /> },
+      { key: 'director_leave_approvals', label: 'موافقات إجازات الموظفين (الموقف الصباحي) — الاعتماد = الموافقة على الإجازة', shortLabel: 'موافقات إجازات الموظفين', indent: 1, sensitive: true, icon: <ShieldCheck className="w-4 h-4 text-amber-400" /> },
+      { key: 'director_operations_log', label: 'سجل العمليات والحركات المركزي', shortLabel: 'سجل العمليات المركزي', indent: 1, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
+      { key: 'director_staff_mail', label: 'بريد موظفي المدير المحال', shortLabel: 'بريد موظفي المدير المحال', indent: 1, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'director_staff_evaluations', label: 'تقييم موظفي المدير — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي المدير', indent: 1, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+    ]
+  },
+  {
+    title: 'وحدة المكتب',
+    divisionKey: 'office_unit',
+    permissions: [
+      { key: 'office_unit', label: 'الرئيسية (وحدة المكتب)', shortLabel: 'الرئيسية للوحدة', indent: 0, icon: <Home className="w-4 h-4" /> },
+      { key: 'hdr_office_unit_staff_tools', label: 'متابعة موظفي الوحدة', isHeader: true, indent: 1 },
+      { key: 'office_unit_staff_mail', label: 'بريد موظفي الوحدة المحال (المكتب)', shortLabel: 'بريد الموظفين المحال', indent: 2, sensitive: true, icon: <Mail className="w-4 h-4 text-amber-400" /> },
+      { key: 'office_unit_staff_evaluations', label: 'تقييم موظفي الوحدة (المكتب) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الوحدة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
+      { key: 'office_unit_staff_activity_log', label: 'سجل عمليات وحركات موظفي الوحدة (المكتب)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
     ]
   }
 ];
 
 // قاموس عناوين الصلاحيات الموروثة أو السابقة لعرضها باللغة العربية بدلاً من المفاتيح البرمجية
 const LEGACY_PERM_TITLES: Record<string, string> = {
+  staff_mail: 'بريد موظفي الشعبة المحال (مفتاح قديم - الإدارة)',
+  staff_evaluations: 'تقييم موظفي الشعبة (مفتاح قديم - الإدارة)',
+  staff_activity_log: 'سجل حركات موظفي الشعبة (مفتاح قديم - الإدارة)',
   admin_morning_status: 'الموقف الصباحي لكادر شعبة الإدارة',
   fp_morning_status: 'الموقف الصباحي المركزي لكافة الشعب (البصمة)',
   logistics_morning_status: 'الموقف الصباحي للشعبة (اللوجستية)',
@@ -1056,7 +1092,7 @@ const ROLES = [
 ];
 
 // قائمة المواقف الشهرية والتقارير المخصصة للجهات الخارجية والفروع
-const DETAILED_REPORTS_LIST = [
+const BASE_REPORTS_LIST = [
   {
     key: 'committees',
     title: 'موقف اللجان التحقيقية والدائمية',
@@ -1157,13 +1193,38 @@ const DETAILED_REPORTS_LIST = [
   }
 ];
 
+// كل موقف في النظام يظهر في تبويب «المواقف» (للأزرار والإشعار لكل موقف على حدة) — يُبنى تلقائياً من قائمة المواقف
+// حتى لا يبقى موقف موجود في الشعب وغير موجود في الصلاحيات
+const REPORT_CATEGORY_LABELS: Record<string, string> = {
+  admin: 'المواقف — الإدارة والأمن',
+  products: 'المواقف — حركة المنتجات',
+  factories: 'المواقف — المعامل ودوائر الدولة',
+  stations: 'المواقف — المحطات والمولدات',
+  depots: 'المواقف — المستودعات',
+  electricity: 'المواقف — محطات الكهرباء',
+  tech_middle: 'المواقف — المتابعة الفنية',
+};
+const REPORT_PERIOD_LABELS: Record<string, string> = { daily: 'يومي', weekly: 'أسبوعي', monthly: 'شهري', bimonthly: 'كل شهرين' };
+const DETAILED_REPORTS_LIST = [
+  ...BASE_REPORTS_LIST,
+  ...(BRANCH_REPORTS as any[])
+    .filter((r) => r?.key && !BASE_REPORTS_LIST.some((b) => b.key === r.key))
+    .map((r) => ({
+      key: String(r.key),
+      title: String(r.title || r.key),
+      category: REPORT_CATEGORY_LABELS[r.category] || 'المواقف',
+      desc: `موقف ${REPORT_PERIOD_LABELS[r.period] || ''} — أزرار هذا الموقف (إضافة/تعديل/استيراد/تصدير...) وإشعار تحديثه لهذا الحساب.`.replace('  ', ' '),
+      icon: <FileText className="w-5 h-5 text-indigo-500" />,
+    })),
+];
+
 function CreditCardIcon(props: any) {
   return <BarChart3 {...props} />;
 }
 
 const ASSIGNED_REPORT_OPTIONS = [
   { value: 'none', label: 'بدون تقييد موقف محدد (افتراضي - كادر داخلي يرى مواقف شعبته)', category: 'عام' },
-  ...DETAILED_REPORTS_LIST.map(r => ({
+  ...BASE_REPORTS_LIST.map(r => ({
     value: r.key,
     label: `${r.title} (${r.category})`,
     category: r.category
@@ -1264,6 +1325,7 @@ function UsersContent() {
   const [committeeEntities, setCommitteeEntities] = useState<string[]>([]);
   const [userNotifications, setUserNotifications] = useState<Record<string, boolean>>({});
   const [assignedReportKey, setAssignedReportKey] = useState<string>('none');
+  const [reportPermSearch, setReportPermSearch] = useState('');
   const [reportAccessLevel, setReportAccessLevel] = useState<'edit' | 'view' | 'delete'>('edit');
 
   const [showPassword, setShowPassword] = useState(false);
@@ -1549,7 +1611,8 @@ function UsersContent() {
       const firstGrp = PERMISSION_GROUPS[0];
       if (firstGrp) {
         firstGrp.permissions.forEach(p => {
-          if (!(p as any).isHeader && p.key) {
+          // صفحات متابعة الموظفين (تقييم/سجل/بريد محال) لا تُمنح تلقائياً — تُمنح يدوياً لمن يستحقها
+          if (!(p as any).isHeader && !(p as any).sensitive && p.key) {
             initPerms[p.key] = 'edit';
             initNotifs[p.key] = true;
           }
@@ -1592,7 +1655,8 @@ function UsersContent() {
       PERMISSION_GROUPS.forEach(g => {
         g.permissions.forEach(p => {
           if (!(p as any).isHeader && p.key) {
-            newPerms[p.key] = 'edit';
+            // متابعة موظفي الشعب: اطلاع فقط للمدير (التقييم يبقى لمسؤول كل شعبة)، عدا صفحات مكتبه
+            newPerms[p.key] = ((p as any).sensitive && g.divisionKey !== 'department_followup') ? 'view' : 'edit';
             newNotifs[p.key] = true;
           }
         });
@@ -1600,7 +1664,8 @@ function UsersContent() {
     } else {
       // منح شعبة المستخدم صلاحية تعديل + إشعارات
       targetGroup.permissions.forEach(p => {
-        if (!(p as any).isHeader && p.key) {
+        // مسؤول الشعبة يرى صفحات متابعة موظفيه تلقائياً بحكم منصبه؛ الموظف العادي لا تُمنح له افتراضياً
+        if (!(p as any).isHeader && p.key && (!(p as any).sensitive || isDivisionHead || isUnitMgr)) {
           newPerms[p.key] = 'edit';
           newNotifs[p.key] = true;
         }
@@ -1611,7 +1676,7 @@ function UsersContent() {
         PERMISSION_GROUPS.forEach(g => {
           if (g.title !== targetGroup.title) {
             g.permissions.forEach(p => {
-              if (!(p as any).isHeader && p.key && !newPerms[p.key]) {
+              if (!(p as any).isHeader && !(p as any).sensitive && p.key && !newPerms[p.key]) {
                 newPerms[p.key] = 'view';
                 newNotifs[p.key] = false;
               }
@@ -4267,8 +4332,17 @@ function UsersContent() {
                   </div>
 
                   {/* شبكة بطاقات المواقف الشهرية الواضحة دون انقطاع نصوص */}
+                  <div className="relative">
+                    <Search className="w-5 h-5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" aria-hidden />
+                    <input
+                      value={reportPermSearch}
+                      onChange={(e) => setReportPermSearch(e.target.value)}
+                      placeholder={`ابحث في ${DETAILED_REPORTS_LIST.length} موقفاً باسم الموقف أو نوعه...`}
+                      className={UX.input + ' pr-10'}
+                    />
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {DETAILED_REPORTS_LIST.map(rep => {
+                    {DETAILED_REPORTS_LIST.filter(rep => !reportPermSearch.trim() || `${rep.title} ${rep.category}`.includes(reportPermSearch.trim())).map(rep => {
                       const curLevel = userPermissions[rep.key] || (assignedReportKey === rep.key ? reportAccessLevel : 'none');
                       const hasAccess = curLevel !== 'none';
                       const notifActive = Boolean(userNotifications[rep.key]);

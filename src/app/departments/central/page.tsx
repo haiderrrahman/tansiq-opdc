@@ -1,5 +1,5 @@
 "use client";
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import { 
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
   ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
@@ -177,6 +177,8 @@ function CentralContent() {
   const isExternal = isExternalInquiryUser(effectiveUser) && !isInquiriesDivisionStaff(effectiveUser);
   const isLeadership = isDivisionSupervisory(effectiveUser, 'central');
   const isSupervisory = isLeadership;
+  // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
+  const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(effectiveUser, 'central', t);
 
   const canViewTab = (key: string) => {
     if (isProgrammer) return true;
@@ -247,7 +249,7 @@ function CentralContent() {
       unauthorizedTab = true;
     }
   } else {
-    if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+    if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !staffToolOk(activeTab)) {
       unauthorizedTab = true;
     }
     if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'inquiries', 'archive', 'admin_archive', 'committees'].includes(activeTab)) {
@@ -430,28 +432,28 @@ function CentralContent() {
         )}
 
         {/* بريد موظفي الشعبة المحال */}
-        {!unauthorizedTab && activeTab === 'staff_mail' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'staff_mail' && staffToolOk('staff_mail') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DivisionStaffForwardedMailTab departmentName="المتابعة المركزية" />
             </div>
         )}
 
         {/* تقييم موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'staff_evaluations' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'staff_evaluations' && staffToolOk('staff_evaluations') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
-                <DivisionStaffEvaluationTab departmentName="المتابعة المركزية" />
+                <DivisionStaffEvaluationTab departmentName="المتابعة المركزية" permPrefix="central" />
             </div>
         )}
 
         {/* سجل حركات موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'staff_activity_log' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'staff_activity_log' && staffToolOk('staff_activity_log') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <DepartmentActivityLogsTab departmentName="المتابعة المركزية" isDirectorView={false} />
             </div>
         )}
 
         {/* اقتراحات موظفي الشعبة */}
-        {!unauthorizedTab && activeTab === 'suggestions' && isSupervisory && (
+        {!unauthorizedTab && activeTab === 'suggestions' && staffToolOk('suggestions') && (
             <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50">
                 <CentralEmployeeRecordManager activeTab="suggestions" departmentName="شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد" onBack={() => router.push('/departments/central?tab=home')} />
             </div>

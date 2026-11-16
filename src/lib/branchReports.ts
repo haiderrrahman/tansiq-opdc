@@ -1233,7 +1233,8 @@ export function normalizeMonthKey(val: any): string | null {
   };
 
   for (const [arName, mm] of Object.entries(arabicMonthsMap)) {
-    if (str.includes(arName)) {
+    // اسم الشهر ككلمة مستقلة فقط: كان «اب» يطابق داخل «بابل» و«حساب» فيُحفظ الموقف في شهر آب خطأً
+    if (new RegExp(`(^|[^\\u0600-\\u06FF])${arName}($|[^\\u0600-\\u06FF])`).test(str)) {
       const yrMatch = str.match(/20\d{2}/);
       const yr = yrMatch ? yrMatch[0] : new Date().getFullYear().toString();
       return `${yr}-${mm}`;

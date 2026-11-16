@@ -1,6 +1,6 @@
 "use client";
 
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import React, { Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import UnifiedHomeCard from '@/components/HomeCard';
@@ -273,6 +273,8 @@ function PerformanceContent() {
   const isInternal = effectiveUser?.accountType !== 'external';
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role) || isSupervisoryRole(effectiveUser?.role);
   const isSupervisory = isSupervisoryRole(effectiveUser?.role) || ['branch_manager', 'deputy_branch_manager', 'unit_manager', 'deputy_unit_manager'].includes(effectiveUser?.role);
+  // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
+  const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(effectiveUser, 'performance', t);
   const isUnitManager = [
     'unit_manager', 'deputy_unit_manager', 
     'مسؤول وحدة', 'وكيل مسؤول وحدة', 'وكيل وحدة'
@@ -340,7 +342,7 @@ function PerformanceContent() {
   };
 
   let unauthorizedTab = false;
-  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !isSupervisory) {
+  if (['staff_mail', 'staff_evaluations', 'staff_activity_log'].includes(activeTab) && !staffToolOk(activeTab)) {
     unauthorizedTab = true;
   }
   if (activeTab !== 'home' && !['staff_mail', 'staff_evaluations', 'staff_activity_log', 'archive'].includes(activeTab)) {
@@ -927,7 +929,7 @@ function PerformanceContent() {
             <div className="flex items-center gap-4 mb-4">
               <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
             </div>
-            <DivisionStaffEvaluationTab departmentName="وحدة تقييم الأداء" />
+            <DivisionStaffEvaluationTab departmentName="وحدة تقييم الأداء" permPrefix="performance" />
           </div>
         )}
 

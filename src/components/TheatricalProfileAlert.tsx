@@ -160,7 +160,14 @@ export default function TheatricalProfileAlert() {
 
   const isTypeNotificationAllowed = React.useCallback((typeKey: string) => {
     const keys = PROFILE_TYPE_NOTIF_KEYS[typeKey] || [typeKey];
-    return isUserNotificationEnabled(effectiveUser, keys);
+    if (isUserNotificationEnabled(effectiveUser, keys)) return true;
+    // الاستمارات والتعاميم في الملف الشخصي لكل موظف (أُلغيت من صلاحيات الشعب): إشعارها يصل افتراضياً ما لم يُطفأ صراحةً
+    if (typeKey === 'forms' || typeKey === 'instructions_circulars') {
+      const n = effectiveUser?.notifications || {};
+      const p = effectiveUser?.permissions || {};
+      return !keys.some((k) => k in n || k in p);
+    }
+    return false;
   }, [effectiveUser]);
 
   const triggerAlert = React.useCallback((item: ProfileAlertItem) => {

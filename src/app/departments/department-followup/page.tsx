@@ -1,6 +1,6 @@
 "use client";
 
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import React, { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -94,6 +94,8 @@ function DepartmentFollowupContent() {
   const effectiveUser = profile || user || {};
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role) || isSupervisoryRole(effectiveUser?.role);
   const isSupervisory = isSupervisoryRole(effectiveUser?.role) || ['branch_manager', 'deputy_branch_manager', 'unit_manager', 'deputy_unit_manager'].includes(effectiveUser?.role);
+  // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
+  const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(effectiveUser, 'director', t);
   const perms = effectiveUser?.permissions || {};
   const canView = (key: string) => isLeadership || perms[key] === 'view' || isWriteLevel(perms[key]);
 
@@ -101,8 +103,16 @@ function DepartmentFollowupContent() {
     m.type === 'صادر' && (!m.managerSignature && (m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم' || m.isDraft))
   ).length;
 
+  // سجل العمليات المركزي وموافقات الإجازات: للمدير ووكلائه تلقائياً، ولغيرهم حسب الصلاحيات
+  const isTopRole = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(effectiveUser?.role);
+  const canOpsLog = isTopRole || hasStaffToolPerm(effectiveUser, 'director', 'operations_log');
+  const canSeeLeaveApprovals = isTopRole || hasStaffToolPerm(effectiveUser, 'director', 'leave_approvals');
+  const canApproveLeaves = isTopRole || hasStaffToolPerm(effectiveUser, 'director', 'leave_approvals', 'approve');
+
   const isTabUnauthorized = activeTab !== 'home' && (
-    (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
+    (['staff_mail', 'staff_evaluations'].includes(activeTab) && !staffToolOk(activeTab)) ||
+    (activeTab === 'operations_log' && !canOpsLog) ||
+    (activeTab === 'leaves' && !canSeeLeaveApprovals) ||
     (!['staff_mail', 'staff_evaluations', 'suggestions', 'leaves', 'operations_log', 'manager_outgoing'].includes(activeTab) && !canView(activeTab))
   );
 
@@ -412,7 +422,7 @@ function DepartmentFollowupContent() {
         )}
 
         {/* سجل العمليات والحركات المركزي لكافة الموظفين والمسؤولين */}
-        {activeTab === 'operations_log' && (
+        {!isTabUnauthorized && activeTab === 'operations_log' && (
             <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
@@ -466,7 +476,7 @@ function DepartmentFollowupContent() {
         )}
 
         {/* 4. بريد موظفي مدير القسم المحال */}
-        {!isTabUnauthorized && isSupervisory && activeTab === 'staff_mail' && (
+        {!isTabUnauthorized && staffToolOk('staff_mail') && activeTab === 'staff_mail' && (
             <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
@@ -484,7 +494,7 @@ function DepartmentFollowupContent() {
         )}
 
         {/* 5. تقييم موظفي مدير القسم */}
-        {!isTabUnauthorized && isSupervisory && activeTab === 'staff_evaluations' && (
+        {!isTabUnauthorized && staffToolOk('staff_evaluations') && activeTab === 'staff_evaluations' && (
             <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
@@ -496,7 +506,7 @@ function DepartmentFollowupContent() {
                    </div>
                 </div>
                 <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
-                   <DivisionStaffEvaluationTab departmentName="مكتب مدير القسم" />
+                   <DivisionStaffEvaluationTab departmentName="مكتب مدير القسم" permPrefix="director" />
                 </div>
             </div>
         )}
@@ -538,7 +548,7 @@ function DepartmentFollowupContent() {
         )}
 
         {/* 8. إجازات وموافقات الدوام (الموقف الصباحي) */}
-        {activeTab === 'leaves' && (
+        {!isTabUnauthorized && activeTab === 'leaves' && (
             <div className="space-y-6 mt-6">
                 <div className="flex items-center gap-4 mb-6">
                    <button onClick={() => router.push('/departments/department-followup?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
@@ -550,7 +560,7 @@ function DepartmentFollowupContent() {
                    </div>
                 </div>
                 <DirectorLeaveApprovals
-                   canApprove={['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(effectiveUser?.role)}
+                   canApprove={canApproveLeaves}
                    approverName={String(effectiveUser?.name || effectiveUser?.displayName || '')}
                 />
                 <details className="rounded-3xl no-print border bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:border-slate-600/60">

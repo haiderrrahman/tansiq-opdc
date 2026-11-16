@@ -30,7 +30,7 @@ import { getOfficialDivisionHead } from '@/lib/departments';
 // MorningStatusModal removed: CentralMorningStatusDashboard is strictly view-only for Fingerprint Unit monitoring
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
 import { globalShowAlert } from '@/components/UIProvider';
-import MorningLeaveApprovalsPanel, { type LeaveApprovalRow } from '@/components/MorningLeaveApprovalsPanel';
+import type { LeaveApprovalRow } from '@/components/MorningLeaveApprovalsPanel';
 import { approveMorningLeave } from '@/lib/leaveApprovals';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { soundEffects } from '@/lib/soundEffects';
@@ -846,14 +846,30 @@ export default function CentralMorningStatusDashboard({
         </div>
       </div>
 
-      {/* موافقات إجازات الموظفين: قائمة مرتبة للمدير، وما يُصادق عليه ينتقل لـ«تمت المصادقة» */}
-      <MorningLeaveApprovalsPanel
-        rows={leaveApprovalRows}
-        canApprove={isDeptManager}
-        approvingId={approvingLeaveId}
-        onApprove={(r) => handleDirectorApproveLeave(r.leaveDocId, r.employeeName)}
-        dateLabel={`من الموقف الصباحي ليوم ${selectedDate}`}
-      />
+      {/* موافقات الإجازات صارت في صفحة مدير القسم (الموافقة من المدير أو وكيله) — هنا حالة الإجازات فقط */}
+      {leaveApprovalRows.length > 0 && (() => {
+        const pendingCount = leaveApprovalRows.filter((r) => !r.approved).length;
+        const approvedCount = leaveApprovalRows.length - pendingCount;
+        return (
+          <div className="no-print rounded-2xl border border-amber-500/30 bg-amber-50 dark:bg-amber-500/5 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-sm font-black text-slate-800 dark:text-white">
+                  إجازات يوم {selectedDate}: {pendingCount} بانتظار موافقة مدير القسم • {approvedCount} تمت المصادقة عليها
+                </div>
+                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">الموافقة تتم من صفحة مدير القسم (المدير أو وكيله) وتصل النتيجة لوحدة البصمة تلقائياً</div>
+              </div>
+            </div>
+            {isDeptManager && (
+              <a href="/departments/department-followup?tab=leaves"
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-black shrink-0">
+                فتح موافقات الإجازات في صفحة مدير القسم
+              </a>
+            )}
+          </div>
+        );
+      })()}
 
       {/* سرة البطاقات الإحصائية الإجمالية للقسم كاملاً (قابلة للنقر للتصفية المباشرة) */}
       <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-12 landscape:grid-cols-6 xl:landscape:grid-cols-12 gap-2.5 sm:gap-3 no-print">
@@ -1890,15 +1906,10 @@ export default function CentralMorningStatusDashboard({
 
                                       {isDeptManager && !isApproved && (
                                         <div className="pt-1 flex justify-end">
-                                          <button
-                                            type="button"
-                                            disabled={approvingLeaveId === leaveDocId}
-                                            onClick={() => handleDirectorApproveLeave(leaveDocId, item.employeeName)}
-                                            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50 cursor-pointer"
-                                          >
-                                            <CheckCircle2 className="w-3.5 h-3.5" />
-                                            <span>{approvingLeaveId === leaveDocId ? 'جارٍ تسجيل المصادقة...' : 'مصادقة واعتماد مدير القسم للإجازة فوراً'}</span>
-                                          </button>
+                                          <a href="/departments/department-followup?tab=leaves"
+                                            className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-black">
+                                            الموافقة من صفحة مدير القسم
+                                          </a>
                                         </div>
                                       )}
                                     </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { isWriteLevel } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import React, { Suspense, useState, useEffect } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import UnifiedHomeCard from '@/components/HomeCard';
@@ -60,11 +60,13 @@ function OfficeUnitContent() {
   const effectiveUser = profile || user || {};
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role) || isSupervisoryRole(effectiveUser?.role);
   const isSupervisory = isSupervisoryRole(effectiveUser?.role) || ['branch_manager', 'deputy_branch_manager', 'unit_manager', 'deputy_unit_manager'].includes(effectiveUser?.role);
+  // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
+  const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(effectiveUser, 'office_unit', t);
   const perms = effectiveUser?.permissions || {};
   const canView = (key: string) => isLeadership || perms[key] === 'view' || isWriteLevel(perms[key]);
 
   const isTabUnauthorized = activeTab !== 'home' && (
-    (['staff_mail', 'staff_evaluations'].includes(activeTab) && !isSupervisory) ||
+    (['staff_mail', 'staff_evaluations'].includes(activeTab) && !staffToolOk(activeTab)) ||
     (!['staff_mail', 'staff_evaluations', 'suggestions', 'activity_logs', 'office_mail', 'archive', 'stationery', 'morning_status'].includes(activeTab) && !canView(activeTab))
   );
 
@@ -246,7 +248,7 @@ function OfficeUnitContent() {
         )}
 
         {/* 2. بريد موظفي وحدة المكتب المحال */}
-        {!isTabUnauthorized && isSupervisory && activeTab === 'staff_mail' && (
+        {!isTabUnauthorized && staffToolOk('staff_mail') && activeTab === 'staff_mail' && (
           <div className="space-y-6 mt-6">
             <div className="flex items-center gap-4 mb-6">
               <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
@@ -264,7 +266,7 @@ function OfficeUnitContent() {
         )}
 
         {/* 3. تقييم موظفي وحدة المكتب */}
-        {!isTabUnauthorized && isSupervisory && activeTab === 'staff_evaluations' && (
+        {!isTabUnauthorized && staffToolOk('staff_evaluations') && activeTab === 'staff_evaluations' && (
           <div className="space-y-6 mt-6">
             <div className="flex items-center gap-4 mb-6">
               <button onClick={() => router.push('/departments/office-unit?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm flex items-center gap-2">
@@ -276,7 +278,7 @@ function OfficeUnitContent() {
               </div>
             </div>
             <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60">
-              <DivisionStaffEvaluationTab departmentName="وحدة المكتب" />
+              <DivisionStaffEvaluationTab departmentName="وحدة المكتب" permPrefix="office_unit" />
             </div>
           </div>
         )}

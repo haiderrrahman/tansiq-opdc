@@ -478,6 +478,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const isSupervisory = isSupervisoryRole(effectiveRole);
   // مفاتيح الصفحات التي تمنح العمل على هذا الموقف
   const reportPermKeys: string[] = Array.from(new Set([
+    report?.key, // صلاحية هذا الموقف بالذات (من تبويب «المواقف» في الصلاحيات)
     permissionKey,
     `${normalizedPrefix}_follow_up`,
     `${collectionPrefix}_follow_up`,
@@ -1867,6 +1868,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         });
         } catch (e: any) {
           console.error('Select Excel error:', e);
+          // مستند Word لم يُفهم جدوله بالقراءة الذكية: نجرب قارئ نماذج Word الخاص بالمواقف
+          if (/\.docx$/i.test(file.name)) {
+            try { await importWordLikeFile(file); return; } catch (we) { console.warn('word fallback failed', we); }
+          }
           showToast(e?.message && !/^[A-Za-z]/.test(e.message) ? e.message : 'تعذر قراءة أو فحص الملف', 'error');
         } finally {
           if (fileRef.current) fileRef.current.value = '';
@@ -2685,7 +2690,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     type="file"
                     accept=".docx,.doc"
                     className="hidden"
-                    onChange={(e) => e.target.files?.[0] && importWordLikeFile(e.target.files[0])}
+                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleSelectExcelForImport(f); }}
                   />
                   {canImport && <button
                     type="button"
@@ -2699,9 +2704,14 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   <input
                     ref={attachmentFileRef}
                     type="file"
-                    accept=".docx,.doc,.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv"
+                    accept=".docx,.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xlsm,.xls,.csv,image/*"
                     className="hidden"
-                    onChange={(e) => e.target.files?.[0] && handleUploadOfficialAttachment(e.target.files[0])}
+                    onChange={(e) => {
+                      // المواقف لا تحفظ ملفات (إكسل/Word/صورة/PDF): الملف المرفوع تُستخرج منه البيانات فقط وتُحفظ في قاعدة البيانات
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) handleSelectExcelForImport(f);
+                    }}
                   />
                   {canEdit && <button
                     type="button"
@@ -2710,10 +2720,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                       ? 'bg-emerald-700 hover:bg-emerald-600'
                       : 'bg-slate-700 hover:bg-slate-600'
                       }`}
-                    title="إرفاق كتاب أو ورقة الموقف الرسمي المعتمد"
+                    title="رفع كتاب أو ورقة الموقف (إكسل/Word/صورة/PDF): تُستخرج البيانات فقط ولا يُحفظ الملف"
                   >
                     <Paperclip className="w-4 h-4 text-cyan-300" />
-                    <span>{monthAttachment ? 'تحديث المرفق' : 'إرفاق كتاب الموقف'}</span>
+                    <span>رفع كتاب الموقف (بيانات فقط)</span>
                   </button>}
                 </>
               )}
@@ -2987,7 +2997,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 {canEdit && (
                   <button type="button" onClick={() => attachmentFileRef.current?.click()}
                     className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5">
-                    <Paperclip className="w-4 h-4" /> إرفاق كتاب الموقف (اختياري)
+                    <Paperclip className="w-4 h-4" /> رفع ملف آخر للموقف
                   </button>
                 )}
               </div>
@@ -3065,7 +3075,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                         type="button"
                         onClick={() => attachmentFileRef.current?.click()}
                         className="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 font-bold text-xs flex items-center gap-1 transition-all"
-                        title="استبدال المرفق بملف آخر"
+                        title="رفع ملف جديد: تُستخرج بياناته فقط (المرفق القديم يبقى حتى تحذفه)"
                       >
                         <span>استبدال</span>
                       </button>}
@@ -3089,10 +3099,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   </div>
                   <div>
                     <p className="text-xs sm:text-sm font-bold text-slate-200">
-                      كتاب / ورقة الموقف الرسمي {isDaily ? `ليوم ${selectedDate}` : isBimonthly ? `لدورة ${selectedMonth}` : `لشهر ${selectedMonth}`} غير مرفقة حالياً
+                      كتاب / ورقة الموقف الرسمي {isDaily ? `ليوم ${selectedDate}` : isBimonthly ? `لدورة ${selectedMonth}` : `لشهر ${selectedMonth}`} — لم تُرفع بياناته بعد
                     </p>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      يمكنك إرفاق نسخة معتمدة (مستند Word .docx، ملف إكسل، PDF، أو صورة) لتُحفظ وتوثق رسمياً في النظام وتبقى متزامنة مع الجداول.
+                      ارفع ملف الموقف (إكسل، Word، PDF أو صورة) وسيملأ النظام الجدول تلقائياً ويحفظ البيانات في قاعدة البيانات — الملف نفسه لا يُحفظ.
                     </p>
                   </div>
                 </div>
@@ -3103,7 +3113,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     className="px-4 py-2 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-2 shrink-0 shadow-md transition-all"
                   >
                     <Paperclip className="w-4 h-4" />
-                    <span>إرفاق مستند الموقف الرسمي</span>
+                    <span>رفع ملف الموقف (استخراج البيانات)</span>
                   </button>
                 )}
               </div>
@@ -3408,11 +3418,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   </div>
                   <div className="mt-3 flex items-baseline gap-2">
                     <span className={`text-sm sm:text-base font-black truncate ${monthAttachment ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                      {monthAttachment ? 'مرفق معتمد ✓' : 'غير مرفق'}
+                      {monthAttachment ? (monthAttachment.fileUrl ? 'مرفق معتمد ✓' : 'تم الرفع لقاعدة البيانات ✓') : 'لم يُرفع'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
-                    {monthAttachment ? (monthAttachment.fileName || 'نسخة رسمية محفوظة') : 'يمكن إرفاق كتاب الموقف'}
+                    {monthAttachment ? (monthAttachment.fileUrl ? (monthAttachment.fileName || 'نسخة رسمية محفوظة') : `${monthAttachment.lastImport?.rows ?? ''} قيد — ${monthAttachment.lastImport?.by || ''}`) : 'ارفع ملف الموقف لاستخراج بياناته'}
                   </p>
                 </div>
               </div>

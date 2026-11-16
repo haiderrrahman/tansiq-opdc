@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, where, orderBy, onSnapshot, addDoc, doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { hasStaffToolPerm } from '@/lib/permissionActions';
 import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole, normalizeDepartmentName, getEntityNoun, isSameDepartment, isProgrammerRole } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache } from '@/lib/qualityRoster';
@@ -20,6 +21,8 @@ interface DivisionStaffEvaluationTabProps {
     departmentName: string;
     /** وضع وحدة تقييم الأداء: استعراض نسخ تقييمات كافة الشعب والوحدات */
     performanceHubMode?: boolean;
+    /** مفتاح الشعبة في الصلاحيات (مثل southern): مَن مُنح «تقييم موظفي الشعبة» يرى السجل، وبزر الإضافة/الاعتماد يُقيّم */
+    permPrefix?: string;
 }
 
 const PERFORMANCE_UNIT_COPY = {
@@ -27,7 +30,7 @@ const PERFORMANCE_UNIT_COPY = {
     performanceUnitName: 'وحدة تقييم الأداء',
 };
 
-export default function DivisionStaffEvaluationTab({ departmentName, performanceHubMode = false }: DivisionStaffEvaluationTabProps) {
+export default function DivisionStaffEvaluationTab({ departmentName, performanceHubMode = false, permPrefix }: DivisionStaffEvaluationTabProps) {
     const [filterDept, setFilterDept] = useState<string>('all');
     const entityNoun = getEntityNoun(departmentName);
     const { user, profile } = useAuth() as any;
@@ -177,8 +180,14 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
     }, [currentRole, profile, user, departmentName, currentHeadInfo]);
 
     // حصراً: كل مسؤول شعبة يقيم الموظفين مالته فقط، ومدير القسم يقيم كوادر مكتبه أو بصفته القيادية
+    // صلاحية ممنوحة من صفحة الصلاحيات: العرض = الاطلاع على سجل التقييمات، الإضافة/الاعتماد = إجراء التقييم
+    const permUser = profile || user;
+    const permCanView = Boolean(permPrefix) && hasStaffToolPerm(permUser, permPrefix as string, 'staff_evaluations', 'view');
+    const permCanEvaluate = Boolean(permPrefix) && (hasStaffToolPerm(permUser, permPrefix as string, 'staff_evaluations', 'add') || hasStaffToolPerm(permUser, permPrefix as string, 'staff_evaluations', 'approve'));
+
     const canEvaluateStaff = !performanceHubMode && (
         isProgrammer || 
+        permCanEvaluate ||
         isSupervisorOfThisDivision || 
         (isDeptManager && isSameDepartment(departmentName, 'مكتب مدير القسم'))
     );
@@ -190,7 +199,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         return isSameDepartment(userWpStr, departmentName);
     }, [profile, user, departmentName]);
 
-    const isSupervisoryGeneral = isSupervisoryRole(currentRole);
+    const isSupervisoryGeneral = isSupervisoryRole(currentRole) || permCanView;
     // وضع استعراض الموظف لتقييمه الشخصي الصادر من مسؤوله
     const isEmployeeSelfView = !isSupervisoryGeneral && !isAdmin && !isDeptManager && isEmployeeOfThisDept;
 
