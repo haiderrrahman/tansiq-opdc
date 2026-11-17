@@ -12,6 +12,7 @@ import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } 
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
+import { installGlobalQuotaSafeStorage, cleanupBloatedStorage, saveCompactNotifsHistory } from '@/lib/safeStorage';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import TheatricalCommitteesAlert from '@/components/TheatricalCommitteesAlert';
@@ -561,8 +562,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
+        installGlobalQuotaSafeStorage();
+        cleanupBloatedStorage();
         setReadNotifs(getReadNotifIds());
-        const storedHistory = localStorage.getItem('notifsHistory');
+        let storedHistory: string | null = null;
+        try { storedHistory = localStorage.getItem('notifsHistory'); } catch {}
         if (storedHistory) {
             try {
                 const parsed = JSON.parse(storedHistory);
@@ -570,10 +574,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     setHistoryNotifs(prev => {
                         const map = new globalThis.Map<string, any>();
                         [...parsed, ...prev].forEach((n: any) => { if (n?.id) map.set(n.id, n); });
-                        return Array.from(map.values()).sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a)).slice(0, 120);
+                        return Array.from(map.values()).sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a)).slice(0, 35);
                     });
                 }
-            } catch (_) {}
+            } catch (_) {
+                try { localStorage.removeItem('notifsHistory'); } catch {}
+            }
         }
 
         const handleSyncRead = () => {
@@ -589,10 +595,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         setHistoryNotifs(prev => {
             const map = new globalThis.Map(prev.map(p => [p.id, p]));
             notifications.forEach(n => map.set(n.id, n));
-            const newHistory = Array.from(map.values()).sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a)).slice(0, 100);
-            if (typeof window !== 'undefined') {
-                localStorage.setItem('notifsHistory', JSON.stringify(newHistory));
-            }
+            const newHistory = Array.from(map.values()).sort((a: any, b: any) => getNotifTime(b) - getNotifTime(a)).slice(0, 35);
+            saveCompactNotifsHistory(newHistory);
             return newHistory;
         });
     }

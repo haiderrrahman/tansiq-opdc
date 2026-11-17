@@ -1,5 +1,6 @@
 "use client";
 
+import { usernameFromAuthEmail } from '@/lib/loginCredentials';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
@@ -82,12 +83,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         return auth.currentUser ? auth.currentUser.getIdToken(forceRefresh) : firebaseUser.getIdToken(forceRefresh);
       };
 
-      const cleanUsername = (firebaseUser.email || '').split('@')[0].toLowerCase().trim();
+      const cleanUsername = usernameFromAuthEmail(firebaseUser.email);
+      // بريد العرض/المطابقة: بريد اسم المستخدم الأساسي حتى لو دخل بمفتاح دخول بديل
+      const profileEmail = firebaseUser.email ? `${cleanUsername}@opdc.local` : firebaseUser.email;
       const underscoreUsername = cleanUsername.replace(/\./g, '_');
 
       const baseUser = { 
         uid: firebaseUser.uid, 
-        email: firebaseUser.email, 
+        email: profileEmail, 
         username: cleanUsername,
         displayName: firebaseUser.displayName,
         getIdToken: getTokenHelper,
@@ -301,19 +304,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             ...copy,
             uid: firebaseUser.uid,
             username: copy.username || cleanUsername,
-            email: firebaseUser.email || copy.email || '',
+            email: profileEmail || copy.email || '',
           }, { merge: true }).catch(() => null);
         }
 
         // احتياط: حساب لا يملك أي سجل في قاعدة البيانات إطلاقاً
         if (!data && loaded && cleanUsername) {
-          const matchedExt = findOfficialExternalAccount({ username: cleanUsername, email: firebaseUser.email });
+          const matchedExt = findOfficialExternalAccount({ username: cleanUsername, email: profileEmail });
           if (matchedExt) {
             data = {
               ...matchedExt,
               uid: firebaseUser.uid,
               username: matchedExt.username,
-              email: firebaseUser.email,
+              email: profileEmail,
               accountType: 'external',
               isExternalEntity: true,
             };
@@ -335,7 +338,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 permissions: getDefaultPermissionsForStaff(official),
                 accountType: 'internal',
                 isActive: official.isActive !== false,
-                email: firebaseUser.email,
+                email: profileEmail,
                 createdAt: new Date().toISOString()
               };
               try {
@@ -352,7 +355,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             uid: firebaseUser.uid,
             name: firebaseUser.displayName || cleanUsername || 'موظف',
             username: cleanUsername,
-            email: firebaseUser.email,
+            email: profileEmail,
             role: 'employee',
             permissions: {},
             permissionsCustomized: true,
@@ -381,7 +384,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             sessionStorage.setItem(sessionKey, 'true');
             const uName = data?.name || data?.displayName || firebaseUser.displayName || cleanUsername || 'الموظف';
             logActivity(
-              { ...data, uid: firebaseUser.uid, email: firebaseUser.email }, 
+              { ...data, uid: firebaseUser.uid, email: profileEmail }, 
               'تسجيل دخول', 
               `قام (${uName}) بتسجيل الدخول إلى النظام وبدء الجلسة`, 
               { type: 'login', sessionStart: true }

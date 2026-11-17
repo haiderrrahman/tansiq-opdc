@@ -2,57 +2,70 @@
 
 import { scannerPing, scannerFetchScan, openScannerSetup } from '@/lib/scannerBridge';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { db } from '@/lib/firebase';
+import { createPortal } from 'react-dom';
+import { db, auth } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, where, updateDoc, setDoc, getDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { 
-    BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, 
-    Plus, Trash2, ArrowRight, CheckSquare, ChevronRight, CheckCircle, Briefcase, X, Lightbulb, 
+import {
+    BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock,
+    Plus, Trash2, ArrowRight, CheckSquare, ChevronRight, CheckCircle, Briefcase, X, Lightbulb,
     Paperclip, FileText, Eye, Download, Award, CheckCircle2, Filter, Building2, ChevronDown, Check,
-    AlertCircle, Printer, Search
+    AlertCircle, Printer, Search, Sparkles, FileSpreadsheet, Table2, UploadCloud
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import BasicModal from './BasicModal';
 import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
-import { buildQualityStaffRoster, isStaffActive, readStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
+import { buildQualityStaffRoster, isStaffActive, isStaffPermanent, isStaffContract, readStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
 import { syncStaffMemberChange } from '@/lib/syncEngine';
 import { printOfficialLeaveForm, getArabicDayName } from '@/lib/officialDocumentTemplates';
+import {
+    BUILTIN_OFFICIAL_FORMS,
+    FORM_SCHEMA_PRESETS,
+    SmartFormField,
+    SmartFormFieldType,
+    prefillDynamicFormValues,
+    parseColumnsTextToFields,
+    exportFormResponsesToExcel,
+    printFormResponsesToPdf,
+    formatIraqDateDisplay,
+} from '@/lib/officialHrForms';
 
 const tabsConfig: any = {
-    'instructions_circulars': { title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
-    'forms': { title: 'ملء المعلومات والاستمارات', icon: <ClipboardList className="w-6 h-6 text-emerald-400"/>, bg: 'emerald' },
-    'committees': { title: 'اللجان', icon: <Users className="w-6 h-6 text-amber-400"/>, bg: 'amber' },
-    'employee_forwarded_mail': { title: 'البريد المحول للموظف', icon: <Send className="w-6 h-6 text-teal-400"/>, bg: 'teal' },
-    'courses': { title: 'الدورات', icon: <GraduationCap className="w-6 h-6 text-indigo-400"/>, bg: 'indigo' },
-    'bonuses_title': { title: 'العلاوات وتغير عنوان', icon: <TrendingUp className="w-6 h-6 text-pink-400"/>, bg: 'pink' },
-    'missions': { title: 'الايفادات', icon: <Plane className="w-6 h-6 text-cyan-400"/>, bg: 'cyan' },
-    'leaves': { title: 'الاجازات', icon: <Calendar className="w-6 h-6 text-rose-400"/>, bg: 'rose' },
-    'time_offs': { title: 'الزمنيات', icon: <Clock className="w-6 h-6 text-lime-400"/>, bg: 'lime' },
-    'attendance': { title: 'حضور الموظفين', icon: <CheckCircle className="w-6 h-6 text-emerald-400"/>, bg: 'emerald' },
-    'overtime': { title: 'الساعات الاضافية', icon: <Clock className="w-6 h-6 text-orange-400"/>, bg: 'orange' },
-    'work_duties': { title: 'واجبات العمل', icon: <Briefcase className="w-6 h-6 text-blue-400"/>, bg: 'blue' },
-    'absences': { title: 'الغيابات', icon: <X className="w-6 h-6 text-red-400"/>, bg: 'red' },
-    'sick_leaves': { title: 'المرضيات', icon: <Plus className="w-6 h-6 text-pink-400"/>, bg: 'pink' },
-    'suggestions': { title: 'اقتراحات الموظفين', icon: <Lightbulb className="w-6 h-6 text-yellow-400"/>, bg: 'yellow' }
+    'instructions_circulars': { title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-6 h-6 text-blue-400" />, bg: 'blue' },
+    'forms': { title: 'ملء المعلومات والاستمارات', icon: <ClipboardList className="w-6 h-6 text-emerald-400" />, bg: 'emerald' },
+    'committees': { title: 'اللجان', icon: <Users className="w-6 h-6 text-amber-400" />, bg: 'amber' },
+    'employee_forwarded_mail': { title: 'البريد المحول للموظف', icon: <Send className="w-6 h-6 text-teal-400" />, bg: 'teal' },
+    'courses': { title: 'الدورات', icon: <GraduationCap className="w-6 h-6 text-indigo-400" />, bg: 'indigo' },
+    'bonuses_title': { title: 'العلاوات وتغير عنوان', icon: <TrendingUp className="w-6 h-6 text-pink-400" />, bg: 'pink' },
+    'missions': { title: 'الايفادات', icon: <Plane className="w-6 h-6 text-cyan-400" />, bg: 'cyan' },
+    'leaves': { title: 'الاجازات', icon: <Calendar className="w-6 h-6 text-rose-400" />, bg: 'rose' },
+    'time_offs': { title: 'الزمنيات', icon: <Clock className="w-6 h-6 text-lime-400" />, bg: 'lime' },
+    'attendance': { title: 'حضور الموظفين', icon: <CheckCircle className="w-6 h-6 text-emerald-400" />, bg: 'emerald' },
+    'overtime': { title: 'الساعات الاضافية', icon: <Clock className="w-6 h-6 text-orange-400" />, bg: 'orange' },
+    'work_duties': { title: 'واجبات العمل', icon: <Briefcase className="w-6 h-6 text-blue-400" />, bg: 'blue' },
+    'absences': { title: 'الغيابات', icon: <X className="w-6 h-6 text-red-400" />, bg: 'red' },
+    'sick_leaves': { title: 'المرضيات', icon: <Plus className="w-6 h-6 text-pink-400" />, bg: 'pink' },
+    'suggestions': { title: 'اقتراحات الموظفين', icon: <Lightbulb className="w-6 h-6 text-yellow-400" />, bg: 'yellow' }
 };
 
-export default function CentralEmployeeRecordManager({ 
-    activeTab, 
-    onBack, 
-    departmentName 
-}: { 
-    activeTab: string; 
-    onBack?: () => void; 
-    departmentName?: string; 
+export default function CentralEmployeeRecordManager({
+    activeTab,
+    onBack,
+    departmentName
+}: {
+    activeTab: string;
+    onBack?: () => void;
+    departmentName?: string;
 }) {
     const { user, profile } = useAuth() as any;
     const [records, setRecords] = useState<any[]>([]);
     const [employees, setEmployees] = useState<any[]>([]);
     const [showAddModal, setShowAddModal] = useState(false);
-    
+
     // Form state for central records
     const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
     const [selectAll, setSelectAll] = useState(false);
@@ -86,6 +99,24 @@ export default function CentralEmployeeRecordManager({
     const [viewingFormRecord, setViewingFormRecord] = useState<any | null>(null);
     const [formResponses, setFormResponses] = useState<any[]>([]);
     const [loadingFormResponses, setLoadingFormResponses] = useState(false);
+    const [formViewMode, setFormViewMode] = useState<'table' | 'cards'>('table');
+    const [formStatusFilter, setFormStatusFilter] = useState<'all' | 'submitted' | 'pending'>('all');
+    const [formDeptFilter, setFormDeptFilter] = useState<string>('ALL');
+    const [formSearchQuery, setFormSearchQuery] = useState<string>('');
+    const [exportingFormExcel, setExportingFormExcel] = useState(false);
+    const formTableScrollRef = useRef<HTMLDivElement>(null);
+
+    // Smart dynamic form builder states (for activeTab === 'forms')
+    const [smartFormFields, setSmartFormFields] = useState<SmartFormField[]>([]);
+    const [smartFormTitle, setSmartFormTitle] = useState('');
+    const [smartFormOrderNumber, setSmartFormOrderNumber] = useState('');
+    const [smartFormDetails, setSmartFormDetails] = useState('');
+    const [smartColumnsPaste, setSmartColumnsPaste] = useState('');
+    const [smartAiAnalyzing, setSmartAiAnalyzing] = useState(false);
+    const [smartAiNotice, setSmartAiNotice] = useState('');
+    const [smartTargetPermanentOnly, setSmartTargetPermanentOnly] = useState(true);
+    const smartSchemaFilesRef = useRef<HTMLInputElement>(null);
+    const smartExcelHeadersRef = useRef<HTMLInputElement>(null);
 
     // Course nominations review states (Performance Evaluation Unit)
     const [viewingCourseRecord, setViewingCourseRecord] = useState<any | null>(null);
@@ -328,7 +359,7 @@ export default function CentralEmployeeRecordManager({
             const unsubHub = onSnapshot(qHub, (snap) => {
                 hubDocs = snap.docs.map(d => ({ id: d.id, ...d.data(), isCentral: true }));
                 updateCombined();
-            }, () => {});
+            }, () => { });
 
             // الاستماع الحي والمباشر لكافة مواقف الشعب الصباحية لاستخراج حركات الدوام والإجازات والغيابات والإيفادات فوراً لوحدة البصمة
             let unsubMorningDaily: (() => void) | null = null;
@@ -427,7 +458,7 @@ export default function CentralEmployeeRecordManager({
                             list.push(itemPayload);
 
                             // حفظ صامت في central_employee_records لضمان بقائه في قواعد البيانات
-                            setDoc(doc(db, 'central_employee_records', recDocId), itemPayload, { merge: true }).catch(() => {});
+                            setDoc(doc(db, 'central_employee_records', recDocId), itemPayload, { merge: true }).catch(() => { });
                         });
                     });
                     morningStatusDocs = list;
@@ -437,27 +468,30 @@ export default function CentralEmployeeRecordManager({
                 try {
                     unsubMorningDaily = onSnapshot(collection(db, 'daily_morning_status'), (snap) => {
                         processMorningDocs(snap.docs);
-                    }, () => {});
-                } catch (_) {}
+                    }, () => { });
+                } catch (_) { }
 
                 try {
                     unsubMorningHub = onSnapshot(collection(db, 'developer_chats', 'morning_status_hub', 'messages'), (snap) => {
                         processMorningDocs(snap.docs);
-                    }, () => {});
-                } catch (_) {}
+                    }, () => { });
+                } catch (_) { }
             }
 
-            return () => { 
+            return () => {
                 window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
-                unsubEmps(); 
-                unsubCentral(); 
-                unsubEmp(); 
+                unsubEmps();
+                unsubCentral();
+                unsubEmp();
                 unsubHub();
                 if (unsubMorningDaily) unsubMorningDaily();
                 if (unsubMorningHub) unsubMorningHub();
             };
         } else {
             // Fetch Central Records for other tabs (without strict orderBy to prevent dropping docs missing timestamp)
+            if (activeTab === 'forms') {
+                setRecords(BUILTIN_OFFICIAL_FORMS);
+            }
             const q = query(
                 collection(db, 'central_employee_records'),
                 where('type', '==', activeTab)
@@ -477,15 +511,25 @@ export default function CentralEmployeeRecordManager({
                     return 0;
                 };
                 list.sort((a, b) => getTime(b) - getTime(a));
-                setRecords(list);
+                if (activeTab === 'forms') {
+                    const map = new Map<string, any>();
+                    BUILTIN_OFFICIAL_FORMS.forEach(bf => map.set(bf.id, bf));
+                    list.forEach((f: any) => {
+                        const prev = map.get(f.id) || {};
+                        map.set(f.id, { ...prev, ...f });
+                    });
+                    setRecords(Array.from(map.values()));
+                } else {
+                    setRecords(list);
+                }
             }, (err) => {
                 console.warn('CentralEmployeeRecordManager single snapshot notice:', err?.message);
             });
 
-            return () => { 
+            return () => {
                 window.removeEventListener('opdc_staff_cache_updated', handleCacheUpdated);
-                unsubEmps(); 
-                unsub(); 
+                unsubEmps();
+                unsub();
             };
         }
     }, [activeTab]);
@@ -496,9 +540,9 @@ export default function CentralEmployeeRecordManager({
 
         return records.filter(record => {
             const isApproved = Boolean(
-                record.directorApproved || 
-                record.status === 'approved_by_director' || 
-                record.status === 'approved' || 
+                record.directorApproved ||
+                record.status === 'approved_by_director' ||
+                record.status === 'approved' ||
                 record.stage === 'completed'
             );
 
@@ -511,9 +555,9 @@ export default function CentralEmployeeRecordManager({
                 } else if (suggestionStageFilter === 'director_review') {
                     // استبعاد أي إجازة أو مقترح تمت مصادقته رسمياً من قيد الموافقة
                     if (isApproved) return false;
-                    const isPendingDirector = stage === 'director_review' || 
-                        record.status === 'forwarded_to_director' || 
-                        record.status === 'بانتظار موافقة مدير القسم' || 
+                    const isPendingDirector = stage === 'director_review' ||
+                        record.status === 'forwarded_to_director' ||
+                        record.status === 'بانتظار موافقة مدير القسم' ||
                         Boolean(record.forwardedToDirector);
                     if (!isPendingDirector) return false;
                 } else if (suggestionStageFilter === 'completed') {
@@ -534,21 +578,120 @@ export default function CentralEmployeeRecordManager({
         });
     }, [records, activeTab, suggestionStageFilter, suggestionDeptFilter]);
 
+    // استخراج هيكل جدول استمارة ذكي من الصور أو ملفات PDF
+    const handleSmartSchemaFromImages = async (fileList: FileList | null) => {
+        if (!fileList || fileList.length === 0) return;
+        const filesArr = Array.from(fileList).slice(0, 4);
+        setSmartAiAnalyzing(true);
+        setSmartAiNotice('');
+        try {
+            const payloadFiles: Array<{ mime: string; data: string; name: string }> = [];
+            for (const f of filesArr) {
+                const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+                const base64DataUrl = await new Promise<string>((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(String(reader.result || ''));
+                    reader.onerror = reject;
+                    reader.readAsDataURL(f);
+                });
+                const commaIdx = base64DataUrl.indexOf(',');
+                const base64Only = commaIdx !== -1 ? base64DataUrl.slice(commaIdx + 1) : base64DataUrl;
+                const mime = isPdf ? 'application/pdf' : (f.type && f.type.startsWith('image/') ? f.type : 'image/jpeg');
+                payloadFiles.push({ mime, data: base64Only, name: f.name });
+            }
+
+            const token = await auth.currentUser?.getIdToken().catch(() => '');
+            const res = await fetch('/api/forms/extract-schema', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                },
+                body: JSON.stringify({ files: payloadFiles }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                if (json?.code === 'NO_AI_KEY') {
+                    setSmartAiNotice(json.error || 'يرجى استخدام لصق الأعمدة أو استيراد ملف Excel أو القوالب الجاهزة أدناه.');
+                    globalShowAlert('القراءة الآلية للصور غير مفعّلة على الخادم حالياً — يمكنك استيراد رأس إكسل أو لصق الأعمدة أو اختيار قالب جاهز فوراً.', 'warning');
+                    return;
+                }
+                throw new Error(json?.error || 'تعذر قراءة الصورة');
+            }
+
+            if (json.title && !smartFormTitle) setSmartFormTitle(json.title);
+            if (json.orderNumber && !smartFormOrderNumber) setSmartFormOrderNumber(json.orderNumber);
+            if (json.details && !smartFormDetails) setSmartFormDetails(json.details);
+            if (Array.isArray(json.fields) && json.fields.length > 0) {
+                setSmartFormFields(json.fields);
+                setSmartAiNotice(`تم استخراج (${json.fields.length}) عمود/حقل تلقائياً من الصور المرفقة!`);
+                globalShowAlert(`تم تحليل الصورة وإنشاء جدول بـ (${json.fields.length}) حقل تلقائياً!`, 'success');
+            }
+        } catch (err: any) {
+            console.error(err);
+            globalShowAlert(err?.message || 'تعذر تحليل الصورة', 'error');
+        } finally {
+            setSmartAiAnalyzing(false);
+            if (smartSchemaFilesRef.current) smartSchemaFilesRef.current.value = '';
+        }
+    };
+
+    // استخراج أعمدة الجدول تلقائياً من ملف Excel فارغ أو مرسل مع الكتاب
+    const handleSmartExcelHeaders = async (file: File | null) => {
+        if (!file) return;
+        try {
+            const buf = await file.arrayBuffer();
+            const wb = XLSX.read(buf, { type: 'array' });
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const matrix: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1 }) || [];
+            // نبحث عن أكثر صف فيه أعمدة نصية ليكون رأس الجدول
+            let bestRow: string[] = [];
+            for (let i = 0; i < Math.min(8, matrix.length); i++) {
+                const cells = (matrix[i] || []).map((c: any) => String(c ?? '').trim()).filter(Boolean);
+                if (cells.length > bestRow.length) bestRow = cells;
+            }
+            if (!bestRow.length) {
+                globalShowAlert('لم يتم العثور على أعمدة واضحة في ملف Excel', 'warning');
+                return;
+            }
+            const parsed = parseColumnsTextToFields(bestRow.join('\n'));
+            setSmartFormFields(parsed);
+            if (!smartFormTitle) setSmartFormTitle(file.name.replace(/\.[^.]+$/, ''));
+            globalShowAlert(`تم إنشاء جدول بـ (${parsed.length}) حقل من ملف Excel تلقائياً!`, 'success');
+        } catch (err: any) {
+            console.error(err);
+            globalShowAlert('تعذر قراءة أعمدة ملف Excel', 'error');
+        } finally {
+            if (smartExcelHeadersRef.current) smartExcelHeadersRef.current.value = '';
+        }
+    };
+
     // إضافة سجل مركزي وتوزيعه
     const handleAddRecord = async (e: React.FormEvent) => {
         e.preventDefault();
         const form = e.target as HTMLFormElement;
-        const title = (form.elements.namedItem('title') as HTMLInputElement).value;
-        const details = (form.elements.namedItem('details') as HTMLTextAreaElement).value;
-        const orderNumber = (form.elements.namedItem('orderNumber') as HTMLInputElement)?.value || '';
+        const title = activeTab === 'forms'
+            ? (smartFormTitle || (form.elements.namedItem('title') as HTMLInputElement)?.value || '').trim()
+            : (form.elements.namedItem('title') as HTMLInputElement).value;
+        const details = activeTab === 'forms'
+            ? (smartFormDetails || (form.elements.namedItem('details') as HTMLTextAreaElement)?.value || '').trim()
+            : (form.elements.namedItem('details') as HTMLTextAreaElement).value;
+        const orderNumber = activeTab === 'forms'
+            ? (smartFormOrderNumber || (form.elements.namedItem('orderNumber') as HTMLInputElement)?.value || '').trim()
+            : ((form.elements.namedItem('orderNumber') as HTMLInputElement)?.value || '');
 
-        if (selectedEmployees.length === 0) {
+        if (!title || !details) {
+            globalShowAlert('يرجى إدخال عنوان وتفاصيل الاستمارة أو السجل', 'error');
+            return;
+        }
+
+        if (selectedEmployees.length === 0 && !(activeTab === 'forms' && selectAll)) {
             globalShowAlert('الرجاء تحديد موظف واحد على الأقل', 'error');
             return;
         }
 
-        const selectedEmployeesList = employees.filter(emp => 
-            selectedEmployees.includes(emp.id) || 
+        const selectedEmployeesList = employees.filter(emp =>
+            selectedEmployees.includes(emp.id) ||
             (emp.firestoreDocId && selectedEmployees.includes(emp.firestoreDocId))
         );
         const selectedNames = selectedEmployeesList
@@ -611,6 +754,18 @@ export default function CentralEmployeeRecordManager({
                 if (targetAudience.trim()) recordDocPayload.targetAudience = targetAudience.trim();
             }
 
+            if (activeTab === 'forms') {
+                if (smartFormFields.length > 0) {
+                    recordDocPayload.customFields = smartFormFields;
+                    recordDocPayload.optionalAttachments = true;
+                }
+                recordDocPayload.permanentOnly = smartTargetPermanentOnly;
+                if (selectAll || selectedEmployees.length === employees.length) {
+                    recordDocPayload.targetScope = smartTargetPermanentOnly ? 'permanent' : 'all';
+                    recordDocPayload.targetEmployees = [];
+                }
+            }
+
             await addDoc(collection(db, 'central_employee_records'), recordDocPayload);
 
             const tabTitle = tabsConfig[activeTab]?.title || activeTab;
@@ -650,6 +805,12 @@ export default function CentralEmployeeRecordManager({
             setCourseLocation('');
             setCourseDuration('');
             setTargetAudience('');
+            setSmartFormFields([]);
+            setSmartFormTitle('');
+            setSmartFormOrderNumber('');
+            setSmartFormDetails('');
+            setSmartColumnsPaste('');
+            setSmartAiNotice('');
         } catch (error) {
             console.error(error);
             globalShowAlert('حدث خطأ أثناء الحفظ', 'error');
@@ -680,18 +841,18 @@ export default function CentralEmployeeRecordManager({
             };
             try {
                 await setDoc(doc(db, 'central_employee_records', forwardingSuggestion.id), forwardPayload, { merge: true });
-            } catch (_) {}
+            } catch (_) { }
             try {
                 await setDoc(doc(db, 'employee_records', forwardingSuggestion.id), forwardPayload, { merge: true });
-            } catch (_) {}
+            } catch (_) { }
 
             try {
                 await logActivity(
                     profile || user,
                     isLeave ? 'موافقة مسؤول الشعبة على طلب إجازة' : 'إحالة مقترح إلى مدير القسم',
-                    isLeave 
-                      ? `تمت موافقة مسؤول الشعبة على طلب إجازة للموظف (${forwardingSuggestion.employeeName || forwardingSuggestion.name || 'موظف'}) وإحالتها للمدير ووحدة البصمة: ${branchRecommendationText.trim()}`
-                      : `تمت إحالة مقترح الموظف (${forwardingSuggestion.employeeName || forwardingSuggestion.name || 'موظف'}) بتوصية مسؤول الشعبة: ${branchRecommendationText.trim()}`,
+                    isLeave
+                        ? `تمت موافقة مسؤول الشعبة على طلب إجازة للموظف (${forwardingSuggestion.employeeName || forwardingSuggestion.name || 'موظف'}) وإحالتها للمدير ووحدة البصمة: ${branchRecommendationText.trim()}`
+                        : `تمت إحالة مقترح الموظف (${forwardingSuggestion.employeeName || forwardingSuggestion.name || 'موظف'}) بتوصية مسؤول الشعبة: ${branchRecommendationText.trim()}`,
                     {
                         recordId: forwardingSuggestion.id,
                         recordType: forwardingSuggestion.type,
@@ -700,7 +861,7 @@ export default function CentralEmployeeRecordManager({
                         notes: branchRecommendationText.trim()
                     }
                 );
-            } catch (_) {}
+            } catch (_) { }
 
             globalShowAlert(isLeave ? 'تمت موافقة مسؤول الشعبة/الوكيل بنجاح وإحالة الإجازة للإدارة ووحدة البصمة ومدير القسم' : 'تمت إحالة المقترح بنجاح إلى مدير القسم مع إشعار شعبة الإدارة', 'success');
             setForwardingSuggestion(null);
@@ -740,15 +901,15 @@ export default function CentralEmployeeRecordManager({
             // 1. تحديث في central_employee_records
             try {
                 await setDoc(doc(db, 'central_employee_records', directingSuggestion.id), approvalPayload, { merge: true });
-            } catch (_) {}
+            } catch (_) { }
             // 2. تحديث في employee_records
             try {
                 await setDoc(doc(db, 'employee_records', directingSuggestion.id), approvalPayload, { merge: true });
-            } catch (_) {}
+            } catch (_) { }
             // 3. تحديث في developer_chats/__morning_status_records__/messages
             try {
                 await setDoc(doc(db, 'developer_chats', 'morning_status_records', 'messages', directingSuggestion.id), approvalPayload, { merge: true });
-            } catch (_) {}
+            } catch (_) { }
 
             // 4. إذا كانت إجازة، نحدث الموقف الصباحي للشعبة في daily_morning_status وقناة المزامنة hub والملف الشخصي
             if (isLeave) {
@@ -770,21 +931,21 @@ export default function CentralEmployeeRecordManager({
                         employeeId: empId,
                         morningStatusDate: targetDate,
                         date: targetDate,
-                    }, { merge: true }).catch(() => {});
+                    }, { merge: true }).catch(() => { });
                     await setDoc(doc(db, 'developer_chats', 'morning_status_records', 'messages', aliasDocId), {
                         ...approvalPayload,
                         id: aliasDocId,
                         type: 'leaves',
                         employeeName: empName,
                         employeeId: empId,
-                    }, { merge: true }).catch(() => {});
+                    }, { merge: true }).catch(() => { });
                 }
 
                 // تحديث سجل الموظف في وثيقة الموقف الصباحي للشعبة في كافة المجموعات وقنوات المزامنة
                 if (targetDate) {
                     const updateRecordsList = (recordsList: any[]) => {
                         return (recordsList || []).map((r: any) => {
-                            const isMatch = r.employeeName === empName || 
+                            const isMatch = r.employeeName === empName ||
                                 (empName && r.employeeName && (r.employeeName.includes(empName) || empName.includes(r.employeeName))) ||
                                 (empId && r.employeeId === empId);
                             if (isMatch) {
@@ -809,7 +970,7 @@ export default function CentralEmployeeRecordManager({
                                 const updatedRecs = updateRecordsList(d?.records || []);
                                 await setDoc(docRef, { records: updatedRecs, updatedAt: nowIso }, { merge: true });
                             }
-                        } catch (_) {}
+                        } catch (_) { }
                     };
 
                     if (deptId) {
@@ -843,7 +1004,7 @@ export default function CentralEmployeeRecordManager({
                         title: 'تأكيد مصادقة إجازة (وحدة البصمة)',
                         message: `تمت مصادقة مدير القسم على إجازة الموظف (${empName}) للشعبة (${directingSuggestion.department || 'الشعبة'}) واعتمادها بالبصمة ✓`,
                         department: 'شعبة الإدارة والحاسبة',
-                    }).catch(() => {});
+                    }).catch(() => { });
 
                     // نسخة للشعبة المعنية
                     await addDoc(collection(db, 'admin_broadcasts'), {
@@ -853,8 +1014,8 @@ export default function CentralEmployeeRecordManager({
                         title: 'نسخة الشعبة: موافقة مدير القسم على الإجازة بالموقف الصباحي',
                         message: `تمت مصادقة وموافقة مدير القسم الرسمية على إجازة الموظف (${empName}) المرفوعة ضمن الموقف الصباحي لشعبتكم ✓`,
                         department: directingSuggestion.department || 'الكل',
-                    }).catch(() => {});
-                } catch (_) {}
+                    }).catch(() => { });
+                } catch (_) { }
 
                 // إطلاق حدث محلي في المتصفح لتحديث كافة الشاشات المفتوحة في 0ms
                 if (typeof window !== 'undefined') {
@@ -873,7 +1034,7 @@ export default function CentralEmployeeRecordManager({
 
             // تحديث محلي فوري للحالة
             setRecords(prev => prev.map(r => {
-                const isTarget = r.id === directingSuggestion.id || 
+                const isTarget = r.id === directingSuggestion.id ||
                     (directingSuggestion.employeeName && r.employeeName === directingSuggestion.employeeName && (r.date === directingSuggestion.date || r.morningStatusDate === directingSuggestion.morningStatusDate));
                 if (isTarget) {
                     return {
@@ -892,8 +1053,8 @@ export default function CentralEmployeeRecordManager({
                     profile || user,
                     isLeave ? 'مصادقة وموافقة مدير القسم على إجازة' : 'اعتماد وتوجيه مقترح من مدير القسم',
                     isLeave
-                      ? `تمت مصادقة مدير القسم على إجازة الموظف (${directingSuggestion.employeeName || directingSuggestion.name || 'موظف'}): ${directiveText}`
-                      : `تم اعتماد وتوجيه مقترح الموظف (${directingSuggestion.employeeName || directingSuggestion.name || 'موظف'}) بتوجيه مدير القسم: ${directiveText}`,
+                        ? `تمت مصادقة مدير القسم على إجازة الموظف (${directingSuggestion.employeeName || directingSuggestion.name || 'موظف'}): ${directiveText}`
+                        : `تم اعتماد وتوجيه مقترح الموظف (${directingSuggestion.employeeName || directingSuggestion.name || 'موظف'}) بتوجيه مدير القسم: ${directiveText}`,
                     {
                         recordId: directingSuggestion.id,
                         recordType: directingSuggestion.type,
@@ -902,7 +1063,7 @@ export default function CentralEmployeeRecordManager({
                         notes: directiveText
                     }
                 );
-            } catch (_) {}
+            } catch (_) { }
 
             globalShowAlert(isLeave ? 'تمت مصادقة مدير القسم على الإجازة بنجاح ورجوع الموافقة فوراً إلى الموقف الصباحي ووحدة البصمة ✓' : 'تم تسجيل توجيه مدير القسم بنجاح وإعلام الموظف وشعبة الإدارة', 'success');
             setDirectingSuggestion(null);
@@ -983,7 +1144,7 @@ export default function CentralEmployeeRecordManager({
 
                 {activeTab !== 'suggestions' && activeTab !== 'leaves' && (
                     <button onClick={() => setShowAddModal(true)} className={`px-5 py-2.5 bg-${config.bg}-600 hover:bg-${config.bg}-500 text-white rounded-xl font-black text-sm flex items-center gap-2 shadow-lg shadow-${config.bg}-500/30`}>
-                        <Plus className="w-4 h-4"/> إضافة وتوزيع جديد
+                        <Plus className="w-4 h-4" /> إضافة وتوزيع جديد
                     </button>
                 )}
             </div>
@@ -995,101 +1156,101 @@ export default function CentralEmployeeRecordManager({
                 const pendingBranchCount = records.filter(r => (r.stage === 'branch_review' || r.status === 'pending_branch') && !r.directorApproved && r.status !== 'approved_by_director' && r.status !== 'approved').length;
 
                 return (
-                <div className="bg-slate-50/70 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        {/* أزرار تصفية المراحل */}
-                        {activeTab === 'leaves' ? (
-                            <div className="flex flex-wrap items-center gap-2 text-xs font-black">
-                                <button
-                                    onClick={() => setSuggestionStageFilter('director_review')}
-                                    className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'director_review' ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30 ring-2 ring-amber-400' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                                >
-                                    <span>⏳ الإجازات قيد الموافقة</span>
-                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${suggestionStageFilter === 'director_review' ? 'bg-amber-900/50 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
-                                        {pendingDirectorCount}
-                                    </span>
-                                </button>
-                                <button
-                                    onClick={() => setSuggestionStageFilter('completed')}
-                                    className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'completed' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 ring-2 ring-emerald-400' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                                >
-                                    <span>✅ خانة الموافقات (المصادق عليها)</span>
-                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${suggestionStageFilter === 'completed' ? 'bg-emerald-900/50 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
-                                        {approvedCount}
-                                    </span>
-                                </button>
-                                <button
-                                    onClick={() => setSuggestionStageFilter('branch_review')}
-                                    className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'branch_review' ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                                >
-                                    <span>📋 بانتظار مسؤول الشعبة</span>
-                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${suggestionStageFilter === 'branch_review' ? 'bg-blue-900/50 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
-                                        {pendingBranchCount}
-                                    </span>
-                                </button>
-                                <button
-                                    onClick={() => setSuggestionStageFilter('ALL')}
-                                    className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'ALL' ? 'bg-slate-700 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                                >
-                                    <span>كافة الإجازات ({records.length})</span>
-                                </button>
-                            </div>
-                        ) : (
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs font-black">
-                                <button
-                                    onClick={() => setSuggestionStageFilter('ALL')}
-                                    className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'ALL' ? 'bg-indigo-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                                >
-                                    كافة المقترحات ({records.length})
-                                </button>
-                                <button
-                                    onClick={() => setSuggestionStageFilter('branch_review')}
-                                    className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'branch_review' ? 'bg-amber-500 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                                >
-                                    ⏳ بانتظار مسؤول الشعبة ({pendingBranchCount})
-                                </button>
-                                <button
-                                    onClick={() => setSuggestionStageFilter('director_review')}
-                                    className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'director_review' ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                                >
-                                    🚀 محال لمدير القسم ({pendingDirectorCount})
-                                </button>
-                                <button
-                                    onClick={() => setSuggestionStageFilter('completed')}
-                                    className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'completed' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
-                                >
-                                    ✅ معتمد وموجه ({approvedCount})
-                                </button>
-                            </div>
-                        )}
+                    <div className="bg-slate-50/70 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            {/* أزرار تصفية المراحل */}
+                            {activeTab === 'leaves' ? (
+                                <div className="flex flex-wrap items-center gap-2 text-xs font-black">
+                                    <button
+                                        onClick={() => setSuggestionStageFilter('director_review')}
+                                        className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'director_review' ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30 ring-2 ring-amber-400' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                    >
+                                        <span>⏳ الإجازات قيد الموافقة</span>
+                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${suggestionStageFilter === 'director_review' ? 'bg-amber-900/50 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                                            {pendingDirectorCount}
+                                        </span>
+                                    </button>
+                                    <button
+                                        onClick={() => setSuggestionStageFilter('completed')}
+                                        className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'completed' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 ring-2 ring-emerald-400' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                    >
+                                        <span>✅ خانة الموافقات (المصادق عليها)</span>
+                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${suggestionStageFilter === 'completed' ? 'bg-emerald-900/50 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                                            {approvedCount}
+                                        </span>
+                                    </button>
+                                    <button
+                                        onClick={() => setSuggestionStageFilter('branch_review')}
+                                        className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'branch_review' ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                    >
+                                        <span>📋 بانتظار مسؤول الشعبة</span>
+                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${suggestionStageFilter === 'branch_review' ? 'bg-blue-900/50 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                                            {pendingBranchCount}
+                                        </span>
+                                    </button>
+                                    <button
+                                        onClick={() => setSuggestionStageFilter('ALL')}
+                                        className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${suggestionStageFilter === 'ALL' ? 'bg-slate-700 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                    >
+                                        <span>كافة الإجازات ({records.length})</span>
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="flex flex-wrap items-center gap-1.5 text-xs font-black">
+                                    <button
+                                        onClick={() => setSuggestionStageFilter('ALL')}
+                                        className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'ALL' ? 'bg-indigo-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                    >
+                                        كافة المقترحات ({records.length})
+                                    </button>
+                                    <button
+                                        onClick={() => setSuggestionStageFilter('branch_review')}
+                                        className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'branch_review' ? 'bg-amber-500 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                    >
+                                        ⏳ بانتظار مسؤول الشعبة ({pendingBranchCount})
+                                    </button>
+                                    <button
+                                        onClick={() => setSuggestionStageFilter('director_review')}
+                                        className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'director_review' ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                    >
+                                        🚀 محال لمدير القسم ({pendingDirectorCount})
+                                    </button>
+                                    <button
+                                        onClick={() => setSuggestionStageFilter('completed')}
+                                        className={`px-3 py-1.5 rounded-xl transition-all ${suggestionStageFilter === 'completed' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'}`}
+                                    >
+                                        ✅ معتمد وموجه ({approvedCount})
+                                    </button>
+                                </div>
+                            )}
 
-                        {/* تصنيف الشعب لشعبة الإدارة والإدارة العليا */}
-                        {(isAdminBranchUser || isLeadership) && (
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-slate-400">تصفية حسب الشعبة:</span>
-                                <select
-                                    value={suggestionDeptFilter}
-                                    onChange={(e) => setSuggestionDeptFilter(e.target.value)}
-                                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
-                                >
-                                    <option value="ALL">كافة الشعب</option>
-                                    {OFFICIAL_DEPARTMENTS.map(d => (
-                                        <option key={d.id} value={d.name}>{d.name}</option>
-                                    ))}
-                                </select>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* شريط الإشعار باطلاع شعبة الإدارة الدائم */}
-                    <div className="text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 px-3 py-1.5 rounded-xl flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                            <Building2 className="w-3.5 h-3.5" />
-                            <span>{activeTab === 'leaves' ? 'سجل متابعة إجازات الموقف الصباحي: إشعار واعتماد فوري بين الشعبة والإدارة ووحدة البصمة ومدير القسم.' : 'سجل المتابعة المركزي: لشعبة الإدارة والحاسبة حق الاطلاع الإداري المستمر على كافة المقترحات ومراحل إحالتها.'}</span>
+                            {/* تصنيف الشعب لشعبة الإدارة والإدارة العليا */}
+                            {(isAdminBranchUser || isLeadership) && (
+                                <div className="flex items-center gap-2">
+                                    <span className="text-xs font-bold text-slate-400">تصفية حسب الشعبة:</span>
+                                    <select
+                                        value={suggestionDeptFilter}
+                                        onChange={(e) => setSuggestionDeptFilter(e.target.value)}
+                                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500"
+                                    >
+                                        <option value="ALL">كافة الشعب</option>
+                                        {OFFICIAL_DEPARTMENTS.map(d => (
+                                            <option key={d.id} value={d.name}>{d.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
                         </div>
-                        <span className="font-mono text-[10px]">{activeTab === 'leaves' ? 'الإجازات المعروضة' : 'المقترحات المعروضة'}: {displayList.length}</span>
+
+                        {/* شريط الإشعار باطلاع شعبة الإدارة الدائم */}
+                        <div className="text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 px-3 py-1.5 rounded-xl flex items-center justify-between">
+                            <div className="flex items-center gap-1.5">
+                                <Building2 className="w-3.5 h-3.5" />
+                                <span>{activeTab === 'leaves' ? 'سجل متابعة إجازات الموقف الصباحي: إشعار واعتماد فوري بين الشعبة والإدارة ووحدة البصمة ومدير القسم.' : 'سجل المتابعة المركزي: لشعبة الإدارة والحاسبة حق الاطلاع الإداري المستمر على كافة المقترحات ومراحل إحالتها.'}</span>
+                            </div>
+                            <span className="font-mono text-[10px]">{activeTab === 'leaves' ? 'الإجازات المعروضة' : 'المقترحات المعروضة'}: {displayList.length}</span>
+                        </div>
                     </div>
-                </div>
                 );
             })()}
 
@@ -1102,13 +1263,13 @@ export default function CentralEmployeeRecordManager({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {displayList.map(record => {
                         const isApproved = Boolean(
-                            record.directorApproved || 
-                            record.status === 'approved_by_director' || 
-                            record.status === 'approved' || 
+                            record.directorApproved ||
+                            record.status === 'approved_by_director' ||
+                            record.status === 'approved' ||
                             record.stage === 'completed'
                         );
-                        const recStage = isApproved 
-                            ? 'completed' 
+                        const recStage = isApproved
+                            ? 'completed'
                             : (record.stage || (record.status === 'forwarded_to_director' ? 'director_review' : 'branch_review'));
                         const recDept = record.department || '';
                         const isMyBranch = !userDept || !recDept || normalizeDepartmentName(userDept) === normalizeDepartmentName(recDept);
@@ -1119,7 +1280,7 @@ export default function CentralEmployeeRecordManager({
                             <div key={record.id} className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative group flex flex-col justify-between">
                                 <div>
                                     {/* زر الحذف لمدير النظام */}
-                                    {isLeadership && (
+                                    {isLeadership && !record.isBuiltinOfficialForm && (
                                         <button onClick={() => handleDelete(record.id, record.isEmployeeSubmission)} className="absolute top-4 left-4 p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg opacity-0 group-hover:opacity-100 transition-all" title="حذف السجل">
                                             <Trash2 className="w-4 h-4" />
                                         </button>
@@ -1153,11 +1314,10 @@ export default function CentralEmployeeRecordManager({
                                             </>
                                         )}
                                         {['work_duties', 'sick_leaves'].includes(activeTab) && (
-                                            <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-lg border ${
-                                                record.status === 'approved' 
-                                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30'
-                                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400 border-amber-300 dark:border-amber-500/30'
-                                            }`}>
+                                            <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-lg border ${record.status === 'approved'
+                                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30'
+                                                : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400 border-amber-300 dark:border-amber-500/30'
+                                                }`}>
                                                 {record.status === 'approved' ? 'معتمد وموثق رسمياً' : 'قيد التدقيق والتوثيق'}
                                             </span>
                                         )}
@@ -1329,10 +1489,10 @@ export default function CentralEmployeeRecordManager({
                                                 <Paperclip className="w-3.5 h-3.5 text-indigo-500" />
                                                 <span>
                                                     {activeTab === 'instructions_circulars' ? 'عرض / تحميل الكتاب الرسمي المرفق للاطلاع عليه' :
-                                                     activeTab === 'work_duties' ? 'عرض ورقة أمر الواجب المرفقة' :
-                                                     activeTab === 'sick_leaves' ? 'عرض التقرير الطبي / ورقة المرضية المرفقة' :
-                                                     activeTab === 'leaves' ? 'عرض وثيقة الإجازة المرفقة' :
-                                                     activeTab === 'suggestions' ? 'عرض مرفق المقترح' : 'عرض المرفق الرسمي'}
+                                                        activeTab === 'work_duties' ? 'عرض ورقة أمر الواجب المرفقة' :
+                                                            activeTab === 'sick_leaves' ? 'عرض التقرير الطبي / ورقة المرضية المرفقة' :
+                                                                activeTab === 'leaves' ? 'عرض وثيقة الإجازة المرفقة' :
+                                                                    activeTab === 'suggestions' ? 'عرض مرفق المقترح' : 'عرض المرفق الرسمي'}
                                                 </span>
                                                 {record.attachmentName && <span className="opacity-75 font-mono text-[10px]">({record.attachmentName})</span>}
                                             </button>
@@ -1439,17 +1599,29 @@ export default function CentralEmployeeRecordManager({
                                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/60">
                                             <button
                                                 type="button"
-                                                onClick={() => setViewingFormRecord(record)}
+                                                onClick={() => {
+                                                    setFormViewMode(Array.isArray(record.customFields) && record.customFields.length > 0 ? 'table' : 'cards');
+                                                    setFormStatusFilter('all');
+                                                    setFormDeptFilter('ALL');
+                                                    setFormSearchQuery('');
+                                                    setViewingFormRecord(record);
+                                                }}
                                                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
                                             >
-                                                <ClipboardList className="w-3.5 h-3.5" />
-                                                <span>عرض إجابات الموظفين ومستمسكاتهم</span>
-                                            </button>
-                                            {record.targetEmployees && (
-                                                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                                                    المستهدفون: {record.targetEmployees.length} موظف
+                                                <Table2 className="w-4 h-4" />
+                                                <span>
+                                                    {Array.isArray(record.customFields) && record.customFields.length > 0
+                                                        ? `فتح الجدول المجمع وتصدير Excel / PDF (${record.customFields.length} حقل)`
+                                                        : 'عرض إجابات الموظفين ومستمسكاتهم'}
                                                 </span>
-                                            )}
+                                            </button>
+                                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                                {record.targetEmployees && record.targetEmployees.length > 0
+                                                    ? `المستهدفون: ${record.targetEmployees.length} موظف`
+                                                    : (record.permanentOnly || record.targetScope === 'permanent')
+                                                        ? `الملاك الدائم حصراً — بدون العقود (${employees.filter(isStaffPermanent).length} موظف)`
+                                                        : `موجهة لكافة كادر القسم (${employees.length} موظف)`}
+                                            </span>
                                         </div>
                                     )}
 
@@ -1512,8 +1684,8 @@ export default function CentralEmployeeRecordManager({
                             {forwardingSuggestion.attachment && (
                                 <div className="flex justify-between items-center pt-1 border-t border-slate-200 dark:border-slate-700">
                                     <span className="text-slate-400 font-bold">المرفق:</span>
-                                    <button 
-                                        type="button" 
+                                    <button
+                                        type="button"
                                         onClick={() => setViewingAttachment({ url: forwardingSuggestion.attachment, title: forwardingSuggestion.title, name: forwardingSuggestion.attachmentName })}
                                         className="text-indigo-600 dark:text-indigo-400 font-black hover:underline"
                                     >
@@ -1557,109 +1729,109 @@ export default function CentralEmployeeRecordManager({
             {directingSuggestion && (() => {
                 const isLeaveRec = directingSuggestion.type === 'leaves' || directingSuggestion.type === 'sick_leaves' || Boolean(directingSuggestion.leaveType) || activeTab === 'leaves';
                 return (
-                <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
-                    <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-                            <div className="flex items-center gap-2">
-                                <Award className="w-5 h-5 text-emerald-500" />
-                                <h3 className="font-black text-base text-slate-900 dark:text-white">
-                                    {isLeaveRec ? 'مصادقة واعتماد مدير القسم للإجازة' : 'توجيه وتهميش مدير القسم'}
-                                </h3>
+                    <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                        <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+                            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                                <div className="flex items-center gap-2">
+                                    <Award className="w-5 h-5 text-emerald-500" />
+                                    <h3 className="font-black text-base text-slate-900 dark:text-white">
+                                        {isLeaveRec ? 'مصادقة واعتماد مدير القسم للإجازة' : 'توجيه وتهميش مدير القسم'}
+                                    </h3>
+                                </div>
+                                <button onClick={() => setDirectingSuggestion(null)} className="p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl">
+                                    <X className="w-5 h-5" />
+                                </button>
                             </div>
-                            <button onClick={() => setDirectingSuggestion(null)} className="p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
 
-                        {/* معلومات السجل وتوصية مسؤول الشعبة */}
-                        <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs space-y-2">
-                            <div className="flex justify-between">
-                                <span className="text-slate-400 font-bold">{isLeaveRec ? 'طلب الإجازة:' : 'المقترح:'}</span>
-                                <strong className="text-slate-800 dark:text-white font-black">{directingSuggestion.title}</strong>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-slate-400 font-bold">{isLeaveRec ? 'الموظف المجاز:' : 'صاحب المقترح:'}</span>
-                                <span className="text-slate-700 dark:text-slate-200 font-bold">
-                                    {directingSuggestion.employeeName || directingSuggestion.addedBy || 'الموظف'} ({directingSuggestion.department || 'بدون شعبة'})
-                                </span>
-                            </div>
-                            {isLeaveRec && (
-                                <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700">
-                                    <span className="text-slate-400 font-bold">تاريخ وسياق الإجازة:</span>
-                                    <span className="text-slate-700 dark:text-slate-200 font-bold font-mono">
-                                        {directingSuggestion.startDate || directingSuggestion.date || directingSuggestion.morningStatusDate} ({directingSuggestion.daysCount || '1'} يوم)
+                            {/* معلومات السجل وتوصية مسؤول الشعبة */}
+                            <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+                                <div className="flex justify-between">
+                                    <span className="text-slate-400 font-bold">{isLeaveRec ? 'طلب الإجازة:' : 'المقترح:'}</span>
+                                    <strong className="text-slate-800 dark:text-white font-black">{directingSuggestion.title}</strong>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-slate-400 font-bold">{isLeaveRec ? 'الموظف المجاز:' : 'صاحب المقترح:'}</span>
+                                    <span className="text-slate-700 dark:text-slate-200 font-bold">
+                                        {directingSuggestion.employeeName || directingSuggestion.addedBy || 'الموظف'} ({directingSuggestion.department || 'بدون شعبة'})
                                     </span>
                                 </div>
-                            )}
-                            {directingSuggestion.branchHeadNotes && (
-                                <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-[11px] space-y-0.5">
-                                    <span className="font-black text-blue-700 dark:text-blue-300">
-                                        {isLeaveRec ? 'إحالة وتأكيد الشعبة بالموقف الصباحي:' : `توصية مسؤول الشعبة (${directingSuggestion.branchHeadName || 'المسؤول'}):`}
-                                    </span>
-                                    <p className="text-slate-700 dark:text-slate-200 font-bold leading-relaxed">{directingSuggestion.branchHeadNotes}</p>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* مقترحات توجيه سريعة */}
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-400 block mb-1">صيغ سريعة ومختصرة:</span>
-                            <div className="flex flex-wrap gap-1.5">
-                                {(isLeaveRec ? [
-                                    'موافق على الإجازة وتعتمد رسمياً',
-                                    'مصادق عليها وتُشعر وحدة البصمة وشعبة الإدارة',
-                                    'معتمدة لظروف العمل المذكورة'
-                                ] : [
-                                    'موافق عليه للتطبيق والاعتماد',
-                                    'يحال للشعبة المختصة لدراسة الجدوى وتقديم خطة',
-                                    'يحفظ المقترح مع تقديم الشكر والتقدير للموظف'
-                                ]).map(preset => (
-                                    <button
-                                        key={preset}
-                                        type="button"
-                                        onClick={() => setDirectorDirectiveText(preset)}
-                                        className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 hover:bg-emerald-100"
-                                    >
-                                        + {preset}
-                                    </button>
-                                ))}
+                                {isLeaveRec && (
+                                    <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700">
+                                        <span className="text-slate-400 font-bold">تاريخ وسياق الإجازة:</span>
+                                        <span className="text-slate-700 dark:text-slate-200 font-bold font-mono">
+                                            {directingSuggestion.startDate || directingSuggestion.date || directingSuggestion.morningStatusDate} ({directingSuggestion.daysCount || '1'} يوم)
+                                        </span>
+                                    </div>
+                                )}
+                                {directingSuggestion.branchHeadNotes && (
+                                    <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-[11px] space-y-0.5">
+                                        <span className="font-black text-blue-700 dark:text-blue-300">
+                                            {isLeaveRec ? 'إحالة وتأكيد الشعبة بالموقف الصباحي:' : `توصية مسؤول الشعبة (${directingSuggestion.branchHeadName || 'المسؤول'}):`}
+                                        </span>
+                                        <p className="text-slate-700 dark:text-slate-200 font-bold leading-relaxed">{directingSuggestion.branchHeadNotes}</p>
+                                    </div>
+                                )}
                             </div>
-                        </div>
 
-                        {/* نص التوجيه */}
-                        <form onSubmit={handleDirectorDirective} className="space-y-4">
+                            {/* مقترحات توجيه سريعة */}
                             <div>
-                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                                    {isLeaveRec ? 'نص قرار ومصادقة مدير القسم' : 'نص قرار وتوجيه مدير القسم'} <span className="text-rose-500">* إلزامي</span>
-                                </label>
-                                <textarea
-                                    value={directorDirectiveText}
-                                    onChange={(e) => setDirectorDirectiveText(e.target.value)}
-                                    rows={4}
-                                    required
-                                    placeholder={isLeaveRec ? 'اكتب قرار مدير القسم بشأن مصادقة الإجازة أو اختر من الصيغ أعلاه...' : 'اكتب توجيه مدير القسم والقرار المعتمد بشأن هذا المقترح...'}
-                                    className="w-full rounded-2xl border border-slate-300/80 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 resize-none"
-                                />
+                                <span className="text-[10px] font-bold text-slate-400 block mb-1">صيغ سريعة ومختصرة:</span>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {(isLeaveRec ? [
+                                        'موافق على الإجازة وتعتمد رسمياً',
+                                        'مصادق عليها وتُشعر وحدة البصمة وشعبة الإدارة',
+                                        'معتمدة لظروف العمل المذكورة'
+                                    ] : [
+                                        'موافق عليه للتطبيق والاعتماد',
+                                        'يحال للشعبة المختصة لدراسة الجدوى وتقديم خطة',
+                                        'يحفظ المقترح مع تقديم الشكر والتقدير للموظف'
+                                    ]).map(preset => (
+                                        <button
+                                            key={preset}
+                                            type="button"
+                                            onClick={() => setDirectorDirectiveText(preset)}
+                                            className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 hover:bg-emerald-100"
+                                        >
+                                            + {preset}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
 
-                            <div className="flex justify-end gap-2 pt-2">
-                                <button type="button" onClick={() => setDirectingSuggestion(null)} className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-black text-xs">
-                                    إلغاء
-                                </button>
-                                <button type="submit" disabled={submittingAction} className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-500/30 disabled:opacity-50">
-                                    <Award className="w-3.5 h-3.5" />
-                                    <span>{submittingAction ? 'جاري الاعتماد...' : (isLeaveRec ? 'مصادقة واعتماد الإجازة' : 'اعتماد توجيه المدير')}</span>
-                                </button>
-                            </div>
-                        </form>
+                            {/* نص التوجيه */}
+                            <form onSubmit={handleDirectorDirective} className="space-y-4">
+                                <div>
+                                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                                        {isLeaveRec ? 'نص قرار ومصادقة مدير القسم' : 'نص قرار وتوجيه مدير القسم'} <span className="text-rose-500">* إلزامي</span>
+                                    </label>
+                                    <textarea
+                                        value={directorDirectiveText}
+                                        onChange={(e) => setDirectorDirectiveText(e.target.value)}
+                                        rows={4}
+                                        required
+                                        placeholder={isLeaveRec ? 'اكتب قرار مدير القسم بشأن مصادقة الإجازة أو اختر من الصيغ أعلاه...' : 'اكتب توجيه مدير القسم والقرار المعتمد بشأن هذا المقترح...'}
+                                        className="w-full rounded-2xl border border-slate-300/80 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 resize-none"
+                                    />
+                                </div>
+
+                                <div className="flex justify-end gap-2 pt-2">
+                                    <button type="button" onClick={() => setDirectingSuggestion(null)} className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-black text-xs">
+                                        إلغاء
+                                    </button>
+                                    <button type="submit" disabled={submittingAction} className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-500/30 disabled:opacity-50">
+                                        <Award className="w-3.5 h-3.5" />
+                                        <span>{submittingAction ? 'جاري الاعتماد...' : (isLeaveRec ? 'مصادقة واعتماد الإجازة' : 'اعتماد توجيه المدير')}</span>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
-                </div>
                 );
             })()}
 
             {/* نافذة معاينة المرفق */}
-            {viewingAttachment && (
-                <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+            {viewingAttachment && typeof document !== 'undefined' && createPortal(
+                <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
                     <div className="relative w-full max-w-3xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[90vh]">
                         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                             <div className="flex items-center gap-2">
@@ -1692,205 +1864,524 @@ export default function CentralEmployeeRecordManager({
                             )}
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
-            {/* نافذة استعراض إجابات الموظفين ومستمسكاتهم */}
-            {viewingFormRecord && (
-                <div className="fixed inset-0 z-[230] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
-                    <div className="relative w-full max-w-4xl max-h-[90vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
-                        {/* ترويسة النافذة */}
-                        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-emerald-500/10 via-transparent to-transparent">
-                            <div className="flex items-center gap-3">
-                                <div className="p-2.5 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                                    <ClipboardList className="w-6 h-6" />
+            {/* نافذة استعراض وتجميع إجابات الموظفين ومستمسكاتهم مركزياً + تصدير Excel / PDF */}
+            {viewingFormRecord && (() => {
+                const customFields: SmartFormField[] = Array.isArray(viewingFormRecord?.customFields) ? viewingFormRecord.customFields : [];
+                const isDynamicForm = customFields.length > 0;
+                const exportFields: SmartFormField[] = isDynamicForm ? customFields : [
+                    { key: 'fullName', label: 'الاسم الكامل', type: 'text' },
+                    { key: 'employeeDepartment', label: 'الشعبة', type: 'text' },
+                    { key: 'nationalId', label: 'رقم الهوية / البطاقة', type: 'text' },
+                    { key: 'civilIdIssuePlace', label: 'جهة الإصدار', type: 'text' },
+                    { key: 'phone', label: 'رقم الهاتف', type: 'text' },
+                    { key: 'residenceAddress', label: 'عنوان السكن', type: 'text' },
+                    { key: 'residenceCardNumber', label: 'رقم بطاقة السكن', type: 'text' },
+                    { key: 'bloodType', label: 'فصيلة الدم', type: 'text' },
+                    { key: 'emergencyContact', label: 'هاتف الطوارئ', type: 'text' },
+                    { key: 'notes', label: 'ملاحظات', type: 'text' },
+                ];
+
+                const normTxt = (v: any) => String(v || '').replace(/[\u064B-\u065F\u0640]/g, '').trim().toLowerCase();
+                const targets: string[] = Array.isArray(viewingFormRecord.targetEmployees) ? viewingFormRecord.targetEmployees : [];
+                const targetNames: string[] = Array.isArray(viewingFormRecord.targetEmployeeNames) ? viewingFormRecord.targetEmployeeNames : [];
+                const permanentOnly = Boolean(viewingFormRecord.permanentOnly || viewingFormRecord.targetScope === 'permanent');
+                const isAllStaff = viewingFormRecord.targetScope === 'all' || viewingFormRecord.targetScope === 'permanent' || (targets.length === 0 && targetNames.length === 0);
+
+                const eligibleEmployees = permanentOnly ? employees.filter(emp => isStaffPermanent(emp)) : employees;
+
+                const rosterPool = isAllStaff
+                    ? eligibleEmployees
+                    : eligibleEmployees.filter(emp => {
+                        const empNameNorm = normTxt(emp.name);
+                        return (
+                            targets.includes(emp.id) ||
+                            (emp.uid && targets.includes(emp.uid)) ||
+                            (emp.firestoreDocId && targets.includes(emp.firestoreDocId)) ||
+                            (emp.username && targets.includes(emp.username)) ||
+                            (empNameNorm && (targets.some(t => normTxt(t) === empNameNorm) || targetNames.some(tn => normTxt(tn) === empNameNorm)))
+                        );
+                    });
+
+                const matchedSubmissionIds = new Set<string>();
+                const mergedRows: Array<{
+                    key: string;
+                    employeeName: string;
+                    department: string;
+                    submitted: boolean;
+                    submission?: any;
+                    values: Record<string, any>;
+                }> = [];
+
+                rosterPool.forEach((emp) => {
+                    const empNameNorm = normTxt(emp.name);
+                    const sub = formResponses.find((s) => {
+                        if (s.employeeId && (s.employeeId === emp.id || s.employeeId === emp.uid || s.employeeId === emp.firestoreDocId)) return true;
+                        if (s.employeeOfficialId && s.employeeOfficialId === emp.id) return true;
+                        if (s.employeeUsername && emp.username && normTxt(s.employeeUsername) === normTxt(emp.username)) return true;
+                        const sNameNorm = normTxt(s.employeeName || s.fullName);
+                        return Boolean(empNameNorm && sNameNorm && (sNameNorm === empNameNorm || sNameNorm.includes(empNameNorm) || empNameNorm.includes(sNameNorm)));
+                    });
+                    if (sub?.id) matchedSubmissionIds.add(sub.id);
+
+                    const values = isDynamicForm
+                        ? (sub?.dynamicValues && Object.keys(sub.dynamicValues).length > 0
+                            ? prefillDynamicFormValues(customFields, emp, sub.dynamicValues)
+                            : prefillDynamicFormValues(customFields, emp))
+                        : {
+                            fullName: sub?.fullName || emp.name || '',
+                            employeeDepartment: sub?.employeeDepartment || emp.department || '',
+                            nationalId: sub?.nationalId || '',
+                            civilIdIssuePlace: sub?.civilIdIssuePlace || '',
+                            phone: sub?.phone || emp.phone || '',
+                            residenceAddress: sub?.residenceAddress || '',
+                            residenceCardNumber: sub?.residenceCardNumber || '',
+                            bloodType: sub?.bloodType || '',
+                            emergencyContact: sub?.emergencyContact || '',
+                            notes: sub?.notes || '',
+                        };
+
+                    mergedRows.push({
+                        key: emp.id || emp.name,
+                        employeeName: sub?.fullName || emp.name || 'موظف',
+                        department: normalizeDepartmentName(sub?.employeeDepartment || emp.department || ''),
+                        submitted: Boolean(sub),
+                        submission: sub,
+                        values,
+                    });
+                });
+
+                // إضافة أي إجابات لم تتطابق اسمياً مع القائمة الاحتياطية لضمان عدم ضياع أي سجل مرسل (مع استبعاد العقود إذا كانت للملاك الدائم فقط)
+                formResponses.forEach((sub) => {
+                    if (sub.id && matchedSubmissionIds.has(sub.id)) return;
+                    if (permanentOnly) {
+                        const sNameNorm = normTxt(sub.employeeName || sub.fullName);
+                        const isContractRespondent = employees.some(emp => isStaffContract(emp) && (
+                            (sub.employeeId && (sub.employeeId === emp.id || sub.employeeId === emp.uid || sub.employeeId === emp.firestoreDocId)) ||
+                            (sub.employeeOfficialId && sub.employeeOfficialId === emp.id) ||
+                            (sNameNorm && normTxt(emp.name) === sNameNorm)
+                        ));
+                        if (isContractRespondent) return;
+                    }
+                    const values = isDynamicForm
+                        ? (sub.dynamicValues || {})
+                        : {
+                            fullName: sub.fullName || sub.employeeName || '',
+                            employeeDepartment: sub.employeeDepartment || '',
+                            nationalId: sub.nationalId || '',
+                            civilIdIssuePlace: sub.civilIdIssuePlace || '',
+                            phone: sub.phone || '',
+                            residenceAddress: sub.residenceAddress || '',
+                            residenceCardNumber: sub.residenceCardNumber || '',
+                            bloodType: sub.bloodType || '',
+                            emergencyContact: sub.emergencyContact || '',
+                            notes: sub.notes || '',
+                        };
+                    mergedRows.push({
+                        key: sub.id || sub.employeeId || Math.random().toString(),
+                        employeeName: sub.fullName || sub.employeeName || 'موظف',
+                        department: normalizeDepartmentName(sub.employeeDepartment || ''),
+                        submitted: true,
+                        submission: sub,
+                        values,
+                    });
+                });
+
+                const submittedTotal = mergedRows.filter(r => r.submitted).length;
+                const pendingTotal = mergedRows.filter(r => !r.submitted).length;
+
+                const visibleTableRows = mergedRows.filter(r => {
+                    if (formStatusFilter === 'submitted' && !r.submitted) return false;
+                    if (formStatusFilter === 'pending' && r.submitted) return false;
+                    if (formDeptFilter !== 'ALL' && r.department !== formDeptFilter) return false;
+                    if (formSearchQuery.trim()) {
+                        const q = normTxt(formSearchQuery);
+                        const matchName = normTxt(r.employeeName).includes(q) || normTxt(r.department).includes(q);
+                        if (!matchName) return false;
+                    }
+                    return true;
+                });
+
+                const handleExportExcel = async () => {
+                    try {
+                        setExportingFormExcel(true);
+                        await exportFormResponsesToExcel({
+                            recordTitle: viewingFormRecord.title,
+                            orderNumber: viewingFormRecord.orderNumber,
+                            fields: exportFields,
+                            rows: visibleTableRows,
+                        });
+                        globalShowAlert(`تم تصدير ملف Excel بنجاح (${visibleTableRows.length} موظف × ${exportFields.length} حقل)!`, 'success');
+                    } catch (err: any) {
+                        console.error(err);
+                        globalShowAlert('حدث خطأ أثناء تصدير Excel: ' + (err?.message || ''), 'error');
+                    } finally {
+                        setExportingFormExcel(false);
+                    }
+                };
+
+                const handleExportPdf = () => {
+                    printFormResponsesToPdf({
+                        recordTitle: viewingFormRecord.title,
+                        orderNumber: viewingFormRecord.orderNumber,
+                        details: viewingFormRecord.details,
+                        fields: exportFields,
+                        rows: visibleTableRows,
+                    });
+                };
+
+                return typeof document !== 'undefined' ? createPortal(
+                    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                        <div className="relative w-full h-full max-w-[98vw] max-h-[95vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
+                            {/* ترويسة النافذة */}
+                            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-emerald-500/15 via-transparent to-transparent shrink-0">
+                                <div className="flex items-center gap-3">
+                                    <div className="p-2.5 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                        <Table2 className="w-6 h-6" />
+                                    </div>
+                                    <div>
+                                        <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white">
+                                            التجميع المركزي للاستمارة: {viewingFormRecord.title}
+                                        </h3>
+                                        <div className="flex flex-wrap items-center gap-2 text-xs font-bold mt-1">
+                                            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                                تم الإرسال: {submittedTotal}
+                                            </span>
+                                            <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                                بانتظار الإرسال: {pendingTotal}
+                                            </span>
+                                            <span className="text-slate-600 dark:text-slate-300">
+                                                الإجمالي: {mergedRows.length} موظف {permanentOnly ? '(ملاك دائم بدون العقود)' : ''} • {exportFields.length} عمود
+                                            </span>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div>
-                                    <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white">
-                                        إجابات ومستمسكات الموظفين: {viewingFormRecord.title}
-                                    </h3>
-                                    <p className="text-xs text-slate-500 font-bold mt-0.5">
-                                        إجمالي الإجابات المستلمة: {formResponses.length} {viewingFormRecord.targetEmployees?.length ? `من أصل ${viewingFormRecord.targetEmployees.length} موظف مستهدف` : ''}
-                                    </p>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        disabled={exportingFormExcel || visibleTableRows.length === 0}
+                                        onClick={handleExportExcel}
+                                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-600/20 disabled:opacity-50 cursor-pointer"
+                                    >
+                                        <FileSpreadsheet className="w-4 h-4" />
+                                        <span>{exportingFormExcel ? 'جاري التجهيز...' : 'سحب Excel كامل (.xlsx)'}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={visibleTableRows.length === 0}
+                                        onClick={handleExportPdf}
+                                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-rose-600/20 disabled:opacity-50 cursor-pointer"
+                                    >
+                                        <Printer className="w-4 h-4" />
+                                        <span>سحب / طباعة PDF</span>
+                                    </button>
+                                    <button
+                                        onClick={() => setViewingFormRecord(null)}
+                                        className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-2xl transition-all"
+                                        title="إغلاق"
+                                    >
+                                        <X className="w-5 h-5" />
+                                    </button>
                                 </div>
                             </div>
-                            <button
-                                onClick={() => setViewingFormRecord(null)}
-                                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-2xl transition-all"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
 
-                        {/* محتوى الإجابات */}
-                        <div className="p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar bg-slate-50/50 dark:bg-slate-950/30">
-                            {loadingFormResponses ? (
-                                <div className="py-16 text-center text-slate-500 font-bold">
-                                    <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-                                    جاري جلب إجابات ومستمسكات الموظفين...
+                            {/* شريط التصفية وطريقة العرض وأزرار التمرير */}
+                            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex items-center rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-1 text-xs font-black">
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormViewMode('table')}
+                                            className={`px-3 py-1 rounded-lg transition-all ${formViewMode === 'table' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}
+                                        >
+                                            جدول مجمع كامل
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormViewMode('cards')}
+                                            className={`px-3 py-1 rounded-lg transition-all ${formViewMode === 'cards' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}
+                                        >
+                                            بطاقات المرسلين ومستمسكاتهم ({formResponses.length})
+                                        </button>
+                                    </div>
+
+                                    {formViewMode === 'table' && (
+                                        <>
+                                            <select
+                                                value={formStatusFilter}
+                                                onChange={(e: any) => setFormStatusFilter(e.target.value)}
+                                                className="h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white"
+                                            >
+                                                <option value="all">الكل ({mergedRows.length})</option>
+                                                <option value="submitted">المكتملون فقط ({submittedTotal})</option>
+                                                <option value="pending">غير المرسلين ({pendingTotal})</option>
+                                            </select>
+
+                                            <select
+                                                value={formDeptFilter}
+                                                onChange={(e) => setFormDeptFilter(e.target.value)}
+                                                className="h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white"
+                                            >
+                                                <option value="ALL">كافة الشعب</option>
+                                                {OFFICIAL_DEPARTMENTS.map(d => (
+                                                    <option key={d.id} value={normalizeDepartmentName(d.name)}>{d.name}</option>
+                                                ))}
+                                            </select>
+
+                                            <div className="flex items-center gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => formTableScrollRef.current?.scrollBy({ left: 450, behavior: 'smooth' })}
+                                                    className="h-9 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-black text-slate-700 dark:text-slate-200 hover:border-emerald-500"
+                                                    title="تمرير الجدول لليمين"
+                                                >
+                                                    ▶ يمين
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => formTableScrollRef.current?.scrollBy({ left: -450, behavior: 'smooth' })}
+                                                    className="h-9 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-black text-slate-700 dark:text-slate-200 hover:border-emerald-500"
+                                                    title="تمرير الجدول لليسار لعرض بقية الحقول"
+                                                >
+                                                    يسار ({exportFields.length} عمود) ◀
+                                                </button>
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
-                            ) : formResponses.length === 0 ? (
-                                <div className="py-16 text-center space-y-2 text-slate-500 font-bold bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 p-8">
-                                    <ClipboardList className="w-12 h-12 text-slate-400 mx-auto stroke-[1.5]" />
-                                    <p className="text-sm font-black text-slate-700 dark:text-slate-300">لم يقم أي موظف بملء هذه الاستمارة حتى الآن</p>
-                                    <p className="text-xs text-slate-400 font-bold">ستظهر هنا تفاصيل الموظفين مع صور هوياتهم وبطاقات السكن فور إرسالها من حساباتهم.</p>
-                                </div>
-                            ) : (
-                                <div className="space-y-4">
-                                    {formResponses.map((sub, idx) => (
-                                        <div key={sub.id || idx} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
-                                            {/* معلومات الموظف */}
-                                            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-black flex items-center justify-center text-sm shadow-sm">
-                                                        {(sub.fullName || sub.employeeName || 'م').charAt(0)}
-                                                    </div>
-                                                    <div>
-                                                        <h4 className="font-black text-sm text-slate-800 dark:text-white">
-                                                            {sub.fullName || sub.employeeName}
-                                                        </h4>
-                                                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 font-bold">
-                                                            {sub.employeeDepartment && <span>{sub.employeeDepartment}</span>}
-                                                            {sub.phone && <span dir="ltr">📱 {sub.phone}</span>}
+
+                                {formViewMode === 'table' && (
+                                    <div className="relative min-w-[210px]">
+                                        <Search className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                        <input
+                                            type="text"
+                                            value={formSearchQuery}
+                                            onChange={(e) => setFormSearchQuery(e.target.value)}
+                                            placeholder="بحث باسم الموظف أو الشعبة..."
+                                            className="w-full h-9 pr-8 pl-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* محتوى الإجابات */}
+                            <div className="p-3 sm:p-4 overflow-hidden flex-1 flex flex-col bg-slate-50/50 dark:bg-slate-950/30">
+                                {loadingFormResponses ? (
+                                    <div className="py-16 text-center text-slate-500 font-bold">
+                                        <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                                        جاري جلب وتجميع بيانات الموظفين...
+                                    </div>
+                                ) : formViewMode === 'table' ? (
+                                    <div ref={formTableScrollRef} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-auto flex-1 shadow-sm custom-scrollbar">
+                                        <table className="w-full text-xs text-right border-collapse min-w-max">
+                                            <thead className="sticky top-0 z-20">
+                                                <tr className="bg-emerald-950 text-white">
+                                                    <th className="p-2.5 border border-slate-700 text-center sticky right-0 bg-emerald-950 z-30 min-w-[44px]">ت</th>
+                                                    <th className="p-2.5 border border-slate-700 text-center min-w-[115px] bg-emerald-950">حالة التعبئة</th>
+                                                    {exportFields.map((f) => (
+                                                        <th key={f.key} className="p-2.5 border border-slate-700 text-center font-black min-w-[155px] max-w-[220px] whitespace-normal leading-snug bg-emerald-950">
+                                                            {f.label}
+                                                        </th>
+                                                    ))}
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {visibleTableRows.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={exportFields.length + 2} className="p-10 text-center text-slate-500 font-bold">
+                                                            لا توجد صفوف مطابقة لمعايير التصفية الحالية
+                                                        </td>
+                                                    </tr>
+                                                ) : (
+                                                    visibleTableRows.map((row, idx) => {
+                                                        const stickyBg = idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800';
+                                                        return (
+                                                            <tr
+                                                                key={row.key}
+                                                                className={idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800/80'}
+                                                            >
+                                                                <td className={`p-2 border border-slate-200 dark:border-slate-800 text-center font-mono font-black sticky right-0 z-10 ${stickyBg}`}>
+                                                                    {idx + 1}
+                                                                </td>
+                                                                <td className="p-2 border border-slate-200 dark:border-slate-800 text-center whitespace-nowrap">
+                                                                    {row.submitted ? (
+                                                                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-black">
+                                                                            مكتمل ✓
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-black">
+                                                                            بانتظار الإرسال
+                                                                        </span>
+                                                                    )}
+                                                                </td>
+                                                                {exportFields.map((f, fIdx) => {
+                                                                    const raw = row.values?.[f.key];
+                                                                    const disp = f.type === 'date' ? formatIraqDateDisplay(raw) : String(raw ?? '').trim();
+                                                                    return (
+                                                                        <td key={f.key} className={`p-2 border border-slate-200 dark:border-slate-800 text-center whitespace-nowrap font-bold text-slate-800 dark:text-slate-200 ${fIdx === 0 ? 'text-right pr-3 font-black' : ''}`}>
+                                                                            {disp || <span className="text-slate-300 dark:text-slate-600">—</span>}
+                                                                        </td>
+                                                                    );
+                                                                })}
+                                                            </tr>
+                                                        );
+                                                    })
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : formResponses.length === 0 ? (
+                                    <div className="py-16 text-center space-y-2 text-slate-500 font-bold bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 p-8">
+                                        <ClipboardList className="w-12 h-12 text-slate-400 mx-auto stroke-[1.5]" />
+                                        <p className="text-sm font-black text-slate-700 dark:text-slate-300">لم يقم أي موظف بملء هذه الاستمارة حتى الآن</p>
+                                        <p className="text-xs text-slate-400 font-bold">ستظهر هنا إجابات الموظفين ومستمسكاتهم فور إرسالها من ملفاتهم الشخصية.</p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-4">
+                                        {formResponses.map((sub, idx) => (
+                                            <div key={sub.id || idx} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+                                                {/* معلومات الموظف */}
+                                                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-black flex items-center justify-center text-sm shadow-sm">
+                                                            {(sub.fullName || sub.employeeName || 'م').charAt(0)}
+                                                        </div>
+                                                        <div>
+                                                            <h4 className="font-black text-sm text-slate-800 dark:text-white">
+                                                                {sub.fullName || sub.employeeName}
+                                                            </h4>
+                                                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 font-bold">
+                                                                {sub.employeeDepartment && <span>{sub.employeeDepartment}</span>}
+                                                                {sub.phone && <span dir="ltr">📱 {sub.phone}</span>}
+                                                            </div>
                                                         </div>
                                                     </div>
+                                                    <div className="text-left">
+                                                        <span className="text-[10px] font-mono text-slate-400 font-bold block" dir="ltr">
+                                                            {sub.submittedAt?.seconds ? new Date(sub.submittedAt.seconds * 1000).toLocaleString('ar-IQ') : 'تم الإرسال'}
+                                                        </span>
+                                                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 text-[10px] font-black border border-emerald-200 dark:border-emerald-500/20">
+                                                            مكتمل ومرفوع
+                                                        </span>
+                                                    </div>
                                                 </div>
-                                                <div className="text-left">
-                                                    <span className="text-[10px] font-mono text-slate-400 font-bold block" dir="ltr">
-                                                        {sub.submittedAt?.seconds ? new Date(sub.submittedAt.seconds * 1000).toLocaleString('ar-IQ') : 'تم الإرسال'}
-                                                    </span>
-                                                    <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 text-[10px] font-black border border-emerald-200 dark:border-emerald-500/20">
-                                                        مكتمل ومرفوع
-                                                    </span>
-                                                </div>
-                                            </div>
 
-                                            {/* شبكة البيانات التفصيلية */}
-                                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
-                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">رقم الهوية / البطاقة</span>
-                                                    <span className="font-mono font-black text-slate-800 dark:text-white" dir="ltr">{sub.nationalId || '—'}</span>
-                                                </div>
-                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
-                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">جهة الإصدار</span>
-                                                    <span className="font-black text-slate-800 dark:text-white">{sub.civilIdIssuePlace || '—'}</span>
-                                                </div>
-                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
-                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">فصيلة الدم</span>
-                                                    <span className="font-mono font-black text-rose-600 dark:text-rose-400">{sub.bloodType || 'غير محدد'}</span>
-                                                </div>
-                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
-                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">هاتف الطوارئ</span>
-                                                    <span className="font-mono font-black text-slate-800 dark:text-white" dir="ltr">{sub.emergencyContact || '—'}</span>
-                                                </div>
-                                            </div>
+                                                {/* عرض الحقول الديناميكية إن وجدت أو الحقول التقليدية */}
+                                                {isDynamicForm && sub.dynamicValues ? (
+                                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 text-xs">
+                                                        {customFields.map((f) => {
+                                                            const raw = sub.dynamicValues?.[f.key];
+                                                            const disp = f.type === 'date' ? formatIraqDateDisplay(raw) : String(raw ?? '').trim();
+                                                            return (
+                                                                <div key={f.key} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">{f.label}</span>
+                                                                    <span className="font-black text-slate-800 dark:text-white">{disp || '—'}</span>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                                                            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                                <span className="text-slate-400 font-bold block text-[10px] mb-0.5">رقم الهوية / البطاقة</span>
+                                                                <span className="font-mono font-black text-slate-800 dark:text-white" dir="ltr">{sub.nationalId || '—'}</span>
+                                                            </div>
+                                                            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                                <span className="text-slate-400 font-bold block text-[10px] mb-0.5">جهة الإصدار</span>
+                                                                <span className="font-black text-slate-800 dark:text-white">{sub.civilIdIssuePlace || '—'}</span>
+                                                            </div>
+                                                            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                                <span className="text-slate-400 font-bold block text-[10px] mb-0.5">فصيلة الدم</span>
+                                                                <span className="font-mono font-black text-rose-600 dark:text-rose-400">{sub.bloodType || 'غير محدد'}</span>
+                                                            </div>
+                                                            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                                <span className="text-slate-400 font-bold block text-[10px] mb-0.5">هاتف الطوارئ</span>
+                                                                <span className="font-mono font-black text-slate-800 dark:text-white" dir="ltr">{sub.emergencyContact || '—'}</span>
+                                                            </div>
+                                                        </div>
+                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                                            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                                <span className="text-slate-400 font-bold block text-[10px] mb-0.5">عنوان السكن وبطاقة السكن</span>
+                                                                <span className="font-bold text-slate-800 dark:text-white">
+                                                                    {sub.residenceAddress || '—'} {sub.residenceCardNumber ? `(رقم البطاقة: ${sub.residenceCardNumber})` : ''}
+                                                                </span>
+                                                            </div>
+                                                            {sub.notes && (
+                                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+                                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">ملاحظات الموظف</span>
+                                                                    <span className="font-bold text-slate-800 dark:text-white">{sub.notes}</span>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </>
+                                                )}
 
-                                            {/* السكن والملاحظات */}
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                                                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
-                                                    <span className="text-slate-400 font-bold block text-[10px] mb-0.5">عنوان السكن وبطاقة السكن</span>
-                                                    <span className="font-bold text-slate-800 dark:text-white">
-                                                        {sub.residenceAddress || '—'} {sub.residenceCardNumber ? `(رقم البطاقة: ${sub.residenceCardNumber})` : ''}
-                                                    </span>
-                                                </div>
-                                                {sub.notes && (
-                                                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
-                                                        <span className="text-slate-400 font-bold block text-[10px] mb-0.5">ملاحظات الموظف</span>
-                                                        <span className="font-bold text-slate-800 dark:text-white">{sub.notes}</span>
+                                                {/* صور المستمسكات المرفقة (تظهر إذا وجدت أو في الاستمارة التقليدية) */}
+                                                {(!isDynamicForm || sub.idFrontPhoto || sub.idBackPhoto || sub.residenceCardPhoto) && (
+                                                    <div className="pt-2">
+                                                        <span className="text-xs font-black text-slate-700 dark:text-slate-300 block mb-2">
+                                                            صور المستمسكات والوثائق المرفقة:
+                                                        </span>
+                                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                                            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col items-center gap-2">
+                                                                <span className="text-[11px] font-black text-slate-600 dark:text-slate-300">وجه البطاقة الوطنية / الهوية</span>
+                                                                {sub.idFrontPhoto ? (
+                                                                    <div className="relative group w-full h-32 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900/10 cursor-pointer" onClick={() => setViewingAttachment({ url: sub.idFrontPhoto, title: `وجه الهوية - ${sub.fullName}`, name: `id_front_${sub.fullName}.jpg` })}>
+                                                                        <img src={sub.idFrontPhoto} alt="وجه الهوية" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                                                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                                                                            <span className="px-2 py-1 rounded-lg bg-white/95 text-slate-800 text-[11px] font-black">معاينة وتكبير ↗</span>
+                                                                        </div>
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="w-full h-32 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs font-bold text-slate-400">غير مرفوع</div>
+                                                                )}
+                                                            </div>
+
+                                                            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col items-center gap-2">
+                                                                <span className="text-[11px] font-black text-slate-600 dark:text-slate-300">ظهر البطاقة الوطنية / الهوية</span>
+                                                                {sub.idBackPhoto ? (
+                                                                    <div className="relative group w-full h-32 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900/10 cursor-pointer" onClick={() => setViewingAttachment({ url: sub.idBackPhoto, title: `ظهر الهوية - ${sub.fullName}`, name: `id_back_${sub.fullName}.jpg` })}>
+                                                                        <img src={sub.idBackPhoto} alt="ظهر الهوية" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                                                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                                                                            <span className="px-2 py-1 rounded-lg bg-white/95 text-slate-800 text-[11px] font-black">معاينة وتكبير ↗</span>
+                                                                        </div>
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="w-full h-32 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs font-bold text-slate-400">غير مرفوع</div>
+                                                                )}
+                                                            </div>
+
+                                                            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col items-center gap-2">
+                                                                <span className="text-[11px] font-black text-slate-600 dark:text-slate-300">بطاقة السكن</span>
+                                                                {sub.residenceCardPhoto ? (
+                                                                    <div className="relative group w-full h-32 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900/10 cursor-pointer" onClick={() => setViewingAttachment({ url: sub.residenceCardPhoto, title: `بطاقة السكن - ${sub.fullName}`, name: `residence_card_${sub.fullName}.jpg` })}>
+                                                                        <img src={sub.residenceCardPhoto} alt="بطاقة السكن" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                                                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                                                                            <span className="px-2 py-1 rounded-lg bg-white/95 text-slate-800 text-[11px] font-black">معاينة وتكبير ↗</span>
+                                                                        </div>
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="w-full h-32 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs font-bold text-slate-400">غير مرفوع</div>
+                                                                )}
+                                                            </div>
+                                                        </div>
                                                     </div>
                                                 )}
                                             </div>
-
-                                            {/* صور المستمسكات المرفقة */}
-                                            <div className="pt-2">
-                                                <span className="text-xs font-black text-slate-700 dark:text-slate-300 block mb-2">
-                                                    صور المستمسكات والوثائق المرفقة:
-                                                </span>
-                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                                    {/* وجه الهوية */}
-                                                    <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col items-center gap-2">
-                                                        <span className="text-[11px] font-black text-slate-600 dark:text-slate-300">
-                                                            وجه البطاقة الوطنية / الهوية
-                                                        </span>
-                                                        {sub.idFrontPhoto ? (
-                                                            <div className="relative group w-full h-32 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900/10 cursor-pointer" onClick={() => setViewingAttachment({ url: sub.idFrontPhoto, title: `وجه الهوية - ${sub.fullName}`, name: `id_front_${sub.fullName}.jpg` })}>
-                                                                <img
-                                                                    src={sub.idFrontPhoto}
-                                                                    alt="وجه الهوية"
-                                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                                                                />
-                                                                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                                                                    <span className="px-2 py-1 rounded-lg bg-white/95 text-slate-800 text-[11px] font-black">
-                                                                        معاينة وتكبير ↗
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                        ) : (
-                                                            <div className="w-full h-32 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs font-bold text-slate-400">
-                                                                غير مرفوع
-                                                            </div>
-                                                        )}
-                                                    </div>
-
-                                                    {/* ظهر الهوية */}
-                                                    <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col items-center gap-2">
-                                                        <span className="text-[11px] font-black text-slate-600 dark:text-slate-300">
-                                                            ظهر البطاقة الوطنية / الهوية
-                                                        </span>
-                                                        {sub.idBackPhoto ? (
-                                                            <div className="relative group w-full h-32 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900/10 cursor-pointer" onClick={() => setViewingAttachment({ url: sub.idBackPhoto, title: `ظهر الهوية - ${sub.fullName}`, name: `id_back_${sub.fullName}.jpg` })}>
-                                                                <img
-                                                                    src={sub.idBackPhoto}
-                                                                    alt="ظهر الهوية"
-                                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                                                                />
-                                                                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                                                                    <span className="px-2 py-1 rounded-lg bg-white/95 text-slate-800 text-[11px] font-black">
-                                                                        معاينة وتكبير ↗
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                        ) : (
-                                                            <div className="w-full h-32 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs font-bold text-slate-400">
-                                                                غير مرفوع
-                                                            </div>
-                                                        )}
-                                                    </div>
-
-                                                    {/* بطاقة السكن */}
-                                                    <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col items-center gap-2">
-                                                        <span className="text-[11px] font-black text-slate-600 dark:text-slate-300">
-                                                            بطاقة السكن
-                                                        </span>
-                                                        {sub.residenceCardPhoto ? (
-                                                            <div className="relative group w-full h-32 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900/10 cursor-pointer" onClick={() => setViewingAttachment({ url: sub.residenceCardPhoto, title: `بطاقة السكن - ${sub.fullName}`, name: `residence_card_${sub.fullName}.jpg` })}>
-                                                                <img
-                                                                    src={sub.residenceCardPhoto}
-                                                                    alt="بطاقة السكن"
-                                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                                                                />
-                                                                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                                                                    <span className="px-2 py-1 rounded-lg bg-white/95 text-slate-800 text-[11px] font-black">
-                                                                        معاينة وتكبير ↗
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                        ) : (
-                                                            <div className="w-full h-32 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs font-bold text-slate-400">
-                                                                غير مرفوع
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         </div>
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                ) : null;
+            })()}
 
             {/* نافذة استعراض ترشيحات الموظفين للدورة التدريبية (لوحدة تقييم الأداء) */}
             {viewingCourseRecord && (
@@ -1957,13 +2448,12 @@ export default function CentralEmployeeRecordManager({
                                                         </div>
                                                     </div>
                                                     <div className="text-left flex items-center gap-2">
-                                                        <span className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-black border ${
-                                                            isApproved 
-                                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
-                                                                : isRejected
+                                                        <span className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-black border ${isApproved
+                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                                                            : isRejected
                                                                 ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'
                                                                 : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
-                                                        }`}>
+                                                            }`}>
                                                             {nom.statusLabel || (isApproved ? 'معتمد ومقبول' : isRejected ? 'معتذر عنه' : 'بانتظار تدقيق وحدة تقييم الأداء')}
                                                         </span>
                                                     </div>
@@ -2027,21 +2517,229 @@ export default function CentralEmployeeRecordManager({
 
             {/* نافذة إضافة السجلات المركزية الأخرى */}
             {showAddModal && (
-                <BasicModal 
-                    title={`إضافة ${config.title}`} 
-                    icon={<Plus className={`w-5 h-5 text-${config.bg}-400`}/>} 
+                <BasicModal
+                    title={`إضافة ${config.title}`}
+                    icon={<Plus className={`w-5 h-5 text-${config.bg}-400`} />}
                     onClose={() => {
-                        setShowAddModal(false); 
+                        setShowAddModal(false);
                         setSelectedEmployees([]);
                         setCentralAttachment(null);
                         setCentralAttachmentName('');
-                    }} 
-                    onSubmit={handleAddRecord} 
+                        setSmartFormFields([]);
+                        setSmartFormTitle('');
+                        setSmartFormOrderNumber('');
+                        setSmartFormDetails('');
+                        setSmartColumnsPaste('');
+                        setSmartAiNotice('');
+                    }}
+                    onSubmit={handleAddRecord}
                     btnColor={config.bg}
                 >
-                    <input name="title" required placeholder={activeTab === 'bonuses_title' ? 'موضوع الأمر (مثال: ترقية وتغيير عنوان وظيفي إلى رئيس ملاحظين)' : activeTab === 'courses' ? 'اسم وموضوع الدورة التدريبية' : 'العنوان / الموضوع'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3" />
-                    <input name="orderNumber" placeholder="رقم وتاريخ الأمر الإداري / المرجع (اختياري)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3" />
-                    <textarea name="details" required rows={3} placeholder={activeTab === 'bonuses_title' ? 'نص وتفاصيل الأمر والترقية وملاحظات العلاوة...' : 'التفاصيل والتوجيهات...'} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-3"></textarea>
+                    {activeTab === 'forms' ? (
+                        <>
+                            {/* منشئ الاستمارات والجداول الذكي من الصور والملفات */}
+                            <div className="p-3.5 mb-3 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-sky-500/10 border border-emerald-500/30 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 text-xs font-black text-emerald-700 dark:text-emerald-300">
+                                        <Sparkles className="w-4 h-4" />
+                                        <span>منشئ جدول الاستمارة الذكي (من الصور / PDF / Excel)</span>
+                                    </div>
+                                    {smartFormFields.length > 0 && (
+                                        <span className="px-2 py-0.5 rounded-lg bg-emerald-600 text-white text-[10px] font-black">
+                                            {smartFormFields.length} عمود جاهز
+                                        </span>
+                                    )}
+                                </div>
+
+                                <input
+                                    ref={smartSchemaFilesRef}
+                                    type="file"
+                                    accept="image/*,application/pdf"
+                                    multiple
+                                    className="hidden"
+                                    onChange={(e) => handleSmartSchemaFromImages(e.target.files)}
+                                />
+                                <input
+                                    ref={smartExcelHeadersRef}
+                                    type="file"
+                                    accept=".xlsx,.xls,.csv"
+                                    className="hidden"
+                                    onChange={(e) => handleSmartExcelHeaders(e.target.files?.[0] || null)}
+                                />
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        disabled={smartAiAnalyzing}
+                                        onClick={() => smartSchemaFilesRef.current?.click()}
+                                        className="px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-60 cursor-pointer"
+                                    >
+                                        {smartAiAnalyzing ? (
+                                            <>
+                                                <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                                <span>جاري تحليل الصور وإنشاء الجدول...</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Sparkles className="w-4 h-4" />
+                                                <span>إنشاء جدول ذكي من صورة أو PDF</span>
+                                            </>
+                                        )}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => smartExcelHeadersRef.current?.click()}
+                                        className="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-400/50 text-emerald-700 dark:text-emerald-300 text-xs font-black flex items-center justify-center gap-1.5 hover:bg-emerald-50 dark:hover:bg-slate-800 cursor-pointer"
+                                    >
+                                        <FileSpreadsheet className="w-4 h-4" />
+                                        <span>استيراد الأعمدة من ملف Excel</span>
+                                    </button>
+                                </div>
+
+                                {smartAiNotice && (
+                                    <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+                                        {smartAiNotice}
+                                    </p>
+                                )}
+
+                                {/* قوالب سريعة ولصق أعمدة */}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[10px] font-bold text-slate-500">قوالب جاهزة:</span>
+                                    {FORM_SCHEMA_PRESETS.map(preset => (
+                                        <button
+                                            key={preset.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setSmartFormTitle(preset.label);
+                                                setSmartFormOrderNumber(preset.orderNumber);
+                                                setSmartFormDetails(preset.details);
+                                                setSmartFormFields(preset.fields.map(f => ({ ...f })));
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[10px] font-black text-slate-700 dark:text-slate-200 hover:border-emerald-500"
+                                        >
+                                            + {preset.label}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div className="flex gap-1.5">
+                                    <input
+                                        type="text"
+                                        value={smartColumnsPaste}
+                                        onChange={(e) => setSmartColumnsPaste(e.target.value)}
+                                        placeholder="أو الصق أسماء الأعمدة مفصولة بفاصلة (،) ثم اضغط توليد..."
+                                        className="flex-1 h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const parsed = parseColumnsTextToFields(smartColumnsPaste);
+                                            if (!parsed.length) return;
+                                            setSmartFormFields(prev => [...prev, ...parsed]);
+                                            setSmartColumnsPaste('');
+                                        }}
+                                        className="px-3 h-9 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-black shrink-0"
+                                    >
+                                        توليد الأعمدة
+                                    </button>
+                                </div>
+
+                                {/* محرر أعمدة الجدول الناتجة */}
+                                {smartFormFields.length > 0 && (
+                                    <div className="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar bg-white/80 dark:bg-slate-950/60 rounded-xl p-2 border border-slate-200 dark:border-slate-800">
+                                        {smartFormFields.map((f, idx) => (
+                                            <div key={`${f.key}_${idx}`} className="flex items-center gap-1.5 text-xs">
+                                                <span className="w-5 text-center font-mono text-[10px] text-slate-400">{idx + 1}</span>
+                                                <input
+                                                    type="text"
+                                                    value={f.label}
+                                                    onChange={(e) => {
+                                                        const next = [...smartFormFields];
+                                                        next[idx] = { ...f, label: e.target.value };
+                                                        setSmartFormFields(next);
+                                                    }}
+                                                    className="flex-1 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-[11px] font-bold text-slate-800 dark:text-white"
+                                                />
+                                                <select
+                                                    value={f.type}
+                                                    onChange={(e) => {
+                                                        const nextType = e.target.value as SmartFormFieldType;
+                                                        const next = [...smartFormFields];
+                                                        next[idx] = {
+                                                            ...f,
+                                                            type: nextType,
+                                                            options: nextType === 'select' && (!f.options || f.options.length === 0) ? ['نعم', 'لا'] : f.options,
+                                                        };
+                                                        setSmartFormFields(next);
+                                                    }}
+                                                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 text-[10px] font-bold text-slate-700 dark:text-slate-200"
+                                                >
+                                                    <option value="text">نص</option>
+                                                    <option value="date">تاريخ</option>
+                                                    <option value="number">رقم</option>
+                                                    <option value="select">اختيار</option>
+                                                    <option value="textarea">ملاحظات</option>
+                                                </select>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSmartFormFields(prev => prev.filter((_, i) => i !== idx))}
+                                                    className="p-1 text-rose-500 hover:bg-rose-500/10 rounded-lg"
+                                                    title="حذف العمود"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setSmartFormFields(prev => [
+                                            ...prev,
+                                            { key: `col_${prev.length + 1}`, label: `عمود ${prev.length + 1}`, type: 'text', required: true },
+                                        ])
+                                    }
+                                    className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1"
+                                >
+                                    <Plus className="w-3.5 h-3.5" />
+                                    <span>إضافة عمود يدوي للجدول</span>
+                                </button>
+                            </div>
+
+                            <input
+                                name="title"
+                                required
+                                value={smartFormTitle}
+                                onChange={(e) => setSmartFormTitle(e.target.value)}
+                                placeholder="عنوان الاستمارة الرسمية"
+                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3"
+                            />
+                            <input
+                                name="orderNumber"
+                                value={smartFormOrderNumber}
+                                onChange={(e) => setSmartFormOrderNumber(e.target.value)}
+                                placeholder="رقم وتاريخ البرقية أو الكتاب الرسمي (اختياري)"
+                                className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3"
+                            />
+                            <textarea
+                                name="details"
+                                required
+                                rows={3}
+                                value={smartFormDetails}
+                                onChange={(e) => setSmartFormDetails(e.target.value)}
+                                placeholder="التفاصيل والتعليمات للموظفين..."
+                                className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-3"
+                            />
+                        </>
+                    ) : (
+                        <>
+                            <input name="title" required placeholder={activeTab === 'bonuses_title' ? 'موضوع الأمر (مثال: ترقية وتغيير عنوان وظيفي إلى رئيس ملاحظين)' : activeTab === 'courses' ? 'اسم وموضوع الدورة التدريبية' : 'العنوان / الموضوع'} className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3" />
+                            <input name="orderNumber" placeholder="رقم وتاريخ الأمر الإداري / المرجع (اختياري)" className="w-full h-12 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 px-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none mb-3" />
+                            <textarea name="details" required rows={3} placeholder={activeTab === 'bonuses_title' ? 'نص وتفاصيل الأمر والترقية وملاحظات العلاوة...' : 'التفاصيل والتوجيهات...'} className="w-full rounded-2xl border border-slate-300/60 dark:border-slate-600/60 bg-white/80 dark:bg-[#0a1c13]/80 p-4 text-sm font-bold text-slate-800 dark:text-white focus:outline-none custom-scrollbar resize-none mb-3"></textarea>
+                        </>
+                    )}
 
                     {/* حقول ربط جدول الملاك عند إضافة علاوة أو تغيير عنوان وظيفي */}
                     {activeTab === 'bonuses_title' && (
@@ -2150,7 +2848,7 @@ export default function CentralEmployeeRecordManager({
                             </div>
                         </div>
                     )}
-                    
+
                     {/* إرفاق كتاب رسمي أو أمر إداري أو وثيقة */}
                     <div className="mb-4 space-y-2">
                         <div className="flex items-center justify-between">
@@ -2158,8 +2856,8 @@ export default function CentralEmployeeRecordManager({
                                 {activeTab === 'instructions_circulars' ? 'إرفاق كتاب رسمي / تعميم (PDF أو صورة) - للاطلاع' : 'إرفاق كتاب رسمي أو أمر إداري (PDF أو صورة)'}
                             </label>
                             {centralAttachment && (
-                                <button 
-                                    type="button" 
+                                <button
+                                    type="button"
                                     onClick={() => { setCentralAttachment(null); setCentralAttachmentName(''); }}
                                     className="text-[10px] font-black text-rose-500 hover:underline"
                                 >
@@ -2168,12 +2866,12 @@ export default function CentralEmployeeRecordManager({
                             )}
                         </div>
 
-                        <input 
-                            type="file" 
-                            ref={centralFileInputRef} 
-                            onChange={handleCentralFileChange} 
-                            accept="image/*,application/pdf" 
-                            className="hidden" 
+                        <input
+                            type="file"
+                            ref={centralFileInputRef}
+                            onChange={handleCentralFileChange}
+                            accept="image/*,application/pdf"
+                            className="hidden"
                         />
 
                         {!centralAttachment ? (
@@ -2228,14 +2926,50 @@ export default function CentralEmployeeRecordManager({
                             </div>
                         )}
                     </div>
-                    
+
                     <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-3 bg-slate-50 dark:bg-slate-800/50">
-                        <div className="flex justify-between items-center mb-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                        {activeTab === 'forms' && (
+                            <label className="flex items-center gap-2 mb-2.5 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={smartTargetPermanentOnly}
+                                    onChange={(e) => {
+                                        const checked = e.target.checked;
+                                        setSmartTargetPermanentOnly(checked);
+                                        if (checked) {
+                                            const permIds = new Set(employees.filter(isStaffPermanent).map(x => x.id));
+                                            setSelectedEmployees(prev => prev.filter(id => permIds.has(id)));
+                                        }
+                                    }}
+                                    className="w-4 h-4 rounded text-emerald-600"
+                                />
+                                <span className="text-xs font-black text-emerald-800 dark:text-emerald-300">
+                                    الملاك الدائم حصراً (استبعاد العقود تلقائياً)
+                                </span>
+                            </label>
+                        )}
+                        <div className="flex flex-wrap justify-between items-center gap-2 mb-2 pb-2 border-b border-slate-200 dark:border-slate-700">
                             <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                تحديد الموظفين المستهدفين ({selectedEmployees.length} من أصل {employees.length})
+                                تحديد الموظفين المستهدفين ({selectedEmployees.length} من أصل {activeTab === 'forms' && smartTargetPermanentOnly ? employees.filter(isStaffPermanent).length : employees.length})
                             </span>
-                            <button type="button" onClick={toggleSelectAll} className="text-xs font-black text-indigo-500 hover:text-indigo-600">
-                                {selectAll ? 'إلغاء التحديد' : 'تحديد جميع موظفي القسم'}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (activeTab === 'forms' && smartTargetPermanentOnly) {
+                                        if (selectAll) {
+                                            setSelectedEmployees([]);
+                                            setSelectAll(false);
+                                        } else {
+                                            setSelectedEmployees(employees.filter(isStaffPermanent).map(e => e.id));
+                                            setSelectAll(true);
+                                        }
+                                    } else {
+                                        toggleSelectAll();
+                                    }
+                                }}
+                                className="text-xs font-black text-indigo-500 hover:text-indigo-600"
+                            >
+                                {selectAll ? 'إلغاء التحديد' : (activeTab === 'forms' && smartTargetPermanentOnly ? 'تحديد جميع الملاك الدائم' : 'تحديد جميع موظفي القسم')}
                             </button>
                         </div>
 
@@ -2254,42 +2988,43 @@ export default function CentralEmployeeRecordManager({
                         <div className="max-h-56 overflow-y-auto custom-scrollbar grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {employees
                                 .filter(emp => {
+                                    if (activeTab === 'forms' && smartTargetPermanentOnly && isStaffContract(emp)) return false;
                                     if (!employeeFilterText.trim()) return true;
                                     const q = employeeFilterText.trim().toLowerCase();
                                     return (emp.name || '').toLowerCase().includes(q) ||
-                                           (emp.department || '').toLowerCase().includes(q) ||
-                                           (emp.unit || '').toLowerCase().includes(q) ||
-                                           (emp.jobTitle || '').toLowerCase().includes(q) ||
-                                           (emp.position || '').toLowerCase().includes(q) ||
-                                           (emp.fingerprintNumber || '').toLowerCase().includes(q);
+                                        (emp.department || '').toLowerCase().includes(q) ||
+                                        (emp.unit || '').toLowerCase().includes(q) ||
+                                        (emp.jobTitle || '').toLowerCase().includes(q) ||
+                                        (emp.position || '').toLowerCase().includes(q) ||
+                                        (emp.fingerprintNumber || '').toLowerCase().includes(q);
                                 })
                                 .map(emp => (
-                                <label key={emp.id} className="flex items-center gap-2 cursor-pointer p-2 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-lg border border-slate-200/50 dark:border-slate-700/50">
-                                    <input 
-                                        type="checkbox" 
-                                        className="w-4 h-4 rounded text-indigo-600 shrink-0"
-                                        checked={selectedEmployees.includes(emp.id)}
-                                        onChange={(e) => {
-                                            if (e.target.checked) setSelectedEmployees([...selectedEmployees, emp.id]);
-                                            else setSelectedEmployees(selectedEmployees.filter(id => id !== emp.id));
-                                        }}
-                                    />
-                                    <div className="min-w-0 flex-1">
-                                        <div className="flex items-center justify-between gap-1">
-                                            <span className="text-xs font-bold truncate text-slate-800 dark:text-slate-200">{emp.name || emp.email}</span>
-                                            {emp.fingerprintNumber && (
-                                                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold shrink-0">#{emp.fingerprintNumber}</span>
-                                            )}
+                                    <label key={emp.id} className="flex items-center gap-2 cursor-pointer p-2 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-lg border border-slate-200/50 dark:border-slate-700/50">
+                                        <input
+                                            type="checkbox"
+                                            className="w-4 h-4 rounded text-indigo-600 shrink-0"
+                                            checked={selectedEmployees.includes(emp.id)}
+                                            onChange={(e) => {
+                                                if (e.target.checked) setSelectedEmployees([...selectedEmployees, emp.id]);
+                                                else setSelectedEmployees(selectedEmployees.filter(id => id !== emp.id));
+                                            }}
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center justify-between gap-1">
+                                                <span className="text-xs font-bold truncate text-slate-800 dark:text-slate-200">{emp.name || emp.email}</span>
+                                                {emp.fingerprintNumber && (
+                                                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold shrink-0">#{emp.fingerprintNumber}</span>
+                                                )}
+                                            </div>
+                                            <div className="text-[10px] text-slate-500 truncate flex items-center gap-1 flex-wrap">
+                                                {emp.department && <span className="text-indigo-600 dark:text-indigo-400 font-semibold">{emp.department}</span>}
+                                                {emp.unit && emp.unit !== emp.department && <span>• {emp.unit}</span>}
+                                                {emp.jobTitle && <span>• {emp.jobTitle}</span>}
+                                                {emp.employmentType && <span className="text-emerald-600 dark:text-emerald-400 font-bold">({emp.employmentType})</span>}
+                                            </div>
                                         </div>
-                                        <div className="text-[10px] text-slate-500 truncate flex items-center gap-1 flex-wrap">
-                                            {emp.department && <span className="text-indigo-600 dark:text-indigo-400 font-semibold">{emp.department}</span>}
-                                            {emp.unit && emp.unit !== emp.department && <span>• {emp.unit}</span>}
-                                            {emp.jobTitle && <span>• {emp.jobTitle}</span>}
-                                            {emp.employmentType && <span className="text-emerald-600 dark:text-emerald-400 font-bold">({emp.employmentType})</span>}
-                                        </div>
-                                    </div>
-                                </label>
-                            ))}
+                                    </label>
+                                ))}
                         </div>
                     </div>
                 </BasicModal>

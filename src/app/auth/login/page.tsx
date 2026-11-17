@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import { auth, db } from '@/lib/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signInAnonymously, updatePassword, signOut } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { usernameFromAuthEmail, loginEmailsFromAccountDoc } from '@/lib/loginCredentials';
 import { STAFF_DATA, getOfficialStaffUsername, findOfficialExternalAccount } from '@/lib/staffData';
 import {
   findOfficialStaffMember,
@@ -59,6 +60,33 @@ export default function LoginPage() {
             break;
           }
         }
+      }
+
+      // اسم مستخدم أو كلمة مرور غيّرها المسؤول: نبحث عن وثيقة الحساب بالاسم المُدخل ونجرب مفاتيح الدخول المسجلة فيها
+      if (!cred && lastAuthErr?.code !== 'auth/network-request-failed' && lastAuthErr?.code !== 'auth/too-many-requests') {
+        try {
+          const accountDocs: any[] = [];
+          const ids = Array.from(new Set([rawInputUser, dotUser, underscoreUser]));
+          const snaps = await Promise.all(ids.map((id) => getDoc(doc(db, 'users_login', id)).catch(() => null)));
+          snaps.forEach((sn: any) => { if (sn?.exists?.()) accountDocs.push(sn.data()); });
+          const qs = await Promise.all(
+            Array.from(new Set([rawInputUser, dotUser])).map((u) =>
+              getDocs(query(collection(db, 'users_login'), where('username', '==', u))).catch(() => null)
+            )
+          );
+          qs.forEach((q: any) => q?.forEach?.((d: any) => accountDocs.push(d.data())));
+          const tried = new Set(emailCandidates.map((e) => e.toLowerCase()));
+          const keyEmails: string[] = [];
+          accountDocs.forEach((d) => loginEmailsFromAccountDoc(d).forEach((e) => { if (!tried.has(e) && !keyEmails.includes(e)) keyEmails.push(e); }));
+          for (const em of keyEmails.slice(0, 8)) {
+            try {
+              cred = await signInWithEmailAndPassword(auth, em, password);
+              break;
+            } catch (err: any) {
+              if (err?.code === 'auth/network-request-failed' || err?.code === 'auth/too-many-requests') { lastAuthErr = err; break; }
+            }
+          }
+        } catch (_) { /* نكمل بالمسار القديم */ }
       }
 
       // إذا فشل الدخول المباشر عبر Firebase Auth، نتحقق مما إذا كان الحساب مضافاً أو تم تحديث كلمة مروره من قبل الإدارة
@@ -123,8 +151,13 @@ export default function LoginPage() {
           throw disabledErr;
         }
 
+        // حساب له مفتاح دخول أنشأه المسؤول: لا يُنشأ له حساب دخول جديد بكلمة مرور غير مطابقة
+        const hasManagedLogin = Boolean(
+          localSavedEntry?.authEmail || (Array.isArray(localSavedEntry?.authEmails) && localSavedEntry.authEmails.length > 0)
+        );
+
         // 1. إذا كان الحساب رسمياً أو معروفاً ولكنه غير منشأ بعد في Firebase Auth (مثل حساب test)، ننشئه تلقائياً
-        if (isPassMatchedWithCustom || (isKnownOfficialAccount && password.trim().length >= 6)) {
+        if (!hasManagedLogin && (isPassMatchedWithCustom || (isKnownOfficialAccount && password.trim().length >= 6))) {
           try {
             const targetCreateEmail = `${officialAuthUser || matchedExtOfficial?.username || dotUser}@opdc.local`;
             // لا ننشئ حساباً جديداً إلا إذا طابق كلمة المرور المخصصة أو لم يكن له كلمة مرور مخصصة مخالفة
@@ -192,8 +225,9 @@ export default function LoginPage() {
 
       if (!cred) throw lastAuthErr || new Error('Invalid credentials');
 
-      const cleanUser = (cred.user.email || `${dotUser}@opdc.local`).split('@')[0].toLowerCase().trim();
-      const finalEmail = cred.user.email || `${cleanUser}@opdc.local`;
+      const cleanUser = usernameFromAuthEmail(cred.user.email || `${dotUser}@opdc.local`);
+      // بريد اسم المستخدم الأساسي (حتى لو كان الدخول بمفتاح دخول بديل أنشأه المسؤول)
+      const finalEmail = `${cleanUser}@opdc.local`;
       const { docIds: resolverDocIds, customKeys: resolverCustomKeys } = candidateKeysFor(cred.user.uid, finalEmail);
       const candidateIds = Array.from(new Set([...resolverDocIds, dotUser, underscoreUser].filter(Boolean)));
 

@@ -225,7 +225,10 @@ export const isStaffContract = (s: any): boolean => {
   if (!s) return false;
   const t = String(s.employmentType || '').trim().toLowerCase();
   const jt = String(s.jobTitle || '');
-  return t.includes('عقد') || jt.includes('عقد') || s.role === 'contract' || s.isContract === true;
+  const pos = String(s.position || '');
+  const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
+  const hasContractWord = (v: string) => v.includes('عقد') || v.includes('عقود') || v.includes('اجر يومي') || v.includes('أجر يومي');
+  return hasContractWord(t) || hasContractWord(jt) || hasContractWord(pos) || notes.includes('موظف عقد') || notes.includes('موظفة عقد') || s.role === 'contract' || s.isContract === true;
 };
 
 export const isStaffPermanent = (s: any): boolean => {

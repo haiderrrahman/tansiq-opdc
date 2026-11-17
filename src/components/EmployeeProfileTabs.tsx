@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { auth, db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, updateDoc, setDoc, limit } from 'firebase/firestore';
@@ -15,10 +16,16 @@ import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression
 import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity, listenUnifiedActivityLogs, formatLogStamp } from '@/lib/activityLog';
-import { readStaffCache, buildQualityStaffRoster } from '@/lib/qualityRoster';
+import { readStaffCache, buildQualityStaffRoster, isStaffContract } from '@/lib/qualityRoster';
 import { STAFF_DATA } from '@/lib/staffData';
 import { printOfficialLeaveForm, getArabicDayName, formatLeaveDateArabic } from '@/lib/officialDocumentTemplates';
 import { normalizeArabicText } from '@/lib/morningStatus';
+import {
+    BUILTIN_OFFICIAL_FORMS,
+    SmartFormField,
+    prefillDynamicFormValues,
+    formatIraqDateDisplay,
+} from '@/lib/officialHrForms';
 
 const compressImage = async (file: File): Promise<string> => {
     return compressAvatarFile(file);
@@ -123,6 +130,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const [fillingFormRecord, setFillingFormRecord] = useState<any | null>(null);
     const [submittingForm, setSubmittingForm] = useState(false);
     const [uploadingField, setUploadingField] = useState<string | null>(null);
+    const [dynamicFormValues, setDynamicFormValues] = useState<Record<string, string>>({});
 
     const [formInputs, setFormInputs] = useState({
         fullName: '',
@@ -141,24 +149,80 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
     useEffect(() => {
         if (activeTab !== 'forms' || !employeeId) return;
+        let primarySubs: Record<string, any> = {};
+        let mirrorSubs: Record<string, any> = {};
+        let hubSubs: Record<string, any> = {};
+        const mergeAndSet = () => {
+            setFormSubmissions({ ...hubSubs, ...mirrorSubs, ...primarySubs });
+        };
+
         const qSubs = query(
             collection(db, 'employee_form_submissions'),
             where('employeeId', '==', employeeId)
         );
-        const unsub = onSnapshot(qSubs, (snap) => {
-            const subs: Record<string, any> = {};
+        const unsub1 = onSnapshot(qSubs, (snap) => {
+            const next: Record<string, any> = {};
             snap.docs.forEach(d => {
                 const data = d.data();
-                subs[data.recordId || d.id] = { id: d.id, ...data };
+                next[data.recordId || d.id] = { id: d.id, ...data };
             });
-            setFormSubmissions(subs);
-        }, (err) => console.warn('Form submissions snapshot warning:', err));
-        return () => unsub();
+            primarySubs = next;
+            mergeAndSet();
+        }, () => {});
+
+        const qMirror = query(
+            collection(db, 'employee_records'),
+            where('employeeId', '==', employeeId),
+            where('type', '==', 'form_submission_mirror')
+        );
+        const unsub2 = onSnapshot(qMirror, (snap) => {
+            const next: Record<string, any> = {};
+            snap.docs.forEach(d => {
+                const data = d.data();
+                if (data.recordId) next[data.recordId] = { id: d.id, ...data };
+            });
+            mirrorSubs = next;
+            mergeAndSet();
+        }, () => {});
+
+        const qHub = query(
+            collection(db, 'developer_chats', 'employee_form_submissions_hub', 'messages'),
+            where('employeeId', '==', employeeId)
+        );
+        const unsub3 = onSnapshot(qHub, (snap) => {
+            const next: Record<string, any> = {};
+            snap.docs.forEach(d => {
+                const data = d.data();
+                if (data.recordId) next[data.recordId] = { id: d.id, ...data };
+            });
+            hubSubs = next;
+            mergeAndSet();
+        }, () => {});
+
+        return () => { unsub1(); unsub2(); unsub3(); };
     }, [activeTab, employeeId]);
 
     const handleOpenFillForm = (record: any) => {
         const existing = formSubmissions[record.id] || {};
-        const empName = profile?.name || user?.displayName || employeeUserData?.name || '';
+        const empName = employeeUserData?.name || profile?.name || user?.displayName || '';
+        if (Array.isArray(record?.customFields) && record.customFields.length > 0) {
+            const mergedEmpProfile = {
+                name: empName,
+                department: normalizeDepartmentName(employeeUserData?.department || profile?.department || user?.department || ''),
+                unit: employeeUserData?.unit || profile?.unit || '',
+                jobTitle: employeeUserData?.jobTitle || profile?.jobTitle || '',
+                position: employeeUserData?.position || profile?.position || '',
+                education: employeeUserData?.education || profile?.education || '',
+                grade: employeeUserData?.grade || employeeUserData?.jobGrade || profile?.grade || '',
+                stage: employeeUserData?.stage || employeeUserData?.jobStage || profile?.stage || '',
+                phone: employeeUserData?.phone || profile?.phone || '',
+            };
+            setDynamicFormValues(
+                prefillDynamicFormValues(record.customFields as SmartFormField[], mergedEmpProfile, existing.dynamicValues)
+            );
+        } else {
+            setDynamicFormValues({});
+        }
         setFormInputs({
             fullName: existing.fullName || empName,
             nationalId: existing.nationalId || '',
@@ -197,30 +261,66 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const handleSubmitForm = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!fillingFormRecord) return;
-        if (!formInputs.fullName.trim() || !formInputs.nationalId.trim() || !formInputs.phone.trim()) {
-            globalShowAlert('يرجى ملء الحقول الإلزامية: الاسم، رقم الهوية/البطاقة، ورقم الهاتف', 'warning');
-            return;
-        }
-        if (!formInputs.idFrontPhoto) {
-            globalShowAlert('يرجى إرفاق صورة وجه الهوية / البطاقة الوطنية (إلزامي)', 'warning');
-            return;
+        const customFields: SmartFormField[] = Array.isArray(fillingFormRecord?.customFields) ? fillingFormRecord.customFields : [];
+        const isDynamicForm = customFields.length > 0;
+
+        if (isDynamicForm) {
+            const missingRequired = customFields.filter(
+                (f) => f.required !== false && !String(dynamicFormValues[f.key] ?? '').trim()
+            );
+            if (missingRequired.length > 0) {
+                globalShowAlert(
+                    `يرجى عدم ترك أي حقل مطلوب فارغاً — الحقول المتبقية (${missingRequired.length}): ${missingRequired.slice(0, 3).map((f) => f.label).join('، ')}${missingRequired.length > 3 ? '...' : ''}`,
+                    'warning'
+                );
+                return;
+            }
+        } else {
+            if (!formInputs.fullName.trim() || !formInputs.nationalId.trim() || !formInputs.phone.trim()) {
+                globalShowAlert('يرجى ملء الحقول الإلزامية: الاسم، رقم الهوية/البطاقة، ورقم الهاتف', 'warning');
+                return;
+            }
+            if (!formInputs.idFrontPhoto) {
+                globalShowAlert('يرجى إرفاق صورة وجه الهوية / البطاقة الوطنية (إلزامي)', 'warning');
+                return;
+            }
         }
 
         setSubmittingForm(true);
         try {
             const subDocId = `${fillingFormRecord.id}_${employeeId}`;
-            await setDoc(doc(db, 'employee_form_submissions', subDocId), {
+            const empNameResolved =
+                dynamicFormValues.fullName4 ||
+                dynamicFormValues.fullName ||
+                formInputs.fullName.trim() ||
+                employeeUserData?.name ||
+                profile?.name ||
+                user?.displayName ||
+                'الموظف';
+            const empDeptResolved =
+                dynamicFormValues.divisionName ||
+                normalizeDepartmentName(employeeUserData?.department || profile?.department || user?.department || '');
+
+            const submissionPayload = {
                 recordId: fillingFormRecord.id,
                 recordTitle: fillingFormRecord.title,
                 employeeId,
-                employeeName: profile?.name || user?.displayName || employeeUserData?.name || 'الموظف',
-                employeeDepartment: profile?.department || user?.department || employeeUserData?.department || '',
-                fullName: formInputs.fullName.trim(),
-                nationalId: formInputs.nationalId.trim(),
+                employeeOfficialId: employeeUserData?.id || '',
+                employeeUsername: employeeUserData?.username || profile?.username || user?.username || '',
+                employeeName: empNameResolved,
+                employeeDepartment: empDeptResolved,
+                isDynamicForm,
+                dynamicValues: isDynamicForm ? dynamicFormValues : {},
+                fullName: empNameResolved,
+                nationalId: (dynamicFormValues.unifiedCardNumber || formInputs.nationalId || '').trim(),
                 civilIdIssuePlace: formInputs.civilIdIssuePlace.trim(),
-                phone: formInputs.phone.trim(),
+                phone: (dynamicFormValues.phone || formInputs.phone || profile?.phone || '').trim(),
                 emergencyContact: formInputs.emergencyContact.trim(),
-                residenceAddress: formInputs.residenceAddress.trim(),
+                residenceAddress: (
+                    isDynamicForm
+                        ? [dynamicFormValues.residenceGov, dynamicFormValues.residenceDistrict, dynamicFormValues.residenceSubdistrict].filter(Boolean).join(' - ')
+                        : formInputs.residenceAddress
+                ).trim(),
                 residenceCardNumber: formInputs.residenceCardNumber.trim(),
                 bloodType: formInputs.bloodType,
                 notes: formInputs.notes.trim(),
@@ -230,12 +330,35 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 status: 'submitted',
                 submittedAt: serverTimestamp(),
                 updatedAt: serverTimestamp()
-            }, { merge: true });
+            };
+
+            let savedOk = false;
+            try {
+                await setDoc(doc(db, 'employee_form_submissions', subDocId), submissionPayload, { merge: true });
+                savedOk = true;
+            } catch (_) {}
+
+            try {
+                await setDoc(doc(db, 'employee_records', `formsub_${subDocId}`), {
+                    ...submissionPayload,
+                    type: 'form_submission_mirror',
+                }, { merge: true });
+                savedOk = true;
+            } catch (_) {}
+
+            try {
+                await setDoc(doc(db, 'developer_chats', 'employee_form_submissions_hub', 'messages', subDocId), submissionPayload, { merge: true });
+                savedOk = true;
+            } catch (_) {}
+
+            if (!savedOk) {
+                throw new Error('تعذر تأكيد إرسال الاستمارة لقاعدة البيانات');
+            }
 
             await logActivity(
                 profile || user,
                 'تعبئة وإرسال استمارة',
-                `تعبئة استمارة: ${fillingFormRecord.title} مع إرفاق صور المستمسكات`,
+                `تعبئة استمارة: ${fillingFormRecord.title}`,
                 {
                     uid: employeeId,
                     userId: employeeId,
@@ -245,7 +368,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 }
             );
 
-            globalShowAlert('تم إرسال استمارة المعلومات وصور المستمسكات بنجاح إلى الإدارة!', 'success');
+            globalShowAlert('تم حفظ وإرسال الاستمارة إلى شعبة الإدارة بنجاح!', 'success');
             setFillingFormRecord(null);
         } catch (err: any) {
             console.error(err);
@@ -513,6 +636,23 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         
         // الدورات والتعليمات المركزية واستمارات ملء المعلومات والعلاوات وتغيير العنوان تُرسل من الإدارة ووحدة تقييم الأداء لكادر القسم
         if (activeTab === 'courses' || activeTab === 'instructions_circulars' || activeTab === 'forms' || activeTab === 'bonuses_title') {
+            const checkIsContractEmployee = () => {
+                const candidate = employeeUserData || profile || user;
+                if (isStaffContract(candidate)) return true;
+                const myN = (profile?.name || user?.displayName || user?.name || employeeUserData?.name || '').trim();
+                const allStaff = [...readStaffCache(), ...STAFF_DATA];
+                const matched = allStaff.find((s: any) =>
+                    s.id === employeeId ||
+                    (s.username && (s.username === profile?.username || s.username === user?.username)) ||
+                    (myN && s.name && s.name.trim() === myN)
+                );
+                return matched ? isStaffContract(matched) : false;
+            };
+            const isContractEmp = checkIsContractEmployee();
+
+            if (activeTab === 'forms') {
+                setRecords(BUILTIN_OFFICIAL_FORMS.filter((bf: any) => !(isContractEmp && (bf.permanentOnly || bf.targetScope === 'permanent'))));
+            }
             const qCentralAll = query(
                 collection(db, 'central_employee_records'),
                 where('type', '==', activeTab)
@@ -526,6 +666,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 const filtered = list.filter((item: any) => {
                     if (activeTab === 'courses') return true; // الدورات عامة لكافة كادر القسم ويمكن للجميع الاطلاع والتقديم
+                    if (activeTab === 'forms' && (item.permanentOnly || item.targetScope === 'permanent') && isContractEmp) return false;
                     if (!item.targetEmployees || item.targetEmployees.length === 0) return true;
                     
                     const targets: string[] = item.targetEmployees || [];
@@ -549,7 +690,21 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     return matchesId || matchesUsername || matchesName;
                 });
                 filtered.sort((a: any, b: any) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
-                setRecords(filtered);
+                if (activeTab === 'forms') {
+                    const map = new Map<string, any>();
+                    BUILTIN_OFFICIAL_FORMS.forEach((bf: any) => {
+                        if (!(isContractEmp && (bf.permanentOnly || bf.targetScope === 'permanent'))) {
+                            map.set(bf.id, bf);
+                        }
+                    });
+                    filtered.forEach((f: any) => {
+                        const prev = map.get(f.id) || {};
+                        map.set(f.id, { ...prev, ...f });
+                    });
+                    setRecords(Array.from(map.values()));
+                } else {
+                    setRecords(filtered);
+                }
             }, (err) => console.warn('Central records error:', err));
             return () => unsub();
         }
@@ -1480,7 +1635,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 </div>
                                             </div>
 
-                                            {isAdmin && (
+                                            {isAdmin && !record.isBuiltinOfficialForm && (
                                                 <button
                                                     onClick={() => handleDelete(record.id, record.targetEmployees !== undefined)}
                                                     className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-colors self-end sm:self-auto"
@@ -1507,17 +1662,31 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 <div className="flex items-center justify-between">
                                                     <h5 className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                                                         <CheckCircle className="w-4 h-4" />
-                                                        <span>البيانات والمستمسكات المرفوعة في إضبارتك:</span>
+                                                        <span>البيانات والمعلومات المرسلة إلى شعبة الإدارة:</span>
                                                     </h5>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleOpenFillForm(record)}
                                                         className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black transition-all"
                                                     >
-                                                        تعديل / تحديث البيانات والصور
+                                                        تعديل / تحديث البيانات
                                                     </button>
                                                 </div>
 
+                                                {Array.isArray(record.customFields) && record.customFields.length > 0 ? (
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                                                        {(record.customFields as SmartFormField[]).map((f) => {
+                                                            const raw = submission.dynamicValues?.[f.key];
+                                                            const disp = f.type === 'date' ? formatIraqDateDisplay(raw) : String(raw ?? '').trim();
+                                                            return (
+                                                                <div key={f.key} className="p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                                                                    <span className="text-slate-500 dark:text-slate-400 font-bold block text-[10px] mb-0.5">{f.label}:</span>
+                                                                    <strong className="text-slate-800 dark:text-white font-black">{disp || '—'}</strong>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                ) : (
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
                                                     <div className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                                                         <span className="text-slate-400 font-bold block mb-0.5">الاسم الكامل:</span>
@@ -1553,6 +1722,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                         <strong className="text-slate-800 dark:text-white font-black">{submission.bloodType || 'غير محدد'}</strong>
                                                     </div>
                                                 </div>
+                                                )}
 
                                                 {/* معرض المستمسكات وصور الهوية المرفقة */}
                                                 <div>
@@ -1656,9 +1826,24 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     </div>
 
                     {/* نافذة تعبئة الاستمارة وإرفاق صور الهوية */}
-                    {fillingFormRecord && (
-                        <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
-                            <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92vh]">
+                    {fillingFormRecord && (() => {
+                        const customFields: SmartFormField[] = Array.isArray(fillingFormRecord?.customFields) ? fillingFormRecord.customFields : [];
+                        const isDynamicForm = customFields.length > 0;
+                        const filledCount = customFields.filter(f => String(dynamicFormValues[f.key] ?? '').trim() !== '').length;
+                        const groups: Array<{ name: string; items: SmartFormField[] }> = [];
+                        customFields.forEach((f) => {
+                            const gName = f.group || 'الحقول المطلوبة في الاستمارة';
+                            let grp = groups.find(g => g.name === gName);
+                            if (!grp) {
+                                grp = { name: gName, items: [] };
+                                groups.push(grp);
+                            }
+                            grp.items.push(f);
+                        });
+
+                        return typeof document !== 'undefined' ? createPortal(
+                        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                            <div className={`relative w-full ${isDynamicForm ? 'max-w-5xl' : 'max-w-2xl'} bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[94vh]`}>
                                 {/* رأس النافذة */}
                                 <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/40">
                                     <div className="flex items-center gap-3">
@@ -1667,7 +1852,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                         </div>
                                         <div>
                                             <h3 className="font-black text-base text-slate-900 dark:text-white">
-                                                تعبئة استمارة المعلومات والمستمسكات
+                                                تعبئة استمارة المعلومات الرسمية
                                             </h3>
                                             <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
                                                 {fillingFormRecord.title}
@@ -1687,11 +1872,73 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                 <form onSubmit={handleSubmitForm} className="overflow-y-auto p-6 space-y-5 custom-scrollbar">
                                     {/* تفاصيل طلب الإدارة */}
                                     <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs font-bold text-slate-700 dark:text-slate-300 space-y-1">
-                                        <span className="font-black text-emerald-700 dark:text-emerald-300 block">المطلوب من الإدارة:</span>
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="font-black text-emerald-700 dark:text-emerald-300">المطلوب من الإدارة / المرجع: {fillingFormRecord.orderNumber || ''}</span>
+                                            {isDynamicForm && (
+                                                <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-black ${filledCount === customFields.length ? 'bg-emerald-600 text-white' : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'}`}>
+                                                    مكتمل {filledCount} من {customFields.length} حقل
+                                                </span>
+                                            )}
+                                        </div>
                                         <p className="leading-relaxed">{fillingFormRecord.details}</p>
                                     </div>
 
-                                    {/* الحقول الأساسية */}
+                                    {isDynamicForm ? (
+                                        <div className="space-y-5">
+                                            {groups.map((grp) => (
+                                                <div key={grp.name} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-3">
+                                                    <h5 className="text-xs font-black text-emerald-700 dark:text-emerald-400 border-b border-slate-200 dark:border-slate-800 pb-2">
+                                                        {grp.name}
+                                                    </h5>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                                        {grp.items.map((f) => {
+                                                            const val = dynamicFormValues[f.key] ?? '';
+                                                            const isEmpty = String(val).trim() === '';
+                                                            return (
+                                                                <div key={f.key} className={f.type === 'textarea' ? 'sm:col-span-2' : ''}>
+                                                                    <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                                        {f.label} {f.required !== false && <span className="text-rose-500">*</span>}
+                                                                    </label>
+                                                                    {f.type === 'select' && Array.isArray(f.options) && f.options.length > 0 ? (
+                                                                        <select
+                                                                            required={f.required !== false}
+                                                                            value={val}
+                                                                            onChange={(e) => setDynamicFormValues(prev => ({ ...prev, [f.key]: e.target.value }))}
+                                                                            className={`w-full h-11 rounded-xl border px-3.5 text-xs font-bold text-slate-800 dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-600' : 'border-slate-300 dark:border-slate-700'}`}
+                                                                        >
+                                                                            <option value="">-- اختر --</option>
+                                                                            {f.options.map(opt => (
+                                                                                <option key={opt} value={opt}>{opt}</option>
+                                                                            ))}
+                                                                        </select>
+                                                                    ) : f.type === 'textarea' ? (
+                                                                        <textarea
+                                                                            rows={2}
+                                                                            required={f.required !== false}
+                                                                            value={val}
+                                                                            onChange={(e) => setDynamicFormValues(prev => ({ ...prev, [f.key]: e.target.value }))}
+                                                                            placeholder={f.placeholder || f.label}
+                                                                            className={`w-full p-3 rounded-xl border text-xs font-bold text-slate-800 dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-600' : 'border-slate-300 dark:border-slate-700'}`}
+                                                                        />
+                                                                    ) : (
+                                                                        <input
+                                                                            type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
+                                                                            required={f.required !== false}
+                                                                            value={val}
+                                                                            onChange={(e) => setDynamicFormValues(prev => ({ ...prev, [f.key]: e.target.value }))}
+                                                                            placeholder={f.placeholder || f.label}
+                                                                            className={`w-full h-11 rounded-xl border px-3.5 text-xs font-bold text-slate-800 dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-600' : 'border-slate-300 dark:border-slate-700'}`}
+                                                                        />
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                    /* الحقول الأساسية للاستمارة التقليدية */
                                     <div className="space-y-3">
                                         <h5 className="text-xs font-black text-slate-800 dark:text-white">البيانات والمعلومات الشخصية:</h5>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1821,13 +2068,14 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                             </div>
                                         </div>
                                     </div>
+                                    )}
 
                                     {/* قسم إرفاق صور الهوية والمستمسكات */}
                                     <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
                                         <div className="flex items-center justify-between">
                                             <h5 className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
                                                 <Camera className="w-4 h-4 text-emerald-500" />
-                                                <span>إرفاق صور الهوية والمستمسكات الثبوتية:</span>
+                                                <span>{isDynamicForm ? 'إرفاق صور المستمسكات (اختياري):' : 'إرفاق صور الهوية والمستمسكات الثبوتية:'}</span>
                                             </h5>
                                             <span className="text-[10px] font-bold text-slate-400">
                                                 يدعم التقاط الكاميرا أو رفع الصور وملفات PDF مع ضغط ذكي
@@ -1839,7 +2087,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                             <div className="p-3 rounded-2xl border border-dashed border-emerald-500/50 bg-emerald-500/5 flex flex-col justify-between gap-2.5">
                                                 <div className="flex items-center justify-between">
                                                     <span className="text-xs font-black text-slate-800 dark:text-white">
-                                                        وجه الهوية / البطاقة <span className="text-rose-500">*</span>
+                                                        وجه الهوية / البطاقة {!isDynamicForm && <span className="text-rose-500">*</span>}
                                                     </span>
                                                     {formInputs.idFrontPhoto && <Check className="w-4 h-4 text-emerald-500" />}
                                                 </div>
@@ -1883,7 +2131,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                             <div className="p-3 rounded-2xl border border-dashed border-emerald-500/50 bg-emerald-500/5 flex flex-col justify-between gap-2.5">
                                                 <div className="flex items-center justify-between">
                                                     <span className="text-xs font-black text-slate-800 dark:text-white">
-                                                        ظهر الهوية / البطاقة <span className="text-rose-500">*</span>
+                                                        ظهر الهوية / البطاقة {!isDynamicForm && <span className="text-rose-500">*</span>}
                                                     </span>
                                                     {formInputs.idBackPhoto && <Check className="w-4 h-4 text-emerald-500" />}
                                                 </div>
@@ -1998,8 +2246,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                     </div>
                                 </form>
                             </div>
-                        </div>
-                    )}
+                        </div>,
+                        document.body
+                        ) : null;
+                    })()}
                 </div>
             ) : activeTab === 'employee_forwarded_mail' ? (
                 <div className="animate-in fade-in duration-300">

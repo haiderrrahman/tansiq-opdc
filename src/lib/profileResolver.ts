@@ -61,7 +61,8 @@ export function pickProfileSource(sources: ProfileSource[], uid: string): Profil
 
 /** المفاتيح المحتملة لحساب المستخدم في users_login وفي system_settings/custom_user_perms */
 export function candidateKeysFor(uid: string, email?: string | null) {
-  const username = String(email || '').split('@')[0].toLowerCase().trim();
+  // يحذف لاحقة «مفتاح الدخول» (اسم--kxxxx) حتى يُربط الحساب بوثيقة اسم المستخدم نفسها
+  const username = String(email || '').split('@')[0].toLowerCase().trim().replace(/--k[0-9a-z]+$/i, '');
   const underscore = username.replace(/\./g, '_');
   const dot = username.replace(/_/g, '.');
   const docIds = Array.from(new Set([uid, username, underscore, dot].filter(Boolean)));

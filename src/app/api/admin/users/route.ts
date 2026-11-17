@@ -512,7 +512,7 @@ export async function POST(req: NextRequest) {
           accountSuspended: body.isActive === false,
           webAccountActive: body.isActive !== false,
           email,
-          customPassword: password,
+          // كلمة المرور لا تُحفظ نصاً في قاعدة البيانات (القواعد تسمح بقراءة الوثائق)
           passwordUpdatedAt: new Date().toISOString(),
           createdAt: new Date().toISOString(),
           createdBy: adminUser.uid,
@@ -529,7 +529,6 @@ export async function POST(req: NextRequest) {
               name: payload.name,
               username: payload.username,
               email: payload.email,
-              customPassword: password,
               permissions: createPermissions,
               notifications: createNotifications,
               permissionsCustomized: true,
@@ -652,7 +651,6 @@ export async function POST(req: NextRequest) {
           accountStatus: body.isActive ? 'نشط' : 'موقوف',
         } : {}),
         ...(newPass ? {
-          customPassword: newPass,
           requirePasswordReset: false,
           passwordUpdatedAt: new Date().toISOString(),
         } : {}),
@@ -773,7 +771,6 @@ export async function POST(req: NextRequest) {
 
       const nowIso = new Date().toISOString();
       const passPayload: Record<string, any> = {
-        customPassword: password,
         requirePasswordReset: false,
         passwordUpdatedAt: nowIso,
         passwordUpdatedBy: adminUser.uid,

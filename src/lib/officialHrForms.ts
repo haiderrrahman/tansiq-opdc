@@ -1,0 +1,644 @@
+import * as ExcelJS from 'exceljs';
+import { saveAs } from 'file-saver';
+import { rtlExcelJsWorkbook } from '@/lib/exportRtl';
+
+export type SmartFormFieldType = 'text' | 'date' | 'select' | 'number' | 'textarea';
+
+export interface SmartFormField {
+  key: string;
+  label: string;
+  group?: string;
+  type: SmartFormFieldType;
+  options?: string[];
+  required?: boolean;
+  placeholder?: string;
+  defaultValue?: string;
+  prefillFrom?: 'name' | 'department' | 'unit' | 'jobTitle' | 'position' | 'education' | 'grade' | 'stage' | 'phone';
+}
+
+export const OFFICIAL_HR_DATA_FORM_ID = 'official_hr_staff_data_2026_11';
+
+/**
+ * حقول استمارة طلب بيانات لقسم شؤون الموظفين (32 حقلاً مطابقاً للوثيقة الرسمية المرفقة + التسلسل ت)
+ * مرجع البرقية: قسم شؤون الموظفين / العدد 13779 / 2 في 10/11/2026 (ملاك دائم حصراً)
+ */
+export const OFFICIAL_HR_DATA_FIELDS: SmartFormField[] = [
+  // 1. البيانات الشخصية والهوية
+  {
+    key: 'fullName4',
+    label: 'الاسم الرباعي',
+    group: 'البيانات الشخصية والهوية',
+    type: 'text',
+    required: true,
+    placeholder: 'الاسم الرباعي الكامل (اسم الموظف والأب والجد وجد الأب)',
+    prefillFrom: 'name',
+  },
+  {
+    key: 'motherFullName3',
+    label: 'اسم الام الثلاثي',
+    group: 'البيانات الشخصية والهوية',
+    type: 'text',
+    required: true,
+    placeholder: 'الاسم الثلاثي للأم',
+  },
+  {
+    key: 'gender',
+    label: 'نوع الجنس',
+    group: 'البيانات الشخصية والهوية',
+    type: 'select',
+    options: ['ذكر', 'أنثى'],
+    required: true,
+  },
+  {
+    key: 'birthDate',
+    label: 'تاريخ التولد (يوم / شهر / سنة)',
+    group: 'البيانات الشخصية والهوية',
+    type: 'date',
+    required: true,
+  },
+  {
+    key: 'unifiedCardNumber',
+    label: 'رقم البطاقة الموحدة',
+    group: 'البيانات الشخصية والهوية',
+    type: 'text',
+    required: true,
+    placeholder: 'رقم البطاقة الوطنية الموحدة (12 رقم)',
+  },
+  {
+    key: 'maritalStatus',
+    label: 'الحالة الزوجية',
+    group: 'البيانات الشخصية والهوية',
+    type: 'select',
+    options: ['متزوج / متزوجة', 'أعزب / عزباء', 'مطلق / مطلقة', 'أرمل / أرملة'],
+    required: true,
+  },
+  {
+    key: 'childrenAllowanceCount',
+    label: 'عدد الاطفال المشمولين بمخصصات الاطفال',
+    group: 'البيانات الشخصية والهوية',
+    type: 'number',
+    required: true,
+    defaultValue: '0',
+    placeholder: '0 إذا لم يوجد',
+  },
+
+  // 2. الجهة والانتساب الوظيفي
+  {
+    key: 'ministryOrEntity',
+    label: 'اسم الوزارة او الجهة',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'text',
+    required: true,
+    defaultValue: 'وزارة النفط',
+  },
+  {
+    key: 'directorateName',
+    label: 'اسم الدائرة',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'text',
+    required: true,
+    defaultValue: 'شركة توزيع المنتجات النفطية',
+  },
+  {
+    key: 'departmentName',
+    label: 'اسم القسم',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'text',
+    required: true,
+    defaultValue: 'قسم التنسيق والمتابعة المركزي',
+  },
+  {
+    key: 'divisionName',
+    label: 'اسم الشعبة',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'text',
+    required: true,
+    prefillFrom: 'department',
+    placeholder: 'اسم الشعبة الحالية',
+  },
+  {
+    key: 'hireStartDate',
+    label: 'تاريخ المباشرة بالتعيين',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'date',
+    required: true,
+  },
+  {
+    key: 'currentGrade',
+    label: 'الدرجة الوظيفية الحالية',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'text',
+    required: true,
+    prefillFrom: 'grade',
+    placeholder: 'مثال: الرابعة / الخامسة / السادسة...',
+  },
+  {
+    key: 'currentStage',
+    label: 'المرحلة الوظيفية الحالية',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'text',
+    required: true,
+    prefillFrom: 'stage',
+    placeholder: 'مثال: 1 / 2 / 3...',
+  },
+  {
+    key: 'currentJobTitle',
+    label: 'العنوان الوظيفي الحالي',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'text',
+    required: true,
+    prefillFrom: 'jobTitle',
+  },
+  {
+    key: 'jobPosition',
+    label: 'المنصب الوظيفي ان وجد',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'text',
+    required: true,
+    defaultValue: 'لا يوجد',
+    prefillFrom: 'position',
+    placeholder: 'مسؤول شعبة / مسؤول وحدة / لا يوجد',
+  },
+  {
+    key: 'unifiedJobNumber',
+    label: 'الرقم الوظيفي الموحد',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'text',
+    required: true,
+    placeholder: 'الرقم الوظيفي الموحد',
+  },
+  {
+    key: 'isDeputedOutside',
+    label: 'حالة الموظف (منسب خارج المؤسسة) الاجابة بـ (نعم او لا)',
+    group: 'الجهة والانتساب الوظيفي',
+    type: 'select',
+    options: ['لا', 'نعم'],
+    required: true,
+    defaultValue: 'لا',
+  },
+
+  // 3. التحصيل الدراسي والاختصاص
+  {
+    key: 'appointmentDegree',
+    label: 'الشهادة الدراسية التي تم التعيين بموجبها',
+    group: 'التحصيل الدراسي والاختصاص',
+    type: 'text',
+    required: true,
+    prefillFrom: 'education',
+    placeholder: 'بكالوريوس / دبلوم / إعدادية...',
+  },
+  {
+    key: 'appointmentSpecialization',
+    label: 'الاختصاص الدقيق للشهادة التي تم التعيين بموجبها',
+    group: 'التحصيل الدراسي والاختصاص',
+    type: 'text',
+    required: true,
+    placeholder: 'مثال: هندسة نفط / محاسبة / علوم حاسبات / عام',
+  },
+  {
+    key: 'inServiceDegree',
+    label: 'الشهادة الدراسية الحاصل عليها اثناء الوظيفة (ان وجدت)',
+    group: 'التحصيل الدراسي والاختصاص',
+    type: 'text',
+    required: true,
+    defaultValue: 'لا يوجد',
+    placeholder: 'اسم الشهادة أو لا يوجد',
+  },
+  {
+    key: 'inServiceSpecialization',
+    label: 'الاختصاص الدقيق للشهادة اثناء الوظيفة',
+    group: 'التحصيل الدراسي والاختصاص',
+    type: 'text',
+    required: true,
+    defaultValue: 'لا يوجد',
+    placeholder: 'الاختصاص الدقيق أو لا يوجد',
+  },
+
+  // 4. عنوان السكن والموقع الجغرافي للعمل
+  {
+    key: 'residenceGov',
+    label: 'عنوان السكن : المحافظة',
+    group: 'عنوان السكن والموقع الجغرافي للعمل',
+    type: 'text',
+    required: true,
+    placeholder: 'مثال: بغداد',
+  },
+  {
+    key: 'residenceDistrict',
+    label: 'عنوان السكن : القضاء',
+    group: 'عنوان السكن والموقع الجغرافي للعمل',
+    type: 'text',
+    required: true,
+    placeholder: 'اسم القضاء',
+  },
+  {
+    key: 'residenceSubdistrict',
+    label: 'عنوان السكن : الناحية',
+    group: 'عنوان السكن والموقع الجغرافي للعمل',
+    type: 'text',
+    required: true,
+    placeholder: 'اسم الناحية أو المركز',
+  },
+  {
+    key: 'workGov',
+    label: 'الموقع الجغرافي للعمل : المحافظة',
+    group: 'عنوان السكن والموقع الجغرافي للعمل',
+    type: 'text',
+    required: true,
+    defaultValue: 'بغداد',
+  },
+  {
+    key: 'workDistrict',
+    label: 'الموقع الجغرافي للعمل : القضاء',
+    group: 'عنوان السكن والموقع الجغرافي للعمل',
+    type: 'text',
+    required: true,
+    defaultValue: 'الرصافة',
+    placeholder: 'اسم قضاء موقع العمل',
+  },
+  {
+    key: 'workSubdistrict',
+    label: 'الموقع الجغرافي للعمل : الناحية',
+    group: 'عنوان السكن والموقع الجغرافي للعمل',
+    type: 'text',
+    required: true,
+    defaultValue: 'الكرادة / المنصور',
+    placeholder: 'اسم الناحية أو المنطقة لموقع العمل',
+  },
+
+  // 5. الشمول بالقوانين والأقليات
+  {
+    key: 'martyrsLaw',
+    label: 'مشمول بقانون مؤسسة الشهداء الاجابة بـ (نعم او لا)',
+    group: 'الشمول بالقوانين الخاصة والأقليات',
+    type: 'select',
+    options: ['لا', 'نعم'],
+    required: true,
+    defaultValue: 'لا',
+  },
+  {
+    key: 'politicalPrisonersLaw',
+    label: 'مشمول بقانون السجناء السياسيين الاجابة بـ (نعم او لا)',
+    group: 'الشمول بالقوانين الخاصة والأقليات',
+    type: 'select',
+    options: ['لا', 'نعم'],
+    required: true,
+    defaultValue: 'لا',
+  },
+  {
+    key: 'politicalDismissalLaw',
+    label: 'مشمول بقانون الفصل السياسي الاجابة بـ (نعم او لا)',
+    group: 'الشمول بالقوانين الخاصة والأقليات',
+    type: 'select',
+    options: ['لا', 'نعم'],
+    required: true,
+    defaultValue: 'لا',
+  },
+  {
+    key: 'minoritiesInfo',
+    label: 'من ذوي الاقليات (يتم ذكر الاقلية) ان وجدت',
+    group: 'الشمول بالقوانين الخاصة والأقليات',
+    type: 'text',
+    required: true,
+    defaultValue: 'لا يوجد',
+    placeholder: 'لا يوجد أو ذكر الأقلية',
+  },
+];
+
+export const OFFICIAL_HR_DATA_FORM_RECORD = {
+  id: OFFICIAL_HR_DATA_FORM_ID,
+  isBuiltinOfficialForm: true,
+  type: 'forms',
+  title: 'استمارة طلب بيانات منتسبي قسم شؤون الموظفين (ملاك دائم حصراً)',
+  orderNumber: 'برقية 13779 / 2 في 2026/11/10 — عاجل',
+  details:
+    'استمارة طلب البيانات الرسمية الصادرة من هيأة إدارة وتنمية الموارد البشرية / قسم شؤون الموظفين (ملاك دائم حصراً). يرجى ملء جميع الحقول الـ (32) بدقة وعدم ترك أي حقل فارغ ليتم تجميعها مركزياً في شعبة الإدارة وإرسالها بصيغة Excel / PDF.',
+  addedBy: 'هيأة الموارد البشرية / قسم شؤون الموظفين (عاجل - شعبة الإدارة)',
+  targetScope: 'permanent',
+  permanentOnly: true,
+  customFields: OFFICIAL_HR_DATA_FIELDS,
+  optionalAttachments: true,
+};
+
+export const BUILTIN_OFFICIAL_FORMS = [OFFICIAL_HR_DATA_FORM_RECORD];
+
+export const FORM_SCHEMA_PRESETS: Array<{ id: string; label: string; orderNumber: string; details: string; fields: SmartFormField[] }> = [
+  {
+    id: 'hr_32',
+    label: 'استمارة طلب بيانات شؤون الموظفين الكاملة (32 حقل)',
+    orderNumber: 'برقية 13779 / 2 في 2026/11/10',
+    details: 'تزويد قسم شؤون الموظفين ببيانات الملاك الدائم حصراً دون ترك أي حقل فارغ.',
+    fields: OFFICIAL_HR_DATA_FIELDS,
+  },
+  {
+    id: 'id_update',
+    label: 'استمارة تحديث البطاقة الموحدة وبطاقة السكن',
+    orderNumber: 'تعميم شعبة الإدارة',
+    details: 'تحديث بيانات البطاقة الوطنية الموحدة وبطاقة السكن ورقم الهاتف وفصيلة الدم.',
+    fields: [
+      { key: 'fullName', label: 'الاسم الرباعي واللقب', type: 'text', required: true, prefillFrom: 'name' },
+      { key: 'unifiedCardNumber', label: 'رقم البطاقة الموحدة', type: 'text', required: true },
+      { key: 'civilIdIssuePlace', label: 'جهة وتاريخ الإصدار', type: 'text', required: true },
+      { key: 'residenceCardNumber', label: 'رقم بطاقة السكن ومكتب المعلومات', type: 'text', required: true },
+      { key: 'residenceAddress', label: 'عنوان السكن الحالي', type: 'text', required: true },
+      { key: 'phone', label: 'رقم الهاتف', type: 'text', required: true, prefillFrom: 'phone' },
+      { key: 'bloodType', label: 'فصيلة الدم', type: 'select', options: ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'], required: false },
+    ],
+  },
+];
+
+/**
+ * تنسيق التاريخ بصيغة يوم/شهر/سنة إذا كان بصيغة YYYY-MM-DD
+ */
+export function formatIraqDateDisplay(val: any): string {
+  const s = String(val ?? '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  return s;
+}
+
+/**
+ * تعبئة تلقائية ذكية لحقول الاستمارة من ملف الموظف وجدول الملاك دون الكتابة فوق ما عبأه الموظف مسبقاً
+ */
+export function prefillDynamicFormValues(
+  fields: SmartFormField[],
+  empData: any,
+  existingValues?: Record<string, any>
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  const existing = existingValues || {};
+
+  fields.forEach((f) => {
+    const savedVal = existing[f.key];
+    if (savedVal !== undefined && savedVal !== null && String(savedVal).trim() !== '') {
+      result[f.key] = String(savedVal);
+      return;
+    }
+
+    let prefilled = '';
+    if (f.prefillFrom && empData) {
+      const raw = empData[f.prefillFrom];
+      if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+        prefilled = String(raw).trim();
+      }
+    }
+
+    if (prefilled) {
+      result[f.key] = prefilled;
+    } else if (f.defaultValue !== undefined) {
+      result[f.key] = f.defaultValue;
+    } else {
+      result[f.key] = '';
+    }
+  });
+
+  return result;
+}
+
+/**
+ * تحليل نص أو أسماء أعمدة لإنتاج هيكل جدول استمارة ذكي
+ */
+export function parseColumnsTextToFields(rawText: string): SmartFormField[] {
+  const lines = rawText
+    .split(/[\n\r،,|;\t]+/)
+    .map((s) => s.trim().replace(/^[\d\-•*.]+\s*/, ''))
+    .filter((s) => s.length >= 2 && s !== 'ت' && s !== 'التسلسل');
+
+  const seen = new Set<string>();
+  return lines.map((label, idx) => {
+    const baseKey = `col_${idx + 1}`;
+    let type: SmartFormFieldType = 'text';
+    let options: string[] | undefined;
+
+    if (label.includes('تاريخ') || label.includes('التولد')) {
+      type = 'date';
+    } else if (label.includes('نعم او لا') || label.includes('نعم أو لا')) {
+      type = 'select';
+      options = ['لا', 'نعم'];
+    } else if (label.includes('الجنس')) {
+      type = 'select';
+      options = ['ذكر', 'أنثى'];
+    } else if (label.includes('عدد')) {
+      type = 'number';
+    }
+
+    let finalLabel = label;
+    while (seen.has(finalLabel)) {
+      finalLabel = `${label} (${idx + 1})`;
+    }
+    seen.add(finalLabel);
+
+    return {
+      key: baseKey,
+      label: finalLabel,
+      type,
+      options,
+      required: true,
+    };
+  });
+}
+
+/**
+ * تصدير كامل بيانات الموظفين لاستمارة محددة إلى ملف Excel احترافي RTL مطابق للاستمارة الرسمية
+ */
+export async function exportFormResponsesToExcel(params: {
+  recordTitle: string;
+  orderNumber?: string;
+  fields: SmartFormField[];
+  rows: Array<{ employeeName: string; department?: string; submitted: boolean; values: Record<string, any>; submittedAtText?: string }>;
+}): Promise<void> {
+  const { recordTitle, orderNumber, fields, rows } = params;
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'نظام قسم التنسيق والمتابعة المركزي';
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet('بيانات الاستمارة', {
+    views: [{ rightToLeft: true, state: 'frozen', ySplit: 3, activeCell: 'A1' }],
+    pageSetup: { orientation: 'landscape', paperSize: 8 as any, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
+  sheet.properties.defaultColWidth = 20;
+
+  const totalCols = fields.length + 1; // ت + الحقول
+
+  // الصف 1: الترويسة الرسمية
+  sheet.mergeCells(1, 1, 1, totalCols);
+  const titleCell = sheet.getCell(1, 1);
+  titleCell.value = `وزارة النفط / شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي — ${recordTitle}`;
+  titleCell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+  titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F5132' } };
+  titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+  sheet.getRow(1).height = 30;
+
+  // الصف 2: المرجع وتاريخ التصدير
+  sheet.mergeCells(2, 1, 2, totalCols);
+  const subCell = sheet.getCell(2, 1);
+  subCell.value = `${orderNumber ? `المرجع: ${orderNumber}   |   ` : ''}إجمالي السجلات المصدرة: ${rows.length}   |   تاريخ السحب: ${new Date().toLocaleDateString('ar-IQ')}`;
+  subCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF1E293B' } };
+  subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2F0D9' } };
+  subCell.alignment = { horizontal: 'center', vertical: 'middle' };
+  sheet.getRow(2).height = 22;
+
+  // الصف 3: عناوين الأعمدة
+  const headers = ['ت', ...fields.map((f) => f.label)];
+  const headerRow = sheet.getRow(3);
+  headerRow.height = 54;
+  headers.forEach((h, i) => {
+    const cell = headerRow.getCell(i + 1);
+    cell.value = h;
+    cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FF64748B' } },
+      left: { style: 'thin', color: { argb: 'FF64748B' } },
+      bottom: { style: 'medium', color: { argb: 'FF334155' } },
+      right: { style: 'thin', color: { argb: 'FF64748B' } },
+    };
+  });
+
+  // عرض الأعمدة
+  sheet.getColumn(1).width = 7;
+  fields.forEach((f, idx) => {
+    const col = sheet.getColumn(idx + 2);
+    const len = f.label.length;
+    col.width = Math.min(36, Math.max(18, Math.ceil(len * 0.85)));
+  });
+
+  // صفوف البيانات
+  rows.forEach((rowItem, idx) => {
+    const r = sheet.getRow(idx + 4);
+    r.height = 26;
+    const rowValues = [
+      idx + 1,
+      ...fields.map((f) => {
+        const raw = rowItem.values?.[f.key];
+        const formatted = f.type === 'date' ? formatIraqDateDisplay(raw) : String(raw ?? '').trim();
+        return formatted || '';
+      }),
+    ];
+    rowValues.forEach((val, colIdx) => {
+      const cell = r.getCell(colIdx + 1);
+      cell.value = val;
+      cell.font = { name: 'Arial', size: 10, bold: colIdx === 1 };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC' },
+      };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      };
+    });
+  });
+
+  rtlExcelJsWorkbook(workbook);
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const safeName = recordTitle.replace(/[\\/:*?"<>|]/g, '_').slice(0, 60);
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  saveAs(blob, `${safeName}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
+/**
+ * طباعة / حفظ PDF رسمي لكشف جميع الموظفين بكامل الحقول بصيغة أفقية (Landscape) واضحة
+ */
+export function printFormResponsesToPdf(params: {
+  recordTitle: string;
+  orderNumber?: string;
+  details?: string;
+  fields: SmartFormField[];
+  rows: Array<{ employeeName: string; department?: string; submitted: boolean; values: Record<string, any> }>;
+}): void {
+  const { recordTitle, orderNumber, details, fields, rows } = params;
+  const esc = (v: any) =>
+    String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+  const compact = fields.length > 14;
+  const thCells = [`<th style="width:26px;">ت</th>`, ...fields.map((f) => `<th>${esc(f.label)}</th>`)].join('');
+
+  const bodyRows = rows
+    .map((r, idx) => {
+      const tds = fields
+        .map((f) => {
+          const val = f.type === 'date' ? formatIraqDateDisplay(r.values?.[f.key]) : r.values?.[f.key];
+          return `<td>${esc(val || '—')}</td>`;
+        })
+        .join('');
+      return `<tr><td style="font-weight:700;">${idx + 1}</td>${tds}</tr>`;
+    })
+    .join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<title>${esc(recordTitle)}</title>
+<style>
+  @page { size: A3 landscape; margin: 8mm; }
+  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; }
+  body { margin: 0; padding: 10px; color: #0f172a; background: #fff; direction: rtl; }
+  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f5132; padding-bottom: 8px; margin-bottom: 8px; }
+  .header h1 { margin: 0; font-size: 14px; color: #0f5132; }
+  .header p { margin: 2px 0 0; font-size: 10px; color: #334155; }
+  .meta { font-size: 10px; text-align: left; color: #334155; }
+  .note { font-size: 9.5px; background: #f1f5f9; padding: 5px 8px; border-radius: 4px; margin-bottom: 8px; color: #334155; }
+  table { width: 100%; border-collapse: collapse; table-layout: auto; }
+  thead { display: table-header-group; }
+  th, td {
+    border: 1px solid #64748b;
+    padding: ${compact ? '3px 4px' : '5px 6px'};
+    text-align: center;
+    vertical-align: middle;
+    font-size: ${compact ? '7.5px' : '9.5px'};
+    line-height: 1.25;
+    word-break: break-word;
+  }
+  th { background: #dbeafe; color: #0f172a; font-weight: 800; }
+  tbody tr:nth-child(even) { background: #f8fafc; }
+  @media print {
+    .no-print { display: none !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="no-print" style="margin-bottom:10px; display:flex; gap:8px;">
+    <button onclick="window.print()" style="padding:8px 16px; background:#0f5132; color:#fff; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">حفظ كـ PDF / طباعة الكشف</button>
+    <button onclick="window.close()" style="padding:8px 14px; background:#e2e8f0; color:#0f172a; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">إغلاق</button>
+  </div>
+  <div class="header">
+    <div>
+      <h1>جمهورية العراق / وزارة النفط — شركة توزيع المنتجات النفطية</h1>
+      <p>قسم التنسيق والمتابعة المركزي / شعبة الإدارة والحاسبة — <strong>${esc(recordTitle)}</strong></p>
+    </div>
+    <div class="meta">
+      ${orderNumber ? `<div>المرجع: <strong>${esc(orderNumber)}</strong></div>` : ''}
+      <div>إجمالي الموظفين: <strong>${rows.length}</strong> | التاريخ: <strong>${esc(new Date().toLocaleDateString('ar-IQ'))}</strong></div>
+    </div>
+  </div>
+  ${details ? `<div class="note">${esc(details)}</div>` : ''}
+  <table>
+    <thead><tr>${thCells}</tr></thead>
+    <tbody>${bodyRows}</tbody>
+  </table>
+</body>
+</html>`;
+
+  const w = window.open('', '_blank', 'width=1350,height=850');
+  if (!w) return;
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  setTimeout(() => {
+    try { w.focus(); w.print(); } catch {}
+  }, 450);
+}

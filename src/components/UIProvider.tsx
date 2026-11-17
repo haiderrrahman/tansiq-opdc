@@ -1,5 +1,10 @@
 "use client";
 import { enrichErrorMessage } from '@/lib/smartErrors';
+import { installGlobalQuotaSafeStorage, cleanupBloatedStorage } from '@/lib/safeStorage';
+
+if (typeof window !== 'undefined') {
+  installGlobalQuotaSafeStorage();
+}
 
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 import dynamic from 'next/dynamic';
@@ -98,6 +103,11 @@ function ScrollSmoother() {
 }
 
 export function UIProvider({ children }: { children: ReactNode }) {
+  React.useEffect(() => {
+    installGlobalQuotaSafeStorage();
+    cleanupBloatedStorage();
+  }, []);
+
   const [alertState, setAlertState] = useState<{
     isOpen: boolean;
     message: string;

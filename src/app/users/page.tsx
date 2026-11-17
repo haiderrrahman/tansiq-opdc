@@ -9,8 +9,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import { db, auth } from '@/lib/firebase';
 import { adminStamp, legacyStamp } from '@/lib/profileResolver';
-import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, deleteField, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs, getDoc } from 'firebase/firestore';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, getAuth as getClientAuth } from 'firebase/auth';
+import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc, deleteField, serverTimestamp, query, orderBy, limit, addDoc, where, getDocs, getDoc, arrayUnion } from 'firebase/firestore';
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut as signOutAuth, getAuth as getClientAuth } from 'firebase/auth';
+import { primaryEmailFor, newAliasEmailFor } from '@/lib/loginCredentials';
 import { initializeApp as initClientApp, getApps as getClientApps } from 'firebase/app';
 import {
   Briefcase,
@@ -765,6 +766,34 @@ function getSecondaryAuth() {
   }, secondaryAppName);
   return getClientAuth(secondaryApp);
 }
+
+/**
+ * ينشئ «مفتاح دخول» حقيقياً في Firebase Auth باسم المستخدم وكلمة المرور الجديدة (من متصفح المسؤول،
+ * دون تسجيل خروجه). يعيد بريد الدخول الذي سيُسجَّل في وثيقة الحساب.
+ */
+async function createLoginKey(username: string, password: string): Promise<string> {
+  const secAuth = getSecondaryAuth();
+  const tryCreate = async (email: string) => {
+    await createUserWithEmailAndPassword(secAuth, email, password);
+    await signOutAuth(secAuth).catch(() => null);
+    return email;
+  };
+  const primary = primaryEmailFor(username);
+  try {
+    return await tryCreate(primary);
+  } catch (e: any) {
+    const code = String(e?.code || e?.message || '');
+    if (!/email-already-in-use|EMAIL_EXISTS/i.test(code)) throw e;
+    // الاسم مستخدم مسبقاً في حساب الدخول: إن كانت كلمة المرور نفسها فهو صالح كما هو
+    try {
+      await signInWithEmailAndPassword(secAuth, primary, password);
+      await signOutAuth(secAuth).catch(() => null);
+      return primary;
+    } catch (_) { /* كلمة مرور مختلفة: ننشئ مفتاحاً بديلاً */ }
+    return await tryCreate(newAliasEmailFor(username));
+  }
+}
+
 
 // تشكيلات وشعب ووحدات قسم التنسيق والمتابعة المركزي الرسمية فقط
 const PERMISSION_GROUPS = [
@@ -2997,6 +3026,49 @@ function UsersContent() {
           throw new Error(`تعذر حفظ التعديلات في قاعدة البيانات (${lastWriteError || 'سبب غير معروف'}) — حساب الأدمن: ${fbUser.email || fbUser.uid}`);
         }
 
+        // تغيير بيانات الدخول (اسم المستخدم/كلمة المرور) بشكل فعلي يمكن الدخول به
+        const oldUsername = String(editingUser?.username || '').trim().toLowerCase();
+        const usernameChanged = Boolean(oldUsername && username && oldUsername !== username.toLowerCase());
+        let credentialNote = '';
+        if ((password && password.length >= 6) || usernameChanged) {
+          const credTargets = writeTargets.filter((t) => !failedTargets.includes(t));
+          const credPayload: Record<string, any> = {
+            username,
+            loginUpdatedAt: nowIso,
+            // كلمة المرور لا تُحفظ في قاعدة البيانات (تُحذف أي نسخة قديمة مكشوفة)
+            customPassword: deleteField(),
+            password: deleteField(),
+          };
+          const knownEmails = [editingUser?.authEmail, editingUser?.email, oldUsername ? primaryEmailFor(oldUsername) : '']
+            .map((x: any) => String(x || '').trim().toLowerCase())
+            .filter((x: string) => x.endsWith('@opdc.local'));
+          if (usernameChanged) credPayload.previousUsernames = arrayUnion(oldUsername);
+          if (password && password.length >= 6) {
+            try {
+              const loginEmail = await createLoginKey(username, password);
+              credPayload.authEmail = loginEmail;
+              credPayload.authEmails = arrayUnion(...knownEmails, loginEmail);
+              credPayload.passwordUpdatedAt = nowIso;
+              credentialNote = ` — يدخل الآن باسم المستخدم (${username}) وكلمة المرور الجديدة`;
+            } catch (credErr: any) {
+              console.error('[users] login key creation failed', credErr);
+              throw new Error(`حُفظت البيانات لكن تعذر تفعيل كلمة المرور الجديدة للدخول (${credErr?.code || credErr?.message || 'خطأ'}) — أعد المحاولة`);
+            }
+          } else if (knownEmails.length) {
+            // تغيير الاسم فقط: يدخل بالاسم الجديد وكلمة مروره الحالية
+            credPayload.authEmails = arrayUnion(...knownEmails);
+            credentialNote = ` — يدخل الآن باسم المستخدم (${username}) وكلمة مروره الحالية`;
+          }
+          await Promise.all(credTargets.map((docId) => updateDoc(doc(db, 'users_login', docId), credPayload).catch((e) => {
+            console.warn('[users] credential update failed for', docId, e);
+          })));
+          // وثيقة اسم المستخدم الجديد يجب أن تحمل عنوان الدخول (عليها يعتمد البحث عند الدخول)
+          if (username && !credTargets.includes(username)) {
+            await setDoc(doc(db, 'users_login', username), { ...cleanDirectPayload }, { merge: true }).catch(() => null);
+            await updateDoc(doc(db, 'users_login', username), credPayload).catch(() => null);
+          }
+        }
+
         // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير
         const updatedUserObj = {
           ...editingUser,
@@ -3032,7 +3104,7 @@ function UsersContent() {
         });
 
         // إغلاق النافذة المنبثقة فوراً وإظهار رسالة النجاح للمستخدم دون انتظار
-        showToast('تم حفظ التعديلات والصلاحيات التفصيلية بنجاح', 'success');
+        showToast(`تم حفظ التعديلات والصلاحيات التفصيلية بنجاح${credentialNote}`, 'success');
         setShowModal(false);
         setEditingUser(null);
         setSaving(false);
@@ -3369,7 +3441,6 @@ function UsersContent() {
                 newUserObj.username
               ], {
                 ...newUserObj,
-                customPassword: password,
                 permissions: cleanPermissions as any,
                 notifications: cleanNotifications,
                 permissionsCustomized: true,
@@ -4964,10 +5035,41 @@ function UsersContent() {
               <button
                 onClick={async () => {
                   try {
+                    const newPass = String(resetNewPassword || '').trim();
+                    if (newPass.length < 6) { showToast('كلمة المرور يجب أن تكون 6 رموز على الأقل', 'error'); return; }
+                    const targetUsername = String(confirmResetUser.username || '').trim().toLowerCase();
+                    if (!targetUsername) { showToast('لا يوجد اسم مستخدم لهذا الحساب', 'error'); return; }
+                    // مفتاح دخول حقيقي بكلمة المرور الجديدة (كلمة المرور نفسها لا تُحفظ في قاعدة البيانات)
+                    const loginEmail = await createLoginKey(targetUsername, newPass);
+                    const knownEmails = [confirmResetUser.authEmail, confirmResetUser.email, primaryEmailFor(targetUsername)]
+                      .map((x: any) => String(x || '').trim().toLowerCase())
+                      .filter((x: string) => x.endsWith('@opdc.local'));
+                    const credPayload: Record<string, any> = {
+                      authEmail: loginEmail,
+                      authEmails: arrayUnion(...knownEmails, loginEmail),
+                      passwordUpdatedAt: new Date().toISOString(),
+                      customPassword: deleteField(),
+                      password: deleteField(),
+                    };
+                    const docIds = Array.from(new Set([confirmResetUser.id, confirmResetUser.uid, targetUsername].map((x: any) => String(x || '').trim()).filter(Boolean)));
+                    let wrote = 0;
+                    for (const id of docIds) {
+                      try {
+                        const ref = doc(db, 'users_login', id);
+                        const snap = await getDoc(ref);
+                        if (snap.exists()) { await updateDoc(ref, credPayload); wrote++; }
+                      } catch (_) { }
+                    }
+                    if (!wrote) {
+                      await setDoc(doc(db, 'users_login', targetUsername), { username: targetUsername }, { merge: true });
+                      await updateDoc(doc(db, 'users_login', targetUsername), credPayload);
+                    }
+
                     let token = '';
                     try {
                       token = await auth.currentUser?.getIdToken() || '';
                     } catch (_) { }
+                    // تحديث حساب الدخول الأصلي من الخادم إن توفرت صلاحيته (اختياري — المفتاح أعلاه يكفي للدخول)
                     const res = await fetch('/api/admin/users', {
                       method: 'POST',
                       headers: {
@@ -4982,9 +5084,9 @@ function UsersContent() {
                         actorUid: user?.uid || user?.id || 'admin',
                       })
                     });
-                    const d = await res.json();
-                    if (d.ok) {
-                      showToast('تم تعيين كلمة المرور بنجاح', 'success');
+                    await res.json().catch(() => null);
+                    {
+                      showToast(`تم تعيين كلمة المرور — يدخل باسم المستخدم (${targetUsername}) وكلمة المرور الجديدة`, 'success');
                       await logActivity(
                         profile || user,
                         'إعادة تعيين كلمة المرور',
@@ -4998,8 +5100,6 @@ function UsersContent() {
                         }
                       ).catch(() => null);
                       setConfirmResetUser(null);
-                    } else {
-                      showToast(d.message || 'فشلت العملية', 'error');
                     }
                   } catch (e: any) {
                     showToast(e.message, 'error');
