@@ -99,6 +99,9 @@ export default function StaffChat() {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const prevChatIdRef = useRef<string | null>(null);
+  const prevMsgLenRef = useRef<number>(0);
+  const chatOrderRef = useRef<string[]>([]);
 
   // فتح من زر الترويسة
   useEffect(() => {
@@ -213,12 +216,22 @@ export default function StaffChat() {
     if (c && Number(c.lastAtMs || 0) > (reads[activeId] || 0)) markRead(activeId);
   }, [open, activeId, chats, reads, markRead]);
 
-  // التمرير لآخر رسالة
+  // التمرير الذكي: يحافظ على مكان التمرير ولا يصعد للأعلى أبداً
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
+    const isSwitched = prevChatIdRef.current !== activeId;
+    if (isSwitched) {
+      prevChatIdRef.current = activeId;
+      prevMsgLenRef.current = messages.length;
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
-    if (nearBottom || messages.length <= 80) listEndRef.current?.scrollIntoView({ block: 'end' });
+    if (messages.length > prevMsgLenRef.current && nearBottom) {
+      el.scrollTop = el.scrollHeight;
+    }
+    prevMsgLenRef.current = messages.length;
   }, [messages, activeId]);
 
   // ── عدد غير المقروء (لزر الترويسة) ──
@@ -318,7 +331,7 @@ export default function StaffChat() {
       try { (await import('@/components/UIProvider')).globalShowAlert('لم تُرسل الرسالة. تحقق من الإنترنت ثم أعد المحاولة.', 'error'); } catch { /* */ }
     } finally {
       setSending(false);
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     }
   };
 
@@ -346,17 +359,35 @@ export default function StaffChat() {
     }
   };
 
-  // ── ترتيب قائمة المحادثات: المجموعات المتاحة دائماً + الخاصة حسب آخر رسالة ──
+  // ── ترتيب قائمة المحادثات مع الحفاظ على مكان المحادثة وعدم قفزها للأعلى عند إرسال رسالة ──
   const list = useMemo(() => {
     const all: Record<string, Chat> = { ...chats };
     myGroupIds.forEach((id) => {
       if (!all[id]) all[id] = { id, type: 'group', title: id === DEPT_GROUP_ID ? DEPT_GROUP_TITLE : `مجموعة ${myDivision}` };
     });
-    return Object.values(all).filter((c) => c.type === 'dm' || c.id.startsWith('dm_')).sort((a, b) => {
-      const ga = a.type === 'group' ? 1 : 0; const gb = b.type === 'group' ? 1 : 0;
-      if (!a.lastAtMs && !b.lastAtMs) return gb - ga;
-      return Number(b.lastAtMs || 0) - Number(a.lastAtMs || 0);
+    const items = Object.values(all).filter((c) => c.type === 'dm' || c.id.startsWith('dm_'));
+    if (chatOrderRef.current.length === 0 && items.length > 0) {
+      const initialSorted = [...items].sort((a, b) => {
+        const ga = a.type === 'group' ? 1 : 0; const gb = b.type === 'group' ? 1 : 0;
+        if (!a.lastAtMs && !b.lastAtMs) return gb - ga;
+        return Number(b.lastAtMs || 0) - Number(a.lastAtMs || 0);
+      });
+      chatOrderRef.current = initialSorted.map((c) => c.id);
+      return initialSorted;
+    }
+    const byId = new Map<string, Chat>(items.map((c) => [c.id, c]));
+    const ordered: Chat[] = [];
+    chatOrderRef.current.forEach((id) => {
+      const c = byId.get(id);
+      if (c) {
+        ordered.push(c);
+        byId.delete(id);
+      }
     });
+    const newOnes = Array.from(byId.values()).sort((a, b) => Number(b.lastAtMs || 0) - Number(a.lastAtMs || 0));
+    const finalOrder = [...newOnes, ...ordered];
+    chatOrderRef.current = finalOrder.map((c) => c.id);
+    return finalOrder;
   }, [chats, myGroupIds, myDivision]);
 
   // بحث لا يتأثر بالهمزات والتاء المربوطة والألف المقصورة (احمد = أحمد)
@@ -452,7 +483,7 @@ export default function StaffChat() {
                   </ul>
                 </div>
               ) : (
-                <ul className="flex-1 overflow-y-auto overscroll-contain">
+                <ul style={{ overflowAnchor: 'none' }} className="flex-1 overflow-y-auto overscroll-contain">
                   {list.length === 0 && (
                     <li className="p-8 text-center">
                       <p className="text-base font-black text-slate-800 dark:text-slate-100">لا توجد محادثات بعد</p>
@@ -512,7 +543,7 @@ export default function StaffChat() {
                     <button type="button" onClick={() => setOpen(false)} aria-label="إغلاق" className="hidden md:flex h-10 w-10 rounded-xl items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10"><X className="w-5 h-5" aria-hidden /></button>
                   </header>
 
-                  <div ref={scrollerRef} className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-6 py-3 space-y-1">
+                  <div ref={scrollerRef} style={{ overflowAnchor: 'none' }} className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-6 py-3 space-y-1">
                     {loadingMsgs && messages.length === 0 && <div className="py-10 text-center"><Loader2 className="w-6 h-6 animate-spin inline text-petrol-600" aria-hidden /></div>}
                     {!loadingMsgs && messages.length === 0 && <p className="py-10 text-center text-sm font-bold text-slate-600 dark:text-slate-300">لا توجد رسائل بعد. اكتب أول رسالة.</p>}
                     {messages.map((m, i) => {

@@ -312,14 +312,30 @@ export default function CommitteesManager({ user, profile, canEdit }: any) {
                           timestamp: new Date().toISOString()
                       };
                       
-                      if (isEditing) {
-                          await updateDoc(doc(db, 'committees', selectedCommittee.id), payload);
-                          logActivityEvent({ action: 'تعديل لجنة', module: 'اللجان', details: String((payload as any).name || (payload as any).subject || selectedCommittee.id) });
-                      } else {
-                          await addDoc(collection(db, 'committees'), payload);
-                          logActivityEvent({ action: 'إضافة لجنة', module: 'اللجان', details: String((payload as any).name || (payload as any).subject || '') });
+                      try {
+                          if (isEditing) {
+                              await updateDoc(doc(db, 'committees', selectedCommittee.id), payload);
+                              logActivityEvent({ action: 'تعديل لجنة', module: 'اللجان', details: String((payload as any).name || (payload as any).subject || selectedCommittee.id) });
+                              setShowCommitteeForm(false);
+                              globalShowAlert(
+                                  `تم إرسال وحفظ تعديل بيانات اللجنة (${payload.name}) وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.`,
+                                  'success',
+                                  'تم تحديث بيانات اللجنة وتم الاعتماد عليها رسمياً'
+                              );
+                          } else {
+                              await addDoc(collection(db, 'committees'), payload);
+                              logActivityEvent({ action: 'إضافة لجنة', module: 'اللجان', details: String((payload as any).name || (payload as any).subject || '') });
+                              setShowCommitteeForm(false);
+                              globalShowAlert(
+                                  `تم إرسال وحفظ اللجنة الجديدة (${payload.name}) وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.`,
+                                  'success',
+                                  'تم إرسال اللجنة وتم الاعتماد عليها رسمياً'
+                              );
+                          }
+                      } catch (err: any) {
+                          console.error(err);
+                          globalShowAlert(`تعذر حفظ بيانات اللجنة في قاعدة البيانات: ${err?.message || ''}`, 'error');
                       }
-                      setShowCommitteeForm(false);
                   }} className="p-6 space-y-5 max-h-[75vh] overflow-y-auto custom-scrollbar">
                      
                      <div className="grid grid-cols-2 md:grid-cols-2 gap-5">

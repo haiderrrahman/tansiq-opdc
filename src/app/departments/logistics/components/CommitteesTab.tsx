@@ -131,6 +131,8 @@ import {
   parseCommitteesExcelFile,
   normalizeCommitteeStatus,
   detectCommitteeEntity,
+  extractHeadMemberLine,
+  detectEntityFromHeadLineOnly,
   extractReferralInfo,
   parseCommitteeOrderDate,
   isTemporaryCommitteeDelayed,
@@ -308,21 +310,7 @@ export function extractCommitteeYearAndMonth(c: Partial<CommitteeItem> | null | 
 
 export const getSafeWorkplace = (c: Partial<CommitteeItem> | null | undefined): string => {
   if (!c) return 'مقر الشركة واللجان المشتركة';
-  const wp = String(c.workplace || '').trim();
-  if (
-    wp &&
-    wp !== 'تم رفع التوصيات' &&
-    !wp.includes('رفع التوصيات') &&
-    wp !== 'منجز' &&
-    wp !== 'منجزة' &&
-    wp !== 'قيد التحقيق' &&
-    wp !== 'مستمر' &&
-    wp !== '-'
-  ) {
-    return wp;
-  }
-  const members = (c as any)._members || (c.headAndMembers ? [c.headAndMembers] : []);
-  return detectCommitteeEntity(members, c.subject) || 'مقر الشركة واللجان المشتركة';
+  return resolveCommitteeWorkplace(c);
 };
 
 const COMMITTEES_FIELDS: XlsxField[] = [
@@ -1116,10 +1104,7 @@ export default function CommitteesTab({
         return next;
       });
 
-      setTrainStageEditModal(null);
-      showToast(`تم حفظ وتحديث المرحلة (${stageTitle}) بنجاح وتثبيتها في السحابة.`, 'success');
-
-      // 2. الحفظ المباشر في Firestore في مجموعتي committees و actions
+      // 2. الحفظ المباشر والتأكد من وصول التحديث إلى قاعدة البيانات المركزية قبل إظهار الإشعار الذكي
       const actionPayload = {
         action: `تحديث مرحلة قطار الإجراءات (المرحلة ${stageId}: ${stageTitle})`,
         stageId,
@@ -1149,9 +1134,8 @@ export default function CommitteesTab({
         },
       };
 
-      Promise.allSettled([
+      const [fsStageRes, apiStageRes] = await Promise.allSettled([
         setDoc(doc(db, 'committees', docId), updatedCommittee, { merge: true }),
-        addDoc(collection(db, `committees/${docId}/actions`), actionPayload),
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1163,9 +1147,26 @@ export default function CommitteesTab({
             actionPayload,
             logActivity: logActivityPayload,
           }),
-        }),
+        }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+      ]);
+
+      Promise.allSettled([
+        addDoc(collection(db, `committees/${docId}/actions`), actionPayload),
         logActivityEvent(logActivityPayload),
-      ]).catch((bgErr) => console.warn('Stage save background notice:', bgErr));
+      ]).catch(() => {});
+
+      const stageConfirmed = fsStageRes.status === 'fulfilled' || apiStageRes.status === 'fulfilled';
+      setTrainStageEditModal(null);
+      if (stageConfirmed) {
+        showToast(`تم حفظ وتحديث المرحلة (${stageTitle}) بنجاح وتثبيتها في السحابة.`, 'success');
+        globalShowAlert(
+          `تم إرسال وحفظ تحديث المرحلة (${stageTitle}) للجنة (${committee.name || committee.subject || ''}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية.`,
+          'success',
+          'تم تحديث مرحلة اللجنة وتم الاعتماد عليها رسمياً'
+        );
+      } else {
+        globalShowAlert('لم يتأكد وصول تحديث المرحلة إلى قاعدة البيانات المركزية بعد — يرجى التحقق من الاتصال.', 'warning');
+      }
     } catch (err: any) {
       console.error('Error updating committee stage:', err);
       globalShowAlert(`حدث خطأ أثناء تحديث المرحلة: ${err?.message || ''}`, 'error');
@@ -1450,71 +1451,124 @@ export default function CommitteesTab({
     }
   }, [currentDataEntrantName, user, dbUser, userExternalEntity]);
 
-  // دالة مطابقة جهة اللجنة مع الهيأة أو الفرع المخصص للمستخدم الخارجي
+  // دالة مطابقة جهة اللجنة مع الهيأة أو الفرع المخصص للمستخدم الخارجي بدقة ومنع التداخل
   const matchesUserEntity = useCallback((itemWorkplace?: string) => {
     if (!isUserRestrictedToEntity) return true;
     if (!itemWorkplace) return false;
 
+    const rawItem = String(itemWorkplace || '').trim();
+    if (!rawItem || rawItem === '-' || rawItem === 'غير محدد') return false;
+
     const entitiesToCheck = userExternalEntities.length > 0 ? userExternalEntities : (userExternalEntity ? [userExternalEntity] : []);
     if (entitiesToCheck.length === 0) return false;
 
-    const normItem = normalizeEntityString(itemWorkplace);
+    // استبعاد عبارات الاستثناء مثل "عدا فرع البصرة" حتى لا تطابق فرع البصرة
+    if (rawItem.includes('عدا')) return false;
+
+    const extractCoreEntityName = (val: string) =>
+      normalizeEntityString(
+        String(val || '')
+          .replace(/^(مقر الشركة\s*\/?\s*|فرع\s+|هيأة\s+الشؤون\s+|هيئة\s+الشؤون\s+|الهيأة\s+|الهيئة\s+|هيأة\s+|هيئة\s+|قسم\s+|شعبة\s+)/g, '')
+          .replace(/\s*(الأشرف|الاشرف|المقدسة|المقدسه|المركزي|الداخلي)\s*$/g, '')
+          .trim()
+      );
+
+    const normItem = normalizeEntityString(rawItem);
+    const coreItem = extractCoreEntityName(rawItem);
+    const matchItem = getMatchedExternalEntity(rawItem);
 
     return entitiesToCheck.some((ent) => {
-      const normEnt = normalizeEntityString(ent);
-      if (!normEnt) return false;
-      if (normItem === normEnt || normItem.includes(normEnt) || normEnt.includes(normItem)) return true;
+      const rawEnt = String(ent || '').trim();
+      if (!rawEnt) return false;
 
-      const matchItem = getMatchedExternalEntity(itemWorkplace);
-      const matchEnt = getMatchedExternalEntity(ent);
+      const normEnt = normalizeEntityString(rawEnt);
+      if (!normEnt) return false;
+      if (normItem === normEnt) return true;
+
+      const matchEnt = getMatchedExternalEntity(rawEnt);
       if (matchItem.matched && matchEnt.matched && matchItem.entityName === matchEnt.entityName) return true;
 
-      const cleanItem = itemWorkplace.replace(/^فرع\s+/, '').trim();
-      const cleanEnt = ent.replace(/^فرع\s+/, '').trim();
-      if (cleanItem && cleanEnt && (cleanItem === cleanEnt || cleanItem.includes(cleanEnt) || cleanEnt.includes(cleanItem))) {
-        return true;
+      // إذا كانت الجهة هي "توزيع بغداد"، لا يجوز أن تطابق "مقر الشركة / بغداد" العام
+      if (normEnt.includes('توزيع بغداد') && !normItem.includes('توزيع بغداد') && !normItem.includes('فرع بغداد') && !normItem.includes('مركزية بغداد')) {
+        return false;
       }
+      // إذا كانت وثيقة اللجنة مكتوبة بـ "مقر الشركة / بغداد" فقط، فلا تطابق إلا من كان نطاقه مقر الشركة العام صراحة
+      if ((normItem === normalizeEntityString('مقر الشركة / بغداد') || normItem === normalizeEntityString('مقر الشركة')) &&
+          normEnt !== normalizeEntityString('مقر الشركة / بغداد') && normEnt !== normalizeEntityString('مقر الشركة')) {
+        return false;
+      }
+
+      const coreEnt = extractCoreEntityName(rawEnt);
+      if (coreItem && coreEnt && coreItem.length >= 3 && coreEnt.length >= 3) {
+        if (coreItem === coreEnt) return true;
+        if (coreItem.includes(coreEnt) || coreEnt.includes(coreItem)) return true;
+      }
+
       return false;
     });
   }, [isUserRestrictedToEntity, userExternalEntities, userExternalEntity]);
 
-  // دالة فحص إتاحة السجل للمستخدم (سواء كان هو من أدخله أو يتبع فرعه/هيأته)
+  // دالة مساعدة لاستخراج جهة رئيس اللجنة حصراً (بدون الأعضاء الآخرين وبدون الموضوع)
+  const getCommitteeHeadEntity = useCallback((c: Partial<CommitteeItem> | null | undefined, cfg?: any): string => {
+    if (!c && !cfg) return '';
+    const membersSource =
+      (cfg?.members && cfg.members !== '-' ? cfg.members : '') ||
+      c?.headAndMembers ||
+      (c as any)?._members ||
+      (cfg?.headName && cfg.headName !== '-' ? cfg.headName : '') ||
+      c?.headName ||
+      '';
+    const headLine = extractHeadMemberLine(membersSource);
+    return detectEntityFromHeadLineOnly(headLine);
+  }, []);
+
+  // دالة فحص إتاحة السجل للمستخدم الخارجي بناءً على نقطتين حصراً:
+  // 1) الأشياء واللجان التي قام هو أو مدخل بيانات جهته بإدخالها بنفسه
+  // 2) تبعية رئيس اللجنة للجهة / الفرع / الهيأة / القسم المعني حصراً (ولا يعتمد على الموضوع أو رقم كتاب الإحالة)
   const isItemAccessibleToUser = useCallback((c: Partial<CommitteeItem> | null | undefined): boolean => {
     if (!isUserRestrictedToEntity) return true;
     if (!c) return false;
 
-    // 1. إذا كان المستخدم هو من قام بإنشاء أو إدخال السجل بنفسه
-    if (
-      (user?.uid && c.createdBy === user.uid) ||
+    const permK = resolveCanonicalPermanentKey(c) || (c as any).permanentKey;
+    const cfg = permK ? permanentConfigs[permK] : undefined;
+
+    // النقطة الأولى: ما قام المستخدم أو مدخل بيانات جهته بإدخاله بنفسه
+    const enteredByCurrentUser = Boolean(
+      (user?.uid && (c.createdBy === user.uid || c.userId === user.uid)) ||
       (user?.email && (c.createdBy === user.email || (c as any).userEmail === user.email)) ||
-      (currentDataEntrantName && c.createdByName === currentDataEntrantName)
+      (currentDataEntrantName && (c.createdByName === currentDataEntrantName || c.dataEntryName === currentDataEntrantName))
+    );
+    if (enteredByCurrentUser) return true;
+
+    if (
+      ((c as any).enteredByRestrictedEntity === true || (c as any).createdByExternalEntity === true) &&
+      (c as any).enteredByEntity &&
+      matchesUserEntity((c as any).enteredByEntity)
     ) {
       return true;
     }
 
-    // 1-ب. لجان مقر الشركة الدائمية المسموح بها لنطاقه (مثل: من نطاقه مقر الشركة، أو نقوصات البصرة لفرع البصرة)
-    const permK = resolveCanonicalPermanentKey(c) || (c as any).permanentKey;
-    if (permK && scopeHqKeys.has(permK)) {
-      const owner = String((c as any).ownerEntity || '').trim();
-      // قضية لجنة المقر المملوكة لفرع آخر لا تظهر
-      if (!owner || isHqEntity(owner) || matchesUserEntity(owner)) return true;
-    }
-    // 1-ج. لجان الفرع الدائمية (perm_br_<الفرع>__...) تُطابق بالفرع المكتوب في مفتاحها
+    // لجان الفرع الدائمية المخصصة لهذا الفرع (perm_br_<الفرع>__...)
     const br = permK ? parseBranchPermKey(permK) : null;
-    if (br) return matchesUserEntity(br.entity);
+    if (br) {
+      return matchesUserEntity(br.entity);
+    }
 
-    // 2. مطابقة مكان العمل أو الهيأة أو الفرع
-    const wp = getSafeWorkplace(c);
-    if (wp && matchesUserEntity(wp)) return true;
-    // نطاقه يشمل مقر الشركة: لجان المقر المؤقتة أيضاً
-    if (scopeIncludesHq(committeeScope) && isHqEntity(String((c as any).ownerEntity || wp || ''))) return true;
+    // النقطة الثانية: تبعية رئيس اللجنة حصراً للجهة التي يتبع لها المستخدم
+    const headEntity = getCommitteeHeadEntity(c, cfg);
+    if (headEntity) {
+      // إذا كان سطر رئيس اللجنة يحدد جهة عمل الرئيس، فالعبرة بتبعية رئيس اللجنة حصراً (وليس الأعضاء ولا الموضوع ولا كتاب الإحالة)
+      return matchesUserEntity(headEntity);
+    }
 
-    // 3. مطابقة العنوان الدائمي أو المسمى
-    const permTitle = c.permanentTitle || c.name || '';
-    if (permTitle && matchesUserEntity(permTitle)) return true;
+    // فقط في حال عدم ذكر أي جهة في سطر رئيس اللجنة: التحقق من الجهة المباشرة الصريحة دون مقر الشركة العام
+    const explicitWp = String(cfg?.entity || c.workplace || '').trim();
+    if (explicitWp && explicitWp !== '-' && !isHqEntity(explicitWp)) {
+      return matchesUserEntity(explicitWp);
+    }
 
     return false;
-  }, [isUserRestrictedToEntity, user?.uid, user?.email, currentDataEntrantName, matchesUserEntity, scopeHqKeys, committeeScope]);
+  }, [isUserRestrictedToEntity, user?.uid, user?.email, currentDataEntrantName, matchesUserEntity, permanentConfigs, getCommitteeHeadEntity]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     if (type === 'error') message = enrichErrorMessage(message);
@@ -1733,14 +1787,29 @@ export default function CommitteesTab({
     }
   }, [firestoreCommittees]);
 
-  // فحص دقيق وصارم لتشخيص اللجان التحقيقية الدائمية وعزلها كلياً عن اللجان المؤقتة
+  // فحص دقيق وصارم لتشخيص اللجان التحقيقية الدائمية وعزلها كلياً عن اللجان المؤقتة مع احترام اختيار المستخدم المباشر (دائمية / تحقيقية)
   const isPermanentCommitteeItem = useCallback((c: any): boolean => {
     if (!c) return false;
-    if (c.isTemporary === true) return false;
+    const type = String(c.type || '').trim();
+
+    // 1. إذا حدد المستخدم نوع اللجنة يدوياً في نافذة الإضافة أو التعديل، فاختياره هو الحاكم القطعي
+    if (c._typeManuallySet === true) {
+      if (type === 'دائمية' || type.includes('دائمي') || c.isPermanent === true) return true;
+      return false;
+    }
+
+    // 2. إذا كان نوع اللجنة المختار "دائمية" صراحةً
+    if (type === 'دائمية' || type === 'تحقيقية دائمية' || type.includes('دائمي')) {
+      return true;
+    }
+
+    // 3. إذا كانت مؤشرة صراحة كلجنة مؤقتة وغير دائمية
+    if (c.isTemporary === true && c.isPermanent !== true) return false;
+    if (c.isPermanent === false && type && type !== 'permanent') return false;
 
     const sheetStr = String(c.sheetName || '').trim();
-    // استبعاد شيت الأوامر الإدارية المؤقتة نهائياً لمنع اختلاطها باللجان الدائمية
-    if (sheetStr === 'ورقة1' || sheetStr.includes('الاوامر') || sheetStr.includes('الأوامر')) {
+    // استبعاد شيت الأوامر الإدارية المؤقتة إلا إذا كانت اللجنة محددة كدائمية صراحة
+    if ((sheetStr === 'ورقة1' || sheetStr.includes('الاوامر') || sheetStr.includes('الأوامر')) && c.isPermanent !== true) {
       return false;
     }
 
@@ -1754,9 +1823,6 @@ export default function CommitteesTab({
       if (isPermSheet) return true;
     }
 
-    const type = String(c.type || '').trim();
-    if (type === 'دائمية' || type.includes('دائمي') || type.includes('دائمية')) return true;
-
     const name = String(c.name || '').trim();
     if (name.includes('دائمية') || name.includes('الدائمية') || name.includes('دائميه') || name.includes('الدائميه')) {
       return true;
@@ -1764,6 +1830,21 @@ export default function CommitteesTab({
 
     return false;
   }, []);
+
+  // حالة نوع اللجنة المختار داخل نافذة الإضافة/التعديل لضمان توجيه (دائمية -> تبويب الدائمية) و(تحقيقية -> تبويب التحقيقية)
+  const [formCommitteeType, setFormCommitteeType] = useState<string>('تحقيقية');
+  useEffect(() => {
+    if (!showCommitteeForm) return;
+    if (editingItem) {
+      if (isPermanentCommitteeItem(editingItem)) {
+        setFormCommitteeType('دائمية');
+      } else {
+        setFormCommitteeType(editingItem.type && editingItem.type !== 'permanent' ? editingItem.type : 'تحقيقية');
+      }
+    } else {
+      setFormCommitteeType(committeesViewMode === 'permanent' ? 'دائمية' : 'تحقيقية');
+    }
+  }, [showCommitteeForm, editingItem, committeesViewMode, isPermanentCommitteeItem]);
 
   // معالجة تصحيحية ذاتية فورية لفك أي تداخل بين اللجان الدائمية وإعادة القضايا للجانها الدائمية الأصلية (خصوصاً ثالثة نزاهة وأولى نزاهة)
   useEffect(() => {
@@ -2040,21 +2121,39 @@ export default function CommitteesTab({
     const normalizeCommitteeFields = (base: CommitteeItem, override?: CommitteeItem): CommitteeItem => {
       const merged = override ? { ...base, ...override } : { ...base };
 
+      // إذا قام المستخدم بتحديد نوع اللجنة يدوياً كـ (تحقيقية مؤقتة) عند التعديل، نحترم اختياره ولا نُعيد مفاتيح الدائمية
+      const explicitlyTemporary = Boolean(
+        override &&
+        (override as any)._typeManuallySet === true &&
+        override.isPermanent === false
+      );
+
       // تحديد المفتاح المعياري الدائم الأصيل لمنع أي تداخل أو استيلاء بين اللجان
-      const canonicalPermKey =
-        resolveCanonicalPermanentKey(base) ||
-        resolveCanonicalPermanentKey(override) ||
-        base.permanentKey ||
-        override?.permanentKey;
-      const canonicalSheet =
-        (canonicalPermKey && getCanonicalPermanentSheet(canonicalPermKey)) ||
-        base.sheetName ||
-        override?.sheetName;
-      const canonicalTitle =
-        (canonicalPermKey && permanentConfigs[canonicalPermKey]?.title) ||
-        (canonicalPermKey && getCanonicalPermanentTitle(canonicalPermKey)) ||
-        base.permanentTitle ||
-        override?.permanentTitle;
+      const canonicalPermKey = explicitlyTemporary
+        ? undefined
+        : (
+            (override && (override as any)._manuallyAssignedPermKey) ||
+            override?.permanentKey ||
+            resolveCanonicalPermanentKey(override) ||
+            resolveCanonicalPermanentKey(base) ||
+            base.permanentKey
+          );
+      const canonicalSheet = explicitlyTemporary
+        ? 'الأوامر الإدارية (ورقة1)'
+        : (
+            (override && (override as any)._typeManuallySet === true && override.sheetName) ||
+            (canonicalPermKey && getCanonicalPermanentSheet(canonicalPermKey)) ||
+            override?.sheetName ||
+            base.sheetName
+          );
+      const canonicalTitle = explicitlyTemporary
+        ? undefined
+        : (
+            (canonicalPermKey && permanentConfigs[canonicalPermKey]?.title) ||
+            (canonicalPermKey && getCanonicalPermanentTitle(canonicalPermKey)) ||
+            override?.permanentTitle ||
+            base.permanentTitle
+          );
 
       const canonicalId = String(
         base.id || override?.id || (override as any)?.seedId || `comm_${canonicalPermKey || merged.permanentKey || 'temp'}_${merged.seq || '0'}`
@@ -2121,7 +2220,10 @@ export default function CommitteesTab({
         adminOrderDate: resolvedOrderDate,
         adminOrderNumberAndDate: resolvedOrderNo && resolvedOrderDate ? `${resolvedOrderNo} في ${resolvedOrderDate}` : (resolvedOrderNo || resolvedOrderDate || ''),
         workplace: resolvedWorkplace,
-        isPermanent: canonicalPermKey ? true : (override?.isPermanent !== undefined ? override.isPermanent : base.isPermanent),
+        isPermanent: explicitlyTemporary
+          ? false
+          : (canonicalPermKey ? true : (override?.isPermanent !== undefined ? override.isPermanent : base.isPermanent)),
+        isTemporary: explicitlyTemporary ? true : (canonicalPermKey ? false : merged.isTemporary),
         followupInquiries: followupVal,
         ourActions: followupVal,
         headResponse: responseVal,
@@ -2247,18 +2349,6 @@ export default function CommitteesTab({
     return allCommittees;
   }, [allCommittees, isUserRestrictedToEntity, isItemAccessibleToUser, isDivisionView, scopeFilterMode, normDivisionScope]);
 
-  // قائمة الشيتات والتبويبات المستوردة المحصورة بنطاق صلاحيات المستخدم حصراً
-  const uniqueSheets = useMemo(() => {
-    const map = new Map<string, number>();
-    scopedCommittees.forEach((c) => {
-      const sh = (c.sheetName || '').trim() || 'الأوامر الإدارية (ورقة1)';
-      map.set(sh, (map.get(sh) || 0) + 1);
-    });
-    return Array.from(map.entries())
-      .map(([sheetName, count]) => ({ sheetName, count }))
-      .sort((a, b) => b.count - a.count);
-  }, [scopedCommittees]);
-
   // قائمة الهيئات والأفرع الفريدة
   const uniqueEntities = useMemo(() => {
     if (isUserRestrictedToEntity) {
@@ -2280,17 +2370,6 @@ export default function CommitteesTab({
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
   }, [scopedCommittees, isUserRestrictedToEntity, userExternalEntities, userExternalEntity, isDivisionView, divisionBranches]);
-
-  // قائمة أنواع اللجان
-  const uniqueTypes = useMemo(() => {
-    const set = new Set<string>();
-    scopedCommittees.forEach((c) => {
-      if (c.type && typeof c.type === 'string' && c.type.trim()) {
-        set.add(c.type.trim());
-      }
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
-  }, [scopedCommittees]);
 
   // فهرسة القضايا واللجان المرتبطة بالأوامر الإدارية
   const relatedCasesMap = useMemo(() => {
@@ -2396,21 +2475,30 @@ export default function CommitteesTab({
     return false;
   }, []);
 
-  // دالة فحص مطابقة جهة اللجنة مع الفلتر المختار بدقة وتوافق ذكي
+  // دالة فحص مطابقة جهة اللجنة مع الفلتر المختار بدقة بناءً على:
+  // 1) ما أدخلته الجهة نفسها
+  // 2) تبعية رئيس اللجنة (رئيس اللجنة) حصراً — بدون الاعتماد على نص الموضوع أو كتاب الإحالة أو الأعضاء الآخرين
   const matchesEntityFilter = useCallback((c: Partial<CommitteeItem> | null | undefined, filter: string): boolean => {
     if (!filter || filter === 'all') return true;
     if (!c) return false;
 
-    const wp = resolveCommitteeWorkplace(c);
+    const permKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
+    const cfg = permKey ? permanentConfigs[permKey] : undefined;
+    const headEntity = getCommitteeHeadEntity(c, cfg);
+    const fallbackWp = resolveCommitteeWorkplace(c);
+    // إذا ذُكرت جهة عمل رئيس اللجنة صراحةً فهي الحاكمة القطعية للانتماء
+    const wp = headEntity || fallbackWp;
     const normWp = normalizeEntityString(wp);
     const isPermItem = isPermanentCommitteeItem(c as any);
     const isCanonicalPerm = isCanonicalHQPermanentCommittee(c);
+    const enteredByRestricted = Boolean((c as any).enteredByRestrictedEntity === true || (c as any).createdByExternalEntity === true);
+    const enteredByEntNorm = enteredByRestricted && (c as any).enteredByEntity ? normalizeEntityString((c as any).enteredByEntity) : '';
 
     // 1. خيار: مقر الشركة (كافة الهيئات والأقسام في بغداد)
     if (filter === 'hq_all' || filter === 'مقر الشركة (كافة الهيئات في بغداد)') {
       if (isCanonicalPerm) return true;
       if (isHQEntityName(wp)) return true;
-      if (isPermItem) {
+      if (isPermItem && !headEntity) {
         if (!wp.startsWith('فرع ') && !wp.includes('فرع البصرة') && !wp.includes('فرع واسط') && !wp.includes('فرع النجف')) {
           return true;
         }
@@ -2422,16 +2510,11 @@ export default function CommitteesTab({
     const regionalBranches = REGIONAL_DIVISIONS_MAP[filter];
     if (regionalBranches) {
       // قاعدة حاسمة مطلقة: اللجان الدائمية المركزية الـ 16 لمقر الشركة لا تتبع الهيئات الإقليمية
-      if (isCanonicalPerm || isPermItem) return false;
+      if (isCanonicalPerm) return false;
       if (normWp.includes(normalizeEntityString(filter))) return true;
       return regionalBranches.some((b) => {
         const normB = normalizeEntityString(b);
-        return (
-          normWp.includes(normB) ||
-          normalizeEntityString(c.referralEntity || '').includes(normB) ||
-          normalizeEntityString((c as any).branch || '').includes(normB) ||
-          normalizeEntityString(c.department || '').includes(normB)
-        );
+        return normWp.includes(normB) || (enteredByEntNorm && enteredByEntNorm.includes(normB));
       });
     }
 
@@ -2442,18 +2525,6 @@ export default function CommitteesTab({
       ['النجف', 'كربلاء', 'بابل', 'الديوانية', 'واسط', 'البصرة', 'ميسان', 'ذي قار', 'المثنى', 'الأنبار', 'نينوى', 'كركوك', 'صلاح الدين', 'ديالى'].some((b) => cleanFilter.includes(b));
 
     if (isBranchFilter) {
-      // قاعدة حاسمة قطعية: اللجان التحقيقية الدائمية الـ 16 لمقر الشركة في بغداد لا تتبع فروع المحافظات أبداً
-      // حتى لو كانت القضية تحقق في حدث وقع بمستودع أو محطة بالمحافظة، فاللجنة المحققة لجنة مركزية بمقر الشركة
-      // لجنة دائمية خاصة بفرع (perm_br_<الفرع>__...): تظهر تحت فرعها فقط
-      const brKey = parseBranchPermKey(String(resolveCanonicalPermanentKey(c) || c.permanentKey || ''));
-      if (brKey) {
-        const kw = cleanFilter.replace(/^(هيأة|فرع)\s+/, '').replace(/\s*(الأشرف|المقدسة|المقدسه)\s*$/, '').trim();
-        return normalizeEntityString(brKey.entity).includes(normalizeEntityString(kw));
-      }
-      if (isCanonicalPerm) {
-        return false;
-      }
-
       // استخراج الكلمات المفتاحية الدقيقة للمحافظة والفرع (مثال: "فرع النجف الأشرف" -> "النجف")
       const filterKeyword = cleanFilter
         .replace(/^(هيأة|فرع|قسم|شعبة|مقر الشركة\s*\/?)\s+/, '')
@@ -2462,18 +2533,30 @@ export default function CommitteesTab({
       const normKeyword = normalizeEntityString(filterKeyword);
       const normFilter = normalizeEntityString(cleanFilter);
 
-      // مطابقة الأوامر الإدارية واللجان التحقيقية المؤقتة الخاصة بالفرع
-      if (normWp === normFilter || normWp === normKeyword || normWp.includes(normKeyword)) {
+      // أ) لجنة دائمية خاصة بهذا الفرع أو قيد أدخله الفرع نفسه
+      const brKey = parseBranchPermKey(String(permKey || ''));
+      if (brKey) {
+        return normalizeEntityString(brKey.entity).includes(normKeyword);
+      }
+      if (enteredByEntNorm && (enteredByEntNorm === normFilter || enteredByEntNorm.includes(normKeyword))) {
         return true;
       }
-      if (normKeyword.length >= 3) {
-        if (normalizeEntityString(c.referralEntity || '').includes(normKeyword)) return true;
-        if (normalizeEntityString((c as any).branch || '').includes(normKeyword)) return true;
-        if (normalizeEntityString(c.department || '').includes(normKeyword)) return true;
-        const normSubj = normalizeEntityString(c.subject || '');
-        if (normSubj.includes(`فرع ${normKeyword}`) || normSubj.includes(`مستودع ${normKeyword}`)) {
-          return true;
-        }
+
+      // اللجان الدائمية المركزية الـ 16 لمقر الشركة لا تتبع فروع المحافظات ما لم يدخلها الفرع أو يكون رئيسها من الفرع
+      if (isCanonicalPerm) {
+        return Boolean(headEntity && normalizeEntityString(headEntity).includes(normKeyword));
+      }
+
+      // ب) تبعية رئيس اللجنة حصراً للفرع (ولا يُفحص الموضوع ولا كتاب الإحالة ولا الأعضاء الآخرون!)
+      if (headEntity) {
+        const normHead = normalizeEntityString(headEntity);
+        if (normHead.includes('عدا')) return false;
+        return normHead === normFilter || normHead === normKeyword || normHead.includes(normKeyword);
+      }
+
+      // احتياط فقط إذا لم يُحدد رئيس لجنة أو جهة عمله إطلاقاً
+      if (!normWp.includes('عدا') && (normWp === normFilter || normWp === normKeyword)) {
+        return true;
       }
       return false;
     }
@@ -2483,52 +2566,71 @@ export default function CommitteesTab({
     const filterKeyword = cleanFilter.replace(/^(هيأة|فرع|قسم|شعبة|مقر الشركة\s*\/?)\s+/, '').trim();
     const normKeyword = normalizeEntityString(filterKeyword);
 
+    if (enteredByEntNorm && (enteredByEntNorm === normFilter || (normKeyword.length >= 3 && enteredByEntNorm.includes(normKeyword)))) {
+      return true;
+    }
+
     // ربط ذكي للجان الدائمية التابعة للهيئات المركزية
     if (cleanFilter.includes('النزاهة') || cleanFilter.includes('النزاهه')) {
-      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
-      if (cKey && cKey.startsWith('perm_nazaha_')) return true;
+      if (permKey && permKey.startsWith('perm_nazaha_')) return true;
       if (isIntegrityCase(c)) return true;
     }
     if (cleanFilter.includes('النقل')) {
-      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
-      if (cKey === 'perm_transport' || (c.sheetName || '').includes('نقل')) return true;
+      if (permKey === 'perm_transport' || (c.sheetName || '').includes('نقل')) return true;
     }
     if (cleanFilter.includes('توزيع بغداد')) {
-      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
-      if (cKey === 'perm_baghdad' || (c.sheetName || '').includes('مركزية بغداد')) return true;
+      if (permKey === 'perm_baghdad' || (c.sheetName || '').includes('مركزية بغداد')) return true;
     }
     if (cleanFilter.includes('GPRS') || cleanFilter.includes('تعقب')) {
-      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
-      if (cKey === 'perm_gprs' || (c.sheetName || '').includes('GPRS')) return true;
+      if (permKey === 'perm_gprs' || (c.sheetName || '').includes('GPRS')) return true;
     }
     if (cleanFilter.includes('محطات حكومي') || cleanFilter.includes('محطات حكومية') || cleanFilter.includes('كهربا')) {
-      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
-      if (cKey === 'perm_shortage_gov' || cKey === 'perm_shortage_elec') return true;
+      if (permKey === 'perm_shortage_gov' || permKey === 'perm_shortage_elec') return true;
     }
     if (cleanFilter === 'مقر الشركة / بغداد' || cleanFilter === 'مقر الشركة') {
-      const cKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
-      if (cKey === 'perm_hq_1' || cKey === 'perm_hq_2' || cKey === 'perm_hq_3') return true;
+      if (permKey === 'perm_hq_1' || permKey === 'perm_hq_2' || permKey === 'perm_hq_3') return true;
     }
 
+    // مطابقة جهة رئيس اللجنة (أو مكان العمل الصريح إن خلت جهة الرئيس)
     if (normWp === normFilter || normWp === normKeyword) {
       return true;
     }
     if (normKeyword.length >= 3) {
       if (normWp.includes(normKeyword)) return true;
-      if (normalizeEntityString(c.department || '').includes(normKeyword)) return true;
-      if (normalizeEntityString(c.name || '').includes(normKeyword)) return true;
-      if (normalizeEntityString(c.headAndMembers || '').includes(normKeyword)) return true;
-      if (normalizeEntityString(c.referralEntity || '').includes(normKeyword)) return true;
+      if (headEntity && normalizeEntityString(headEntity).includes(normKeyword)) return true;
     }
 
     return false;
-  }, [isPermanentCommitteeItem, isCanonicalHQPermanentCommittee]);
+  }, [isPermanentCommitteeItem, isCanonicalHQPermanentCommittee, getCommitteeHeadEntity, permanentConfigs]);
 
   // اللجان المقيدة بنطاق الجهة المعنية المختارة لتحديث كامل الصفحة والمخططات والتبويبات
   const entityScopedCommittees = useMemo(() => {
     if (entityFilter === 'all') return scopedCommittees;
     return scopedCommittees.filter((c) => matchesEntityFilter(c, entityFilter));
   }, [scopedCommittees, entityFilter, matchesEntityFilter]);
+
+  // قائمة الشيتات والتبويبات الفعلية ضمن الجهة المختارة وصلاحيات المستخدم (بلا أرقام وهمية)
+  const uniqueSheets = useMemo(() => {
+    const map = new Map<string, number>();
+    entityScopedCommittees.forEach((c) => {
+      const sh = (c.sheetName || '').trim() || 'الأوامر الإدارية (ورقة1)';
+      map.set(sh, (map.get(sh) || 0) + 1);
+    });
+    return Array.from(map.entries())
+      .map(([sheetName, count]) => ({ sheetName, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [entityScopedCommittees]);
+
+  // قائمة أنواع اللجان ضمن النطاق الفعلي
+  const uniqueTypes = useMemo(() => {
+    const set = new Set<string>();
+    entityScopedCommittees.forEach((c) => {
+      if (c.type && typeof c.type === 'string' && c.type.trim()) {
+        set.add(c.type.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
+  }, [entityScopedCommittees]);
 
   // اللجان التحقيقية المؤقتة (الأوامر الإدارية لكافة السنوات - مستبعداً اللجان الدائمية وتتفلتر فوراً حسب الجهة المعنية المختارة)
   const investigativeCommittees = useMemo(() => {
@@ -2614,12 +2716,11 @@ export default function CommitteesTab({
     }>();
 
     // 1. تهيئة اللجان الـ 16 الدائمية المعتمدة رسمياً في بغداد ومقر الشركة
-    // حصرياً لشعبة المتابعة اللوجستية (أو عند تصفح السجل المركزي غير المقيد)
-    const shouldSeedBaghdadPerms = (!isUserRestrictedToEntity || scopeHqKeys.size > 0) && (!isDivisionView || normDivisionScope === 'logistics');
+    // حصرياً لشعبة المتابعة اللوجستية (أو عند تصفح السجل المركزي غير المقيد؛ أما الجهات الخارجية فتُبنى تبويباتها من اللجان التابعة لرئيس لجنتهم أو التي أدخلوها فقط)
+    const shouldSeedBaghdadPerms = !isUserRestrictedToEntity && (!isDivisionView || normDivisionScope === 'logistics');
 
     if (shouldSeedBaghdadPerms) {
       PERM_COMMITTEE_DEFINITIONS.forEach((def) => {
-        if (isUserRestrictedToEntity && !scopeHqKeys.has(def.key)) return;
         const cfg = permanentConfigs[def.key];
         map.set(def.key, {
           key: def.key,
@@ -2646,7 +2747,19 @@ export default function CommitteesTab({
       const ent = cfg.entity || '';
       let isAllowed = false;
       if (isUserRestrictedToEntity) {
-        isAllowed = matchesUserEntity(ent) || matchesUserEntity(cfg.title);
+        const createdByCurrent = Boolean(
+          (currentDataEntrantName && cfg.updatedBy === currentDataEntrantName) ||
+          (user?.email && cfg.updatedBy === user.email)
+        );
+        const cfgHeadLine = extractHeadMemberLine(cfg.members || cfg.headName || '');
+        const cfgHeadEnt = detectEntityFromHeadLineOnly(cfgHeadLine);
+        if (createdByCurrent) {
+          isAllowed = true;
+        } else if (cfgHeadEnt) {
+          isAllowed = matchesUserEntity(cfgHeadEnt);
+        } else if (ent && !isHqEntity(ent)) {
+          isAllowed = matchesUserEntity(ent);
+        }
       } else if (isDivisionView && normDivisionScope !== 'logistics') {
         isAllowed = divisionBranches.some(b => ent.includes(b) || cfg.title.includes(b)) ||
                     isCommitteeInDivision({ workplace: ent, name: cfg.title }, normDivisionScope);
@@ -2783,8 +2896,8 @@ export default function CommitteesTab({
           dedupedCases.push(cs);
         });
 
-        // إذا نقصت قضايا اللجنة عن حصتها الرسمية (مثل حدوث تداخل سابق)، نستعيد قضاياها الأصلية من البذور المعتمدة
-        if (dedupedCases.length < quota) {
+        // إذا نقصت قضايا اللجنة عن حصتها الرسمية (مثل حدوث تداخل سابق)، نستعيد قضاياها الأصلية من البذور المعتمدة (فقط للعرض المركزي غير المقيد بجهة خارجية)
+        if (!isUserRestrictedToEntity && (!isDivisionView || normDivisionScope === 'logistics') && dedupedCases.length < quota) {
           const originalSeedCases = seedCommittees.filter(
             (sc) => resolveCanonicalPermanentKey(sc) === nazahaKey && !isCommitteeMarkedDeleted(sc, deletedSet)
           );
@@ -2856,8 +2969,9 @@ export default function CommitteesTab({
           const isRegionalFilter = Boolean(REGIONAL_DIVISIONS_MAP[entityFilter]);
 
           if (isBranchFilter || isRegionalFilter) {
-            // قاعدة قاطعة: اللجان التحقيقية الدائمية الـ 16 لمقر الشركة لا تتبع فروع المحافظات أو الهيئات الإقليمية
-            return false;
+            // اللجان التحقيقية الدائمية الـ 16 لمقر الشركة لا تتبع فروع المحافظات، بينما تظهر اللجان الدائمية الخاصة بالفرع نفسه
+            if (CANONICAL_PERM_KEY_SET.has(perm.key)) return false;
+            return perm.cases.length > 0 || matchesEntityFilter({ workplace: perm.entity, name: perm.title, permanentKey: perm.key }, entityFilter);
           }
           // إذا كان الفلتر هيأة أو قسماً مركزياً في بغداد
           return perm.cases.length > 0 || matchesEntityFilter({ workplace: perm.entity, name: perm.title, permanentKey: perm.key }, entityFilter);
@@ -2865,12 +2979,14 @@ export default function CommitteesTab({
     }
 
     // 3. فلترة نهائية حازمة ودقيقة:
-    // أ) إذا كان المستخدم محصوراً بفرع خارجي (مثل فرع واسط)، تظهر له لجان فرعه فقط
+    // أ) إذا كان المستخدم محصوراً بجهة خارجية، تظهر له فقط اللجان الدائمية التي تحتوي قضايا متاحة له (وفق تبعية رئيس اللجنة أو ما أدخله هو) أو اللجان التي شكلتها جهته
     if (isUserRestrictedToEntity) {
       return filteredList.filter((perm) => {
-        if (matchesUserEntity(perm.entity)) return true;
-        if (matchesUserEntity(perm.title)) return true;
-        if (perm.cases.some((cs) => matchesUserEntity(getSafeWorkplace(cs)) || matchesUserEntity(cs.name))) return true;
+        if (perm.cases.length > 0) return true;
+        const permHeadLine = extractHeadMemberLine(perm.members || perm.headName || '');
+        const permHeadEnt = detectEntityFromHeadLineOnly(permHeadLine);
+        if (permHeadEnt) return matchesUserEntity(permHeadEnt);
+        if (perm.entity && !isHqEntity(perm.entity) && matchesUserEntity(perm.entity)) return true;
         return false;
       });
     }
@@ -3281,31 +3397,18 @@ export default function CommitteesTab({
         return next;
       });
 
-      // إغلاق المودال فوراً وتأكيد الحفظ للمستخدم بلحظته
-      setSubCaseModalCommittee(null);
-      setEditingSubCase(null);
-      showToast(editingSubCase ? 'تم تعديل القضية المشتقة بنجاح وحفظها' : 'تمت إضافة القضية المشتقة بنجاح إلى ملف اللجنة', 'success');
-
-      // إشعار الجهة المشرفة والشعبة اللوجستية والإدارة فوراً
-      notifyCommitteeAction({
-        actionType: editingSubCase ? 'subcase_update' : 'subcase_create',
-        committeeId: docId,
-        committeeTitle: subCaseModalCommittee.name || subCaseModalCommittee.subject || 'لجنة تحقيقية',
-        orderNumber: newSub.caseNumber || subCaseModalCommittee.orderNumber || '',
-        orderDate: newSub.caseDate || subCaseModalCommittee.orderDate || '',
-        entityName: newSub.entity || subCaseModalCommittee.workplace || userExternalEntity,
-        subCaseSubject: newSub.subject,
-      });
-
-      // 2. الحفظ في قاعدة البيانات بالخلفية
-      Promise.allSettled([
+      // 2. الحفظ في قاعدة البيانات والتأكد من الوصول قبل إظهار الإشعار الذكي
+      const [fsSubRes, apiSubRes] = await Promise.allSettled([
         setDoc(doc(db, 'committees', docId), fullDoc, { merge: true }),
-        ...(firestoreDocId && firestoreDocId !== docId ? [deleteDoc(doc(db, 'committees', firestoreDocId))] : []),
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'save_item', item: fullDoc, docId, firestoreDocId }),
-        }),
+        }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+      ]);
+
+      Promise.allSettled([
+        ...(firestoreDocId && firestoreDocId !== docId ? [deleteDoc(doc(db, 'committees', firestoreDocId))] : []),
         addDoc(collection(db, `committees/${docId}/actions`), {
           action: editingSubCase ? 'تعديل قضية مشتقة' : 'إضافة قضية مشتقة',
           details: `${newSub.subject} (${newSub.caseNumber || '-'}) - الحالة: ${newSub.status}`,
@@ -3330,6 +3433,32 @@ export default function CommitteesTab({
           { committeeId: docId, subCaseId: newSub.id, workplace: subCaseModalCommittee.workplace }
         )
       ]).catch((bgErr) => console.warn('Subcase background save note:', bgErr));
+
+      const isSubEdit = Boolean(editingSubCase);
+      const subConfirmed = fsSubRes.status === 'fulfilled' || apiSubRes.status === 'fulfilled';
+      setSubCaseModalCommittee(null);
+      setEditingSubCase(null);
+      if (subConfirmed) {
+        showToast(isSubEdit ? 'تم تعديل القضية المشتقة بنجاح وحفظها' : 'تمت إضافة القضية المشتقة بنجاح إلى ملف اللجنة', 'success');
+        globalShowAlert(
+          `تم إرسال وحفظ ${isSubEdit ? 'تعديل القضية المشتقة' : 'القضية المشتقة الجديدة'} (${newSub.subject}) في ملف اللجنة (${subCaseModalCommittee.name || subCaseModalCommittee.subject || ''}) وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.`,
+          'success',
+          isSubEdit ? 'تم تحديث القضية وتم الاعتماد عليها رسمياً' : 'تم إرسال القضية وتم الاعتماد عليها رسمياً'
+        );
+      } else {
+        globalShowAlert('لم يتأكد وصول القضية إلى قاعدة البيانات المركزية بعد — يرجى التحقق من الاتصال.', 'warning');
+      }
+
+      // إشعار الجهة المشرفة والشعبة اللوجستية والإدارة
+      notifyCommitteeAction({
+        actionType: isSubEdit ? 'subcase_update' : 'subcase_create',
+        committeeId: docId,
+        committeeTitle: subCaseModalCommittee.name || subCaseModalCommittee.subject || 'لجنة تحقيقية',
+        orderNumber: newSub.caseNumber || subCaseModalCommittee.orderNumber || '',
+        orderDate: newSub.caseDate || subCaseModalCommittee.orderDate || '',
+        entityName: newSub.entity || subCaseModalCommittee.workplace || userExternalEntity,
+        subCaseSubject: newSub.subject,
+      });
     } catch (err) {
       console.error('Error saving subcase:', err);
       globalShowAlert('حدث خطأ أثناء حفظ القضية المشتقة', 'error');
@@ -3618,20 +3747,32 @@ export default function CommitteesTab({
         return next;
       });
 
-      showToast('تمت إضافة الإجراء وتحديث موقف اللجنة فوراً', 'success');
-      setActionModalItem(null);
-      setNewActionText('');
-
-      // 2. الحفظ بالخلفية
-      Promise.allSettled([
+      // 2. الحفظ في قاعدة البيانات والتأكد من الوصول قبل إظهار الإشعار الذكي
+      const [fsActRes, apiActRes] = await Promise.allSettled([
         setDoc(doc(db, 'committees', docId), fullDoc, { merge: true }),
-        ...(firestoreDocId && firestoreDocId !== docId ? [deleteDoc(doc(db, 'committees', firestoreDocId))] : []),
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'save_item', item: fullDoc, docId, firestoreDocId }),
-        })
-      ]).catch((bgErr) => console.warn('Action background save note:', bgErr));
+        }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+      ]);
+      if (firestoreDocId && firestoreDocId !== docId) {
+        deleteDoc(doc(db, 'committees', firestoreDocId)).catch(() => {});
+      }
+
+      const actConfirmed = fsActRes.status === 'fulfilled' || apiActRes.status === 'fulfilled';
+      setActionModalItem(null);
+      setNewActionText('');
+      if (actConfirmed) {
+        showToast('تمت إضافة الإجراء وتحديث موقف اللجنة فوراً', 'success');
+        globalShowAlert(
+          `تم إرسال وحفظ الإجراء في موقف اللجنة (${item.name || item.subject || ''}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية.`,
+          'success',
+          'تم إرسال الإجراء وتم الاعتماد عليه رسمياً'
+        );
+      } else {
+        globalShowAlert('لم يتأكد وصول الإجراء إلى قاعدة البيانات المركزية بعد — يرجى التحقق من الاتصال.', 'warning');
+      }
     } catch (err) {
       console.error('Error adding action:', err);
       globalShowAlert('حدث خطأ أثناء حفظ الإجراء', 'error');
@@ -4619,9 +4760,12 @@ export default function CommitteesTab({
       name: title,
       subject: `تشكيل ${title}`,
       type: 'دائمية',
+      _typeManuallySet: true,
       permanentKey: newKey,
       permanentTitle: title,
       isTemporary: false,
+      isPermanent: true,
+      category: 'permanent',
       orderNumber: orderNo,
       orderDate: orderDate,
       adminOrderNumber: orderNo,
@@ -4631,6 +4775,8 @@ export default function CommitteesTab({
       headAndMembers: headAndMembersCombo,
       workplace: isUserRestrictedToEntity ? userExternalEntity : (entity || 'مقر الشركة / بغداد'),
       ownerEntity: isUserRestrictedToEntity ? userExternalEntity : (entity || 'مقر الشركة / بغداد'),
+      enteredByEntity: isUserRestrictedToEntity ? userExternalEntity : '',
+      enteredByRestrictedEntity: isUserRestrictedToEntity,
       status: 'مستمر',
       statusRaw: 'مستمر',
       notes: 'لجنة تحقيقية دائمية مضافة للنظام',
@@ -4653,18 +4799,9 @@ export default function CommitteesTab({
       } catch (err) {}
 
       setFirestoreCommittees(updated);
+      setCommitteesViewMode('permanent');
       setSelectedPermanentKey(newKey);
       setShowAddPermanentModal(false);
-      showToast(`تم تشكيل وإضافة "${title}" بنجاح، وأصبح لها تبويب خاص وقضاياها المستقلة فوراً.`, 'success');
-
-      notifyCommitteeAction({
-        actionType: 'create',
-        committeeId: docId,
-        committeeTitle: title,
-        orderNumber: orderNo,
-        orderDate: orderDate,
-        entityName: newCommitteeDoc.workplace || userExternalEntity,
-      });
 
       // حفظ إعداد اللجنة الدائمة في permanent_committee_configs كي لا يختفي التبويب بعد التحديث
       const newConfigData = {
@@ -4703,23 +4840,47 @@ export default function CommitteesTab({
         extra: { committeeId: docId, permanentKey: newKey },
       };
 
-      // 2. الحفظ بالخلفية دون أي تعطيل للواجهة
-      Promise.allSettled([
+      // 2. الحفظ في قاعدة البيانات والتأكد من الوصول قبل إظهار الإشعار الذكي
+      const [apiPermCfg, apiPermItem, fsPermCfg, fsPermItem] = await Promise.allSettled([
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'save_config', key: newKey, configData: newConfigData }),
-        }),
+        }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'save_item', item: newCommitteeDoc, docId, actionPayload: newActionPayload, logActivity: newLogPayload }),
-        }),
+        }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
         setDoc(doc(db, 'permanent_committee_configs', newKey), newConfigData, { merge: true }),
         setDoc(doc(db, 'committees', docId), newCommitteeDoc, { merge: true }),
+      ]);
+
+      Promise.allSettled([
         addDoc(collection(db, `committees/${docId}/actions`), newActionPayload),
         logActivityEvent(newLogPayload),
-      ]).catch((bgErr) => console.warn('New perm committee background save note:', bgErr));
+      ]).catch(() => {});
+
+      const permConfirmed = apiPermItem.status === 'fulfilled' || fsPermItem.status === 'fulfilled' || apiPermCfg.status === 'fulfilled' || fsPermCfg.status === 'fulfilled';
+      if (permConfirmed) {
+        showToast(`تم تشكيل وإضافة "${title}" بنجاح، وأصبح لها تبويب خاص وقضاياها المستقلة فوراً.`, 'success');
+        globalShowAlert(
+          `تم إرسال وتشكيل اللجنة الدائمية (${title}) وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.`,
+          'success',
+          'تم تشكيل اللجنة وتم الاعتماد عليها رسمياً'
+        );
+      } else {
+        globalShowAlert('لم يتأكد وصول بيانات اللجنة الدائمية إلى قاعدة البيانات المركزية بعد.', 'warning');
+      }
+
+      notifyCommitteeAction({
+        actionType: 'create',
+        committeeId: docId,
+        committeeTitle: title,
+        orderNumber: orderNo,
+        orderDate: orderDate,
+        entityName: newCommitteeDoc.workplace || userExternalEntity,
+      });
     } catch (err) {
       console.error('Error adding permanent committee:', err);
       globalShowAlert('حدث خطأ أثناء تشكيل اللجنة الدائمية', 'error');
@@ -4778,6 +4939,7 @@ export default function CommitteesTab({
       name: caseSubject,
       subject: caseSubject,
       type: 'دائمية',
+      _typeManuallySet: true,
       permanentKey: permKey,
       permanentTitle: targetPerm?.title || getCanonicalPermanentTitle(permKey) || 'لجنة تحقيقية دائمية',
       sheetName: getCanonicalPermanentSheet(permKey) || targetPerm?.title || 'لجنة دائمية',
@@ -4794,6 +4956,8 @@ export default function CommitteesTab({
       workplace: caseOwner,
       // الجهة المالكة للقضية: تحدد لجنتها (فرع أو مقر) ولا تتغير بتغيير الاسم
       ownerEntity: caseOwner,
+      enteredByEntity: isUserRestrictedToEntity ? userExternalEntity : '',
+      enteredByRestrictedEntity: isUserRestrictedToEntity,
       status: caseStatus,
       statusRaw: caseStatus,
       followupInquiries: followupInquiries,
@@ -4818,19 +4982,9 @@ export default function CommitteesTab({
       } catch (err) {}
 
       setFirestoreCommittees(updated);
+      setCommitteesViewMode('permanent');
       setSelectedPermanentKey(permKey);
       setShowAddCaseToPermModal(false);
-      showToast(`تمت إضافة القضية بنجاح إلى "${targetPerm?.title || 'اللجنة الدائمية'}" وتفعيل إشعار المتابعة للنظام.`, 'success');
-
-      notifyCommitteeAction({
-        actionType: 'create',
-        committeeId: docId,
-        committeeTitle: `${targetPerm?.title || 'لجنة دائمية'} - ${caseSubject}`,
-        orderNumber: caseOrderNo || targetPerm?.orderNo || '',
-        orderDate: caseOrderDate || targetPerm?.orderDate || '',
-        entityName: newCaseDoc.workplace || userExternalEntity,
-        subCaseSubject: caseSubject,
-      });
 
       const caseActionPayload = {
         action: 'إضافة قضية إلى لجنة دائمة',
@@ -4866,8 +5020,8 @@ export default function CommitteesTab({
         createdAt: nowIso,
       };
 
-      // 2. الحفظ بالخلفية
-      Promise.allSettled([
+      // 2. الحفظ في قاعدة البيانات والتأكد من الوصول قبل إظهار الإشعار الذكي
+      const [apiCaseRes, fsCaseRes] = await Promise.allSettled([
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -4880,11 +5034,36 @@ export default function CommitteesTab({
             notification: notifData,
             broadcastNotification: notifData,
           }),
-        }),
+        }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
         setDoc(doc(db, 'committees', docId), newCaseDoc, { merge: true }),
+      ]);
+
+      Promise.allSettled([
         addDoc(collection(db, `committees/${docId}/actions`), caseActionPayload),
         logActivityEvent(caseLogPayload),
-      ]).catch((bgErr) => console.warn('Case perm background save note:', bgErr));
+      ]).catch(() => {});
+
+      const caseConfirmed = apiCaseRes.status === 'fulfilled' || fsCaseRes.status === 'fulfilled';
+      if (caseConfirmed) {
+        showToast(`تمت إضافة القضية بنجاح إلى "${targetPerm?.title || 'اللجنة الدائمية'}" وتفعيل إشعار المتابعة للنظام.`, 'success');
+        globalShowAlert(
+          `تم إرسال وحفظ القضية (${caseSubject}) ضمن (${targetPerm?.title || 'اللجنة الدائمية'}) وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.`,
+          'success',
+          'تم إرسال القضية وتم الاعتماد عليها رسمياً'
+        );
+      } else {
+        globalShowAlert('لم يتأكد وصول القضية إلى قاعدة البيانات المركزية بعد — يرجى التحقق من الاتصال.', 'warning');
+      }
+
+      notifyCommitteeAction({
+        actionType: 'create',
+        committeeId: docId,
+        committeeTitle: `${targetPerm?.title || 'لجنة دائمية'} - ${caseSubject}`,
+        orderNumber: caseOrderNo || targetPerm?.orderNo || '',
+        orderDate: caseOrderDate || targetPerm?.orderDate || '',
+        entityName: newCaseDoc.workplace || userExternalEntity,
+        subCaseSubject: caseSubject,
+      });
     } catch (err) {
       console.error('Error adding case to permanent committee:', err);
       globalShowAlert('حدث خطأ أثناء حفظ القضية للجنة الدائمية', 'error');
@@ -4979,26 +5158,13 @@ export default function CommitteesTab({
         });
       }
 
-      // إغلاق المودال فوراً وإشعار المستخدم
-      setEditingPermanentGroup(null);
-      showToast(`تم حفظ وتحديث بيانات ورئيس ${title} وتعميمها فوراً بنجاح`, 'success');
-
-      notifyCommitteeAction({
-        actionType: 'update',
-        committeeId: key,
-        committeeTitle: title,
-        orderNumber: orderNo,
-        orderDate: orderDate,
-        entityName: entity || userExternalEntity,
-      });
-
-      // 3. المزامنة بالخلفية
-      Promise.allSettled([
+      // 3. الحفظ في قاعدة البيانات والتأكد من الوصول قبل إظهار الإشعار الذكي
+      const [apiCfgRes, fsCfgRes] = await Promise.allSettled([
         fetch('/api/committees/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'save_config', key, configData }),
-        }),
+        }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
         setDoc(doc(db, 'permanent_committee_configs', key), configData, { merge: true }),
         ...(syncAllCases && matchingCases.length > 0
           ? [
@@ -5014,6 +5180,9 @@ export default function CommitteesTab({
               }),
             ]
           : []),
+      ]);
+
+      Promise.allSettled([
         logActivity(
           dbUser || user,
           'تعديل رئيس وبيانات لجنة دائمية',
@@ -5029,6 +5198,28 @@ export default function CommitteesTab({
           extra: { permKey: key },
         }),
       ]).catch((bgErr) => console.warn('Permanent committee background sync note:', bgErr));
+
+      const cfgConfirmed = apiCfgRes.status === 'fulfilled' || fsCfgRes.status === 'fulfilled';
+      setEditingPermanentGroup(null);
+      if (cfgConfirmed) {
+        showToast(`تم حفظ وتحديث بيانات ورئيس ${title} وتعميمها فوراً بنجاح`, 'success');
+        globalShowAlert(
+          `تم إرسال وحفظ بيانات ورئيس (${title}) وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.`,
+          'success',
+          'تم تحديث بيانات اللجنة وتم الاعتماد عليها رسمياً'
+        );
+      } else {
+        globalShowAlert('لم يتأكد وصول تحديث بيانات اللجنة إلى قاعدة البيانات المركزية بعد.', 'warning');
+      }
+
+      notifyCommitteeAction({
+        actionType: 'update',
+        committeeId: key,
+        committeeTitle: title,
+        orderNumber: orderNo,
+        orderDate: orderDate,
+        entityName: entity || userExternalEntity,
+      });
     } catch (err) {
       console.error('Error saving permanent committee config:', err);
       globalShowAlert('حدث خطأ أثناء حفظ وتعميم بيانات اللجنة', 'error');
@@ -5526,14 +5717,14 @@ export default function CommitteesTab({
               <span>تبويبات وأقسام اللجان المعتمدة من ملفات الإكسل (اختر للفلترة المباشرة):</span>
             </span>
             <span className="text-[11px] font-bold text-slate-400">
-              {stats.total} لجنة موزعة على 8 أقسام رئيسية
+              {stats.total} لجنة مسجلة ضمن النطاق الحالي
             </span>
           </div>
 
           <div className="overflow-x-auto pb-2 scrollbar-thin">
             <div 
-              className="grid gap-2 sm:gap-2.5 min-w-[760px] sm:min-w-0"
-              style={{ gridTemplateColumns: 'repeat(8, minmax(0, 1fr))' }}
+              className="grid gap-2 sm:gap-2.5 min-w-[320px] sm:min-w-0"
+              style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' }}
             >
               {/* 1. لجان كلية */}
               <div
@@ -5599,6 +5790,7 @@ export default function CommitteesTab({
               </div>
 
               {/* 4. قضايا هيأة النزاهة */}
+              {(!isUserRestrictedToEntity && entityFilter === 'all' || stats.integrity > 0 || smartCategory === 'integrity') && (
               <div
                 onClick={() => {
                   setSmartCategory(smartCategory === 'integrity' ? 'all' : 'integrity');
@@ -5618,8 +5810,10 @@ export default function CommitteesTab({
                 </div>
                 <ShieldAlert className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
+              )}
 
               {/* 5. لجان النقوصات */}
+              {(!isUserRestrictedToEntity && entityFilter === 'all' || stats.shortages > 0 || smartCategory === 'shortages') && (
               <div
                 onClick={() => {
                   setSmartCategory(smartCategory === 'shortages' ? 'all' : 'shortages');
@@ -5639,8 +5833,10 @@ export default function CommitteesTab({
                 </div>
                 <AlertTriangle className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
+              )}
 
               {/* 6. لجان هيأة النقل */}
+              {(!isUserRestrictedToEntity && entityFilter === 'all' || stats.transport > 0 || smartCategory === 'transport') && (
               <div
                 onClick={() => {
                   setSmartCategory(smartCategory === 'transport' ? 'all' : 'transport');
@@ -5660,8 +5856,10 @@ export default function CommitteesTab({
                 </div>
                 <Layers className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
+              )}
 
               {/* 7. أجهزة التعقب GPRS */}
+              {(!isUserRestrictedToEntity && entityFilter === 'all' || stats.gprs > 0 || smartCategory === 'gprs') && (
               <div
                 onClick={() => {
                   setSmartCategory(smartCategory === 'gprs' ? 'all' : 'gprs');
@@ -5681,8 +5879,10 @@ export default function CommitteesTab({
                 </div>
                 <Zap className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
+              )}
 
               {/* 8. لجان مركزية بغداد */}
+              {(!isUserRestrictedToEntity && entityFilter === 'all' || stats.centralBaghdad > 0 || smartCategory === 'central_baghdad') && (
               <div
                 onClick={() => {
                   setSmartCategory(smartCategory === 'central_baghdad' ? 'all' : 'central_baghdad');
@@ -5702,6 +5902,7 @@ export default function CommitteesTab({
                 </div>
                 <BookmarkCheck className="absolute -left-1.5 -bottom-1.5 w-9 h-9 text-white/10 pointer-events-none" />
               </div>
+              )}
             </div>
           </div>
         </div>
@@ -6288,81 +6489,91 @@ export default function CommitteesTab({
           </select>
         </div>
 
-        {/* أزرار التصفية السريعة */}
+        {/* أزرار التصفية السريعة (تُعرض الفئات التي تحتوي على قيود فعلية للجهة المحددة بدون أرقام وهمية) */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/50 dark:border-slate-800/50">
           <span className="text-[11px] font-bold text-slate-400">تصفية سريعة:</span>
 
-          <button
-            onClick={() => {
-              setOnlyIntegrity(!onlyIntegrity);
-              setSmartCategory('all');
-            }}
-            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-              onlyIntegrity
-                ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
-                : 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 hover:bg-purple-500/20'
-            }`}
-          >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            قضايا النزاهة (47)
-          </button>
+          {(stats.integrity > 0 || onlyIntegrity) && (
+            <button
+              onClick={() => {
+                setOnlyIntegrity(!onlyIntegrity);
+                setSmartCategory('all');
+              }}
+              className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                onlyIntegrity
+                  ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
+                  : 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 hover:bg-purple-500/20'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              قضايا النزاهة ({stats.integrity})
+            </button>
+          )}
 
-          <button
-            onClick={() => {
-              setSmartCategory(smartCategory === 'shortages' ? 'all' : 'shortages');
-              setOnlyIntegrity(false);
-            }}
-            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-              smartCategory === 'shortages'
-                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
-                : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20'
-            }`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5" />
-            لجان النقوصات ({stats.shortages})
-          </button>
+          {(stats.shortages > 0 || smartCategory === 'shortages') && (
+            <button
+              onClick={() => {
+                setSmartCategory(smartCategory === 'shortages' ? 'all' : 'shortages');
+                setOnlyIntegrity(false);
+              }}
+              className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                smartCategory === 'shortages'
+                  ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+                  : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20'
+              }`}
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              لجان النقوصات ({stats.shortages})
+            </button>
+          )}
 
-          <button
-            onClick={() => {
-              setSmartCategory(smartCategory === 'transport' ? 'all' : 'transport');
-              setOnlyIntegrity(false);
-            }}
-            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-              smartCategory === 'transport'
-                ? 'bg-sky-600 text-white shadow-md shadow-sky-600/30'
-                : 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 hover:bg-sky-500/20'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            هيأة النقل ({stats.transport})
-          </button>
+          {(stats.transport > 0 || smartCategory === 'transport') && (
+            <button
+              onClick={() => {
+                setSmartCategory(smartCategory === 'transport' ? 'all' : 'transport');
+                setOnlyIntegrity(false);
+              }}
+              className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                smartCategory === 'transport'
+                  ? 'bg-sky-600 text-white shadow-md shadow-sky-600/30'
+                  : 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 hover:bg-sky-500/20'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              هيأة النقل ({stats.transport})
+            </button>
+          )}
 
-          <button
-            onClick={() => {
-              setSmartCategory(smartCategory === 'gprs' ? 'all' : 'gprs');
-              setOnlyIntegrity(false);
-            }}
-            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-              smartCategory === 'gprs'
-                ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
-                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500/20'
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5" />
-            تعقب GPRS ({stats.gprs})
-          </button>
+          {(stats.gprs > 0 || smartCategory === 'gprs') && (
+            <button
+              onClick={() => {
+                setSmartCategory(smartCategory === 'gprs' ? 'all' : 'gprs');
+                setOnlyIntegrity(false);
+              }}
+              className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                smartCategory === 'gprs'
+                  ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
+                  : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500/20'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              تعقب GPRS ({stats.gprs})
+            </button>
+          )}
 
-          <button
-            onClick={() => setOnlyDelayed(!onlyDelayed)}
-            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-              onlyDelayed
-                ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
-                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500/20'
-            }`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5" />
-            المتأخرة فقط ({stats.delayed})
-          </button>
+          {(stats.delayed > 0 || onlyDelayed) && (
+            <button
+              onClick={() => setOnlyDelayed(!onlyDelayed)}
+              className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                onlyDelayed
+                  ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
+                  : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500/20'
+              }`}
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              المتأخرة فقط ({stats.delayed})
+            </button>
+          )}
 
           {entityFilter !== 'all' && (
             <button
@@ -8556,7 +8767,7 @@ export default function CommitteesTab({
       {/* ========================================================================= */}
       <AnimatePresence>
         {showCommitteeForm && (() => {
-          const isPermItem = Boolean(editingItem && isPermanentCommitteeItem(editingItem));
+          const isPermItem = formCommitteeType === 'دائمية' || formCommitteeType === 'تحقيقية دائمية';
           const editRefInfo = editingItem ? extractReferralInfo(editingItem) : { num: '', date: '' };
 
           return (
@@ -8567,13 +8778,26 @@ export default function CommitteesTab({
                   <span className="p-2.5 bg-cyan-600 text-white rounded-2xl shadow-md shadow-cyan-600/30">
                     <Edit className="w-5 h-5" />
                   </span>
-                  <h3 className="text-lg font-black text-slate-800 dark:text-white">
-                    {editingItem
-                      ? isPermItem
-                        ? 'تعديل بيانات القضية التحقيقية (لجنة دائمية)'
-                        : 'تعديل بيانات اللجنة'
-                      : 'إضافة لجنة جديدة'}
-                  </h3>
+                  <div>
+                    <h3 className="text-lg font-black text-slate-800 dark:text-white">
+                      {editingItem
+                        ? isPermItem
+                          ? 'تعديل بيانات اللجنة / القضية الدائمية'
+                          : 'تعديل بيانات اللجنة التحقيقية'
+                        : isPermItem
+                        ? 'إضافة لجنة / قضية ضمن اللجان الدائمية'
+                        : 'إضافة لجنة ضمن اللجان التحقيقية'}
+                    </h3>
+                    <span className={`inline-flex items-center gap-1 mt-0.5 text-[11px] font-black px-2 py-0.5 rounded-full border ${
+                      isPermItem
+                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30'
+                        : 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border-cyan-500/30'
+                    }`}>
+                      {isPermItem
+                        ? '⚖️ ستُضاف وتُعتمد ضمن تبويب (اللجان التحقيقية الدائمية)'
+                        : '📋 ستُضاف وتُعتمد ضمن تبويب (اللجان التحقيقية المؤقتة)'}
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -8608,6 +8832,8 @@ export default function CommitteesTab({
                   const formMonthSection = formMonth ? `شهر ${formMonth}` : (editingItem?.monthSection || (extMonth ? `شهر ${extMonth}` : ''));
 
                   const formEntrant = form.dataEntryName?.value?.trim() || currentDataEntrantName;
+                  const selectedType = String(form.type?.value || formCommitteeType || 'تحقيقية').trim();
+                  const chosenAsPermanent = selectedType === 'دائمية' || selectedType === 'تحقيقية دائمية';
 
                   const payload: any = {
                     seq: form.seq.value ? Number(form.seq.value) : allCommittees.length + 1,
@@ -8622,14 +8848,18 @@ export default function CommitteesTab({
                     adminOrderNumberAndDate: combo,
                     headName: form.headAndMembers.value ? form.headAndMembers.value.split('/')[0].trim() : '',
                     headAndMembers: form.headAndMembers.value,
-                    type: form.type.value,
+                    type: chosenAsPermanent ? 'دائمية' : selectedType,
                     subject: form.subject.value,
                     workplace: formWorkplace,
+                    ownerEntity: isUserRestrictedToEntity ? (formWorkplace || userExternalEntity) : ((editingItem as any)?.ownerEntity || formWorkplace),
+                    enteredByEntity: isUserRestrictedToEntity ? (formWorkplace || userExternalEntity) : ((editingItem as any)?.enteredByRestrictedEntity ? (editingItem as any)?.enteredByEntity : ''),
+                    enteredByRestrictedEntity: isUserRestrictedToEntity ? true : Boolean((editingItem as any)?.enteredByRestrictedEntity),
                     division: getDivisionKeyFromWorkplace(formWorkplace),
                     divisionName: DIVISION_BRANCH_MAP[getDivisionKeyFromWorkplace(formWorkplace)]?.divisionName || '',
                     status: form.status.value,
                     statusRaw: form.status.value,
                     _statusManuallyEdited: true,
+                    _typeManuallySet: true,
                     legalRecommendations: form.legalRecommendations.value,
                     dgApproval: form.dgApproval.value,
                     orderIssued: form.orderIssued?.value || '',
@@ -8650,7 +8880,9 @@ export default function CommitteesTab({
                     updatedAt: new Date().toISOString(),
                   };
 
-                  if (isPermItem) {
+                  let customPermConfigToSave: { key: string; configData: any } | null = null;
+
+                  if (chosenAsPermanent) {
                     payload.referralNumber = orderNum;
                     payload.referralDate = orderDt;
                     payload.caseNumber = orderNum;
@@ -8660,63 +8892,115 @@ export default function CommitteesTab({
                     payload.adminOrderNumber = orderNum;
                     payload.adminOrderDate = orderDt;
                     payload.adminOrderNumberAndDate = combo;
+                    payload.isPermanent = true;
+                    payload.isTemporary = false;
+                    payload.category = 'permanent';
+                    payload.categoryLabel = 'لجان تحقيقية دائمية';
+                    payload.type = 'دائمية';
 
-                    const targetKey = form.targetPermanentKey?.value?.trim();
-                    if (targetKey) {
-                      const def = PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === targetKey);
-                      const cfg = permanentConfigs[targetKey];
-                      const newTitle = cfg?.title || def?.title || editingItem?.permanentTitle || 'لجنة دائمية';
-                      const newSheet = (cfg as any)?.sheetName || def?.sheetName || newTitle;
-
-                      payload.permanentKey = targetKey;
-                      payload.permanentTitle = newTitle;
-                      payload.sheetName = newSheet;
-                      payload.isManuallyTransferred = true;
-                      payload._manuallyAssignedPermKey = targetKey;
-                      payload.isPermanent = true;
-                      payload.category = 'permanent';
-                      payload.type = 'دائمية';
-
-                      // عند نقل القضية إلى لجنة دائمية أخرى، نقوم بتحديث اسم اللجنة وتلقائياً أعضاء ورئيس اللجنة المستهدفة
-                      if (editingItem?.permanentKey && editingItem.permanentKey !== targetKey) {
-                        payload.name = newTitle;
-                        if (cfg?.headName && cfg.headName !== '-') {
-                          payload.headName = cfg.headName;
-                        }
-                        if (cfg?.members && cfg.members !== '-') {
-                          payload.headAndMembers = cfg.members;
-                        }
-                        if (cfg?.entity && cfg.entity !== '-') {
-                          payload.workplace = cfg.entity;
-                        }
+                    const rawTargetKey = form.targetPermanentKey?.value?.trim() || '';
+                    let resolvedTargetKey = '';
+                    if (rawTargetKey && rawTargetKey !== '__by_committee_name__') {
+                      if (
+                        isUserRestrictedToEntity &&
+                        !isHqEntity(formWorkplace) &&
+                        PERM_COMMITTEE_DEFINITIONS.some((d) => d.key === rawTargetKey && d.key !== 'perm_shortage_basra')
+                      ) {
+                        resolvedTargetKey = makeBranchPermKey(formWorkplace, rawTargetKey);
+                      } else {
+                        resolvedTargetKey = rawTargetKey;
                       }
+                    } else if (editingItem?.permanentKey && !rawTargetKey) {
+                      resolvedTargetKey = editingItem.permanentKey;
                     } else {
-                      if (editingItem?.permanentKey) payload.permanentKey = editingItem.permanentKey;
-                      if (editingItem?.permanentTitle) payload.permanentTitle = editingItem.permanentTitle;
+                      const cleanNameSlug = String(payload.name || payload.subject || 'لجنة_دائمية')
+                        .trim()
+                        .replace(/[\s/\\.]+/g, '_')
+                        .replace(/_+/g, '_')
+                        .slice(0, 48);
+                      const cleanEntSlug = String(formWorkplace || userExternalEntity || 'عام')
+                        .trim()
+                        .replace(/[\s/\\.]+/g, '_')
+                        .replace(/_+/g, '_')
+                        .slice(0, 30);
+                      resolvedTargetKey = `perm_custom_${cleanEntSlug}_${cleanNameSlug}`;
                     }
-                  }
 
-                  if (editingItem?.sheetName && !payload.sheetName) payload.sheetName = editingItem.sheetName;
-                  if (editingItem?.permanentKey && !payload.permanentKey) payload.permanentKey = editingItem.permanentKey;
-                  if (editingItem?.permanentTitle && !payload.permanentTitle) payload.permanentTitle = editingItem.permanentTitle;
-                  if (editingItem?.isPermanent !== undefined) payload.isPermanent = editingItem.isPermanent;
-                  if (editingItem?.category) payload.category = editingItem.category;
+                    const def = PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === resolvedTargetKey);
+                    const cfg = permanentConfigs[resolvedTargetKey];
+                    const isCustomByName = rawTargetKey === '__by_committee_name__' || (!def && !cfg);
+                    const newTitle = isCustomByName
+                      ? (payload.name || cfg?.title || def?.title || `لجنة تحقيقية دائمية - ${formWorkplace || ''}`)
+                      : (cfg?.title || getCanonicalPermanentTitle(resolvedTargetKey) || def?.title || payload.name || editingItem?.permanentTitle || 'لجنة تحقيقية دائمية');
+                    const newSheet = isCustomByName
+                      ? newTitle
+                      : ((cfg as any)?.sheetName || getCanonicalPermanentSheet(resolvedTargetKey) || def?.sheetName || newTitle);
+
+                    payload.permanentKey = resolvedTargetKey;
+                    payload.permanentTitle = newTitle;
+                    payload.sheetName = newSheet;
+                    payload.isManuallyTransferred = true;
+                    payload._manuallyAssignedPermKey = resolvedTargetKey;
+
+                    // إذا كانت لجنة دائمية مخصصة بالاسم أو خاصة بالفرع/الجهة، نثبت إعداداتها في permanentConfigs لتظهر بتبويبها فوراً
+                    if (!CANONICAL_PERM_KEY_SET.has(resolvedTargetKey)) {
+                      const cfgData = {
+                        key: resolvedTargetKey,
+                        title: newTitle,
+                        headName: payload.headName || cfg?.headName || '-',
+                        members: payload.headAndMembers || cfg?.members || '-',
+                        orderNo: orderNum || cfg?.orderNo || '-',
+                        orderDate: orderDt || cfg?.orderDate || '-',
+                        entity: formWorkplace || cfg?.entity || userExternalEntity || '',
+                        updatedAt: new Date().toISOString(),
+                        updatedBy: currentDataEntrantName || user?.email || '',
+                      };
+                      customPermConfigToSave = { key: resolvedTargetKey, configData: cfgData };
+                      setPermanentConfigs((prev) => {
+                        const next = { ...prev, [resolvedTargetKey]: cfgData };
+                        try {
+                          localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(next));
+                        } catch {}
+                        return next;
+                      });
+                    } else if (editingItem?.permanentKey && editingItem.permanentKey !== resolvedTargetKey) {
+                      // عند نقل القضية إلى لجنة دائمية مركزية أخرى، نحدّث اسم اللجنة وأعضاءها تلقائياً
+                      payload.name = newTitle;
+                      if (cfg?.headName && cfg.headName !== '-') payload.headName = cfg.headName;
+                      if (cfg?.members && cfg.members !== '-') payload.headAndMembers = cfg.members;
+                      if (cfg?.entity && cfg.entity !== '-') payload.workplace = cfg.entity;
+                    }
+                  } else {
+                    // المستخدم اختار (تحقيقية) أو نوعاً مؤقتاً: تُدرج حصراً ضمن اللجان التحقيقية المؤقتة وتُفرّغ أي مفاتيح دائمية سابقة
+                    payload.isPermanent = false;
+                    payload.isTemporary = true;
+                    payload.category = 'investigative';
+                    payload.categoryLabel = 'أوامر إدارية تحقيقية';
+                    payload.permanentKey = '';
+                    payload.permanentTitle = '';
+                    payload._manuallyAssignedPermKey = '';
+                    payload.isManuallyTransferred = false;
+                    payload.sheetName = 'الأوامر الإدارية (ورقة1)';
+                  }
 
                   try {
                     const docId = editingItem?.id || doc(collection(db, 'committees')).id;
                     const oldFirestoreDocId = String((editingItem as any)?.firestoreDocId || '').trim();
-                    const seedId = String((editingItem as any)?.seedId || editingItem?.id || docId).trim();
+                    const rawSeedId = String((editingItem as any)?.seedId || editingItem?.id || docId).trim();
+                    const seedId = chosenAsPermanent
+                      ? (payload.permanentKey ? `comm_perm_${payload.permanentKey}_${docId}` : rawSeedId)
+                      : (rawSeedId.startsWith('comm_perm_') ? docId : rawSeedId);
                     const mergedGroupIds: string[] = Array.isArray((editingItem as any)?._mergedGroupIds)
                       ? (editingItem as any)._mergedGroupIds
                       : [];
 
-                    const isTransfer = Boolean(isPermItem && form.targetPermanentKey?.value && editingItem?.permanentKey && editingItem.permanentKey !== form.targetPermanentKey.value.trim());
+                    const isTransfer = Boolean(chosenAsPermanent && form.targetPermanentKey?.value && editingItem?.permanentKey && editingItem.permanentKey !== payload.permanentKey);
 
                     const fullItem: CommitteeItem = {
                       ...(editingItem || {}),
                       ...payload,
                       id: docId,
-                      seedId: isPermItem && payload.permanentKey ? `comm_perm_${payload.permanentKey}_${docId}` : seedId,
+                      seedId,
                       firestoreDocId: docId,
                     };
 
@@ -8754,30 +9038,25 @@ export default function CommitteesTab({
                       return filtered;
                     });
 
+                    // التوجيه التلقائي الفوري إلى التبويب المطابق لاختيار المستخدم (دائمية -> اللجان الدائمية | تحقيقية -> اللجان التحقيقية)
+                    if (chosenAsPermanent) {
+                      setCommitteesViewMode('permanent');
+                      setSelectedPermanentKey(payload.permanentKey || 'all');
+                      if (smartCategory === 'investigative') setSmartCategory('all');
+                    } else {
+                      setCommitteesViewMode('investigative');
+                      if (smartCategory === 'permanent') setSmartCategory('all');
+                      if (selectedYear !== 'all' && selectedYear !== formYear) setSelectedYear('all');
+                      if (selectedMonthSection !== 'all' && selectedMonthSection !== formMonth) setSelectedMonthSection('all');
+                    }
+
+                    const isEditCommittee = Boolean(editingItem);
                     setTrainCommittee((prev) => (prev && (prev.id === docId || prev.seq === fullItem.seq) ? { ...prev, ...fullItem } : prev));
                     setShowCommitteeForm(false);
                     setEditingItem(null);
-                    showToast(
-                      editingItem
-                        ? isTransfer
-                          ? `تم نقل القضية وتحديث بياناتها بنجاح إلى (${payload.permanentTitle || 'اللجنة الدائمية المختارة'})`
-                          : 'تم حفظ وتحديث بيانات اللجنة فوراً'
-                        : 'تمت إضافة اللجنة وحفظها فوراً',
-                      'success'
-                    );
 
-                    // إشعار فوري للشعبة المشرفة واللوجستية والإدارة
-                    notifyCommitteeAction({
-                      actionType: editingItem ? 'update' : 'create',
-                      committeeId: docId,
-                      committeeTitle: payload.name || payload.subject || 'لجنة تحقيقية',
-                      orderNumber: payload.orderNumber,
-                      orderDate: payload.orderDate,
-                      entityName: formWorkplace || userExternalEntity,
-                    });
-
-                    // 2. المزامنة بالخلفية دون أي تعطيل للواجهة
-                    const bgOps: Promise<any>[] = [
+                    // 2. الحفظ الفعلي في قاعدة البيانات والتأكد من الوصول قبل إظهار الإشعار الذكي
+                    const [fsMainRes, apiMainRes] = await Promise.allSettled([
                       setDoc(doc(db, 'committees', docId), {
                         ...fullItem,
                         createdAt: editingItem?.createdAt || serverTimestamp(),
@@ -8793,9 +9072,22 @@ export default function CommitteesTab({
                           firestoreDocId: oldFirestoreDocId || docId,
                           seedId,
                         }),
-                      }),
+                      }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+                      ...(customPermConfigToSave
+                        ? [
+                            setDoc(doc(db, 'permanent_committee_configs', customPermConfigToSave.key), customPermConfigToSave.configData, { merge: true }),
+                            fetch('/api/committees/save', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ action: 'save_config', key: customPermConfigToSave.key, configData: customPermConfigToSave.configData }),
+                            }),
+                          ]
+                        : []),
+                    ]);
+
+                    const bgOps: Promise<any>[] = [
                       addDoc(collection(db, `committees/${docId}/actions`), {
-                        action: editingItem ? 'تعديل بيانات اللجنة' : 'إضافة لجنة جديدة',
+                        action: isEditCommittee ? 'تعديل بيانات اللجنة' : 'إضافة لجنة جديدة',
                         details: `${payload.name || payload.subject} - الحالة: ${payload.status} - أمر ${payload.orderNumber || '-'}`,
                         committeeId: docId,
                         performedBy: currentDataEntrantName || user?.displayName || user?.email || '',
@@ -8803,17 +9095,17 @@ export default function CommitteesTab({
                         timestamp: new Date().toISOString(),
                       }),
                       logActivityEvent({
-                        action: editingItem ? 'تعديل لجنة' : 'إضافة لجنة',
+                        action: isEditCommittee ? 'تعديل لجنة' : 'إضافة لجنة',
                         module: 'اللجان التحقيقية',
                         performedBy: dbUser || user || currentDataEntrantName,
                         department: 'شعبة المتابعة اللوجستية',
-                        details: `${editingItem ? 'تعديل' : 'إضافة'} اللجنة: ${payload.name || payload.subject} (أمر ${payload.orderNumber || '-'})`,
+                        details: `${isEditCommittee ? 'تعديل' : 'إضافة'} اللجنة: ${payload.name || payload.subject} (أمر ${payload.orderNumber || '-'})`,
                         extra: { committeeId: docId, workplace: formWorkplace },
                       }),
                       logActivity(
                         dbUser || user,
-                        editingItem ? 'تعديل لجنة' : 'إضافة لجنة',
-                        `تم ${editingItem ? 'تعديل بيانات' : 'إضافة'} اللجنة: ${payload.name || payload.subject} (رقم الأمر: ${payload.orderNumber || '-'})`,
+                        isEditCommittee ? 'تعديل لجنة' : 'إضافة لجنة',
+                        `تم ${isEditCommittee ? 'تعديل بيانات' : 'إضافة'} اللجنة: ${payload.name || payload.subject} (رقم الأمر: ${payload.orderNumber || '-'})`,
                         { committeeId: docId, workplace: formWorkplace }
                       ),
                     ];
@@ -8823,6 +9115,36 @@ export default function CommitteesTab({
                     }
 
                     Promise.allSettled(bgOps).catch((bgErr) => console.warn('Background save committee warning:', bgErr));
+
+                    const mainCommConfirmed = fsMainRes.status === 'fulfilled' || apiMainRes.status === 'fulfilled';
+                    if (mainCommConfirmed) {
+                      const targetTabName = chosenAsPermanent ? 'تبويب اللجان التحقيقية الدائمية' : 'تبويب اللجان التحقيقية المؤقتة';
+                      showToast(
+                        isEditCommittee
+                          ? isTransfer
+                            ? `تم نقل القضية وتحديث بياناتها بنجاح إلى (${payload.permanentTitle || 'اللجنة الدائمية المختارة'})`
+                            : `تم حفظ وتحديث بيانات اللجنة ضمن (${targetTabName})`
+                          : `تمت إضافة اللجنة وحفظها ضمن (${targetTabName})`,
+                        'success'
+                      );
+                      globalShowAlert(
+                        `تم إرسال وحفظ ${isEditCommittee ? 'تحديث بيانات اللجنة' : 'اللجنة الجديدة'} (${payload.name || payload.subject || 'لجنة'}) ضمن (${targetTabName}) وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.`,
+                        'success',
+                        isEditCommittee ? 'تم تحديث بيانات اللجنة وتم الاعتماد عليها رسمياً' : 'تم إرسال اللجنة وتم الاعتماد عليها رسمياً'
+                      );
+                    } else {
+                      globalShowAlert('لم يتأكد وصول بيانات اللجنة إلى قاعدة البيانات المركزية بعد — يرجى التحقق من الاتصال.', 'warning');
+                    }
+
+                    // إشعار فوري للشعبة المشرفة واللوجستية والإدارة
+                    notifyCommitteeAction({
+                      actionType: isEditCommittee ? 'update' : 'create',
+                      committeeId: docId,
+                      committeeTitle: payload.name || payload.subject || 'لجنة تحقيقية',
+                      orderNumber: payload.orderNumber,
+                      orderDate: payload.orderDate,
+                      entityName: formWorkplace || userExternalEntity,
+                    });
                   } catch (err) {
                     console.error('Error saving committee, saving locally:', err);
                     const docId = editingItem?.id || `comm_local_${Date.now()}`;
@@ -8853,7 +9175,7 @@ export default function CommitteesTab({
                 }}
                 className="p-6 overflow-y-auto custom-scrollbar space-y-4"
               >
-                {/* قسم نقل القضية بين اللجان الدائمية (يظهر عند تعديل أي قضية تابعة للجان الدائمية) */}
+                {/* قسم تحديد اللجنة الدائمية (يظهر تلقائياً عند اختيار نوع اللجنة = دائمية سواء عند الإضافة أو التعديل) */}
                 {isPermItem && (
                   <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/5 border-2 border-amber-500/40 shadow-md space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -8861,20 +9183,35 @@ export default function CommitteesTab({
                         <span className="p-1.5 rounded-xl bg-amber-500/20 text-amber-500 border border-amber-500/30">
                           <Scale className="w-4 h-4" />
                         </span>
-                        <span>اللجنة التحقيقية الدائمية التابعة لها (إمكانية نقل القضية إلى لجنة أخرى)</span>
+                        <span>تحديد تبويب اللجنة التحقيقية الدائمية</span>
                       </label>
                       <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30 flex items-center gap-1">
-                        <span>🔄</span>
-                        <span>إمكانية الترحيل والنقل المباشر</span>
+                        <span>⚖️</span>
+                        <span>تُدرج في تبويب اللجان الدائمية</span>
                       </span>
                     </div>
 
                     <select
                       name="targetPermanentKey"
-                      defaultValue={editingItem?.permanentKey || resolveCanonicalPermanentKey(editingItem) || 'perm_hq_1'}
+                      defaultValue={
+                        (editingItem && isPermanentCommitteeItem(editingItem))
+                          ? (editingItem.permanentKey || resolveCanonicalPermanentKey(editingItem) || '__by_committee_name__')
+                          : (selectedPermanentKey !== 'all' && permanentCommitteesList.some((p) => p.key === selectedPermanentKey)
+                              ? selectedPermanentKey
+                              : '__by_committee_name__')
+                      }
                       className="w-full h-11 bg-white dark:bg-slate-900 border-2 border-amber-500/50 rounded-xl px-3 text-xs sm:text-sm font-black text-slate-800 dark:text-amber-200 outline-none focus:border-amber-500 ring-2 ring-amber-500/20 shadow-inner"
                     >
-                      {PERM_COMMITTEE_DEFINITIONS.map((def) => {
+                      <option value="__by_committee_name__">
+                        ✨ اعتماد وإدراج كلجنة دائمية باسم اللجنة المدخل في حقل (اسم اللجنة) أدناه
+                      </option>
+                      {permanentCommitteesList.map((perm) => (
+                        <option key={perm.key} value={perm.key}>
+                          {perm.title} ({perm.entity})
+                        </option>
+                      ))}
+                      {!isUserRestrictedToEntity && PERM_COMMITTEE_DEFINITIONS.map((def) => {
+                        if (permanentCommitteesList.some((p) => p.key === def.key)) return null;
                         const cfg = permanentConfigs[def.key];
                         return (
                           <option key={def.key} value={def.key}>
@@ -8882,18 +9219,10 @@ export default function CommitteesTab({
                           </option>
                         );
                       })}
-                      {Object.entries(permanentConfigs).map(([k, cfg]) => {
-                        if (PERM_COMMITTEE_DEFINITIONS.some((d) => d.key === k) || !cfg?.title) return null;
-                        return (
-                          <option key={k} value={k}>
-                            {cfg.title}
-                          </option>
-                        );
-                      })}
                     </select>
 
                     <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                      💡 عند تغيير اللجنة الدائمية المختارة، سيتم ترحيل القضية فوراً إلى اللجنة الجديدة وتحديث تبويبها وأسماء رئيس وأعضاء اللجنة تلقائياً بعد الحفظ.
+                      💡 عند اختيار «دائمية»، ستنزل اللجنة مباشرة ضمن تبويب «اللجان التحقيقية الدائمية» وتظهر تحت اللجنة الدائمية المختارة أو بتبويب مستقل باسمها.
                     </p>
                   </div>
                 )}
@@ -8923,22 +9252,27 @@ export default function CommitteesTab({
                   </div>
 
                   <div className="md:col-span-1">
-                    <label className="text-xs text-slate-400 font-bold block mb-1">نوع اللجنة</label>
+                    <label className="text-xs text-slate-400 font-bold block mb-1">نوع اللجنة (يحدد التبويب)</label>
                     <select
                       name="type"
                       required
-                      defaultValue={editingItem?.type || 'تحقيقية'}
-                      className="w-full h-11 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-cyan-500"
+                      value={formCommitteeType}
+                      onChange={(e) => setFormCommitteeType(e.target.value)}
+                      className={`w-full h-11 rounded-xl px-3 text-sm font-black outline-none border-2 transition-all ${
+                        isPermItem
+                          ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 text-amber-800 dark:text-amber-200'
+                          : 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-500 text-cyan-800 dark:text-cyan-200'
+                      }`}
                     >
-                      <option value="تحقيقية">تحقيقية</option>
-                      <option value="دائمية">دائمية</option>
-                      <option value="تحقيقية دائمية">تحقيقية دائمية</option>
-                      <option value="تدقيقية">تدقيقية</option>
-                      <option value="جردية">جردية</option>
-                      <option value="فنية">فنية</option>
-                      <option value="انضباطية">انضباطية</option>
-                      <option value="خاصة">خاصة</option>
-                      <option value="أخرى">أخرى</option>
+                      <option value="تحقيقية">تحقيقية (تنزل في اللجان التحقيقية)</option>
+                      <option value="دائمية">دائمية (تنزل في اللجان الدائمية)</option>
+                      <option value="تحقيقية دائمية">تحقيقية دائمية (تنزل في اللجان الدائمية)</option>
+                      <option value="تدقيقية">تدقيقية (تنزل في اللجان التحقيقية)</option>
+                      <option value="جردية">جردية (تنزل في اللجان التحقيقية)</option>
+                      <option value="فنية">فنية (تنزل في اللجان التحقيقية)</option>
+                      <option value="انضباطية">انضباطية (تنزل في اللجان التحقيقية)</option>
+                      <option value="خاصة">خاصة (تنزل في اللجان التحقيقية)</option>
+                      <option value="أخرى">أخرى (تنزل في اللجان التحقيقية)</option>
                     </select>
                   </div>
                 </div>

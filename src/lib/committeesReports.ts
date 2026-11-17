@@ -373,6 +373,14 @@ export function isTemporaryCommitteeDelayed(c: any): boolean {
  */
 export function resolveCommitteeWorkplace(c: Partial<CommitteeItem> | null | undefined): string {
   if (!c) return 'مقر الشركة واللجان المشتركة';
+  if ((c as any).enteredByRestrictedEntity === true && (c as any).enteredByEntity) {
+    return String((c as any).enteredByEntity).trim();
+  }
+  const members = (c as any)._members || (c.headAndMembers ? [c.headAndMembers] : []);
+  const headText = extractHeadMemberLine(members);
+  const headEntity = detectEntityFromHeadLineOnly(headText);
+  if (headEntity) return headEntity;
+
   const wp = String(c.workplace || '').trim();
   if (
     wp &&
@@ -387,7 +395,6 @@ export function resolveCommitteeWorkplace(c: Partial<CommitteeItem> | null | und
   ) {
     return wp;
   }
-  const members = (c as any)._members || (c.headAndMembers ? [c.headAndMembers] : []);
   const detected = detectCommitteeEntity(members, c.subject);
   if (detected) return detected;
   const dept = String(c.department || '').trim();
@@ -3218,12 +3225,21 @@ export const KNOWN_COMMITTEE_ENTITIES = [
   'هيأة التفتيش',
   'هيأة التجهيز',
   'الهيأة الهندسية',
+  'هيأة الشؤون الهندسية',
   'هيأة النقل',
   'هيأة توزيع بغداد',
   'الهيأة المالية',
+  'هيأة الشؤون المالية',
   'هيأة الدراسات والتخطيط والمتابعة',
+  'هيأة الدراسات',
   'هيأة المواد',
+  'قسم الرقابة والتدقيق الداخلي',
+  'قسم القياس والمعايرة المركزي',
+  'قسم الإعلام المركزي',
   'قسم التنسيق والمتابعة المركزي',
+  'هيأة توزيع الجنوب',
+  'هيأة توزيع الفرات الأوسط',
+  'هيأة توزيع الشمال والغربية',
   'فرع نينوى',
   'فرع كركوك',
   'فرع البصرة',
@@ -3231,11 +3247,13 @@ export const KNOWN_COMMITTEE_ENTITIES = [
   'فرع ميسان',
   'فرع واسط',
   'فرع النجف الاشرف',
+  'فرع النجف الأشرف',
   'فرع كربلاء المقدسة',
   'فرع بابل',
   'فرع الديوانية',
   'فرع المثنى',
   'فرع الانبار',
+  'فرع الأنبار',
   'فرع صلاح الدين',
   'فرع ديالى',
   'شركة خطوط الانابيب النفطية',
@@ -3243,45 +3261,110 @@ export const KNOWN_COMMITTEE_ENTITIES = [
   'شعبة المتابعة المركزية',
 ];
 
+const EXPLICIT_HEAD_ROLE_REGEX = /(?:رئيس\s*(?:ال)?لجن[ةه]|ر\.?\s*اللجن[ةه]|(?:\/|-|\s)رئيساً(?:\s|$)|(?:\/|-|\s)رئيسا(?:\s|$)|رئيس\s*ومقرر)/i;
+
 export function extractHeadMemberLine(membersList: string[] | string): string {
-  let lines: string[] = [];
+  let rawLines: string[] = [];
   if (Array.isArray(membersList)) {
-    lines = membersList.flatMap((m) => String(m || '').split('\n'));
+    rawLines = membersList.flatMap((m) => String(m || '').split(/[\n\r]+|\s*---+\s*|\s*--+\s*/));
   } else if (typeof membersList === 'string') {
-    lines = membersList.split('\n');
+    rawLines = membersList.split(/[\n\r]+|\s*---+\s*|\s*--+\s*/);
   }
-  lines = lines.map((l) => l.trim()).filter(Boolean);
-  if (lines.length === 0) return '';
-  // البحث أولاً عن السطر المحتوي على "رئيس" أو "رئيساً"
-  const headLine = lines.find((l) => /رئيس(اً)?/i.test(l));
+  const segments: string[] = [];
+  for (const raw of rawLines) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    // إذا كان السطر يحتوي على رئيس اللجنة متبوعاً بأعضاء في نفس السطر، نقطع عند نهاية صفة رئيس اللجنة (وليس المسميات الوظيفية مثل رئيس مهندسين)
+    const headEndMatch = trimmed.match(/^(.*?(?:رئيس\s*(?:ال)?لجن[ةه]|ر\.?\s*اللجن[ةه]|رئيساً|رئيسا))(?:\s+|$)/i);
+    if (headEndMatch && headEndMatch[1] && !/رئيس\s+(?:مهندسين|ملاحظين|مبرمجين|فنيين|أبحاث|ابحاث|شعبة|قسم|مشاورين)/i.test(headEndMatch[1])) {
+      segments.push(headEndMatch[1].trim());
+    } else {
+      segments.push(trimmed);
+    }
+  }
+  if (segments.length === 0) return '';
+  // البحث أولاً عن المقطع المحتوي على صفة رئيس اللجنة صراحةً (بدون الخلط مع ألقاب مثل رئيس مهندسين أو رئيس ملاحظين)
+  const headLine = segments.find((l) => EXPLICIT_HEAD_ROLE_REGEX.test(l));
   if (headLine) return headLine;
-  // إن لم يوجد، فالسطر الأول يمثل رئيس اللجنة عرفاً
-  return lines[0];
+  // إن لم يُكتب وصف صريح، فالسطر الأول يمثل رئيس اللجنة عرفاً
+  const firstLine = segments[0];
+  if (firstLine.includes('عضو') && !EXPLICIT_HEAD_ROLE_REGEX.test(firstLine)) {
+    const beforeMember = firstLine.split(/\s+[^\s/]+\s*\/.*?عضو/)[0];
+    return (beforeMember || firstLine).trim();
+  }
+  return firstLine;
 }
 
-export function detectCommitteeEntity(membersList: string[], subject?: string): string {
-  // مقر الفرع أو الهيأة يتبع رئيس اللجنة حصراً
-  const headText = extractHeadMemberLine(membersList);
-  if (headText) {
-    for (const ent of KNOWN_COMMITTEE_ENTITIES) {
-      if (headText.includes(ent)) return ent;
-    }
-    if (headText.includes('مقر الشركة') || headText.includes('الشركة') || headText.includes('قسم التنسيق')) {
-      return 'قسم التنسيق والمتابعة المركزي';
-    }
-    if (headText.includes('النقل') || headText.includes('نقل المنتجات')) {
-      return 'هيأة النقل';
-    }
-    if (headText.includes('توزيع بغداد') || headText.includes('بغداد')) {
-      return 'هيأة توزيع بغداد';
-    }
+/**
+ * استخراج الجهة أو الفرع التابع له رئيس اللجنة حصراً من سطر رئيس اللجنة
+ * (لا يعتمد على الأعضاء الآخرين ولا على نص الموضوع لمنع ظهور لجان لجهات غير تابعة لرئيس اللجنة)
+ */
+export function detectEntityFromHeadLineOnly(headText: string): string {
+  if (!headText) return '';
+  const clean = headText.trim();
+  if (!clean) return '';
+
+  for (const ent of KNOWN_COMMITTEE_ENTITIES) {
+    if (clean.includes(ent)) return ent;
   }
 
-  // إذا لم يُذكر في سطر رئيس اللجنة اسم الفرع، نفحص الموضوع باحتراز
-  if (subject) {
-    for (const ent of KNOWN_COMMITTEE_ENTITIES) {
-      if (subject.includes(ent)) return ent;
+  // فحص فروع المحافظات في سطر رئيس اللجنة
+  const branchNames = [
+    { kw: 'نينوى', label: 'فرع نينوى' },
+    { kw: 'كركوك', label: 'فرع كركوك' },
+    { kw: 'البصرة', label: 'فرع البصرة' },
+    { kw: 'البصره', label: 'فرع البصرة' },
+    { kw: 'ذي قار', label: 'فرع ذي قار' },
+    { kw: 'ميسان', label: 'فرع ميسان' },
+    { kw: 'واسط', label: 'فرع واسط' },
+    { kw: 'النجف', label: 'فرع النجف الأشرف' },
+    { kw: 'كربلاء', label: 'فرع كربلاء المقدسة' },
+    { kw: 'بابل', label: 'فرع بابل' },
+    { kw: 'الديوانية', label: 'فرع الديوانية' },
+    { kw: 'الديوانيه', label: 'فرع الديوانية' },
+    { kw: 'المثنى', label: 'فرع المثنى' },
+    { kw: 'الانبار', label: 'فرع الأنبار' },
+    { kw: 'الأنبار', label: 'فرع الأنبار' },
+    { kw: 'صلاح الدين', label: 'فرع صلاح الدين' },
+    { kw: 'ديالى', label: 'فرع ديالى' },
+  ];
+  for (const b of branchNames) {
+    if (clean.includes(b.kw)) return b.label;
+  }
+
+  if (clean.includes('القانونية') || clean.includes('القانونيه') || clean.includes('قانوني')) {
+    if (clean.includes('هيأة') || clean.includes('هيئة') || clean.includes('الهيأة') || clean.includes('الهيئة') || clean.includes('الشؤون القانونية')) {
+      return 'الهيأة القانونية';
     }
+  }
+  if (clean.includes('المالية') || clean.includes('الماليه')) {
+    if (clean.includes('هيأة') || clean.includes('هيئة') || clean.includes('الهيأة') || clean.includes('الهيئة') || clean.includes('الشؤون المالية')) {
+      return 'الهيأة المالية';
+    }
+  }
+  if (clean.includes('التفتيش')) return 'هيأة التفتيش';
+  if (clean.includes('التجهيز')) return 'هيأة التجهيز';
+  if (clean.includes('الهندسية') || clean.includes('الهندسيه')) return 'الهيأة الهندسية';
+  if (clean.includes('توزيع بغداد') || clean.includes('فرع بغداد')) return 'هيأة توزيع بغداد';
+  if (clean.includes('النقل') || clean.includes('نقل المنتجات')) return 'هيأة النقل';
+  if (clean.includes('الدراسات')) return 'هيأة الدراسات والتخطيط والمتابعة';
+  if (clean.includes('المواد')) return 'هيأة المواد';
+  if (clean.includes('الرقابة') || clean.includes('الرقابه') || clean.includes('التدقيق')) return 'قسم الرقابة والتدقيق الداخلي';
+  if (clean.includes('القياس والمعايرة')) return 'قسم القياس والمعايرة المركزي';
+  if (clean.includes('الإعلام') || clean.includes('الاعلام')) return 'قسم الإعلام المركزي';
+  if (clean.includes('قسم التنسيق') || clean.includes('التنسيق والمتابعة')) return 'قسم التنسيق والمتابعة المركزي';
+
+  return '';
+}
+
+export function detectCommitteeEntity(membersList: string[], _subject?: string): string {
+  // مقر الفرع أو الهيأة يتبع رئيس اللجنة حصراً (لا نعتمد على نص الموضوع حتى لا تُنسب لجنة للجهة المحقق معها)
+  const headText = extractHeadMemberLine(membersList);
+  const fromHead = detectEntityFromHeadLineOnly(headText);
+  if (fromHead) return fromHead;
+
+  if (headText && (headText.includes('مقر الشركة') || headText.includes('الشركة'))) {
+    return 'قسم التنسيق والمتابعة المركزي';
   }
 
   return 'قسم التنسيق والمتابعة المركزي';

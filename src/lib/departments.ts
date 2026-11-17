@@ -1602,33 +1602,43 @@ export function isCommitteeInDivision(committee: any, divisionKeyOrId?: string):
     if (!divConfig) return true;
 
     const wp = String(committee.workplace || committee.entity || '').trim();
-    const subj = String(committee.subject || committee.name || '').trim();
-    const members = String(committee.headAndMembers || committee.headName || '').trim();
+    const rawMembers = String(committee.headAndMembers || committee.headName || '').trim();
+    // نأخذ سطر رئيس اللجنة فقط (السطر الذي يحوي رئيس اللجنة / ر. اللجنة أو السطر الأول)، ولا نعتمد على نص الموضوع
+    const headSegments = rawMembers.split(/[\n\r]+|\s*---+\s*|\s*--+\s*/).map((s) => s.trim()).filter(Boolean);
+    const explicitHead = headSegments.find((l) => /(?:رئيس\s*(?:ال)?لجن[ةه]|ر\.?\s*اللجن[ةه]|(?:\/|-|\s)رئيساً(?:\s|$)|(?:\/|-|\s)رئيسا(?:\s|$))/i.test(l));
+    const headOnly = explicitHead || headSegments[0] || '';
     const commDiv = String(committee.division || '').toLowerCase().trim();
 
-    // 1. تطابق صريح مع حقل division المخزن في اللجنة
+    // 1. إذا وُجد إدخال صريح من جهة مقيدة أو شعبة صريحة في التبعية
+    if (committee.enteredByRestrictedEntity === true && committee.enteredByEntity) {
+        const cleanEnt = String(committee.enteredByEntity).replace(/^فرع\s+/, '').trim();
+        if (divConfig.branches.some((b) => cleanEnt.includes(b.replace(/^فرع\s+/, '').trim()))) return true;
+        if (divConfig.aliases.some((alias) => String(committee.enteredByEntity).includes(alias))) return true;
+    }
+
+    // 2. إذا حُدد رئيس اللجنة صراحةً بجهة عمل غير فروع الشعبة (مثل هيأة التفتيش أو القانونية)، نعتمد جهة رئيس اللجنة
+    if (headOnly) {
+        const cleanHead = headOnly.toLowerCase();
+        const headMatchesBranch = divConfig.branches.some((b) => cleanHead.includes(b.replace(/^فرع\s+/, '').trim().toLowerCase())) ||
+            divConfig.aliases.some((alias) => cleanHead.includes(alias.toLowerCase()));
+        if (headMatchesBranch) return true;
+        // إذا كان رئيس اللجنة من هيأة/قسم مركزي محدد، لا تُنسب اللجنة للشعبة الإقليمية حتى لو ذُكر الفرع في الموضوع
+        if (/الهيأة القانونية|هيأة التفتيش|هيأة التجهيز|الهيأة المالية|الهيأة الهندسية|هيأة المواد|هيأة النقل|هيأة الدراسات|قسم الرقابة|قسم التنسيق|قسم الإعلام/i.test(headOnly)) {
+            return false;
+        }
+    }
+
+    // 3. تطابق صريح مع حقل division المخزن في اللجنة (عندما لا يتعارض مع رئيس اللجنة)
     if (commDiv === normKey || commDiv === divConfig.divisionId) return true;
 
-    // 2. فحص مكان العمل والأعضاء والموضوع مع أسماء فروع الشعبة
-    const textToScan = `${wp} ${members} ${subj}`.toLowerCase();
+    // 4. فحص مكان العمل المباشر مع أسماء فروع الشعبة
     const cleanWp = wp.replace(/^فرع\s+/, '').trim();
-
-    // فحص مباشر مع قائمة الفروع
     for (const b of divConfig.branches) {
         const cleanB = b.replace(/^فرع\s+/, '').trim();
         if (wp === b || wp.includes(b) || cleanWp === cleanB) return true;
     }
-
-    // فحص مع الأسماء والبدائل (Aliases)
     for (const alias of divConfig.aliases) {
         if (wp.includes(alias)) return true;
-    }
-
-    // إذا كان مكان العمل غير محدد ولكن مذكور في سطر رئيس اللجنة
-    if (!wp || wp === '-' || wp === 'مقر العمل') {
-        for (const alias of divConfig.aliases) {
-            if (textToScan.includes(alias.toLowerCase())) return true;
-        }
     }
 
     return false;

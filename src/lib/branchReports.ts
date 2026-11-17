@@ -1,3 +1,4 @@
+import { dedupeReportRows, isCollectionServerLoaded } from './reportRowDedupe';
 import { getBaselineDocsForReport, getPermanentStoredDocs } from './branchReportBaseline';
 
 export type ReportField = {
@@ -925,6 +926,8 @@ export function getDivisionReportRows(
   // فحص واسترجاع البيانات المدخلة في المتصفح والتخزين الدائم لضمان استرجاع مدخلات الشعب الأربعة فوراً
   if (typeof window !== 'undefined') {
     candidateNames.forEach((name) => {
+      // مجموعة وصلت نسختها من قاعدة البيانات: تُعتمد نسخة الخادم وحدها (لا تُخلط بنسخ المتصفح القديمة)
+      if (isCollectionServerLoaded(name)) return;
       // 1. التخزين الدائم
       try {
         const permDocs = getPermanentStoredDocs(name);
@@ -952,7 +955,8 @@ export function getDivisionReportRows(
     baseDocs.forEach(processItem);
   }
 
-  return Array.from(map.values());
+  // نفس قاعدة توحيد القيود المعتمدة في عارض مواقف الشعب: الموقف الكلي = مجموع ما تراه الشعب بالضبط
+  return dedupeReportRows(Array.from(map.values()));
 }
 
 /**
@@ -1125,13 +1129,17 @@ export const isMatchingBranch = (b1: any, b2: any) => {
  * فحص ما إذا كان الحقل يمثل نسبة مئوية (ليحسب المعدل المتوسط بدلاً من الجمع التراكمي المفرط)
  */
 export const isPercentageField = (f: ReportField | { name: string; label?: string }): boolean => {
-  const name = String(f.name || '').toLowerCase();
+  // الاسم يُقسَّم إلى كلماته (completionRate ← completion, rate) ثم تُطابق الكلمة كاملة:
+  // كانت المطابقة الجزئية تعدّ calibrationAmount و totalCalibratedTankers «نسبة» (لاحتوائها ratio/rate)
+  // فتُحسب مبالغ التكييل وأعداد الحوضيات كمعدّل بدل أن تُجمع في الموقف الكلي
+  const tokens = String(f.name || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .map((t) => t.toLowerCase())
+    .filter(Boolean);
   const label = String(f.label || '');
   return (
-    name.includes('rate') ||
-    name.includes('percentage') ||
-    name.includes('ratio') ||
-    name.includes('percent') ||
+    tokens.some((t) => t === 'rate' || t === 'percentage' || t === 'ratio' || t === 'percent' || t === 'pct') ||
     label.includes('نسبة') ||
     label.includes('%')
   );

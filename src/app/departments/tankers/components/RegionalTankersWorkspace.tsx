@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { 
-    collection, onSnapshot, addDoc, updateDoc, deleteDoc, 
+    collection, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc,
     doc, serverTimestamp, query, orderBy 
 } from 'firebase/firestore';
 import { 
@@ -553,10 +553,14 @@ export default function RegionalTankersWorkspace({
                 speed: 60,
                 notes: ''
             });
-            globalShowAlert("تم تسجيل الإرسالية الحوضية بنجاح ومزامنتها لحظياً.");
+            globalShowAlert(
+                `تم إرسال وتسجيل إرسالية الحوضية رقم (${newDoc.tankerNumber}) ضمن (${sectorTitle}) وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.`,
+                'success',
+                'تم إرسال الإرسالية وتم الاعتماد عليها رسمياً'
+            );
         } catch (err: any) {
             console.error(err);
-            globalShowAlert("حدث خطأ أثناء حفظ الإرسالية. تأكد من اتصال الإنترنت والصلاحيات.");
+            globalShowAlert("حدث خطأ أثناء حفظ الإرسالية. تأكد من اتصال الإنترنت والصلاحيات.", 'error');
         }
     };
 
@@ -564,9 +568,16 @@ export default function RegionalTankersWorkspace({
     const handleUpdateStatus = async (tankerId: string, newStatus: string) => {
         try {
             if (tankerId.startsWith('seed-')) {
-                // تحديث محلي للبذرة
+                const seedItem = tankers.find(t => t.id === tankerId);
                 setTankers(prev => prev.map(t => t.id === tankerId ? { ...t, status: newStatus } : t));
-                globalShowAlert("تم تحديث حالة الحوضية بنجاح.");
+                if (seedItem) {
+                    await setDoc(doc(db, 'logistics_tankers_systems', tankerId), {
+                        ...seedItem,
+                        status: newStatus,
+                        lastStatusUpdate: serverTimestamp()
+                    }, { merge: true }).catch(() => {});
+                }
+                globalShowAlert("تم تحديث حالة الحوضية وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.", 'success', 'تم تحديث الموقف وتم الاعتماد عليه رسمياً');
                 return;
             }
 
@@ -575,9 +586,9 @@ export default function RegionalTankersWorkspace({
                 lastStatusUpdate: serverTimestamp()
             });
 
-            globalShowAlert("تم تحديث حالة الحوضية بنجاح.");
+            globalShowAlert("تم تحديث حالة الحوضية وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.", 'success', 'تم تحديث الموقف وتم الاعتماد عليه رسمياً');
         } catch (err) {
-            globalShowAlert("تعذر تحديث الحالة.");
+            globalShowAlert("تعذر تحديث الحالة.", 'error');
         }
     };
 

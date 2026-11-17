@@ -10,6 +10,7 @@ import {
   getDefaultPermissionsForStaff,
   sanitizeUserRoleAndPermissions,
 } from '@/lib/syncEngine';
+import { isProgrammerRole } from '@/lib/departments';
 import { useRouter } from 'next/navigation';
 import { Lock, LogIn, User, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import DisplaySettings from '@/components/DisplaySettings';
@@ -115,6 +116,12 @@ export default function LoginPage() {
         const savedCustomPass = String(localSavedEntry?.customPassword || localSavedEntry?.password || '').trim();
         const isPassMatchedWithCustom = Boolean(savedCustomPass && savedCustomPass === password.trim());
         const isKnownOfficialAccount = Boolean(matchedExtOfficial || matchedOfficialForAuth || localSavedEntry);
+
+        if (localSavedEntry?.isActive === false || localSavedEntry?.accountSuspended === true || localSavedEntry?.role === 'disabled') {
+          const disabledErr: any = new Error('Account suspended');
+          disabledErr.code = 'auth/user-disabled';
+          throw disabledErr;
+        }
 
         // 1. إذا كان الحساب رسمياً أو معروفاً ولكنه غير منشأ بعد في Firebase Auth (مثل حساب test)، ننشئه تلقائياً
         if (isPassMatchedWithCustom || (isKnownOfficialAccount && password.trim().length >= 6)) {
@@ -312,13 +319,33 @@ export default function LoginPage() {
         };
       }
 
+      // منع دخول الحساب الموقوف أو المعطل فوراً
+      if (
+        !isProgrammerRole(profileData) &&
+        (profileData?.isActive === false ||
+          profileData?.accountSuspended === true ||
+          profileData?.disabled === true ||
+          profileData?.role === 'disabled' ||
+          profileData?.accountStatus === 'موقوف' ||
+          profileData?.accountStatus === 'حساب معطل')
+      ) {
+        try {
+          localStorage.removeItem(`opdc_profile_${cred.user.uid}`);
+          localStorage.removeItem('opdc_custom_auth_override');
+        } catch {}
+        await signOut(auth).catch(() => null);
+        const suspendedErr: any = new Error('Account suspended');
+        suspendedErr.code = 'auth/user-disabled';
+        throw suspendedErr;
+      }
+
       // حفظ بيانات المستخدم في الكاش المحلي فورياً
       profileData = sanitizeUserRoleAndPermissions({
         ...profileData,
         uid: cred.user.uid,
         username: profileData.username || cleanUser,
         email: finalEmail,
-        isActive: true,
+        isActive: profileData?.isActive !== false && profileData?.accountSuspended !== true,
       });
       localStorage.setItem(`opdc_profile_${cred.user.uid}`, JSON.stringify(profileData));
       localStorage.removeItem('opdc_last_user');
@@ -343,7 +370,14 @@ export default function LoginPage() {
       })();
     } catch (err: any) {
       console.error(err);
-      setError(err?.code === 'auth/network-request-failed' ? 'تأكد من اتصالك بالإنترنت.' : 'اسم المستخدم أو كلمة المرور غير صحيحة.');
+      const isDisabled = err?.code === 'auth/user-disabled' || String(err?.message || '').includes('user-disabled') || String(err?.message || '').includes('Account suspended');
+      setError(
+        isDisabled
+          ? 'هذا الحساب موقوف حالياً من قبل إدارة النظام. يرجى مراجعة مدير النظام.'
+          : err?.code === 'auth/network-request-failed'
+            ? 'تأكد من اتصالك بالإنترنت.'
+            : 'اسم المستخدم أو كلمة المرور غير صحيحة.'
+      );
       setLoading(false);
     }
   };

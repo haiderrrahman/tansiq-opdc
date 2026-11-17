@@ -10,6 +10,7 @@ import {
   getDefaultPermissionsForStaff,
   sanitizeUserRoleAndPermissions,
 } from '@/lib/syncEngine';
+import { isProgrammerRole } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
 import { pickProfileSource, candidateKeysFor, type ProfileSource } from '@/lib/profileResolver';
 
@@ -114,8 +115,33 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       let lastAppliedHash = '';
+      const isAccountSuspendedOrDisabled = (d: any) =>
+        Boolean(
+          d &&
+          !isProgrammerRole(d) &&
+          (d.isActive === false ||
+            d.accountSuspended === true ||
+            d.disabled === true ||
+            d.status === 'inactive' ||
+            d.role === 'disabled' ||
+            d.accountStatus === 'موقوف' ||
+            d.accountStatus === 'حساب معطل')
+        );
+
       const applyResolvedProfile = (rawProfileData: any) => {
         if (!active) return;
+        if (isAccountSuspendedOrDisabled(rawProfileData)) {
+          try {
+            localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
+            localStorage.removeItem('opdc_custom_auth_override');
+          } catch {}
+          setUser(null);
+          setProfile(null);
+          setLoading(false);
+          setAuthStatus('unauthorized');
+          signOut(auth).catch(() => {});
+          return;
+        }
         const currentDataHash = JSON.stringify({
           role: rawProfileData?.role,
           name: rawProfileData?.name,
@@ -193,7 +219,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           assignedReportKey: sanitized.assignedReportKey || 'none',
           reportAccessLevel: sanitized.reportAccessLevel || 'edit',
           committeeEntities: Array.isArray((rawProfileData as any)?.committeeEntities) ? (rawProfileData as any).committeeEntities : [],
-          isActive: true,
+          isActive: sanitized.isActive !== false && (sanitized as any).accountSuspended !== true,
         };
         try {
           localStorage.setItem(`opdc_profile_${firebaseUser.uid}`, JSON.stringify(safeCache));
@@ -335,15 +361,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           };
         }
 
-        // If explicitly disabled or transferred, verify before signing out
-        if (data?.disabled === true || data?.status === 'inactive' || data?.role === 'disabled') {
-          const isOfficial = STAFF_DATA.some(s => (s.id === cleanUsername || s.id === underscoreUsername || s.name === data?.name) && s.isActive !== false);
-          if (!isOfficial) {
+        // If explicitly disabled, suspended, or transferred, immediately sign out
+        if (isAccountSuspendedOrDisabled(data)) {
+          try {
             localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
-            setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized');
-            await signOut(auth);
-            return;
-          }
+            localStorage.removeItem('opdc_custom_auth_override');
+          } catch {}
+          setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized');
+          await signOut(auth);
+          return;
         }
 
         applyResolvedProfile(data);

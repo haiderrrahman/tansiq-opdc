@@ -7,6 +7,7 @@ import {
   doc as clientDoc,
   setDoc as clientSetDoc,
   deleteDoc as clientDeleteDoc,
+  deleteField as clientDeleteField,
   writeBatch as clientWriteBatch,
 } from 'firebase/firestore';
 
@@ -27,9 +28,43 @@ export async function POST(req: NextRequest) {
       adminDb = getAdminDb();
     } catch (_) { }
 
+    // 0. Purge expired attachment files (after 2 days)
+    if (action === 'purge_expired_meta' && metaDocId) {
+      const removedAt = new Date().toISOString();
+      const purgePayload = {
+        fileUrl: FieldValue.delete(),
+        fileName: FieldValue.delete(),
+        fileType: FieldValue.delete(),
+        fileSize: FieldValue.delete(),
+        source: FieldValue.delete(),
+        lastImport: FieldValue.delete(),
+        fileExpiredRemoved: true,
+        fileRemovedAt: removedAt,
+      };
+      if (adminDb) {
+        await adminDb.collection(collectionName).doc(metaDocId).update(purgePayload).catch(() => null);
+      }
+      await clientSetDoc(
+        clientDoc(clientDb, collectionName, metaDocId),
+        {
+          fileUrl: clientDeleteField(),
+          fileName: clientDeleteField(),
+          fileType: clientDeleteField(),
+          fileSize: clientDeleteField(),
+          source: clientDeleteField(),
+          lastImport: clientDeleteField(),
+          fileExpiredRemoved: true,
+          fileRemovedAt: removedAt,
+        },
+        { merge: true }
+      ).catch(() => null);
+      return NextResponse.json({ success: true, purged: true, metaDocId });
+    }
+
     // 1. Batch save of report items (e.g. from Excel or Word import)
     if (action === 'batch_save' && Array.isArray(items)) {
       const nowIso = new Date().toISOString();
+      let dbConfirmed = false;
 
       if (adminDb) {
         try {
@@ -50,6 +85,7 @@ export async function POST(req: NextRequest) {
             });
             await batch.commit();
           }
+          dbConfirmed = true;
 
           // Delete superseded doc IDs if requested
           if (Array.isArray(deleteDocIds) && deleteDocIds.length > 0) {
@@ -72,46 +108,61 @@ export async function POST(req: NextRequest) {
 
       // Also ensure client-side Firestore is updated if adminDb was not available or as fallback
       try {
-        const clientBatch = clientWriteBatch(clientDb);
-        const clientChunk = items.slice(0, 100);
-        clientChunk.forEach((p: any) => {
-          if (p.id) {
-            clientBatch.set(clientDoc(clientDb, collectionName, p.id), {
-              ...p,
-              updatedAt: new Date(),
-            }, { merge: true });
-          }
-        });
-        await clientBatch.commit().catch(() => null);
+        const BATCH_SIZE = 400;
+        for (let i = 0; i < items.length; i += BATCH_SIZE) {
+          const clientBatch = clientWriteBatch(clientDb);
+          const clientChunk = items.slice(i, i + BATCH_SIZE);
+          clientChunk.forEach((p: any) => {
+            if (p.id) {
+              clientBatch.set(clientDoc(clientDb, collectionName, p.id), {
+                ...p,
+                updatedAt: new Date(),
+                _serverUpdated: nowIso,
+              }, { merge: true });
+            }
+          });
+          await clientBatch.commit();
+        }
+        dbConfirmed = true;
       } catch (_) { }
 
-      // If meta attachment was also provided, save it
+      // If meta attachment was also provided, store data-import receipt only and strip old fileUrl
       if (meta && metaDocId) {
-        const safeMeta = { ...meta };
-        // If fileUrl is massive base64, prevent memory crash
-        if (typeof safeMeta.fileUrl === 'string' && safeMeta.fileUrl.length > 800000) {
-          delete safeMeta.fileUrl;
-          safeMeta.truncatedUrl = true;
-        }
+        const safeMeta: any = { ...meta };
+        delete safeMeta.fileUrl;
+        delete safeMeta.fileSize;
+        delete safeMeta.fileType;
         if (adminDb) {
           await adminDb.collection(collectionName).doc(metaDocId).set({
             ...safeMeta,
+            fileUrl: FieldValue.delete(),
+            fileSize: FieldValue.delete(),
+            fileType: FieldValue.delete(),
+            source: FieldValue.delete(),
+            uploadedAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
           }, { merge: true }).catch(() => null);
         }
         await clientSetDoc(clientDoc(clientDb, collectionName, metaDocId), safeMeta, { merge: true }).catch(() => null);
       }
 
-      return NextResponse.json({ success: true, count: items.length });
+      if (!dbConfirmed) {
+        return NextResponse.json({ success: false, verified: false, error: 'تعذر تأكيد الحفظ في قاعدة البيانات' }, { status: 503 });
+      }
+
+      return NextResponse.json({ success: true, verified: true, count: items.length, savedAt: nowIso });
     }
 
     // 2. Single item save
     if (action === 'save_item' && item && docId) {
+      const nowIso = new Date().toISOString();
       const payload = {
         ...item,
         id: docId,
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
+        _serverUpdated: nowIso,
       };
+      let dbConfirmed = false;
 
       if (adminDb) {
         try {
@@ -119,25 +170,49 @@ export async function POST(req: NextRequest) {
             ...payload,
             updatedAt: FieldValue.serverTimestamp(),
           }, { merge: true });
+          dbConfirmed = true;
         } catch (adminErr) {
           console.warn('adminDb save_item warning:', adminErr);
         }
       }
 
-      await clientSetDoc(clientDoc(clientDb, collectionName, docId), payload, { merge: true }).catch(() => null);
-      return NextResponse.json({ success: true, docId });
+      try {
+        await clientSetDoc(clientDoc(clientDb, collectionName, docId), payload, { merge: true });
+        dbConfirmed = true;
+      } catch (_) {}
+
+      if (!dbConfirmed) {
+        return NextResponse.json({ success: false, verified: false, error: 'تعذر تأكيد حفظ القيد في قاعدة البيانات' }, { status: 503 });
+      }
+
+      return NextResponse.json({ success: true, verified: true, docId, savedAt: nowIso });
     }
 
     // 3. Save meta doc
     if (action === 'save_meta' && meta && metaDocId) {
-      const safeMeta = { ...meta };
-      if (typeof safeMeta.fileUrl === 'string' && safeMeta.fileUrl.length > 800000) {
+      const safeMeta: any = { ...meta };
+      const isDataImportDoc =
+        safeMeta.source === 'excel_import' ||
+        safeMeta.source === 'word_import' ||
+        /\.(xlsx?|csv|docx?)$/i.test(String(safeMeta.fileName || ''));
+      if (isDataImportDoc) {
+        delete safeMeta.fileUrl;
+        delete safeMeta.fileSize;
+        delete safeMeta.fileType;
+        delete safeMeta.source;
+      } else if (typeof safeMeta.fileUrl === 'string' && safeMeta.fileUrl.length > 800000) {
         delete safeMeta.fileUrl;
         safeMeta.truncatedUrl = true;
       }
       if (adminDb) {
         await adminDb.collection(collectionName).doc(metaDocId).set({
           ...safeMeta,
+          ...(isDataImportDoc ? {
+            fileUrl: FieldValue.delete(),
+            fileSize: FieldValue.delete(),
+            fileType: FieldValue.delete(),
+            source: FieldValue.delete(),
+          } : {}),
           updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true }).catch(() => null);
       }

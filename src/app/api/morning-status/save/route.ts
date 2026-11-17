@@ -310,17 +310,32 @@ export async function POST(req: NextRequest) {
 
     if (!exists && adminDb) {
       try {
-        const hubSnap = await adminDb
-          .collection('developer_chats')
-          .doc('morning_status_hub')
-          .collection('messages')
-          .doc(docId)
+        const unifiedSnap = await adminDb
+          .collection('daily_morning_status')
+          .doc(statusData.date)
+          .collection('departments')
+          .doc(canonicalDeptId)
           .get();
-        if (hubSnap.exists) {
+        if (unifiedSnap.exists) {
           exists = true;
-          existingData = hubSnap.data();
+          existingData = unifiedSnap.data();
         }
       } catch (_) {}
+
+      if (!exists) {
+        try {
+          const hubSnap = await adminDb
+            .collection('developer_chats')
+            .doc('morning_status_hub')
+            .collection('messages')
+            .doc(docId)
+            .get();
+          if (hubSnap.exists) {
+            exists = true;
+            existingData = hubSnap.data();
+          }
+        } catch (_) {}
+      }
 
       if (!exists) {
         try {
@@ -375,7 +390,9 @@ export async function POST(req: NextRequest) {
       missionsCount,
       records,
       generalNotes: String(statusData.generalNotes || '').trim(),
-      updatedAt: nowIso,
+      updatedAt: statusData.updatedAt || nowIso,
+      updatedAtIso: statusData.updatedAt || nowIso,
+      clientSaveId: statusData.clientSaveId || '',
     };
 
     if (!exists) {
@@ -858,10 +875,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: true,
+        verified: true,
         docId,
         departmentId: canonicalDeptId,
         isNewSubmission: !exists,
         submittedAt: payload.submittedAt,
+        savedAt: nowIso,
+        recordsCount: records.length,
+        clientSaveId: payload.clientSaveId || '',
         data: payload,
       },
       { headers: NO_CACHE_HEADERS }
@@ -943,6 +964,15 @@ export async function GET(req: NextRequest) {
 
       if (adminDb) {
         try {
+          const unifiedSnap = await adminDb
+            .collection('daily_morning_status')
+            .doc(date)
+            .collection('departments')
+            .doc(canonicalDeptId)
+            .get();
+          if (unifiedSnap.exists) {
+            best = pickNewerStatus(best, serializeMorningDoc(unifiedSnap));
+          }
           const hubSnap = await adminDb
             .collection('developer_chats')
             .doc('morning_status_hub')
@@ -1025,6 +1055,15 @@ export async function GET(req: NextRequest) {
 
       // 2. من Admin SDK
       if (adminDb) {
+        try {
+          const unifiedAllSnap = await adminDb
+            .collection('daily_morning_status')
+            .doc(date)
+            .collection('departments')
+            .get();
+          unifiedAllSnap.docs.forEach((d) => addCandidate(d));
+        } catch (_) {}
+
         try {
           const hubSnaps = await Promise.all(
             targetDivs.map((divId) =>

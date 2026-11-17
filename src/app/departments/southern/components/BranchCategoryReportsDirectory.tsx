@@ -103,6 +103,8 @@ export default function BranchCategoryReportsDirectory({
   const autoLoadedRef = useRef(false);
 
   const isDailyCategory = category === 'electricity' || (REPORTS.length > 0 && REPORTS.every((r) => r.period === 'daily'));
+  const isWeeklyCategory = category === 'stations' || category === 'depots' || (REPORTS.length > 0 && REPORTS.every((r) => r.period === 'weekly'));
+  const defaultCategoryMonth = isWeeklyCategory ? getDefaultWeeklyMonth() : todayMonth();
 
   // تخزين التاريخ اليومي للمواقف اليومية مع حفظه محلياً
   const [selectedDate, setSelectedDate] = useState<string>(() => {
@@ -136,15 +138,9 @@ export default function BranchCategoryReportsDirectory({
     handleDateChange(d.toISOString().split('T')[0]);
   };
 
-  // تخزين الشهر المختار مع حفظه محلياً ليتزامن مع عارض التقارير
+  // تخزين الشهر المختار وفق الفترة الافتراضية المعتمدة للتصنيف
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('opdc_selected_reports_month');
-        if (saved && /^\d{4}-\d{2}$/.test(saved)) return saved;
-      } catch {}
-    }
-    return todayMonth();
+    return defaultCategoryMonth;
   });
 
   // AUTO_RESET_ON_MONTH_SWITCH: تصفير السجلات عند اختيار شهر جديد
@@ -223,12 +219,12 @@ export default function BranchCategoryReportsDirectory({
     }
   }, [dbUser, REPORTS]);
 
-  // استخراج الأشهر التي تحتوي على بيانات في قاعدة البيانات عبر مواقف هذا التصنيف
+  // استخراج الأشهر التي تحتوي على بيانات فعلية في قاعدة البيانات عبر مواقف هذا التصنيف
   const recordedCategoryMonths = useMemo(() => {
     const map = new Map<string, number>();
     Object.values(categoryDocsMap).forEach((docs) => {
       (docs || []).forEach((r) => {
-        if (r.isReportMeta) return;
+        if (r.isReportMeta || isSyntheticDoc(r)) return;
         const m = extractRowMonth(r);
         if (m && /^\d{4}-\d{2}$/.test(m)) {
           map.set(m, (map.get(m) || 0) + 1);
@@ -399,6 +395,13 @@ export default function BranchCategoryReportsDirectory({
           [report.key]: mergedDocs
         }));
 
+        const effectiveTargetMonth = report.period === 'weekly' && !hasUserSelectedMonthRef.current
+          ? getDefaultWeeklyMonth()
+          : selectedMonth;
+        const effectiveTargetWeek = report.period === 'weekly' && effectiveTargetMonth !== 'all' && (!hasUserSelectedMonthRef.current || effectiveTargetMonth === getDefaultWeeklyMonth())
+          ? getDefaultWeeklyWeekNumber()
+          : 'all';
+
         const periodRows = mergedDocs.filter((row: any) => {
           if (row.isReportMeta) return false;
           if (report.key === 'weekly_quantities') {
@@ -408,8 +411,8 @@ export default function BranchCategoryReportsDirectory({
 
           const matches = matchesReportPeriod(row, {
             periodType: report.period,
-            targetMonth: selectedMonth,
-            targetWeek: 'all',
+            targetMonth: effectiveTargetMonth,
+            targetWeek: effectiveTargetWeek,
             targetDate: selectedDate,
             reportKey: report.key
           });
@@ -423,14 +426,14 @@ export default function BranchCategoryReportsDirectory({
 
         const periodCount = periodRows.length;
         const allMonthsCount = mergedDocs.length;
-        const finalCount = selectedMonth === 'all' ? allMonthsCount : periodCount;
+        const finalCount = effectiveTargetMonth === 'all' ? allMonthsCount : periodCount;
 
         // حساب نسبة الإنجاز والتغطية الدقيقة لكل موقف للفترة المحددة
         const expBranches = isRestrictedBranch ? 1 : ((DEPARTMENTS && DEPARTMENTS.length > 0) ? DEPARTMENTS.length : 4);
         let pct = 0;
-        if (selectedMonth === 'all') {
+        if (effectiveTargetMonth === 'all') {
           pct = allMonthsCount > 0 ? 100 : 0;
-        } else if (report.period === 'weekly') {
+        } else if (report.period === 'weekly' && effectiveTargetWeek === 'all') {
           const totalExpected = expBranches * 4;
           let weeklyBranchHits = 0;
           [1, 2, 3, 4].forEach(w => {
@@ -705,7 +708,8 @@ export default function BranchCategoryReportsDirectory({
         theme={theme} 
         permissionKey={permissionKey} 
         collectionPrefix={collectionPrefix} 
-        initialMonth={selectedMonth}
+        initialMonth={hasUserSelectedMonthRef.current ? selectedMonth : (activeReport.period === 'weekly' ? getDefaultWeeklyMonth() : selectedMonth)}
+        userSelectedMonth={hasUserSelectedMonthRef.current}
         initialDate={selectedDate}
       />
     );
@@ -787,24 +791,24 @@ export default function BranchCategoryReportsDirectory({
                 }}
                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white px-3 py-1.5 rounded-xl text-xs font-black outline-none shadow-sm focus:border-cyan-500 transition-all cursor-pointer"
               >
-                <option value="all" className="bg-slate-900 text-cyan-300 font-black">
-                  كافة الأشهر (الموقف الشامل)
-                </option>
+                {!recordedCategoryMonths.some((m) => m.month === defaultCategoryMonth) && (
+                  <option value={defaultCategoryMonth} className="bg-slate-900 text-white font-bold">
+                    شهر {defaultCategoryMonth} (الافتراضي)
+                  </option>
+                )}
                 {recordedCategoryMonths.map((m) => (
                   <option key={m.month} value={m.month} className="bg-slate-900 text-white font-bold">
-                    شهر {m.month} ({m.count} قيد)
+                    شهر {m.month} ({m.count} قيد) {m.month === defaultCategoryMonth ? '(الافتراضي)' : ''}
                   </option>
                 ))}
-                {!recordedCategoryMonths.some((m) => m.month === selectedMonth) && selectedMonth !== 'all' && (
+                {!recordedCategoryMonths.some((m) => m.month === selectedMonth) && selectedMonth !== 'all' && selectedMonth !== defaultCategoryMonth && (
                   <option value={selectedMonth} className="bg-slate-900 text-white font-bold">
                     شهر {selectedMonth}
                   </option>
                 )}
-                {!recordedCategoryMonths.some((m) => m.month === todayMonth()) && todayMonth() !== selectedMonth && (
-                  <option value={todayMonth()} className="bg-slate-900 text-slate-300 font-bold">
-                    شهر {todayMonth()} (الحالي)
-                  </option>
-                )}
+                <option value="all" className="bg-slate-900 text-cyan-300 font-black">
+                  كافة الأشهر (الموقف الشامل)
+                </option>
               </select>
 
               <button 
@@ -815,35 +819,17 @@ export default function BranchCategoryReportsDirectory({
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
-              <button 
-                onClick={() => {
-                  hasUserSelectedMonthRef.current = true;
-                  handleMonthChange(todayMonth());
-                }} 
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black transition-colors border ${
-                  selectedMonth === todayMonth()
-                    ? 'bg-cyan-600 text-white border-cyan-500 shadow-sm'
-                    : 'bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/20'
-                }`}
-              >
-                هذا الشهر
-              </button>
-
-              <button 
-                onClick={() => {
-                  hasUserSelectedMonthRef.current = true;
-                  handleMonthChange('all');
-                }} 
-                className={`px-3 py-1.5 rounded-xl text-[11px] font-black transition-colors border flex items-center gap-1.5 ${
-                  selectedMonth === 'all'
-                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-md font-black'
-                    : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                }`}
-                title="عرض كافة السجلات عبر كافة الأشهر والسنوات"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>الموقف الشامل (الكل)</span>
-              </button>
+              {selectedMonth !== defaultCategoryMonth && (
+                <button 
+                  onClick={() => {
+                    hasUserSelectedMonthRef.current = false;
+                    handleMonthChange(defaultCategoryMonth);
+                  }} 
+                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-black transition-colors border bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/20"
+                >
+                  الافتراضي ({defaultCategoryMonth})
+                </button>
+              )}
             </>
           )}
         </div>

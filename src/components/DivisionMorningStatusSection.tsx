@@ -688,9 +688,13 @@ export default function DivisionMorningStatusSection({
       } catch (e) {}
 
       if (!res.confirmed) {
-        globalShowAlert(`حُفظ الموقف على هذا الجهاز لكن لم يتأكد وصوله إلى وحدة البصمة بعد — سيعيد النظام الإرسال تلقائياً، وأبقِ الصفحة مفتوحة. (${res.detail || 'تحقق من الاتصال'})`, 'warning');
+        globalShowAlert(`حُفظ الموقف على هذا الجهاز لكن لم يتأكد وصوله إلى وحدة البصمة بعد — سيعيد النظام الإرسال تلقائياً، وأبقِ الصفحة مفتوحة. (${res.detail || 'تحقق من الاتصال'})`, 'warning', 'بانتظار تأكيد قاعدة البيانات');
       } else if (isAlreadySubmitted || !res.isNewSubmission) {
-        globalShowAlert('تم حفظ وتعديل الموقف الصباحي بنجاح وتحديث السجل المعتمد لدى وحدة البصمة', 'success');
+        globalShowAlert(
+          `تم إرسال وتحديث الموقف الصباحي لشعبة (${departmentName}) لتاريخ (${selectedDate}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية لدى وحدة البصمة (حضور: ${stats.present} | إجازات: ${stats.leaves} | غياب: ${stats.absence}).`,
+          'success',
+          'تم إرسال وتحديث الموقف الصباحي وتم الاعتماد عليه رسمياً'
+        );
         await logActivity(
           effectiveUser,
           'تعديل الموقف الصباحي للشعبة',
@@ -698,7 +702,11 @@ export default function DivisionMorningStatusSection({
           { departmentId, departmentName, morningDate: selectedDate, category: 'موقف صباحي ودوام' }
         ).catch(() => null);
       } else {
-        globalShowAlert('تم اعتماد وإرسال الموقف الصباحي للشعبة بنجاح إلى وحدة البصمة (الموقف مقفل الآن)', 'success');
+        globalShowAlert(
+          `تم إرسال الموقف الصباحي لشعبة (${departmentName}) لتاريخ (${selectedDate}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية لدى وحدة البصمة (الكادر: ${stats.total} | حضور: ${stats.present}).`,
+          'success',
+          'تم إرسال الموقف الصباحي وتم الاعتماد عليه رسمياً'
+        );
         await logActivity(
           effectiveUser,
           'إرسال الموقف الصباحي للشعبة',

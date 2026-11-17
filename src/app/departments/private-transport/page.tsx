@@ -522,19 +522,28 @@ function PrivateTransportContent() {
     const f = e.currentTarget;
     const driverName = (f.elements.namedItem('driverName') as any).value;
     const vehiclePlate = (f.elements.namedItem('vehiclePlate') as any).value;
-    await addDoc(collection(db, 'private_transport_drivers'), {
-      driverName,
-      nationalId: (f.elements.namedItem('nationalId') as any).value,
-      phone: (f.elements.namedItem('phone') as any).value,
-      licenseNo: (f.elements.namedItem('licenseNo') as any).value,
-      vehiclePlate,
-      companyName: (f.elements.namedItem('companyName') as any).value,
-      governorate: (f.elements.namedItem('governorate') as any).value,
-      notes: (f.elements.namedItem('driverNotes') as any).value,
-      createdBy: user?.uid, timestamp: serverTimestamp()
-    });
-    await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة سائق جديد: ${driverName} - مركبة: ${vehiclePlate}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
-    f.reset();
+    try {
+      await addDoc(collection(db, 'private_transport_drivers'), {
+        driverName,
+        nationalId: (f.elements.namedItem('nationalId') as any).value,
+        phone: (f.elements.namedItem('phone') as any).value,
+        licenseNo: (f.elements.namedItem('licenseNo') as any).value,
+        vehiclePlate,
+        companyName: (f.elements.namedItem('companyName') as any).value,
+        governorate: (f.elements.namedItem('governorate') as any).value,
+        notes: (f.elements.namedItem('driverNotes') as any).value,
+        createdBy: user?.uid, timestamp: serverTimestamp()
+      });
+      await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة سائق جديد: ${driverName} - مركبة: ${vehiclePlate}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' }).catch(() => null);
+      f.reset();
+      globalShowAlert(
+        `تم إرسال وحفظ الإدخال اليدوي للسائق (${driverName} - مركبة ${vehiclePlate}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية.`,
+        'success',
+        'تم إرسال الإدخال اليدوي وتم الاعتماد عليه رسمياً'
+      );
+    } catch (err: any) {
+      globalShowAlert(`تعذر حفظ بيانات السائق في قاعدة البيانات: ${err?.message || ''}`, 'error');
+    }
   };
 
   const addTankerSummary = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -542,44 +551,71 @@ function PrivateTransportContent() {
     const f = e.currentTarget;
     const companyName = (f.elements.namedItem('companyName') as any).value;
     const date = (f.elements.namedItem('date') as any).value;
-    await addDoc(collection(db, 'private_transport_tankers_daily'), {
-      date,
-      companyName,
-      approvedCount: num((f.elements.namedItem('approvedCount') as any).value),
-      cancelledCount: num((f.elements.namedItem('cancelledCount') as any).value),
-      createdBy: user?.uid, timestamp: serverTimestamp()
-    });
-    await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة موقف حوضيات يومي لشركة: ${companyName} (${date})`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
-    f.reset();
+    try {
+      await addDoc(collection(db, 'private_transport_tankers_daily'), {
+        date,
+        companyName,
+        approvedCount: num((f.elements.namedItem('approvedCount') as any).value),
+        cancelledCount: num((f.elements.namedItem('cancelledCount') as any).value),
+        createdBy: user?.uid, timestamp: serverTimestamp()
+      });
+      await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة موقف حوضيات يومي لشركة: ${companyName} (${date})`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' }).catch(() => null);
+      f.reset();
+      globalShowAlert(
+        `تم إرسال موقف اعتمادية الحوضيات اليومي لشركة (${companyName}) بتاريخ (${date}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية.`,
+        'success',
+        'تم إرسال الموقف وتم الاعتماد عليه رسمياً'
+      );
+    } catch (err: any) {
+      globalShowAlert(`تعذر حفظ موقف الحوضيات في قاعدة البيانات: ${err?.message || ''}`, 'error');
+    }
   };
 
   const addBanLift = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = e.currentTarget;
     const date = (f.elements.namedItem('date') as any).value;
-    await addDoc(collection(db, 'private_transport_ban_lifts'), {
-      date,
-      banCount: num((f.elements.namedItem('banCount') as any).value),
-      liftCount: num((f.elements.namedItem('liftCount') as any).value),
-      createdBy: user?.uid, timestamp: serverTimestamp()
-    });
-    await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة موقف حظر ورفع حظر بتاريخ: ${date}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
-    f.reset();
+    try {
+      await addDoc(collection(db, 'private_transport_ban_lifts'), {
+        date,
+        banCount: num((f.elements.namedItem('banCount') as any).value),
+        liftCount: num((f.elements.namedItem('liftCount') as any).value),
+        createdBy: user?.uid, timestamp: serverTimestamp()
+      });
+      await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة موقف حظر ورفع حظر بتاريخ: ${date}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' }).catch(() => null);
+      f.reset();
+      globalShowAlert(
+        `تم إرسال موقف الحجب ورفع الحجب لتاريخ (${date}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية.`,
+        'success',
+        'تم إرسال الموقف وتم الاعتماد عليه رسمياً'
+      );
+    } catch (err: any) {
+      globalShowAlert(`تعذر حفظ موقف الحجب ورفع الحجب في قاعدة البيانات: ${err?.message || ''}`, 'error');
+    }
   };
 
   const addTankerReport = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = e.currentTarget;
     const date = (f.elements.namedItem('date') as any).value;
-    await addDoc(collection(db, 'private_transport_tanker_reports'), {
-      date,
-      accidentCount: num((f.elements.namedItem('accidentCount') as any).value),
-      obstacleCount: num((f.elements.namedItem('obstacleCount') as any).value),
-      notes: (f.elements.namedItem('notes') as any).value,
-      createdBy: user?.uid, timestamp: serverTimestamp()
-    });
-    await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة تقرير حوادث ومعوقات حوضيات بتاريخ: ${date}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' });
-    f.reset();
+    try {
+      await addDoc(collection(db, 'private_transport_tanker_reports'), {
+        date,
+        accidentCount: num((f.elements.namedItem('accidentCount') as any).value),
+        obstacleCount: num((f.elements.namedItem('obstacleCount') as any).value),
+        notes: (f.elements.namedItem('notes') as any).value,
+        createdBy: user?.uid, timestamp: serverTimestamp()
+      });
+      await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة تقرير حوادث ومعوقات حوضيات بتاريخ: ${date}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' }).catch(() => null);
+      f.reset();
+      globalShowAlert(
+        `تم إرسال موقف الحوادث والمعوقات لتاريخ (${date}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية.`,
+        'success',
+        'تم إرسال الموقف وتم الاعتماد عليه رسمياً'
+      );
+    } catch (err: any) {
+      globalShowAlert(`تعذر حفظ التقرير في قاعدة البيانات: ${err?.message || ''}`, 'error');
+    }
   };
 
   const card = "rounded-[2.5rem] border shadow-xl transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60";

@@ -2,6 +2,7 @@
 // BASMA_CENTRAL_RECEIVER_ENFORCED
 "use client";
 
+import { useOrgDivisionNames } from '@/lib/orgDivisionNames';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Sun, Calendar, CheckCircle2, Clock, Users, UserCheck, 
@@ -119,6 +120,8 @@ export default function CentralMorningStatusDashboard({
   }, []);
 
   const [statusesMap, setStatusesMap] = useState<Record<string, DivisionMorningStatus>>({});
+  // أسماء الشعب والوحدات من الهيكلية (وحدة الجودة) — مصدر واحد للأسماء بدل المختصرات الثابتة
+  const { nameOf: orgName, map: orgNames } = useOrgDivisionNames();
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -363,7 +366,7 @@ export default function CentralMorningStatusDashboard({
             employeeName: def.employeeName,
             departmentId: div.id,
             departmentName: div.name,
-            departmentShortName: div.shortName,
+            departmentShortName: orgName(div.id, div.name),
             unit: def.unit || div.shortName,
             jobTitle: def.jobTitle || '',
             position: def.position || '',
@@ -401,7 +404,7 @@ export default function CentralMorningStatusDashboard({
             employeeName: def.employeeName,
             departmentId: div.id,
             departmentName: div.name,
-            departmentShortName: div.shortName,
+            departmentShortName: orgName(div.id, div.name),
             unit: def.unit || div.shortName,
             jobTitle: def.jobTitle || '',
             position: def.position || '',
@@ -438,7 +441,7 @@ export default function CentralMorningStatusDashboard({
       if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
       return a.employeeName.localeCompare(b.employeeName, 'ar');
     });
-  }, [statusesMap, firestoreUsers, getDivisionStatus]);
+  }, [statusesMap, firestoreUsers, getDivisionStatus, orgNames]);
 
   // 4. حساب الإحصائيات الإجمالية المحدثة للقسم
   const totalStats = useMemo(() => {
@@ -1139,10 +1142,10 @@ export default function CentralMorningStatusDashboard({
                         setActiveViewTab('cadre');
                         setDivisionFilter(div.id);
                       }}
-                      className="text-xs font-black text-slate-800 dark:text-white truncate cursor-pointer hover:text-amber-500 transition-colors" 
-                      title={`${div.name} (انقر للتصفية في جدول الكادر)`}
+                      className="text-xs font-black text-slate-800 dark:text-white leading-snug cursor-pointer hover:text-amber-500 transition-colors" 
+                      title={`${orgName(div.id, div.name)} (انقر للتصفية في جدول الكادر)`}
                     >
-                      {div.shortName}
+                      {orgName(div.id, div.name)}
                     </span>
                     {isSubmitted ? (
                       <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1 shrink-0">
@@ -1337,7 +1340,7 @@ export default function CentralMorningStatusDashboard({
                     const count = unifiedCadre.filter(c => c.departmentId === d.id).length;
                     return (
                       <option key={d.id} value={d.id}>
-                        {d.shortName} ({count})
+                        {orgName(d.id, d.name)} ({count})
                       </option>
                     );
                   })}
@@ -2048,7 +2051,7 @@ export default function CentralMorningStatusDashboard({
                           className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors text-right cursor-pointer"
                           title="عرض كادر وموقف هذه الشعبة بالتبويب الجانبي"
                         >
-                          {div.name}
+                          {orgName(div.id, div.name)}
                         </button>
                       </td>
                       <td className="p-3 text-center font-black">

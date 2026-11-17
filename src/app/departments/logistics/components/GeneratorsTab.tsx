@@ -2,7 +2,7 @@ import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { logActivityEvent } from '@/lib/activityLog';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, addDoc, updateDoc, serverTimestamp, deleteDoc, doc, query, where, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, updateDoc, setDoc, serverTimestamp, deleteDoc, doc, query, where, getDocs, writeBatch } from 'firebase/firestore';
 import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown, ArrowRight, Building2, Fuel, Gauge, CheckCircle2, Sparkles, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { AnimatePresence } from 'motion/react';
@@ -563,10 +563,38 @@ export default function GeneratorsTab({ dbUser }: any) {
          {showGenForm && (
             <BasicModal title="إحصائية المولدات السكنية" icon={<Zap/>} color="emerald" onClose={() => setShowGenForm(false)} onSubmit={async (e:any) => {
                e.preventDefault(); const form = e.target;
-               const payload = { province: form.province.value, month: genMonthFilter, registeredCount: form.registeredCount.value, suppliedCount: form.suppliedCount.value, totalCapacityKV: form.totalCapacityKV.value, allocatedQuantity: form.allocatedQuantity.value, totalSuppliedActualLiters: form.totalSuppliedActualLiters.value, registeredGasOilActual: form.registeredGasOilActual.value, notes: form.notes?.value || '', timestamp: serverTimestamp() };
-               if(editingItem) await updateDoc(doc(db, 'generator_reports', editingItem.id), payload); else await addDoc(collection(db, 'generator_reports'), payload);
-               logActivityEvent({ action: editingItem ? 'تعديل إحصائية المولدات' : 'إضافة إحصائية المولدات', module: 'المولدات', details: `محافظة ${payload.province} - شهر ${payload.month}`, department: 'الشعبة اللوجستية' });
-               setShowGenForm(false);
+               const payload = {
+                 province: form.province.value,
+                 month: genMonthFilter,
+                 registeredCount: Number(form.registeredCount.value) || 0,
+                 suppliedCount: Number(form.suppliedCount.value) || 0,
+                 totalCapacityKV: Number(form.totalCapacityKV.value) || 0,
+                 allocatedQuantity: Number(form.allocatedQuantity.value) || 0,
+                 totalSuppliedActualLiters: Number(form.totalSuppliedActualLiters.value) || 0,
+                 registeredGasOilActual: Number(form.registeredGasOilActual.value) || 0,
+                 notes: form.notes?.value || '',
+                 updatedAt: serverTimestamp(),
+                 timestamp: serverTimestamp()
+               };
+               try {
+                 const isEditGen = Boolean(editingItem && editingItem.id && !String(editingItem.id).startsWith('seed_'));
+                 if (isEditGen) {
+                   await setDoc(doc(db, 'generator_reports', editingItem.id), payload, { merge: true });
+                 } else {
+                   await addDoc(collection(db, 'generator_reports'), { ...payload, createdAt: serverTimestamp() });
+                 }
+                 logActivityEvent({ action: editingItem ? 'تعديل إحصائية المولدات' : 'إضافة إحصائية المولدات', module: 'المولدات', details: `محافظة ${payload.province} - شهر ${payload.month}`, department: 'الشعبة اللوجستية' });
+                 setShowGenForm(false);
+                 setEditingItem(null);
+                 globalShowAlert(
+                   `تم إرسال وحفظ موقف المولدات السكنية لمحافظة (${payload.province}) لشهر (${payload.month}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية.`,
+                   'success',
+                   editingItem ? 'تم تحديث موقف المولدات وتم الاعتماد عليه رسمياً' : 'تم إرسال موقف المولدات وتم الاعتماد عليه رسمياً'
+                 );
+               } catch (genErr: any) {
+                 console.error(genErr);
+                 globalShowAlert(`تعذر حفظ موقف المولدات في قاعدة البيانات: ${genErr?.message || ''}`, 'error');
+               }
             }}>
                <div className="grid grid-cols-2 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2 bg-white/50 dark:bg-[#0a1c13]/50 p-4 rounded-xl border border-emerald-500/30 text-emerald-400 font-bold text-center">إدخال إحصائية المولدات لشهر: <span className="text-slate-800 dark:text-white">{genMonthFilter}</span></div>

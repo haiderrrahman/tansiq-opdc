@@ -29,6 +29,7 @@ import {
   type BranchReportConfig, type ReportField 
 } from '@/lib/branchReports';
 import { getBaselineDocsForCollection, getPermanentStoredDocs, isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
+import { markCollectionServerLoaded, resetServerLoadedCollections } from '@/lib/reportRowDedupe';
 import { isSupervisoryRole } from '@/lib/departments';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 import { printDetailedTablePdf } from '@/lib/generateInfographicPdf';
@@ -50,6 +51,8 @@ const loadNationalCharts = () => import('./components/NationalCharts');
 const NationalCharts = dynamic(loadNationalCharts, { ssr: false, loading: () => <TabLoading /> });
 const loadSmartReportDirectory = () => import('./components/SmartReportDirectory');
 const SmartReportDirectory = dynamic(loadSmartReportDirectory, { ssr: false, loading: () => <TabLoading /> });
+const loadMonthlyStudyInfographic = () => import('./components/MonthlyStudyInfographic');
+const MonthlyStudyInfographic = dynamic(loadMonthlyStudyInfographic, { ssr: false, loading: () => <TabLoading /> });
 const loadCrossDivisionMatrix = () => import('./components/CrossDivisionMatrix');
 const CrossDivisionMatrix = dynamic(loadCrossDivisionMatrix, { ssr: false, loading: () => <TabLoading /> });
 if (typeof window !== 'undefined') {
@@ -82,6 +85,30 @@ const getCurrentWeek = () => {
 
 const makeWeekId = (monthValue: string, weekNumber: number | string) => `${monthValue}-W${weekNumber === 'all' ? '1' : weekNumber}`;
 const isWeeklyReport = (report?: BranchReportConfig | null) => report?.period === 'weekly';
+
+/**
+ * كيف يُجمَّع الحقل في الموقف الكلي:
+ *  sum  = يُجمع (الكميات، الأعداد، المبالغ)
+ *  avg  = يؤخذ معدله (النسب المئوية وحقول «معدل ...»)
+ *  none = رقم لا معنى لجمعه (عمود التسلسل «ت») — كان يُجمع خطأً ويظهر كمؤشر
+ *  text = حقل نصي
+ */
+type AggKind = 'sum' | 'avg' | 'none' | 'text';
+const isSerialField = (f: any) =>
+  /^(seq|serial|sn|index|rowno|rownumber)$/i.test(String(f?.name || '')) ||
+  ['ت', 'التسلسل', 'تسلسل', 'ت.'].includes(String(f?.label || '').trim());
+const aggKind = (report: BranchReportConfig, f: ReportField): AggKind => {
+  const isNum = f.type === 'number' || Boolean((f as any).total);
+  const inTotals = Array.isArray(report.totalFields) && report.totalFields.includes(f.name);
+  if (isSerialField(f)) return 'none';
+  if (isPercentageField(f)) return 'avg';
+  if (!isNum && !inTotals) return 'text';
+  if (Array.isArray(report.totalFields)) {
+    if (inTotals) return 'sum';
+    return String(f.label || '').includes('معدل') ? 'avg' : 'none';
+  }
+  return 'sum';
+};
 const printEscape = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 function FuelReportsContent() {
@@ -99,11 +126,22 @@ function FuelReportsContent() {
   const canAccess = isLeadership || effectiveUser?.permissions?.['national_center_reports'] === 'view' || isWriteLevel(effectiveUser?.permissions?.['national_center_reports']);
 
   const [theme, setTheme] = useState('dark');
-  const [selectedMonth, setSelectedMonth] = useState(todayMonth());
-  const [selectedWeek, setSelectedWeek] = useState<number | 'all'>('all');
+  const [selectedMonth, setSelectedMonth] = useState(() => isWeeklyReport(activeReport) ? getDefaultWeeklyMonth() : todayMonth());
+  const [selectedWeek, setSelectedWeek] = useState<number | 'all'>(() => getDefaultWeeklyWeekNumber());
   const [weeklyViewMode, setWeeklyViewMode] = useState<'tables' | 'dashboard'>('tables');
   const [records, setRecords] = useState<Record<string, any[]>>({});
   const [lastSyncTime, setLastSyncTime] = useState<Date>(new Date());
+
+  useEffect(() => {
+    if (!hasUserSelectedMonthRef.current && activeReport) {
+      if (isWeeklyReport(activeReport)) {
+        setSelectedMonth(getDefaultWeeklyMonth());
+        setSelectedWeek(getDefaultWeeklyWeekNumber());
+      } else {
+        setSelectedMonth(todayMonth());
+      }
+    }
+  }, [activeReport]);
 
   useEffect(() => {
     const currentTheme = localStorage.getItem('opdc_theme') || 'dark';
@@ -115,6 +153,7 @@ function FuelReportsContent() {
 
   useEffect(() => {
     const unsubs: (() => void)[] = [];
+    resetServerLoadedCollections();
 
     // 1. تهيئة فورية شاملة من التخزين الدائم والكاش وسجلات الأساس لكافة الشعب الأربعة لمنع أي تصفير
     const initialRecords: Record<string, any[]> = {};
@@ -192,10 +231,14 @@ function FuelReportsContent() {
               .map((d) => ({ id: d.id, ...d.data() }))
               .filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d)));
 
-            if (docs.length > 0 && typeof window !== 'undefined') {
-              try {
-                localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(docs));
-              } catch {}
+            // نسخة من الخادم فعلاً (لا من ذاكرة المتصفح): تصير هي المرجع الوحيد لهذه المجموعة في الموقف الكلي
+            if (!snap.metadata.fromCache) {
+              markCollectionServerLoaded(collectionName);
+              if (typeof window !== 'undefined') {
+                try {
+                  localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(docs));
+                } catch {}
+              }
             }
 
             setRecords((prev) => ({
@@ -280,18 +323,35 @@ function FuelReportsContent() {
   }, [selectedMonth, selectedWeek]);
 
   const buildTotal = useCallback(
-    (report: BranchReportConfig) => {
+    (report: BranchReportConfig, monthOverride?: string, weekOverride?: number | 'all') => {
+      const targetMonth = monthOverride || selectedMonth;
+      const targetWeek = weekOverride !== undefined ? weekOverride : selectedWeek;
       const dataFields = report.fields.filter((f) => f.name !== 'branch');
+
+      // المواقف اليومية: الموقف الكلي يُحسب ليوم واحد (آخر يوم مُدخل ضمن الشهر المختار) —
+      // كانت كل أيام السنة تُجمع معاً فيتضاعف الخزين والكميات
+      let dailyDate = '';
+      if (report.period === 'daily') {
+        const rowDate = (r: any) => String(r?.periodDate || r?.date || r?.dayDate || r?.periodKey || '').slice(0, 10);
+        DIVISION_PREFIXES.forEach((prefix) => {
+          getDivisionReportRows(records, prefix, report).forEach((r: any) => {
+            const d = rowDate(r);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (targetMonth === 'all' || d.startsWith(targetMonth)) && d > dailyDate) dailyDate = d;
+          });
+        });
+      }
       const numericKeys = report.totalFields || dataFields.filter((f) => f.type === 'number' || f.total).map((f) => f.name);
 
       const divisionRows = DIVISION_PREFIXES.map((prefix) => {
         const provinces = DIVISION_PROVINCES[prefix] || [];
         const rows = getDivisionReportRows(records, prefix, report);
-        const periodRows = rows.filter((row) => {
+        const periodRows = report.period === 'daily'
+          ? (dailyDate ? rows.filter((row) => matchesReportPeriod(row, { periodType: 'daily', targetDate: dailyDate, reportKey: report.key })) : [])
+          : rows.filter((row) => {
           return matchesReportPeriod(row, {
             periodType: report.period,
-            targetMonth: selectedMonth,
-            targetWeek: selectedWeek,
+            targetMonth,
+            targetWeek,
             reportKey: report.key
           });
         });
@@ -328,8 +388,11 @@ function FuelReportsContent() {
           const branchLevelFields = ['gasOutlets', 'gasOilOutlets', 'whiteOilOutlets', 'govStations', 'privateStations'];
           const values: Record<string, any> = {};
           dataFields.forEach((field) => {
-            const isPercent = isPercentageField(field);
-            if (numericKeys.includes(field.name) || field.type === 'number' || isPercent) {
+            const kind = aggKind(report, field);
+            const isPercent = kind === 'avg';
+            if (kind === 'none') {
+              values[field.name] = '';
+            } else if (kind !== 'text') {
               if (report.key === 'weekly_quantities' && branchLevelFields.includes(field.name)) {
                 values[field.name] = entries.length > 0 ? Math.max(...entries.map((e: any) => toNumber(getReportRowValue(e, field)))) : 0;
               } else if (isPercent) {
@@ -366,8 +429,11 @@ function FuelReportsContent() {
           unmatchedMap.forEach((uList, bName) => {
             const values: Record<string, any> = {};
             dataFields.forEach((field) => {
-              const isPercent = isPercentageField(field);
-              if (numericKeys.includes(field.name) || field.type === 'number' || isPercent) {
+              const kind = aggKind(report, field);
+            const isPercent = kind === 'avg';
+              if (kind === 'none') {
+              values[field.name] = '';
+            } else if (kind !== 'text') {
                 if (isPercent) {
                   values[field.name] = Math.round((uList.reduce((sum, row) => sum + toNumber(getReportRowValue(row, field)), 0) / uList.length) * 10) / 10;
                 } else {
@@ -390,8 +456,11 @@ function FuelReportsContent() {
 
         const totalValues: Record<string, any> = {};
         dataFields.forEach((field) => {
-          const isPercent = isPercentageField(field);
-          if (numericKeys.includes(field.name) || field.type === 'number' || isPercent) {
+          const kind = aggKind(report, field);
+            const isPercent = kind === 'avg';
+          if (kind === 'none') {
+              totalValues[field.name] = '';
+            } else if (kind !== 'text') {
             if (isPercent) {
               const activeBranches = branchRows.filter((r) => r.count > 0 && r.values[field.name] !== undefined);
               totalValues[field.name] = activeBranches.length > 0
@@ -409,8 +478,11 @@ function FuelReportsContent() {
 
       const grandValues: Record<string, any> = {};
       dataFields.forEach((field) => {
-        const isPercent = isPercentageField(field);
-        if (numericKeys.includes(field.name) || field.type === 'number' || isPercent) {
+        const kind = aggKind(report, field);
+            const isPercent = kind === 'avg';
+        if (kind === 'none') {
+              grandValues[field.name] = '';
+            } else if (kind !== 'text') {
           if (isPercent) {
             const activeDivisions = divisionRows.filter((d) => d.count > 0 && d.values[field.name] !== undefined);
             grandValues[field.name] = activeDivisions.length > 0
@@ -423,14 +495,41 @@ function FuelReportsContent() {
           grandValues[field.name] = '';
         }
       });
-      return { report, dataFields, divisionRows, grandCount: divisionRows.reduce((s, r) => s + r.count, 0), grandValues };
+      return { report, dataFields, divisionRows, grandCount: divisionRows.reduce((s, r) => s + r.count, 0), grandValues, dailyDate };
     },
     [records, selectedMonth, selectedWeek]
   );
 
   const activeTotal = useMemo(() => (activeReport ? buildTotal(activeReport) : null), [activeReport, buildTotal]);
+
+  // الفترة السابقة للمقارنة في الدراسة التحليلية (الشهر السابق، أو الدورة السابقة للمواقف كل شهرين، أو الأسبوع السابق)
+  const previousPeriod = useMemo(() => {
+    if (!activeReport || activeReport.period === 'daily' || !/^\d{4}-\d{2}$/.test(selectedMonth)) return null;
+    const shiftMonth = (m: string, by: number) => {
+      const [y, mo] = m.split('-').map(Number);
+      const d = new Date(y, mo - 1 + by, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    };
+    if (activeReport.period === 'weekly') {
+      if (selectedWeek === 'all') return { month: shiftMonth(selectedMonth, -1), week: 'all' as const, label: `شهر ${shiftMonth(selectedMonth, -1)}` };
+      const w = Number(selectedWeek) || 1;
+      return w > 1
+        ? { month: selectedMonth, week: w - 1, label: `الأسبوع ${w - 1} / ${selectedMonth}` }
+        : { month: shiftMonth(selectedMonth, -1), week: 4, label: `الأسبوع 4 / ${shiftMonth(selectedMonth, -1)}` };
+    }
+    const isBi = activeReport.period === 'bimonthly' || activeReport.key === 'stopped_quantities_monthly';
+    const pm = shiftMonth(selectedMonth, isBi ? -2 : -1);
+    return { month: pm, week: 'all' as const, label: isBi ? `الدورة السابقة (${pm})` : `شهر ${pm}` };
+  }, [activeReport, selectedMonth, selectedWeek]);
+  const previousTotal = useMemo(
+    () => (activeReport && previousPeriod ? buildTotal(activeReport, previousPeriod.month, previousPeriod.week) : null),
+    [activeReport, previousPeriod, buildTotal]
+  );
+
   const periodText = activeReport
-    ? isWeeklyReport(activeReport)
+    ? activeReport.period === 'daily'
+      ? (activeTotal?.dailyDate ? `يوم ${activeTotal.dailyDate} (آخر يوم مُدخل في شهر ${selectedMonth})` : `شهر ${selectedMonth} — لا توجد إدخالات يومية`)
+      : isWeeklyReport(activeReport)
       ? `${weekRange.label} / ${selectedMonth}`
       : `شهر ${selectedMonth}`
     : `شهر ${selectedMonth}`;
@@ -443,6 +542,15 @@ function FuelReportsContent() {
     }
 
     const rows: any[] = [];
+    // أعمدة المجموع: القيم المجمّعة فقط (الأعمدة النصية وعمود التسلسل تبقى فارغة في سطور المجموع)
+    const totalsOf = (values: Record<string, any>) => {
+      const o: Record<string, any> = {};
+      (total.dataFields || []).forEach((f: any) => {
+        const k = aggKind(total.report, f);
+        o[f.name] = k === 'sum' || k === 'avg' ? (values?.[f.name] ?? '') : '';
+      });
+      return o;
+    };
     total.divisionRows.forEach((division: any) => {
       division.branchRows.forEach((branch: any) => {
         if (branch.entries && branch.entries.length > 0) {
@@ -453,7 +561,13 @@ function FuelReportsContent() {
           rows.push({ division: division.division, branch: branch.branch, count: 0 });
         }
       });
+      if (division.count > 0) {
+        rows.push({ ...totalsOf(division.values), division: division.division, branch: 'مجموع الشعبة', count: division.count, isDivisionTotal: true });
+      }
     });
+    if (total.grandCount > 0) {
+      rows.push({ ...totalsOf(total.grandValues), division: 'المجموع الكلي', branch: 'المجموع الكلي للشعب', count: total.grandCount, isGrandTotal: true });
+    }
     return rows;
   };
 
@@ -873,10 +987,12 @@ function FuelReportsContent() {
           )}
 
           {/* 3. Unified Monthly Report View */}
-          {activeTotal && !isWeeklyReport(activeTotal.report) && (
+          {activeTotal && activeTotal.report.key !== 'weekly_quantities' && (
             <div>
               <UnifiedGlassDashboard
                 item={activeTotal}
+                prevItem={previousTotal}
+                prevLabel={previousPeriod?.label || ''}
                 periodText={periodText}
                 theme={theme}
                 exportTotalExcel={exportTotalExcel}
@@ -886,7 +1002,7 @@ function FuelReportsContent() {
           )}
 
           {/* 4. Unified Weekly Fuel Report View */}
-          {activeTotal && isWeeklyReport(activeTotal.report) && (
+          {activeTotal && activeTotal.report.key === 'weekly_quantities' && (
             <div className="space-y-6">
               <div className="flex justify-center gap-3 no-print">
                 <button
@@ -1396,15 +1512,18 @@ function WeeklyQuantitiesViews({ records, selectedMonth, selectedWeek, theme, re
 // -------------------------------------------------------------
 // Unified Glass Dashboard for Monthly Reports
 // -------------------------------------------------------------
-function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, printTotalPdf }: any) {
+function UnifiedGlassDashboard({ item, prevItem, prevLabel, periodText, theme, exportTotalExcel, printTotalPdf }: any) {
   const detailTableContainerRef = React.useRef<HTMLDivElement>(null);
   const [detailTableZoom, setDetailTableZoom] = useState(1.0);
   const fields = item.dataFields || [];
   const [selectedDivisionFilter, setSelectedDivisionFilter] = useState<string>('all');
   const [searchTable, setSearchTable] = useState<string>('');
-  const [viewMode, setViewMode] = useState<'table' | 'kpis' | 'cards'>('table');
+  const [viewMode, setViewMode] = useState<'table' | 'kpis' | 'cards' | 'study'>('table');
 
-  const kpiFields = fields.filter((f: any) => f.type === 'number' || f.total).slice(0, 4);
+  // المؤشرات = الحقول التي تُجمع فعلاً (عمود التسلسل «ت» والنسب لا تدخل)
+  const sumFields = fields.filter((f: any) => aggKind(item.report, f) === 'sum');
+  const avgFields = fields.filter((f: any) => aggKind(item.report, f) === 'avg');
+  const kpiFields = sumFields.slice(0, 4);
   const mainKpi = kpiFields[0];
 
   let topBranch: any = null;
@@ -1540,6 +1659,16 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
               >
                 <Layers className="w-4 h-4" />
               </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('study')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-black flex items-center gap-1 ${
+                  viewMode === 'study' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+                title="الدراسة التحليلية والإنفوغرافيك بالنسب"
+              >
+                <Sparkles className="w-4 h-4" /> الدراسة والإنفوغرافيك
+              </button>
             </div>
           </div>
         </div>
@@ -1631,6 +1760,19 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
             </div>
           </div>
         </div>
+      )}
+
+      {/* الدراسة التحليلية والإنفوغرافيك بالنسب */}
+      {viewMode === 'study' && (
+        <MonthlyStudyInfographic
+          item={item}
+          prevItem={prevItem}
+          prevLabel={prevLabel}
+          periodText={periodText}
+          theme={theme}
+          sumFields={sumFields.map((f: any) => ({ name: f.name, label: f.label }))}
+          avgFields={avgFields.map((f: any) => ({ name: f.name, label: f.label }))}
+        />
       )}
 
       {/* The Unified Table View */}
@@ -1746,11 +1888,30 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
                           </React.Fragment>
                         );
                       })}
+                      {/* مجموع الشعبة */}
+                      {division.count > 0 && !searchTable.trim() && (
+                        <tr className={`font-black ${theme === 'dark' ? 'bg-slate-800/80 text-amber-300' : 'bg-amber-50 text-amber-900'}`}>
+                          <td colSpan={2} className="p-3 text-right pr-6">مجموع {division.division}</td>
+                          <td className="p-3">
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-mono bg-amber-500/20">{division.count}</span>
+                          </td>
+                          {fields.map((f: any) => {
+                            const k = aggKind(item.report, f);
+                            const v = division.values[f.name];
+                            return (
+                              <td key={f.name} className="p-3 font-mono">
+                                {(k === 'sum' || k === 'avg') && v !== undefined && v !== '' ? `${Number(v).toLocaleString()}${isPercentageField(f) ? '%' : ''}` : '-'}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      )}
                     </React.Fragment>
                   );
                 })}
 
                 {/* Grand Total Row */}
+                {selectedDivisionFilter === 'all' && !searchTable.trim() && (
                 <tr className={`font-black text-base shadow-inner ${
                   theme === 'dark'
                     ? 'bg-gradient-to-r from-cyan-950/60 via-blue-950/60 to-slate-900 text-cyan-300'
@@ -1780,6 +1941,7 @@ function UnifiedGlassDashboard({ item, periodText, theme, exportTotalExcel, prin
                     );
                   })}
                 </tr>
+                )}
               </tbody>
             </table>
           </div>

@@ -210,6 +210,7 @@ export async function GET(req: NextRequest) {
 
     const getDocTime = (d: any): number => {
       if (!d) return 0;
+      if (typeof d.adminUpdatedAt === 'number' && d.adminUpdatedAt > 0) return d.adminUpdatedAt;
       if (typeof d._localUpdated === 'number') return d._localUpdated;
       if (d.updatedAt?.seconds) return d.updatedAt.seconds * 1000;
       if (d.updatedAt) {
@@ -257,9 +258,14 @@ export async function GET(req: NextRequest) {
       if (savedCustom && typeof savedCustom === 'object') {
         const sourceForPerms = isUNewer && u.permissions && Object.keys(u.permissions).length > 0 ? u : savedCustom;
         const sourceForEntity = isUNewer ? u : savedCustom;
+        const resolvedActive = sourceForEntity.isActive !== undefined
+          ? (sourceForEntity.isActive !== false && sourceForEntity.accountSuspended !== true)
+          : (merged.isActive !== false && merged.accountSuspended !== true);
 
         merged = {
           ...merged,
+          isActive: resolvedActive,
+          accountSuspended: !resolvedActive,
           permissions: (sourceForPerms.permissions && Object.keys(sourceForPerms.permissions).length > 0) ? sourceForPerms.permissions : (merged.permissions || {}),
           notifications: (sourceForPerms.notifications && Object.keys(sourceForPerms.notifications).length > 0) ? sourceForPerms.notifications : (merged.notifications || {}),
           permissionsCustomized: true,
@@ -502,7 +508,9 @@ export async function POST(req: NextRequest) {
           isExternalEntity: isExternalUser,
           externalEntity: isExternalUser ? (body.externalEntity || (Array.isArray(body.externalEntities) ? body.externalEntities.join('، ') : '')) : '',
           externalEntities: isExternalUser ? (Array.isArray(body.externalEntities) ? body.externalEntities : []) : [],
-          isActive: true,
+          isActive: body.isActive !== false,
+          accountSuspended: body.isActive === false,
+          webAccountActive: body.isActive !== false,
           email,
           customPassword: password,
           passwordUpdatedAt: new Date().toISOString(),
@@ -574,6 +582,9 @@ export async function POST(req: NextRequest) {
       if (newPass) {
         authUpdatePayload.password = newPass;
       }
+      if (body.isActive !== undefined) {
+        authUpdatePayload.disabled = body.isActive === false;
+      }
 
       let resolvedAuthUid = uid;
       if (adminAuth) {
@@ -633,6 +644,13 @@ export async function POST(req: NextRequest) {
         } : {}),
         ...(body.permissions ? { permissions: body.permissions } : {}),
         ...(body.notifications ? { notifications: body.notifications } : {}),
+        ...(body.role ? { role: body.role } : {}),
+        ...(body.isActive !== undefined ? {
+          isActive: Boolean(body.isActive),
+          accountSuspended: !body.isActive,
+          webAccountActive: Boolean(body.isActive),
+          accountStatus: body.isActive ? 'نشط' : 'موقوف',
+        } : {}),
         ...(newPass ? {
           customPassword: newPass,
           requirePasswordReset: false,
@@ -641,7 +659,8 @@ export async function POST(req: NextRequest) {
         permissionsCustomized: true,
         preservePermissions: true,
         updatedAt: new Date().toISOString(),
-        _localUpdated: Date.now()
+        _localUpdated: Date.now(),
+        adminUpdatedAt: body.adminUpdatedAt || Date.now()
       };
       if (body.name) updateData.name = body.name;
       if (username) {
@@ -798,23 +817,54 @@ export async function POST(req: NextRequest) {
 
     if (action === 'toggleActive' || action === 'setActive') {
       const uid = String(body.uid || '');
+      const username = normalizeUsername(body.username || '');
+      const email = username ? `${username}@opdc.local` : '';
       const isActive = body.isActive !== false;
-      if (!uid) throw new Error('معرف المستخدم مفقود.');
+      const stampNow = Number(body.adminUpdatedAt) || Date.now();
+      if (!uid && !username) throw new Error('معرف المستخدم مفقود.');
       if (uid === adminUser.uid && !isActive) throw new Error('لا يمكن تعطيل حساب المدير المستخدم حالياً.');
 
+      let authUid = uid;
       if (adminAuth) {
         try {
-          await adminAuth.updateUser(uid, { disabled: !isActive });
+          if (email) {
+            const byEmail = await adminAuth.getUserByEmail(email).catch(() => null);
+            if (byEmail?.uid) authUid = byEmail.uid;
+          }
+          await adminAuth.updateUser(authUid, { disabled: !isActive });
         } catch (_) {}
-
       }
 
-      await saveUserDoc(uid, {
+      const targetIds = new Set<string>([uid, authUid, username, username.replace(/\./g, '_'), username.replace(/_/g, '.')].filter(Boolean));
+      if (adminDb && username) {
+        try {
+          const qSnap = await adminDb.collection('users_login').where('username', '==', username).get();
+          qSnap.docs.forEach((d: any) => targetIds.add(d.id));
+        } catch (_) {}
+      }
+
+      const statusPayload = {
         isActive,
+        accountSuspended: !isActive,
+        webAccountActive: isActive,
+        accountStatus: isActive ? 'نشط' : 'موقوف',
         updatedAt: new Date().toISOString(),
+        _localUpdated: stampNow,
+        adminUpdatedAt: stampNow,
         updatedBy: adminUser.uid,
-      });
-      return NextResponse.json({ ok: true });
+      };
+
+      for (const tId of Array.from(targetIds)) {
+        try {
+          if (adminDb) {
+            await adminDb.collection('users_login').doc(tId).set(statusPayload, { merge: true });
+          } else {
+            await clientSetDoc(clientDoc(clientDb, 'users_login', tId), statusPayload, { merge: true });
+          }
+        } catch (_) {}
+      }
+
+      return NextResponse.json({ ok: true, isActive });
     }
 
     if (action === 'delete') {

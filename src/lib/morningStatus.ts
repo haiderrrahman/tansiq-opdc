@@ -604,8 +604,11 @@ export async function saveDivisionMorningStatus(
     submittedAt: statusData.submittedAt || nowIso,
   };
 
+  const clientSaveId = `ms_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const cleanPayload = JSON.parse(JSON.stringify(rawPayload));
   cleanPayload.updatedAt = nowIso;
+  cleanPayload.updatedAtIso = nowIso;
+  cleanPayload.clientSaveId = clientSaveId;
 
   // حفظ فوري في الذاكرة المحلية (Optimistic Cache) لضمان السرعة الفائقة 0ms
   // النسخة السابقة على هذا الجهاز تُقرأ قبل الكتابة فوقها (لمعرفة هل هذا إرسال أول أم تعديل)
@@ -797,8 +800,27 @@ export async function saveDivisionMorningStatus(
     );
   }
 
-  // تأكيد الوصول: نقرأ المستند من الخادم كما ستقرؤه وحدة البصمة
+  // تأكيد الوصول الفعلي لقاعدة البيانات: نقرأ المستند من الخادم كما ستقرؤه وحدة البصمة
+  const expectedTimeMs = getMorningStatusTimestampMillis(cleanPayload.updatedAt);
+  const matchesSavedCloudDoc = (cloud: any): boolean => {
+    if (!cloud || !Array.isArray(cloud.records) || cloud.records.length === 0) return false;
+    if (cloud.clientSaveId && cloud.clientSaveId === clientSaveId) return true;
+    const cloudMs = Math.max(
+      getMorningStatusTimestampMillis(cloud.updatedAtIso),
+      getMorningStatusTimestampMillis(cloud.updatedAt),
+      getMorningStatusTimestampMillis(cloud.serverUpdatedAt),
+      getMorningStatusTimestampMillis(cloud.lastModifiedAt),
+      getMorningStatusTimestampMillis(cloud.submittedAt)
+    );
+    return cloudMs >= expectedTimeMs - 10000 && cloud.records.length === records.length;
+  };
+
   const verifyArrived = async (): Promise<boolean> => {
+    // 1. إذا أكد الخادم الرسمي عبر Admin SDK كتابة المستند في المسار الموحد الدائم
+    if (serverResult.ok && serverResult.data?.verified === true && Number(serverResult.data?.recordsCount) === records.length) {
+      return true;
+    }
+    // 2. فحص مباشر من خادم Firestore للمسار الموحد الدائم
     try {
       const snap: any = await Promise.race([
         getDocFromServer(unifiedDeptDocRef(statusData.date, canonicalDeptId)),
@@ -807,9 +829,10 @@ export async function saveDivisionMorningStatus(
       if (snap && snap.exists?.()) {
         const d: any = snap.data();
         const cloud = d?.statusData || d;
-        if (Array.isArray(cloud?.records) && cloud.records.length > 0 && String(cloud.updatedAt || '') >= String(cleanPayload.updatedAt)) return true;
+        if (matchesSavedCloudDoc(cloud)) return true;
       }
     } catch { /* */ }
+    // 3. فحص مباشر من قناة المزامنة المركزية في خادم Firestore
     try {
       const snap2: any = await Promise.race([
         getDocFromServer(doc(db, 'developer_chats', 'morning_status_hub', 'messages', docId)),
@@ -817,18 +840,29 @@ export async function saveDivisionMorningStatus(
       ]);
       if (snap2 && snap2.exists?.()) {
         const d2: any = snap2.data();
-        if (Array.isArray(d2?.records) && d2.records.length > 0 && String(d2.updatedAt || '') >= String(cleanPayload.updatedAt)) return true;
+        const cloud2 = d2?.statusData || d2;
+        if (matchesSavedCloudDoc(cloud2)) return true;
       }
+    } catch { /* */ }
+    // 4. فحص القراءة عبر مسار الخادم (GET /api/morning-status/save)
+    try {
+      const checkRes = await fetch(`/api/morning-status/save?date=${statusData.date}&departmentId=${canonicalDeptId}&_t=${Date.now()}`, {
+        cache: 'no-store',
+      }).then((r) => r.json()).catch(() => null);
+      if (checkRes?.success && matchesSavedCloudDoc(checkRes.data)) return true;
     } catch { /* */ }
     return false;
   };
 
   let confirmed = await verifyArrived();
   if (!confirmed) {
-    // محاولة ثانية مباشرة ثم إعادة التحقق
+    // محاولة ثانية مباشرة + عبر مسار الخادم ثم إعادة التحقق
     try {
-      await setDoc(unifiedDeptDocRef(statusData.date, canonicalDeptId), firestorePayload, { merge: true });
-      await setDoc(doc(db, 'developer_chats', 'morning_status_hub', 'messages', docId), firestorePayload, { merge: true });
+      await Promise.allSettled([
+        setDoc(unifiedDeptDocRef(statusData.date, canonicalDeptId), firestorePayload, { merge: true }),
+        setDoc(doc(db, 'developer_chats', 'morning_status_hub', 'messages', docId), firestorePayload, { merge: true }),
+        sendToServerApi(),
+      ]);
     } catch { /* */ }
     confirmed = await verifyArrived();
   }
@@ -1191,12 +1225,14 @@ function getMorningStatusTimestampMillis(val: any): number {
 export function isNewerMorningStatus(existing: DivisionMorningStatus | undefined, incoming: DivisionMorningStatus): boolean {
   if (!existing) return true;
   const tExisting = Math.max(
+    getMorningStatusTimestampMillis((existing as any).updatedAtIso),
     getMorningStatusTimestampMillis(existing.updatedAt),
     getMorningStatusTimestampMillis(existing.lastModifiedAt),
     getMorningStatusTimestampMillis((existing as any).serverUpdatedAt),
     getMorningStatusTimestampMillis(existing.submittedAt)
   );
   const tIncoming = Math.max(
+    getMorningStatusTimestampMillis((incoming as any).updatedAtIso),
     getMorningStatusTimestampMillis(incoming.updatedAt),
     getMorningStatusTimestampMillis(incoming.lastModifiedAt),
     getMorningStatusTimestampMillis((incoming as any).serverUpdatedAt),
@@ -1651,7 +1687,10 @@ export function listenDivisionMorningStatus(
       id: docId,
       departmentId: canonicalDeptId,
     };
-    applyResolved(liveData, authoritative);
+    const isFromCache = Boolean(docSnap.metadata?.fromCache);
+    // لا نسمح أبداً لنسخة كاش أو لقطة أقدم أن تكتب فوق موقف أحدث تم حفظه واعتماده للتو
+    const effectiveAuth = authoritative && !isFromCache && (!latestResolved || isNewerMorningStatus(latestResolved, liveData));
+    applyResolved(liveData, effectiveAuth);
   };
 
   // 3. المسار الموحد الدائم: onSnapshot مباشر على daily_morning_status/{date}/departments/{id}

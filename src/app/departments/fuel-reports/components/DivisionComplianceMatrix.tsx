@@ -8,7 +8,8 @@ import {
 import { 
   BRANCH_REPORTS, DIVISION_LABELS, DIVISION_PREFIXES, 
   DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, isMatchingBranch,
-  getDivisionReportRows, type BranchReportConfig 
+  getDivisionReportRows, getDefaultReportMonth, getDefaultWeeklyMonth, getDefaultWeeklyWeekNumber,
+  type BranchReportConfig 
 } from '@/lib/branchReports';
 
 interface DivisionComplianceProps {
@@ -70,12 +71,18 @@ export function computeDivisionCompliance(
 
     const reportStatuses = applicableReports.map((report) => {
       const rows = getDivisionReportRows(records, prefix, report);
+      const effectiveTargetMonth = (report.period === 'weekly' && selectedMonth === getDefaultReportMonth())
+        ? getDefaultWeeklyMonth()
+        : selectedMonth;
+      const effectiveTargetWeek = report.period === 'weekly'
+        ? (selectedWeek === 'all' && selectedMonth === getDefaultReportMonth() ? getDefaultWeeklyWeekNumber() : selectedWeek)
+        : selectedWeek;
       
       const periodRows = rows.filter((row: any) => {
         return matchesReportPeriod(row, {
           periodType: report.period,
-          targetMonth: selectedMonth,
-          targetWeek: selectedWeek,
+          targetMonth: effectiveTargetMonth,
+          targetWeek: effectiveTargetWeek,
           reportKey: report.key
         });
       });

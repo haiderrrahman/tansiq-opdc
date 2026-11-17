@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import { 
   DIVISION_LABELS, DIVISION_PREFIXES, DIVISION_PROVINCES, 
-  getCollectionName, REPORTS_BY_KEY, matchesReportPeriod, getDivisionReportRows 
+  getCollectionName, REPORTS_BY_KEY, matchesReportPeriod, getDivisionReportRows,
+  getDefaultReportMonth, getDefaultWeeklyMonth, getDefaultWeeklyWeekNumber
 } from '@/lib/branchReports';
 import { computeDivisionCompliance } from './DivisionComplianceMatrix';
 
@@ -72,13 +73,15 @@ export default function CrossDivisionMatrix({
 
     // 1. Weekly Fuel & Stations
     if (weeklyRep) {
+      const effectiveWeeklyMonth = selectedMonth === getDefaultReportMonth() ? getDefaultWeeklyMonth() : selectedMonth;
+      const effectiveWeeklyWeek = selectedWeek === 'all' && selectedMonth === getDefaultReportMonth() ? getDefaultWeeklyWeekNumber() : selectedWeek;
       DIVISION_PREFIXES.forEach((prefix) => {
         const rows = getDivisionReportRows(records, prefix, weeklyRep);
         const periodRows = rows.filter((r: any) =>
           matchesReportPeriod(r, {
             periodType: 'weekly',
-            targetMonth: selectedMonth,
-            targetWeek: selectedWeek,
+            targetMonth: effectiveWeeklyMonth,
+            targetWeek: effectiveWeeklyWeek,
             reportKey: weeklyRep.key
           })
         );

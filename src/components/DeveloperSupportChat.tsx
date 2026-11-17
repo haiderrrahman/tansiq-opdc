@@ -300,15 +300,17 @@ export function isMessageForThread(msg: any, targetThreadId: string | null | und
   return true;
 }
 
-function parseMsgTimestamp(createdAt: any): number {
-  if (!createdAt) return 0;
+function parseMsgTimestamp(createdAt: any, fallbackMs?: any): number {
+  if (!createdAt) return typeof fallbackMs === 'number' && fallbackMs > 0 ? fallbackMs : 0;
   if (typeof createdAt === 'number') return createdAt;
   if (createdAt instanceof Date) return createdAt.getTime();
   if (typeof createdAt.toMillis === 'function') return createdAt.toMillis();
   if (typeof createdAt.toDate === 'function') return createdAt.toDate().getTime();
   if (typeof createdAt.seconds === 'number') return createdAt.seconds * 1000;
+  if (typeof createdAt._seconds === 'number') return createdAt._seconds * 1000;
   const parsed = new Date(createdAt).getTime();
-  return isNaN(parsed) ? 0 : parsed;
+  if (!isNaN(parsed) && parsed > 0) return parsed;
+  return typeof fallbackMs === 'number' && fallbackMs > 0 ? fallbackMs : 0;
 }
 
 /** وقت الرسالة: 10:42 ص (بتوقيت الجهاز، يعمل على كل المتصفحات) */
@@ -359,23 +361,30 @@ function areMessageListsEqual(prev: any[], next: any[]): boolean {
 // دمج وفرز الرسائل بدقة ومنع تكرارها أو قفزاتها مع ضمان استقرار الفرز ومعرّف ثابت حتمي لكل رسالة
 function mergeAndSortMessages(existing: any[], incoming: any[]): any[] {
   const map = new Map<string, any>();
+  const getMsgTime = (m: any) => parseMsgTimestamp(m?.createdAt, m?.clientAt || m?. uploadedAt);
+
   const makeKey = (m: any) => {
     if (m.id && typeof m.id === 'string' && m.id.trim() !== '' && !m.id.startsWith('init_') && !m.id.startsWith('temp_')) {
       return m.id;
     }
-    const ts = parseMsgTimestamp(m.createdAt);
+    const ts = getMsgTime(m);
     return `${m.senderId || 'usr'}_${ts}_${(m.text || '').slice(0, 30)}`;
   };
 
   const sanitizeItem = (m: any, idx: number) => {
     if (!m || typeof m !== 'object') return m;
     let safeId = m.id;
+    const ts = getMsgTime(m) || Date.now();
     if (!safeId || typeof safeId !== 'string' || safeId.trim() === '') {
-      const ts = parseMsgTimestamp(m.createdAt) || 0;
       const snippet = (m.text || '').slice(0, 15).replace(/[^\w\u0600-\u06FF]/g, '_');
       safeId = `msg_${m.senderId || 'anon'}_${ts}_${snippet}_${idx}`;
     }
-    return { ...m, id: safeId };
+    return {
+      ...m,
+      id: safeId,
+      clientAt: m.clientAt || ts,
+      createdAt: getMsgTime(m) > 0 ? m.createdAt : new Date(ts).toISOString(),
+    };
   };
 
   (existing || []).forEach((m, idx) => {
@@ -389,12 +398,21 @@ function mergeAndSortMessages(existing: any[], incoming: any[]): any[] {
     if (!map.has(key)) {
       map.set(key, safeItem);
     } else {
-      map.set(key, { ...map.get(key), ...safeItem, id: map.get(key).id || safeItem.id });
+      const prev = map.get(key);
+      const prevTs = getMsgTime(prev);
+      const incTs = getMsgTime(m);
+      map.set(key, {
+        ...prev,
+        ...safeItem,
+        id: prev.id || safeItem.id,
+        clientAt: prev.clientAt || safeItem.clientAt,
+        createdAt: incTs > 0 ? m.createdAt : prev.createdAt,
+      });
     }
   });
 
   return Array.from(map.values()).sort((a, b) => {
-    const diff = parseMsgTimestamp(a.createdAt) - parseMsgTimestamp(b.createdAt);
+    const diff = getMsgTime(a) - getMsgTime(b);
     if (diff !== 0) return diff;
     // حسم التعادل بشكل حتمي لمنع اهتزاز وتبديل الرسائل ذات التوقيت المتطابق
     return String(a.id || '').localeCompare(String(b.id || '')) || String(a.text || '').localeCompare(String(b.text || ''));
@@ -1116,11 +1134,7 @@ export default function DeveloperSupportChat({
                 const map = new Map<string, any>();
                 prev.forEach(t => map.set(t.id, t));
                 data.threads.forEach((t: any) => map.set(t.id, { ...(map.get(t.id) || {}), ...t }));
-                return Array.from(map.values()).sort((a, b) => {
-                  const tA = new Date(a.updatedAt || 0).getTime();
-                  const tB = new Date(b.updatedAt || 0).getTime();
-                  return tB - tA;
-                });
+                return Array.from(map.values());
               });
             }
           }
@@ -1293,28 +1307,19 @@ export default function DeveloperSupportChat({
   const initialScrollDoneRef = useRef<Record<string, boolean>>({});
   const isTriggeringGuideRef = useRef<boolean>(false);
 
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
     isAutoScrollingRef.current = true;
     if (autoScrollTimeoutRef.current) clearTimeout(autoScrollTimeoutRef.current);
 
     if (chatContainerRef.current) {
-      if (behavior === 'auto') {
-        chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-      } else {
-        chatContainerRef.current.scrollTo({
-          top: chatContainerRef.current.scrollHeight,
-          behavior
-        });
-      }
-    } else if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior });
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
     }
     isUserScrolledUpRef.current = false;
     setShowScrollBottomBtn(false);
 
     autoScrollTimeoutRef.current = setTimeout(() => {
       isAutoScrollingRef.current = false;
-    }, 250);
+    }, 350);
   }, []);
 
   const handleChatScroll = useCallback(() => {
@@ -1401,7 +1406,7 @@ export default function DeveloperSupportChat({
       const q = query(msgsRef, limit(400));
       unsubSub = onSnapshot(q, (snap) => {
         realtimeOkRef.current = true;
-        const subMsgs = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data(), _docId: docSnap.id }));
+        const subMsgs = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data({ serverTimestamps: 'estimate' }), _docId: docSnap.id }));
         if (subMsgs.length > 0) {
           setMessages(prev => {
             const next = mergeAndSortMessages(prev, subMsgs);
@@ -1548,12 +1553,31 @@ export default function DeveloperSupportChat({
       const threads = snap.docs
         .filter(d => !d.id.startsWith('__'))
         .map(d => ({ id: d.id, ...d.data() }));
-      threads.sort((a: any, b: any) => {
-        const timeA = parseMsgTimestamp(a.updatedAt || a.lastMessageAt);
-        const timeB = parseMsgTimestamp(b.updatedAt || b.lastMessageAt);
-        return timeB - timeA;
+      setAllThreads(prev => {
+        if (prev.length === 0) {
+          return [...threads].sort((a: any, b: any) => {
+            const timeA = parseMsgTimestamp(a.updatedAt || a.lastMessageAt);
+            const timeB = parseMsgTimestamp(b.updatedAt || b.lastMessageAt);
+            return timeB - timeA;
+          });
+        }
+        // الحفاظ على مكان وترتيب المحادثات الحالية لمنع قفز المحادثة للأعلى عند إرسال رسالة
+        const byId = new Map<string, any>(threads.map((t: any) => [t.id, t]));
+        const ordered: any[] = [];
+        prev.forEach((oldItem) => {
+          const updated = byId.get(oldItem.id);
+          if (updated) {
+            ordered.push(updated);
+            byId.delete(oldItem.id);
+          }
+        });
+        const newOnes = Array.from(byId.values()).sort((a: any, b: any) => {
+          const timeA = parseMsgTimestamp(a.updatedAt || a.lastMessageAt);
+          const timeB = parseMsgTimestamp(b.updatedAt || b.lastMessageAt);
+          return timeB - timeA;
+        });
+        return [...newOnes, ...ordered];
       });
-      setAllThreads(threads);
 
       // تخفيف المحادثات القديمة في الخلفية واحدة تلو الأخرى (تصبح قائمة المحادثات أسرع بعد أول مرة)
       (async () => {
@@ -1708,7 +1732,7 @@ export default function DeveloperSupportChat({
       unsubSub = onSnapshot(q, (snap) => {
         realtimeOkRef.current = true;
         if (selectedEmployeeIdRef.current !== currentTid) return;
-        const subMsgs = snap.docs.map(d => ({ id: d.id, ...d.data(), _docId: d.id }));
+        const subMsgs = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), _docId: d.id }));
         if (subMsgs.length > 0) {
           const sanitizedSub = subMsgs.filter(m => isMessageForThread(m, currentTid, expectedEmpName));
           setMessages(prev => {
@@ -1848,12 +1872,11 @@ export default function DeveloperSupportChat({
     if (messages.length > prevCount && prevCount > 0) {
       const timer = setTimeout(() => {
         if (!isUserScrolledUpRef.current && chatContainerRef.current) {
-          chatContainerRef.current.scrollTo({
-            top: chatContainerRef.current.scrollHeight,
-            behavior: 'smooth'
-          });
+          isAutoScrollingRef.current = true;
+          chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+          setTimeout(() => { isAutoScrollingRef.current = false; }, 250);
         }
-      }, 50);
+      }, 30);
       return () => clearTimeout(timer);
     }
   }, [messages.length, isOpen, isMinimized, selectedEmployeeId, user?.uid, isProgrammer]);
@@ -2203,7 +2226,8 @@ export default function DeveloperSupportChat({
 
       const empResolved = resolveEmployeeInfo(rawEmployeeInfo, profile || user);
 
-      const msgId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+      const nowMs = Date.now();
+      const msgId = `msg_${nowMs}_${Math.random().toString(36).substring(2, 8)}`;
       const msgPayload: any = {
         id: msgId,
         threadId: targetThreadId,
@@ -2211,7 +2235,8 @@ export default function DeveloperSupportChat({
         senderName: isProgrammer ? 'الدعم الفني' : empResolved.name,
         senderRole: isProgrammer ? 'programmer' : 'employee',
         text: textToSend,
-        createdAt: new Date().toISOString(),
+        createdAt: new Date(nowMs).toISOString(),
+        clientAt: nowMs,
         read: false
       };
 
@@ -2267,6 +2292,11 @@ export default function DeveloperSupportChat({
       setAttachmentImage(null);
       setAttachmentName('');
       setShowEmojiPicker(false);
+      setTimeout(() => {
+        try {
+          (document.querySelector('[data-chat-input]') as HTMLElement | null)?.focus({ preventScroll: true });
+        } catch {}
+      }, 10);
 
       // 4. حفظ الرسالة مباشرة في Firestore عبر Client SDK بموثوقية 100%
       const firestoreDocData: Record<string, any> = {
@@ -2302,10 +2332,11 @@ export default function DeveloperSupportChat({
 
       try {
         await setDoc(doc(db, 'developer_chats', targetThreadId), firestoreDocData, { merge: true });
-        await addDoc(collection(db, 'developer_chats', targetThreadId, 'messages'), {
+        await setDoc(doc(db, 'developer_chats', targetThreadId, 'messages', msgId), {
           ...cleanMsg,
+          clientAt: nowMs,
           createdAt: serverTimestamp()
-        });
+        }, { merge: true });
       } catch (clientErr) {
         console.error('Firestore client write error:', clientErr);
       }
@@ -2910,7 +2941,7 @@ export default function DeveloperSupportChat({
                   </div>
 
                   {/* قائمة الموظفين */}
-                  <div className="flex-1 overflow-y-auto divide-y divide-slate-800/60">
+                  <div style={{ overflowAnchor: 'none' }} className="flex-1 overflow-y-auto divide-y divide-slate-800/60">
                     {filteredThreads.length === 0 ? (
                       <div className="p-6 text-center text-xs text-slate-500 font-bold">
                         لا توجد محادثات موظفين مطابقة
@@ -3133,6 +3164,7 @@ export default function DeveloperSupportChat({
                     }
                   }}
                   style={{
+                    overflowAnchor: 'none',
                     backgroundImage: `radial-gradient(circle at 50% 50%, rgba(18, 140, 126, 0.04) 0%, transparent 60%)`
                   }}
                 >

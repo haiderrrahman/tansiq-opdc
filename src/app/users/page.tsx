@@ -310,6 +310,8 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
   // تعريف كدالة (function) حتى تكون متاحة قبل استخدامها أعلاه عند دمج الوثائق
   function getDocTimestamp(d: any): number {
     if (!d) return 0;
+    const aStamp = adminStamp(d);
+    if (aStamp > 0) return aStamp;
     if (d._localUpdated && typeof d._localUpdated === 'number') return d._localUpdated;
     if (d?.updatedAt?.seconds) return d.updatedAt.seconds * 1000;
     if (d?.updatedAt) {
@@ -365,8 +367,13 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
 
     const official = isActuallyExternal ? undefined : findOfficialStaffMember(rawDoc);
     const sanitizedBase = sanitizeUserRoleAndPermissions(rawDoc, official);
+    const effectiveIsActive = isRawDocNewer
+      ? (rawDoc.isActive !== undefined ? (rawDoc.isActive !== false && rawDoc.accountSuspended !== true) : (savedCustom?.isActive !== undefined ? savedCustom.isActive !== false : true))
+      : (savedCustom?.isActive !== undefined ? (savedCustom.isActive !== false && savedCustom.accountSuspended !== true) : (rawDoc.isActive !== false && rawDoc.accountSuspended !== true));
     const sanitized = {
       ...sanitizedBase,
+      isActive: effectiveIsActive,
+      accountSuspended: !effectiveIsActive,
       permissions: effectivePerms,
       notifications: effectiveNotifs,
       permissionsCustomized: isCustom,
@@ -446,11 +453,27 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
       const sanitizedUid = sanitized.uid || (sanitized.id && sanitized.id.length > 20 ? sanitized.id : '');
       const combinedUid = sanitizedUid || existingUid || '';
 
-      if (sanitizedIsCustom && !existingIsCustom) {
+      const sanitizedAdminStamp = adminStamp(sanitized);
+      const existingAdminStamp = adminStamp(existing);
+      const isSanitizedNewer = sanitizedAdminStamp !== existingAdminStamp
+        ? sanitizedAdminStamp > existingAdminStamp
+        : getDocTimestamp(sanitized) >= getDocTimestamp(existing);
+
+      if (sanitizedAdminStamp > 0 || existingAdminStamp > 0) {
+        const chosen = isSanitizedNewer ? sanitized : existing;
+        dedupedMap.set(canonicalKey, {
+          ...chosen,
+          uid: combinedUid || chosen.uid,
+          permissionsCustomized: true,
+          preservePermissions: true,
+        });
+      } else if (sanitizedIsCustom && !existingIsCustom) {
         dedupedMap.set(canonicalKey, { ...sanitized, uid: combinedUid || sanitized.uid });
       } else if (existingIsCustom && !sanitizedIsCustom) {
         dedupedMap.set(canonicalKey, {
           ...sanitized,
+          isActive: existing.isActive,
+          accountSuspended: existing.accountSuspended,
           uid: combinedUid || existing.uid,
           permissions: existing.permissions,
           notifications: existing.notifications,
@@ -459,8 +482,8 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
         });
       } else {
         // Both custom or both default: choose the newer record for all profile & department attributes
-        const chosen = (getDocTimestamp(sanitized) >= getDocTimestamp(existing)) ? sanitized : existing;
-        const bestPerms = (getDocTimestamp(sanitized) >= getDocTimestamp(existing)) ? (sanitized.permissions || existing.permissions) : (existing.permissions || sanitized.permissions);
+        const chosen = isSanitizedNewer ? sanitized : existing;
+        const bestPerms = isSanitizedNewer ? (sanitized.permissions || existing.permissions) : (existing.permissions || sanitized.permissions);
         const bestNotifs = { ...(existing.notifications || {}), ...(sanitized.notifications || {}) };
         dedupedMap.set(canonicalKey, {
           ...chosen,
@@ -575,7 +598,11 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
         role,
         accountType: 'internal',
         isExternalEntity: false,
-        isActive: cachedOverride?.isActive !== false && official.isActive !== false,
+        isActive: savedForOfficial?.isActive !== undefined
+          ? (savedForOfficial.isActive !== false && savedForOfficial.accountSuspended !== true)
+          : cachedOverride?.webAccountActive !== undefined
+            ? (cachedOverride.webAccountActive !== false)
+            : (cachedOverride?.isActive !== false && official.isActive !== false),
         permissions: permsObj,
         permissionsCustomized: isOfficialCustom,
         preservePermissions: isOfficialCustom,
@@ -2757,6 +2784,9 @@ function UsersContent() {
         jobTitle,
         education,
         isActive,
+        accountSuspended: !isActive,
+        webAccountActive: isActive,
+        accountStatus: isActive ? 'نشط' : 'موقوف',
         permissions: cleanPermissions as any,
         permissionActions: cleanActions,
         permissionsCustomized: true,
@@ -2829,6 +2859,9 @@ function UsersContent() {
           username,
           role,
           isActive,
+          accountSuspended: !isActive,
+          webAccountActive: isActive,
+          accountStatus: isActive ? 'نشط' : 'موقوف',
           updatedAt: nowIso,
           _localUpdated: adminStampNow,
           adminUpdatedAt: adminStampNow,
@@ -3022,12 +3055,30 @@ function UsersContent() {
         // مزامنة خلفية آمنة وغير معطلة للواجهة (Background Sync)
         (async () => {
           try {
+            let token = '';
+            try {
+              token = await auth.currentUser?.getIdToken() || '';
+            } catch (_) { }
+
+            // مزامنة حالة التفعيل / الإيقاف في Firebase Auth والخادم
+            await fetch('/api/admin/users', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({
+                action: 'setActive',
+                uid: editingUser.uid || editingUser.id || username,
+                username,
+                isActive,
+                adminUpdatedAt: adminStampNow,
+                actorUid: user?.uid || user?.id || 'admin',
+              })
+            }).catch(() => null);
+
             // الخادم يُستدعى فقط لتغيير كلمة المرور في Firebase Auth (الصلاحيات حُفظت أعلاه مباشرة)
             if (password && password.length >= 6) {
-              let token = '';
-              try {
-                token = await auth.currentUser?.getIdToken() || '';
-              } catch (_) { }
               await fetch('/api/admin/users', {
                 method: 'POST',
                 headers: {
@@ -3057,6 +3108,11 @@ function UsersContent() {
                 role: role,
                 education: education,
                 userUid: editingUser.id,
+                isActive,
+                webAccountActive: isActive,
+                accountSuspended: !isActive,
+                adminUpdatedAt: adminStampNow,
+                fromUsersAdmin: true,
                 permissions: cleanPermissions as any,
                 permissionsCustomized: true,
                 preservePermissions: true,
@@ -3221,7 +3277,9 @@ function UsersContent() {
               name,
               username,
               role,
-              isActive: true,
+              isActive,
+              accountSuspended: !isActive,
+              webAccountActive: isActive,
               updatedAt: nowIso,
               _localUpdated: createStamp,
               adminUpdatedAt: createStamp,
@@ -3337,6 +3395,10 @@ function UsersContent() {
                 jobTitle: jobTitle,
                 role: role,
                 education: education,
+                isActive,
+                webAccountActive: isActive,
+                accountSuspended: !isActive,
+                fromUsersAdmin: true,
                 permissions: cleanPermissions as any,
                 permissionsCustomized: true,
                 preservePermissions: true,

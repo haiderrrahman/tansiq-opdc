@@ -10,7 +10,8 @@ import {
 import { 
   BRANCH_REPORTS, DIVISION_PROVINCES, getReportsByCategory, isUserAllowedReport,
   getCandidateCollectionNames, matchesReportPeriod, extractRowMonth, extractRowWeek,
-  isMatchingBranch, MIDDLE_TECH_UNIT_REPORT_KEYS, type BranchReportConfig 
+  isMatchingBranch, MIDDLE_TECH_UNIT_REPORT_KEYS, getDefaultReportMonth, getDefaultWeeklyPeriod,
+  type BranchReportConfig 
 } from '@/lib/branchReports';
 import { isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
 import { isCommitteeInDivision } from '@/lib/departments';
@@ -32,32 +33,17 @@ export type CompliancePeriodMode = 'prev_month' | 'prev_week' | 'latest_filled';
 
 // حساب الشهر السابق التقويمي (YYYY-MM)
 function getPreviousCalendarMonth(): string {
-  const d = new Date();
-  d.setMonth(d.getMonth() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return getDefaultReportMonth();
 }
 
-// حساب الأسبوع السابق ومعلوماته
+// حساب الأسبوع السابق ومعلوماته وفق قانون التوقيت الافتراضي للمواقف الأسبوعية
 function getPreviousWeekInfo() {
-  const now = new Date();
-  const day = now.getDate();
-  const currentWeek = Math.min(Math.max(Math.ceil(day / 7), 1), 4);
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-
-  let prevWeekNum = currentWeek - 1;
-  let targetMonth = currentMonth;
-
-  if (prevWeekNum < 1) {
-    prevWeekNum = 4;
-    const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    targetMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
-  }
-
+  const def = getDefaultWeeklyPeriod();
   return {
-    weekNumber: prevWeekNum,
-    month: targetMonth,
-    weekId: `${targetMonth}-W${prevWeekNum}`,
-    label: `الأسبوع ${prevWeekNum} (شهر ${targetMonth})`
+    weekNumber: def.targetWeek,
+    month: def.targetMonth,
+    weekId: `${def.targetMonth}-W${def.targetWeek}`,
+    label: `${def.weekLabel} (شهر ${def.targetMonth})`
   };
 }
 
@@ -300,7 +286,9 @@ export default function BranchPositionsTab({
         if (!r || r.isReportMeta) return false;
         if (isSyntheticDoc(r) && isUnenteredMonth(r)) return false;
 
-        const targetMonth = evaluationMeta.month;
+        const targetMonth = (report.period === 'weekly' && periodMode !== 'latest_filled')
+          ? prevWeekInfo.month
+          : evaluationMeta.month;
         const targetWeek = evaluationMeta.isWeekly
           ? (report.period === 'weekly' ? evaluationMeta.week : 'all')
           : (report.period === 'weekly' ? prevWeekInfo.weekNumber : 'all');

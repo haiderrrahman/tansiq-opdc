@@ -9,7 +9,9 @@ import {
 } from 'lucide-react';
 import { 
   BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_PREFIXES, 
-  getCollectionName, matchesReportPeriod, getDivisionReportRows, type BranchReportConfig 
+  getCollectionName, matchesReportPeriod, getDivisionReportRows,
+  getDefaultReportMonth, getDefaultWeeklyMonth, getDefaultWeeklyWeekNumber,
+  type BranchReportConfig 
 } from '@/lib/branchReports';
 
 interface SmartReportDirectoryProps {
@@ -44,11 +46,17 @@ export default function SmartReportDirectory({
 
       DIVISION_PREFIXES.forEach((prefix) => {
         const rows = getDivisionReportRows(records, prefix, report);
+        const effectiveTargetMonth = (report.period === 'weekly' && selectedMonth === getDefaultReportMonth())
+          ? getDefaultWeeklyMonth()
+          : selectedMonth;
+        const effectiveTargetWeek = report.period === 'weekly'
+          ? (selectedWeek === 'all' && selectedMonth === getDefaultReportMonth() ? getDefaultWeeklyWeekNumber() : selectedWeek)
+          : selectedWeek;
         const periodRows = rows.filter((r: any) => {
           return matchesReportPeriod(r, {
             periodType: report.period,
-            targetMonth: selectedMonth,
-            targetWeek: selectedWeek,
+            targetMonth: effectiveTargetMonth,
+            targetWeek: effectiveTargetWeek,
             reportKey: report.key
           });
         });

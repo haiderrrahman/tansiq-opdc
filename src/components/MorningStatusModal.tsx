@@ -187,7 +187,7 @@ export default function MorningStatusModal({
 
     setSaving(true);
     try {
-      await saveDivisionMorningStatus(
+      const res = await saveDivisionMorningStatus(
         {
           date: selectedDate,
           departmentId: resolvedDeptId,
@@ -213,6 +213,15 @@ export default function MorningStatusModal({
         effectiveUser
       );
 
+      if (!res.confirmed) {
+        globalShowAlert(
+          `لم يتأكد وصول الموقف الصباحي لشعبة (${departmentName}) إلى قاعدة البيانات المركزية بعد — تم الاحتفاظ بنسخة مؤمنة على الجهاز وسيُعاد الإرسال تلقائياً.`,
+          'warning',
+          'بانتظار تأكيد قاعدة البيانات'
+        );
+        return;
+      }
+
       try {
         await logActivity(
           effectiveUser,
@@ -224,7 +233,11 @@ export default function MorningStatusModal({
         console.warn('Morning status activity log warning:', logErr);
       }
 
-      globalShowAlert(`تم إرسال الموقف الصباحي لشعبة ${departmentName} بنجاح إلى وحدة البصمة في شعبة الإدارة`, 'success');
+      globalShowAlert(
+        `تم إرسال الموقف الصباحي لشعبة (${departmentName}) لتاريخ (${selectedDate}) وتم الاعتماد عليه رسمياً لدى وحدة البصمة والإدارة المركزية (الكادر: ${stats.total} | حضور: ${stats.present}).`,
+        'success',
+        'تم إرسال الموقف الصباحي وتم الاعتماد عليه رسمياً'
+      );
       onClose();
     } catch (err: any) {
       console.error(err);

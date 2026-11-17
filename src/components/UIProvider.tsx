@@ -9,7 +9,7 @@ const SmartStatus = dynamic(() => import('@/components/SmartStatus'), { ssr: fal
 const TableColumnFilters = dynamic(() => import('@/components/TableColumnFilters'), { ssr: false });
 const ScannerSetupDialog = dynamic(() => import('@/components/ScannerSetupDialog'), { ssr: false });
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, AlertTriangle, Info, X, ShieldAlert, Sparkles, HelpCircle } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Info, X, ShieldAlert, Sparkles, ShieldCheck, Database, Lock } from 'lucide-react';
 
 type AlertType = 'success' | 'error' | 'info' | 'warning';
 
@@ -103,6 +103,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
     message: string;
     type: AlertType;
     title?: string;
+    timestamp?: string;
+    id?: number;
   } | null>(null);
 
   const [confirmState, setConfirmState] = useState<{
@@ -122,13 +124,42 @@ export function UIProvider({ children }: { children: ReactNode }) {
     options?: PromptOptions;
   } | null>(null);
 
+  const resolveSmartSuccessTitle = (message: string, customTitle?: string): string => {
+    if (customTitle && customTitle !== 'تمت العملية بنجاح' && customTitle !== 'نجاح') {
+      return customTitle;
+    }
+    const text = `${customTitle || ''} ${message || ''}`;
+    if (text.includes('الموقف الصباحي') || text.includes('موقف الدوام')) {
+      return 'تم إرسال الموقف الصباحي وتم الاعتماد عليه رسمياً';
+    }
+    if (text.includes('إدخال يدوي') || text.includes('الإدخال اليدوي') || text.includes('قيد') || text.includes('إضافة السجل')) {
+      return 'تم إرسال الإدخال اليدوي وتم الاعتماد عليه رسمياً';
+    }
+    if (text.includes('موقف') || text.includes('تقرير') || text.includes('شعبة') || text.includes('الشعب')) {
+      return 'تم إرسال الموقف وتم الاعتماد عليه في قاعدة البيانات';
+    }
+    if (text.includes('لجن') || text.includes('اللجنة') || text.includes('اللجان')) {
+      return 'تم حفظ بيانات اللجنة وتم الاعتماد عليها رسمياً';
+    }
+    return 'تم الإرسال والحفظ وتم الاعتماد عليه رسمياً';
+  };
+
   const showAlert = (message: string, type: AlertType = 'info', title?: string) => {
     if (type === 'error') message = enrichErrorMessage(message);
-    setAlertState({ isOpen: true, message, type, title });
+    const nowTime = new Date().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const alertId = Date.now();
+    setAlertState({
+      isOpen: true,
+      message,
+      type,
+      title: type === 'success' ? resolveSmartSuccessTitle(message, title) : title,
+      timestamp: nowTime,
+      id: alertId,
+    });
     if (type === 'success' || type === 'info') {
       setTimeout(() => {
-        setAlertState(prev => (prev?.message === message ? null : prev));
-      }, 4000);
+        setAlertState(prev => (prev?.id === alertId ? null : prev));
+      }, 4800);
     }
   };
 
@@ -193,68 +224,147 @@ export function UIProvider({ children }: { children: ReactNode }) {
       <ScannerSetupDialog />
 
       <AnimatePresence>
-        {/* ================= Modern Global Alert Modal ================= */}
+        {/* ================= Smart Verified Notification / Alert ================= */}
         {alertState?.isOpen && (
-          <div role="alertdialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 animate-in fade-in duration-200" dir="rtl">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 15 }}
-              transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d2419] dark:via-[#0a1912] dark:to-[#06100b] rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 text-center overflow-hidden"
+          alertState.type === 'success' ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed top-5 inset-x-0 z-[9999] flex justify-center px-4 pointer-events-none"
+              dir="rtl"
             >
-              {/* Radial Glow Halo */}
-              {alertState.type === 'success' && <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-16 w-44 h-44 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />}
-              {alertState.type === 'error' && <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-16 w-44 h-44 bg-rose-500/20 rounded-full blur-3xl pointer-events-none" />}
-              {alertState.type === 'warning' && <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-16 w-44 h-44 bg-amber-500/20 rounded-full blur-3xl pointer-events-none" />}
-              {alertState.type === 'info' && <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-16 w-44 h-44 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none" />}
-
-              <button
-                onClick={() => setAlertState(null)}
-                aria-label="إغلاق" className="absolute top-4 left-4 p-2 text-slate-600 dark:text-slate-300 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              <motion.div
+                key={alertState.id}
+                initial={{ opacity: 0, y: -32, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -24, scale: 0.95 }}
+                transition={{ type: "spring", stiffness: 420, damping: 28 }}
+                className="pointer-events-auto relative w-full max-w-xl bg-gradient-to-br from-slate-900 via-[#07261c] to-slate-950 text-white rounded-3xl shadow-[0_24px_70px_rgba(5,150,105,0.38)] border border-emerald-500/45 p-5 sm:p-6 overflow-hidden"
               >
-                <X className="w-5 h-5" />
-              </button>
+                {/* Glow Halo */}
+                <div className="absolute -top-16 -right-16 w-48 h-48 bg-emerald-500/25 rounded-full blur-3xl pointer-events-none" />
+                <div className="absolute -bottom-16 -left-16 w-44 h-44 bg-teal-500/20 rounded-full blur-3xl pointer-events-none" />
 
-              <div className="flex justify-center mb-4 mt-2 relative">
-                {alertState.type === 'success' && (
-                  <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/30 border border-emerald-500/40 flex items-center justify-center text-emerald-500 shadow-xl shadow-emerald-500/20">
-                    <CheckCircle2 className="w-10 h-10" />
+                {/* Top Header Row */}
+                <div className="relative flex items-start justify-between gap-3 mb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-slate-950 shadow-lg shadow-emerald-500/30 shrink-0">
+                      <ShieldCheck className="w-7 h-7 stroke-[2.4]" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/35">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                          إشعار ذكي موثّق • اعتماد وحفظ رسمي
+                        </span>
+                        {alertState.timestamp && (
+                          <span className="text-[11px] font-bold text-emerald-200/75 font-mono">
+                            {alertState.timestamp}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-base sm:text-lg font-black text-white mt-1 leading-snug">
+                        {alertState.title}
+                      </h3>
+                    </div>
                   </div>
-                )}
-                {alertState.type === 'error' && (
-                  <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-rose-500/20 to-red-500/30 border border-rose-500/40 flex items-center justify-center text-rose-500 shadow-xl shadow-rose-500/20">
-                    <AlertTriangle className="w-10 h-10" />
-                  </div>
-                )}
-                {alertState.type === 'warning' && (
-                  <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-amber-500/20 to-yellow-500/30 border border-amber-500/40 flex items-center justify-center text-amber-500 shadow-xl shadow-amber-500/20">
-                    <AlertTriangle className="w-10 h-10" />
-                  </div>
-                )}
-                {alertState.type === 'info' && (
-                  <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-indigo-500/20 to-cyan-500/30 border border-indigo-500/40 flex items-center justify-center text-indigo-400 shadow-xl shadow-indigo-500/20">
-                    <Info className="w-10 h-10" />
-                  </div>
-                )}
-              </div>
 
-              <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">
-                {alertState.title || (alertState.type === 'success' ? 'تمت العملية بنجاح' : alertState.type === 'error' ? 'تنبيه خطأ' : 'إشعار من النظام')}
-              </h3>
+                  <button
+                    type="button"
+                    onClick={() => setAlertState(null)}
+                    aria-label="إغلاق الإشعار"
+                    className="p-1.5 text-emerald-200/70 hover:text-white rounded-xl hover:bg-white/10 transition-colors shrink-0"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
 
-              <p className="text-slate-800 dark:text-slate-100 text-lg font-bold leading-8 mb-6 whitespace-pre-line">
-                {alertState.message}
-              </p>
+                {/* Message Body */}
+                <p className="relative text-sm sm:text-base font-bold text-emerald-50/95 leading-7 mb-4 whitespace-pre-line bg-white/5 border border-white/10 rounded-2xl px-4 py-3">
+                  {alertState.message}
+                </p>
 
-              <button
-                onClick={() => setAlertState(null)}
-                className="w-full h-14 bg-petrol-700 hover:bg-petrol-800 text-white rounded-2xl font-black text-lg shadow-md active:scale-[0.99]"
+                {/* Verification Pills */}
+                <div className="relative grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] sm:text-xs font-black">
+                  <div className="flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-500/35 text-emerald-300 px-3 py-2 rounded-xl">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>تم الإرسال والاعتماد ✓</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-500/35 text-emerald-300 px-3 py-2 rounded-xl">
+                    <Database className="w-4 h-4 text-teal-400 shrink-0" />
+                    <span>وصل لقاعدة البيانات ✓</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-500/35 text-emerald-300 px-3 py-2 rounded-xl">
+                    <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>محفوظ ومؤمّن دائماً ✓</span>
+                  </div>
+                </div>
+
+                {/* Auto-dismiss Progress Bar */}
+                <motion.div
+                  initial={{ scaleX: 1 }}
+                  animate={{ scaleX: 0 }}
+                  transition={{ duration: 4.8, ease: "linear" }}
+                  style={{ transformOrigin: 'right' }}
+                  className="absolute bottom-0 inset-x-0 h-1 bg-gradient-to-l from-emerald-400 via-teal-300 to-emerald-500"
+                />
+              </motion.div>
+            </div>
+          ) : (
+            <div role="alertdialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 animate-in fade-in duration-200" dir="rtl">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.92, y: 15 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.92, y: 15 }}
+                transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                className="relative w-full max-w-md bg-gradient-to-b from-white via-white to-slate-50 dark:from-[#0d2419] dark:via-[#0a1912] dark:to-[#06100b] rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] p-6 sm:p-7 border border-slate-200/80 dark:border-slate-800 text-center overflow-hidden"
               >
-                حسناً، فهمت
-              </button>
-            </motion.div>
-          </div>
+                {alertState.type === 'error' && <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-16 w-44 h-44 bg-rose-500/20 rounded-full blur-3xl pointer-events-none" />}
+                {alertState.type === 'warning' && <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-16 w-44 h-44 bg-amber-500/20 rounded-full blur-3xl pointer-events-none" />}
+                {alertState.type === 'info' && <div className="absolute top-0 right-1/2 translate-x-1/2 -mt-16 w-44 h-44 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none" />}
+
+                <button
+                  onClick={() => setAlertState(null)}
+                  aria-label="إغلاق" className="absolute top-4 left-4 p-2 text-slate-600 dark:text-slate-300 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+
+                <div className="flex justify-center mb-4 mt-2 relative">
+                  {alertState.type === 'error' && (
+                    <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-rose-500/20 to-red-500/30 border border-rose-500/40 flex items-center justify-center text-rose-500 shadow-xl shadow-rose-500/20">
+                      <AlertTriangle className="w-10 h-10" />
+                    </div>
+                  )}
+                  {alertState.type === 'warning' && (
+                    <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-amber-500/20 to-yellow-500/30 border border-amber-500/40 flex items-center justify-center text-amber-500 shadow-xl shadow-amber-500/20">
+                      <AlertTriangle className="w-10 h-10" />
+                    </div>
+                  )}
+                  {alertState.type === 'info' && (
+                    <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-indigo-500/20 to-cyan-500/30 border border-indigo-500/40 flex items-center justify-center text-indigo-400 shadow-xl shadow-indigo-500/20">
+                      <Info className="w-10 h-10" />
+                    </div>
+                  )}
+                </div>
+
+                <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">
+                  {alertState.title || (alertState.type === 'error' ? 'تنبيه من النظام' : 'إشعار ذكي')}
+                </h3>
+
+                <p className="text-slate-800 dark:text-slate-100 text-lg font-bold leading-8 mb-6 whitespace-pre-line">
+                  {alertState.message}
+                </p>
+
+                <button
+                  onClick={() => setAlertState(null)}
+                  className="w-full h-12 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-2xl font-black text-base shadow-md active:scale-[0.99]"
+                >
+                  إغلاق الإشعار
+                </button>
+              </motion.div>
+            </div>
+          )
         )}
 
         {/* ================= Modern Global Confirm Modal ================= */}

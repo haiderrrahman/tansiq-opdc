@@ -167,8 +167,9 @@ export async function POST(req: NextRequest) {
           
           delete cleanMsg.createdAt;
           cleanMsg.createdAt = FieldValue.serverTimestamp();
+          cleanMsg.clientAt = msgForArray.clientAt || Date.now();
 
-          const addMsgPromise = threadRef.collection('messages').add(cleanMsg).catch(() => null);
+          const addMsgPromise = threadRef.collection('messages').doc(generatedMsgId).set(cleanMsg, { merge: true }).catch(() => null);
 
           delete cleanThread.updatedAt;
           delete cleanThread.lastMessageAt;
@@ -181,8 +182,6 @@ export async function POST(req: NextRequest) {
           } else {
             cleanThread.unreadByProgrammer = FieldValue.increment(1);
           }
-
-          cleanThread.messages = FieldValue.arrayUnion(msgForArray);
 
           const setThreadPromise = threadRef.set(cleanThread, { merge: true }).catch(() => null);
 

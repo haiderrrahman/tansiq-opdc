@@ -308,8 +308,8 @@ export function getDefaultPermissionsForStaff(staffOrUser: any): Record<string, 
 
   const status = merged.employmentStatus;
   const isOutOfCadre =
-    merged.isActive === false ||
     merged.role === 'disabled' ||
+    merged.isTransferred === true ||
     status === 'متقاعد' ||
     status === 'منقول' ||
     status === 'منفصل' ||
@@ -731,7 +731,7 @@ export function resolveEffectiveUserPermissions(userDoc: any, officialArg?: Staf
   if (!userDoc) return {};
   const official = officialArg || findOfficialStaffMember(userDoc);
 
-  if (userDoc.isActive === false || userDoc.role === 'disabled' || official?.isActive === false) {
+  if (userDoc.role === 'disabled' || official?.isTransferred === true) {
     return {};
   }
 
@@ -897,7 +897,9 @@ export async function syncStaffMemberChange(
     const officialDept = deptMapping?.officialDeptName || staffMember.department;
     const status = staffMember.employmentStatus;
     // المنتسب المنسب يبقى ضمن كادر القسم الفعلي، فقط المتقاعد والمنقول والمنفصل/المستقيل يخرج
-    const isOutOfCadre = staffMember.isActive === false || 
+    // ملاحظة: إيقاف الحساب الإلكتروني (isActive: false من صفحة الصلاحيات) يوقف الدخول فقط ولا يخرج الموظف من الملاك ولا يمسح صلاحياته
+    const isOutOfCadre =
+      (!staffMember.fromUsersAdmin && staffMember.isTransferred === true) ||
       status === 'متقاعد' || status === 'منقول' || status === 'منفصل' || status === 'مستقيل' || status === 'إنهاء خدمة' || status === 'مفصول';
     const isTransferred = isOutOfCadre;
 
@@ -1024,6 +1026,30 @@ export async function syncStaffMemberChange(
       targetDocId = official?.id || staffMember.id || `staff_${cleanName.replace(/\s+/g, '_') || Date.now()}`;
     }
 
+    const existingDocWithPerms = matchingDocs.find(d => {
+      const data = d.data();
+      return data?.permissionsCustomized === true || (data?.permissions && typeof data.permissions === 'object' && Object.keys(data.permissions).length > 0);
+    })?.data();
+
+    const existingSuspendedDoc = matchingDocs.find(d => {
+      const data = d.data();
+      return data?.isActive === false || data?.accountSuspended === true;
+    })?.data();
+
+    const resolvedWebAccountActive = isOutOfCadre
+      ? false
+      : staffMember.fromUsersAdmin !== undefined
+        ? (staffMember.isActive !== false)
+        : staffMember.accountSuspended !== undefined
+          ? !staffMember.accountSuspended
+          : staffMember.webAccountActive !== undefined
+            ? (staffMember.webAccountActive !== false)
+            : existingSuspendedDoc
+              ? false
+              : (staffMember.isActive !== false);
+
+    const preservedAdminStamp = staffMember.adminUpdatedAt || existingDocWithPerms?.adminUpdatedAt || existingSuspendedDoc?.adminUpdatedAt;
+
     const userPayload: Record<string, any> = {
       username: staffMember.username || staffMember.id || official?.id || targetDocId,
       officialId: official?.id || staffMember.id || targetDocId,
@@ -1036,9 +1062,10 @@ export async function syncStaffMemberChange(
       unit: (staffMember.unit !== undefined && staffMember.unit !== null) ? staffMember.unit : (official?.unit || ''),
       role: calculatedRole,
       employmentType: staffMember.employmentType || 'ملاك',
-      isActive: !isOutOfCadre,
+      isActive: resolvedWebAccountActive,
+      accountSuspended: !resolvedWebAccountActive && !isOutOfCadre,
       employmentStatus: status || (isOutOfCadre ? 'منقول' : 'مستمر'),
-      accountStatus: isTransferred ? 'حساب معطل' : (staffMember.accountStatus || 'نشط'),
+      accountStatus: isTransferred ? 'حساب معطل' : (!resolvedWebAccountActive ? 'موقوف' : (staffMember.accountStatus || 'نشط')),
       statusReason: staffMember.statusReason || '',
       statusOrderNumber: staffMember.statusOrderNumber || '',
       statusDate: staffMember.statusDate || '',
@@ -1056,17 +1083,13 @@ export async function syncStaffMemberChange(
       isQualityRosterOverride: true,
       isCadreMember: true,
       addedViaRoster: true,
+      ...(preservedAdminStamp ? { adminUpdatedAt: preservedAdminStamp, _localUpdated: preservedAdminStamp } : {}),
       updatedAt: serverTimestamp(),
       updatedBy: actor?.name || actor?.displayName || 'نظام التنسيق والمتابعة'
     };
     if (isNewDoc) {
       userPayload.createdAt = serverTimestamp();
     }
-
-    const existingDocWithPerms = matchingDocs.find(d => {
-      const data = d.data();
-      return data?.permissionsCustomized === true || (data?.permissions && typeof data.permissions === 'object' && Object.keys(data.permissions).length > 0);
-    })?.data();
 
     // إيقاف وتعطيل الصلاحيات بالكامل عند النقل أو الخروج من الكادر
     if (isTransferred) {
@@ -1117,7 +1140,11 @@ export async function syncStaffMemberChange(
     const effectiveHubId = targetDocId || official?.id || staffMember.id || `staff_${cleanName.replace(/\s+/g, '_')}`;
     const hubPromise = saveStaffOverrideToHubAndStorage(effectiveHubId, serverPayload).catch(() => {});
 
-    if (lookupDeniedByRules || !targetDocId) {
+    if (staffMember.fromUsersAdmin) {
+      // عند الحفظ من صفحة الحسابات والصلاحيات (/users) تم تحديث وثائق users_login بدقة مسبقاً؛
+      // نكتفي هنا بمزامنة مركز ملاك الجودة والهيكلية دون الكتابة مجدداً فوق users_login
+      await hubPromise;
+    } else if (lookupDeniedByRules || !targetDocId) {
       targetDocId = await saveStaffViaServer({
         action: 'upsert',
         docId: effectiveHubId,
@@ -1857,6 +1884,7 @@ export async function runFullSystemSync(actor?: any): Promise<{
 
       if (existingUser) {
         const sanitized = sanitizeUserRoleAndPermissions(existingUser, official);
+        const keepSuspended = existingUser.isActive === false || existingUser.accountSuspended === true || (official as any).webAccountActive === false;
         await setDoc(doc(db, 'users_login', existingUser.id), {
           name: official.name,
           username: existingUser.username || official.id,
@@ -1868,7 +1896,9 @@ export async function runFullSystemSync(actor?: any): Promise<{
           workplace: official.department || existingUser.workplace || officialDept,
           unit: official.unit !== undefined ? official.unit : (existingUser.unit || ''),
           employmentType: official.employmentType || existingUser.employmentType || 'ملاك',
-          isActive: official.isActive !== false,
+          isActive: keepSuspended ? false : (official.isActive !== false),
+          accountSuspended: keepSuspended,
+          ...(existingUser.adminUpdatedAt ? { adminUpdatedAt: existingUser.adminUpdatedAt } : {}),
           employmentStatus: official.employmentStatus || 'مستمر',
           statusReason: official.statusReason || existingUser.statusReason || '',
           statusOrderNumber: official.statusOrderNumber || existingUser.statusOrderNumber || '',
