@@ -22,6 +22,11 @@ export async function POST(req: NextRequest) {
     if (!collectionName || typeof collectionName !== 'string') {
       return NextResponse.json({ error: 'Missing collectionName' }, { status: 400 });
     }
+    // حماية: هذا المسار يكتب في مجموعات المواقف فقط — لا يُسمح بتمرير اسم مجموعة حساسة (الحسابات/الإعدادات/السجلات)
+    const REPORT_COLLECTION_RE = /^(central|south|southern|middle|middle_euphrates|western|admin|logistics|tankers|private_transport|performance|director_office|office_unit)_[a-z0-9_]{2,80}$/;
+    if (!REPORT_COLLECTION_RE.test(collectionName) || /(users|login|system|settings|_logs|perm)/.test(collectionName)) {
+      return NextResponse.json({ error: 'مجموعة غير مسموح بها' }, { status: 403 });
+    }
 
     let adminDb: any = null;
     try {

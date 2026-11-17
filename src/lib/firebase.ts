@@ -64,3 +64,65 @@ export const db = initDB();
 
 export const auth = getAuth(app);
 export const storage = getStorage(app);
+/**
+ * إرفاق رمز الدخول تلقائياً بكل طلب لمسارات الخادم /api من نفس الموقع.
+ * مسارات الخادم صارت ترفض أي طلب بلا رمز دخول صالح، فيُضاف الرمز هنا مرة واحدة لكل الاستدعاءات.
+ */
+function installApiAuthFetch() {
+  if (typeof window === 'undefined') return;
+  const w = window as any;
+  if (w.__opdcApiAuthFetch) return;
+  w.__opdcApiAuthFetch = true;
+  const originalFetch = window.fetch.bind(window);
+
+  const isApiUrl = (url: string) => {
+    try {
+      const u = new URL(url, window.location.href);
+      return u.origin === window.location.origin && u.pathname.startsWith('/api/');
+    } catch {
+      return false;
+    }
+  };
+
+  const currentToken = async (): Promise<string> => {
+    try {
+      if (!auth.currentUser) {
+        await Promise.race([
+          (auth as any).authStateReady ? (auth as any).authStateReady() : Promise.resolve(),
+          new Promise((r) => setTimeout(r, 5000)),
+        ]);
+      }
+      const u = auth.currentUser;
+      if (!u || u.isAnonymous) return '';
+      return await u.getIdToken();
+    } catch {
+      return '';
+    }
+  };
+
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
+    if (!isApiUrl(url)) return originalFetch(input as any, init);
+
+    const baseHeaders = new Headers(
+      init?.headers || (typeof input !== 'string' && !(input instanceof URL) ? (input as Request).headers : undefined)
+    );
+    const existing = baseHeaders.get('Authorization') || '';
+    if (!existing.startsWith('Bearer ') || existing.length < 20) {
+      const token = await currentToken();
+      if (token) baseHeaders.set('Authorization', `Bearer ${token}`);
+    }
+    let res = await originalFetch(input as any, { ...(init || {}), headers: baseHeaders });
+    // رمز منتهي: نجدده مرة واحدة ونعيد المحاولة
+    if (res.status === 401 && auth.currentUser && !auth.currentUser.isAnonymous && !(init?.body instanceof ReadableStream)) {
+      try {
+        const fresh = await auth.currentUser.getIdToken(true);
+        baseHeaders.set('Authorization', `Bearer ${fresh}`);
+        res = await originalFetch(input as any, { ...(init || {}), headers: baseHeaders });
+      } catch { /* */ }
+    }
+    return res;
+  };
+}
+
+installApiAuthFetch();

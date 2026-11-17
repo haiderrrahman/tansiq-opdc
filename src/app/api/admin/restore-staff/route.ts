@@ -1,8 +1,11 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { getServerActor } from '@/lib/serverActor';
 import { db } from '@/lib/firebase';
 import { collection, getDocs, doc, setDoc, writeBatch } from 'firebase/firestore';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const actor = await getServerActor(req);
+  if (!actor?.isProgrammer) return NextResponse.json({ ok: false, error: 'مرفوض: للمبرمج فقط' }, { status: 403 });
   try {
     const usersRef = collection(db, 'users');
     const snapshot = await getDocs(usersRef);

@@ -1,0 +1,26 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // الصور الشخصية العامة
+    match /avatars/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // المرفقات العامة المشتركة
+    match /public/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // جميع وثائق الشعب والكتب الرسمية والمرفقات والسكنر: مقيدة بالدخول المصرح به فقط
+    match /{allPaths=**} {
+      allow read, write: if isSignedIn();
+    }
+  }
+}

@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import { auth, db } from '@/lib/firebase';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signInAnonymously, updatePassword, signOut } from 'firebase/auth';
-import { doc, getDoc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { doc, getDoc, setDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { usernameFromAuthEmail, loginEmailsFromAccountDoc } from '@/lib/loginCredentials';
 import { STAFF_DATA, getOfficialStaffUsername, findOfficialExternalAccount } from '@/lib/staffData';
 import {
@@ -71,7 +71,7 @@ export default function LoginPage() {
           snaps.forEach((sn: any) => { if (sn?.exists?.()) accountDocs.push(sn.data()); });
           const qs = await Promise.all(
             Array.from(new Set([rawInputUser, dotUser])).map((u) =>
-              getDocs(query(collection(db, 'users_login'), where('username', '==', u))).catch(() => null)
+              getDocs(query(collection(db, 'users_login'), where('username', '==', u), limit(3))).catch(() => null)
             )
           );
           qs.forEach((q: any) => q?.forEach?.((d: any) => accountDocs.push(d.data())));
@@ -156,71 +156,10 @@ export default function LoginPage() {
           localSavedEntry?.authEmail || (Array.isArray(localSavedEntry?.authEmails) && localSavedEntry.authEmails.length > 0)
         );
 
-        // 1. إذا كان الحساب رسمياً أو معروفاً ولكنه غير منشأ بعد في Firebase Auth (مثل حساب test)، ننشئه تلقائياً
-        if (!hasManagedLogin && (isPassMatchedWithCustom || (isKnownOfficialAccount && password.trim().length >= 6))) {
-          try {
-            const targetCreateEmail = `${officialAuthUser || matchedExtOfficial?.username || dotUser}@opdc.local`;
-            // لا ننشئ حساباً جديداً إلا إذا طابق كلمة المرور المخصصة أو لم يكن له كلمة مرور مخصصة مخالفة
-            if (!savedCustomPass || isPassMatchedWithCustom) {
-              cred = await createUserWithEmailAndPassword(auth, targetCreateEmail, password.trim());
-            }
-          } catch (createErr: any) {
-            // إذا كان البريد موجوداً مسبقاً في Firebase Auth وكلمة المرور المدخلة تطابق كلمة المرور الجديدة المعتمدة من الإدارة
-            if (isPassMatchedWithCustom) {
-              const oldDefaultCandidates = ['11112222', '123456', '12345678', '11223344'];
-              for (const candEmail of emailCandidates) {
-                for (const oldPass of oldDefaultCandidates) {
-                  if (oldPass === password.trim()) continue;
-                  try {
-                    const migratedCred = await signInWithEmailAndPassword(auth, candEmail, oldPass);
-                    await updatePassword(migratedCred.user, password.trim()).catch(() => null);
-                    cred = migratedCred;
-                    break;
-                  } catch (_) {}
-                }
-                if (cred) break;
-              }
-
-              // إذا كانت كلمة المرور القديمة في Firebase Auth مختلفة، نفتح جلسة موثقة ونعتمد حساب المستخدم المحدث
-              if (!cred) {
-                const effectiveUsername = officialAuthUser || matchedExtOfficial?.username || dotUser;
-                const effectiveUid = localSavedEntry?.uid || localSavedEntry?.id || matchedExtOfficial?.uid || effectiveUsername;
-                const overrideProfile = {
-                  ...(matchedExtOfficial || {}),
-                  ...(localSavedEntry || {}),
-                  uid: effectiveUid,
-                  id: effectiveUid,
-                  username: effectiveUsername,
-                  email: `${effectiveUsername}@opdc.local`,
-                };
-                try {
-                  localStorage.setItem('opdc_custom_auth_override', JSON.stringify(overrideProfile));
-                } catch (_) {}
-
-                try {
-                  const anonCred = await signInAnonymously(auth);
-                  cred = {
-                    user: {
-                      uid: effectiveUid,
-                      email: `${effectiveUsername}@opdc.local`,
-                      displayName: overrideProfile.name || effectiveUsername,
-                      getIdToken: (forceRefresh?: boolean) => anonCred.user.getIdToken(forceRefresh),
-                    }
-                  };
-                } catch (_) {
-                  cred = {
-                    user: {
-                      uid: effectiveUid,
-                      email: `${effectiveUsername}@opdc.local`,
-                      displayName: overrideProfile.name || effectiveUsername,
-                      getIdToken: async () => '',
-                    }
-                  };
-                }
-              }
-            }
-          }
-        }
+        // أُلغي إنشاء حساب دخول تلقائياً عند أول محاولة دخول (كان يسمح لأي شخص بالاستيلاء على حساب أي موظف
+        // لم يسجّل دخوله بعد بأي كلمة مرور)، وأُلغيت تجربة كلمات المرور الافتراضية والدخول المجهول البديل.
+        // تفعيل الحساب يتم من صفحة الصلاحيات (تعيين كلمة المرور) من قبل المسؤول.
+        void isPassMatchedWithCustom; void isKnownOfficialAccount; void hasManagedLogin;
       }
 
       if (!cred) throw lastAuthErr || new Error('Invalid credentials');

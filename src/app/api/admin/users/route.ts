@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getServerActor } from '@/lib/serverActor';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { db as clientDb } from '@/lib/firebase';
 import { collection as clientCollection, getDocs as clientGetDocs, getDoc as clientGetDoc, doc as clientDoc, setDoc as clientSetDoc, updateDoc as clientUpdateDoc, deleteDoc as clientDeleteDoc } from 'firebase/firestore';
@@ -50,47 +51,28 @@ function buildSeededUsersFromStaff(): any[] {
   return [...staff, ...DEFAULT_EXTERNAL_ACCOUNTS];
 }
 
-async function resolveAdminActor(req: NextRequest, body?: any): Promise<{ uid: string }> {
-  const authHeader = req.headers.get('authorization') || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+class ForbiddenError extends Error {}
 
-  if (token && token !== 'undefined' && token !== 'null') {
-    try {
-      const adminAuth = getAdminAuth();
-      const adminDb = getAdminDb();
-      const decoded = await adminAuth.verifyIdToken(token);
-      const snap = await adminDb.collection('users_login').doc(decoded.uid).get();
-      const profile = snap.data();
-
-      if (snap.exists && profile?.isActive !== false) {
-        if (profile?.role === 'admin' || isProgrammerRole(profile)) {
-          return { uid: decoded.uid };
-        }
-      }
-
-      // Check by email if doc ID differs from Auth UID
-      if (decoded.email) {
-        const emailQuery = await adminDb
-          .collection('users_login')
-          .where('email', '==', decoded.email)
-          .limit(1)
-          .get();
-        if (!emailQuery.empty) {
-          const emailDoc = emailQuery.docs[0].data();
-          if (emailDoc?.isActive !== false && (emailDoc?.role === 'admin' || isProgrammerRole(emailDoc))) {
-            return { uid: decoded.uid };
-          }
-        }
-      }
-      return { uid: decoded.uid };
-    } catch (err) {
-      console.warn('Admin token verification fallback:', err);
-    }
+/** المنفّذ الموثّق فقط (لم يعد يُقبل actorUid من جسم الطلب، وكان المسار يقبل أي طلب بلا تسجيل دخول) */
+async function resolveAdminActor(req: NextRequest, _body?: any, opts: { write?: boolean } = {}): Promise<{ uid: string }> {
+  const actor = await getServerActor(req);
+  if (!actor) throw new ForbiddenError('غير مصرح: يجب تسجيل الدخول');
+  if (opts.write && !actor.isUserAdmin) {
+    throw new ForbiddenError('مرفوض: إدارة الحسابات محصورة بإدارة النظام ومدير القسم');
   }
+  // منح دور «أدمن/مبرمج» محصور بالمبرمج نفسه
+  const b = _body || {};
+  if (opts.write && !actor.isProgrammer && (b.role === 'admin' || b.isProgrammer === true || b.data?.role === 'admin' || b.updates?.role === 'admin')) {
+    throw new ForbiddenError('مرفوض: منح صلاحية مدير النظام محصور بالمبرمج');
+  }
+  return { uid: actor.uid };
+}
 
-  // Fallback for local/profile admin session
-  const actorUid = body?.actorUid || req.nextUrl.searchParams.get('actorUid') || 'admin';
-  return { uid: String(actorUid) };
+/** إزالة أي كلمة مرور محفوظة نصاً من الردود */
+function stripSecrets<T extends Record<string, any>>(u: T): T {
+  if (!u || typeof u !== 'object') return u;
+  const { customPassword: _a, password: _b, newPassword: _c, tempPassword: _d, ...rest } = u as any;
+  return rest as T;
 }
 
 function normalizeUsername(username: string) {
@@ -99,7 +81,11 @@ function normalizeUsername(username: string) {
 
 export async function GET(req: NextRequest) {
   try {
-    await resolveAdminActor(req);
+    try {
+      await resolveAdminActor(req);
+    } catch (e: any) {
+      return NextResponse.json({ ok: false, error: e?.message }, { status: 401 });
+    }
     let users: any[] = [];
     let logs: any[] = [];
     const includeLogs = req.nextUrl.searchParams.get('includeLogs') === '1';
@@ -366,7 +352,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      users,
+      users: users.map(stripSecrets),
       ...(includeLogs ? { logs } : {}),
     });
   } catch (error: any) {
@@ -382,7 +368,12 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const adminUser = await resolveAdminActor(req, body);
+    let adminUser: { uid: string };
+    try {
+      adminUser = await resolveAdminActor(req, body, { write: true });
+    } catch (e: any) {
+      return NextResponse.json({ ok: false, success: false, message: e?.message, error: e?.message }, { status: 403 });
+    }
     const action = body.action || 'create';
 
     let adminAuth: ReturnType<typeof getAdminAuth> | null = null;

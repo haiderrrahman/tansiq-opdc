@@ -2,8 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // حساب حقيقي فقط: الدخول المجهول (anonymous) لا يُعدّ تسجيل دخول إلا حيث يُسمح له صراحةً (دردشة الحوضيات العامة/الاستمارات)
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function myProfile() {
@@ -18,15 +19,11 @@ service cloud.firestore {
       return isSignedIn() && (!hasProfile() || myProfile().data.isActive != false);
     }
 
+    // أُزيلت المطابقة بالبريد/الاسم/اسم المستخدم (أي بريد يحتوي haider أو أي اسم «حيدر رحمن» كان يصبح مدير نظام)
     function isAdmin() {
-      return isActiveUser() && (
-        (request.auth.token.email != null && request.auth.token.email.matches('.*haider.*')) ||
-        (hasProfile() && (
-          myProfile().data.role == 'admin' || 
-          myProfile().data.isProgrammer == true ||
-          (myProfile().data.name != null && myProfile().data.name.matches('.*حيدر رحمن.*')) ||
-          (myProfile().data.username != null && myProfile().data.username.matches('.*haider.*'))
-        ))
+      return isActiveUser() && hasProfile() && (
+        myProfile().data.role == 'admin' ||
+        myProfile().data.isProgrammer == true
       );
     }
 
@@ -226,17 +223,86 @@ service cloud.firestore {
 
     // ─── المستخدمين ───────────────────────────────────────────────────────────
     match /users_login/{userId} {
-      allow read:   if isSignedIn() || true;
-      allow create: if isSignedIn();
-      allow update: if isSignedIn();
-      allow delete: if isAdmin() || isSignedIn();
+      // حقول تحدد الصلاحيات: لا يغيّرها الموظف بنفسه (سابقاً أي مستخدم يقدر يجعل نفسه مدير نظام بتعديل وثيقته)
+      function authzFields() {
+        return ['role', 'isProgrammer', 'permissions', 'permissionsCustomized', 'isActive', 'accountSuspended',
+                'accountType', 'isExternalEntity', 'assignedBranch', 'assignedReportKey', 'department', 'workplace',
+                'unit', 'position', 'name', 'username', 'email', 'authEmail', 'authEmails', 'uid', 'officialId'];
+      }
+      function changedKeys() {
+        return request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys();
+      }
+      function touches(keys) {
+        return changedKeys().hasAny(keys);
+      }
+      function topRoles() {
+        return ['admin', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'];
+      }
+      // منح دور «أدمن/مبرمج» لا يتم إلا من الأدمن
+      function grantsAdmin() {
+        return (touches(['role']) && request.resource.data.get('role', '') == 'admin') ||
+               (touches(['isProgrammer']) && request.resource.data.get('isProgrammer', false) == true);
+      }
+      function grantsTopRole() {
+        return grantsAdmin() || (touches(['role']) && request.resource.data.get('role', '') in topRoles());
+      }
+      // وثيقة الحساب الأصلية (باسم المستخدم) لصاحب رمز الدخول — لنسخ بياناتها إلى وثيقة الـ UID عند أول دخول
+      function loginUsername() {
+        return request.auth.token.email.split('@')[0].split('--')[0];
+      }
+      function sourceDoc() {
+        return get(/databases/$(database)/documents/users_login/$(loginUsername()));
+      }
+      function sourceBelongsToCaller() {
+        return request.auth.token.email != null && request.auth.token.email.matches('.*@opdc[.]local$') &&
+          exists(/databases/$(database)/documents/users_login/$(loginUsername())) &&
+          (sourceDoc().data.get('authEmail', null) == null || sourceDoc().data.get('authEmail', null) == request.auth.token.email ||
+           request.auth.token.email in sourceDoc().data.get('authEmails', []));
+      }
+      function sameAsSource(keys) {
+        return keys.size() == 0 || (
+          request.resource.data.get(keys[0], null) == sourceDoc().data.get(keys[0], null) &&
+          (keys.size() < 2 || request.resource.data.get(keys[1], null) == sourceDoc().data.get(keys[1], null)) &&
+          (keys.size() < 3 || request.resource.data.get(keys[2], null) == sourceDoc().data.get(keys[2], null)) &&
+          (keys.size() < 4 || request.resource.data.get(keys[3], null) == sourceDoc().data.get(keys[3], null)) &&
+          (keys.size() < 5 || request.resource.data.get(keys[4], null) == sourceDoc().data.get(keys[4], null)) &&
+          (keys.size() < 6 || request.resource.data.get(keys[5], null) == sourceDoc().data.get(keys[5], null)) &&
+          (keys.size() < 7 || request.resource.data.get(keys[6], null) == sourceDoc().data.get(keys[6], null))
+        );
+      }
+      // إنشاء وثيقة الـ UID للنفس: بلا صلاحيات مرفوعة، أو نسخة مطابقة لوثيقة حسابه الأصلية
+      function selfCreateOk() {
+        return userId == request.auth.uid &&
+          request.resource.data.get('isProgrammer', false) != true &&
+          request.resource.data.get('role', 'employee') != 'admin' && (
+            (request.resource.data.get('role', 'employee') in ['employee', 'viewer'] &&
+             request.resource.data.get('permissions', {}).size() == 0 &&
+             request.resource.data.get('isExternalEntity', false) != true) ||
+            (sourceBelongsToCaller() &&
+             sameAsSource(['role', 'permissions', 'accountType', 'isExternalEntity', 'assignedBranch', 'assignedReportKey', 'isActive']))
+          );
+      }
+
+      // القراءة ما زالت عامة لأن مسارات الخادم تقرأ القائمة بلا حساب خدمة (تُغلق بعد إضافة حساب الخدمة)
+      allow read:   if true;
+      allow create: if isAdmin() ||
+                       (isDepartmentManager() && !grantsAdmin()) ||
+                       (canEditStaffDirectory() && !grantsTopRole()) ||
+                       (isSignedIn() && selfCreateOk());
+      allow update: if isAdmin() ||
+                       (isDepartmentManager() && !grantsAdmin()) ||
+                       (canEditStaffDirectory() && !grantsTopRole() && !touches(['isProgrammer', 'authEmail', 'authEmails', 'accountType'])) ||
+                       (isManager() && !touches(['role', 'isProgrammer', 'accountType', 'isExternalEntity', 'authEmail', 'authEmails', 'name', 'username', 'email'])) ||
+                       (isSignedIn() && userId == request.auth.uid && !touches(authzFields()));
+      allow delete: if isAdmin() || isDepartmentManager();
     }
 
     // ─── سجل النشاطات والعمليات (مفتوح للقراءة والتسجيل الفوري) ─────────────
     match /activity_logs/{logId} {
       allow read:          if true;
       allow create:        if request.auth != null || true;
-      allow update, delete: if isAdmin() || isDepartmentManager();
+      // السجل لا يُعدّل ولا يُحذف إلا من مدير النظام (حتى لا تُمسح آثار أي عملية)
+      allow update, delete: if isAdmin();
     }
 
     // ─── إدارة النظام (البريد والتعاميم والتعليمات) ──────────────────────────
@@ -396,7 +462,10 @@ service cloud.firestore {
     }
     match /system_settings/{docId} {
       allow read:  if isSignedIn() || true;
-      allow write: if isSignedIn();
+      // صلاحيات المستخدمين وسجل المحذوفين: للإدارة فقط (سابقاً أي مستخدم يقدر يمنح نفسه أي صلاحية)
+      allow write: if (docId in ['custom_user_perms', 'deleted_users'])
+        ? (isAdmin() || isDepartmentManager() || isManager())
+        : isSignedIn();
     }
     match /performance_org_chart/{docId} {
       allow read:  if isSignedIn();
@@ -434,6 +503,115 @@ service cloud.firestore {
       allow create: if isActiveUser();
       allow update: if isAdmin() || isDepartmentManager() || (isActiveUser() && resource.data.userId == request.auth.uid);
       allow delete: if isAdmin();
+    }
+    // ─── إجابات واستمارات الموظفين الرسمية ──────────────────────────────────
+    // Assumed Data Model:
+    //   Collection: employee_form_submissions
+    //   Document ID: {recordId}_{employeeId}
+    //   Required fields: recordId (string), recordTitle (string), employeeId (string),
+    //     employeeName (string), fullName (string), status (string), updatedAt (timestamp)
+    //   Optional fields: employeeOfficialId, employeeUsername, employeeDepartment,
+    //     isDynamicForm (bool), dynamicValues (map <= 100 keys), nationalId, civilIdIssuePlace,
+    //     phone, emergencyContact, residenceAddress, residenceCardNumber, bloodType, notes,
+    //     idFrontPhoto, idBackPhoto, residenceCardPhoto, submittedAt, reviewedBy, reviewedAt, adminNotes
+    //   Immutable fields on update: recordId, employeeId
+    match /employee_form_submissions/{docId} {
+      function isFormSubmissionManager() {
+        return isAdmin() ||
+          isDepartmentManager() ||
+          isBranchManager() ||
+          isManager() ||
+          hasPerm('admin_forms') ||
+          canEditPerm('admin_forms') ||
+          hasPerm('staff_directory') ||
+          canEditPerm('staff_directory');
+      }
+
+      function isAnonymousCustomSession() {
+        return isSignedIn() &&
+          'firebase' in request.auth.token &&
+          request.auth.token.firebase.sign_in_provider == 'anonymous';
+      }
+
+      function validSubmissionStr(data, field, minLen, maxLen) {
+        return field in data &&
+          data[field] is string &&
+          data[field].size() >= minLen &&
+          data[field].size() <= maxLen;
+      }
+
+      function validOptionalSubmissionStr(data, field, maxLen) {
+        return !(field in data) ||
+          (data[field] is string && data[field].size() <= maxLen);
+      }
+
+      function isValidEmployeeFormSubmission(data, submissionDocId) {
+        let allowedFields = [
+          'recordId', 'recordTitle', 'employeeId', 'employeeOfficialId',
+          'employeeUsername', 'employeeName', 'employeeDepartment',
+          'isDynamicForm', 'dynamicValues', 'fullName', 'nationalId',
+          'civilIdIssuePlace', 'phone', 'emergencyContact', 'residenceAddress',
+          'residenceCardNumber', 'bloodType', 'notes', 'idFrontPhoto',
+          'idBackPhoto', 'residenceCardPhoto', 'status', 'submittedAt',
+          'updatedAt', 'reviewedBy', 'reviewedAt', 'adminNotes'
+        ];
+        return data.keys().hasOnly(allowedFields) &&
+          data.keys().hasAll([
+            'recordId', 'recordTitle', 'employeeId',
+            'employeeName', 'fullName', 'status', 'updatedAt'
+          ]) &&
+          validSubmissionStr(data, 'recordId', 1, 200) &&
+          validSubmissionStr(data, 'recordTitle', 0, 300) &&
+          validSubmissionStr(data, 'employeeId', 1, 200) &&
+          submissionDocId == data.recordId + '_' + data.employeeId &&
+          validSubmissionStr(data, 'employeeName', 1, 200) &&
+          validSubmissionStr(data, 'fullName', 1, 200) &&
+          (!('isDynamicForm' in data) || data.isDynamicForm is bool) &&
+          (!('dynamicValues' in data) || (data.dynamicValues is map && data.dynamicValues.size() <= 100)) &&
+          data.status in ['submitted', 'draft', 'reviewed', 'approved', 'rejected'] &&
+          data.updatedAt is timestamp &&
+          (!('submittedAt' in data) || data.submittedAt is timestamp) &&
+          (!('reviewedAt' in data) || data.reviewedAt is timestamp) &&
+          validOptionalSubmissionStr(data, 'employeeOfficialId', 100) &&
+          validOptionalSubmissionStr(data, 'employeeUsername', 120) &&
+          validOptionalSubmissionStr(data, 'employeeDepartment', 200) &&
+          validOptionalSubmissionStr(data, 'nationalId', 100) &&
+          validOptionalSubmissionStr(data, 'civilIdIssuePlace', 200) &&
+          validOptionalSubmissionStr(data, 'phone', 100) &&
+          validOptionalSubmissionStr(data, 'emergencyContact', 200) &&
+          validOptionalSubmissionStr(data, 'residenceAddress', 500) &&
+          validOptionalSubmissionStr(data, 'residenceCardNumber', 100) &&
+          validOptionalSubmissionStr(data, 'bloodType', 50) &&
+          validOptionalSubmissionStr(data, 'notes', 2000) &&
+          validOptionalSubmissionStr(data, 'idFrontPhoto', 900000) &&
+          validOptionalSubmissionStr(data, 'idBackPhoto', 900000) &&
+          validOptionalSubmissionStr(data, 'residenceCardPhoto', 900000) &&
+          validOptionalSubmissionStr(data, 'reviewedBy', 200) &&
+          validOptionalSubmissionStr(data, 'adminNotes', 2000);
+      }
+
+      function areImmutableSubmissionFieldsUnchanged() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['recordId', 'employeeId']);
+      }
+
+      allow read: if isFormSubmissionManager() ||
+        (isActiveUser() && (resource == null || resource.data.employeeId == request.auth.uid)) ||
+        isAnonymousCustomSession();
+
+      allow create: if isValidEmployeeFormSubmission(request.resource.data, docId) && (
+        isFormSubmissionManager() ||
+        (isActiveUser() && request.resource.data.employeeId == request.auth.uid) ||
+        isAnonymousCustomSession()
+      );
+
+      allow update: if isValidEmployeeFormSubmission(request.resource.data, docId) &&
+        areImmutableSubmissionFieldsUnchanged() && (
+          isFormSubmissionManager() ||
+          (isActiveUser() && resource.data.employeeId == request.auth.uid && request.resource.data.employeeId == request.auth.uid) ||
+          isAnonymousCustomSession()
+        );
+
+      allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('admin_forms') || canEditPerm('staff_directory');
     }
     match /daily_morning_status/{date}/departments/{deptId} {
       allow read, write: if request.auth != null;

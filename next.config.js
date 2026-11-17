@@ -19,8 +19,21 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: false,
   },
+  poweredByHeader: false,
   async headers() {
     return [
+      {
+        // ترويسات حماية عامة: منع تضمين الموقع داخل مواقع أخرى (clickjacking)، منع تخمين نوع الملفات، وفرض HTTPS
+        source: '/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self), payment=()' },
+        ],
+      },
       {
         source: '/_next/static/:path*',
         headers: [

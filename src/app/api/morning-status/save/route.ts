@@ -259,6 +259,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // المعرّف الموثّق من بوابة الحماية (middleware) — لا يُعتمد على ما يرسله المتصفح
+    if (!callerUid) callerUid = req.headers.get('x-opdc-uid') || '';
+    if (!callerName) callerName = req.headers.get('x-opdc-email') || '';
+
     const body = await req.json();
     const { statusData, userProfile } = body || {};
 

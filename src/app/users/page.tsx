@@ -103,6 +103,7 @@ import {
 import { STAFF_DATA } from '@/lib/staffData';
 import { BRANCH_REPORTS } from '@/lib/branchReports';
 import { logActivity, listenUnifiedActivityLogs, formatLogStamp, registerActivityActorDirectory } from '@/lib/activityLog';
+import ExposedPasswordsCleaner from '@/components/ExposedPasswordsCleaner';
 import {
   syncStaffMemberChange,
   runFullSystemSync,
@@ -3625,6 +3626,7 @@ function UsersContent() {
   return (
     <DashboardLayout>
       <div className="max-w-screen-2xl mx-auto space-y-6 pb-20">
+        <ExposedPasswordsCleaner enabled={isProgrammer || ['admin', 'department_manager', 'director'].includes(String((dbUserData || profile)?.role || ''))} />
 
         {/* ===== الترويسة ===== */}
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 opdc-div-hero">

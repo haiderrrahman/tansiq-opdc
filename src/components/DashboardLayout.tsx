@@ -425,6 +425,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     } catch (e) {}
   }, [user, isProgrammer]);
 
+  // صفحة المستخدمين والصلاحيات: لإدارة النظام ومدير القسم فقط (كانت تُفتح لأي موظف يكتب الرابط)
+  useEffect(() => {
+    if (loading || !pathname?.startsWith('/users')) return;
+    const roleNow = String((dbUserData || profile || user)?.role || '');
+    const allowed = isProgrammer || ['admin', 'department_manager', 'director'].includes(roleNow);
+    if (!allowed && (dbUserData || profile)) router.replace('/');
+  }, [loading, pathname, isProgrammer, dbUserData, profile, user, router]);
+
   useEffect(() => {
     if (loading) return;
     if (isExternalUser) {

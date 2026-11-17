@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+import { getServerActor } from '@/lib/serverActor';
 import seedGenerators from '@/data/generators_seed.json';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
+  const actor = await getServerActor(req);
+  if (!actor?.isProgrammer) return NextResponse.json({ ok: false, error: 'مرفوض: للمبرمج فقط' }, { status: 403 });
   try {
     let adminDb: any;
     try {

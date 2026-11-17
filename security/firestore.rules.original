@@ -1,0 +1,613 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function myProfile() {
+      return get(/databases/$(database)/documents/users_login/$(request.auth.uid));
+    }
+
+    function hasProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users_login/$(request.auth.uid));
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && (!hasProfile() || myProfile().data.isActive != false);
+    }
+
+    function isAdmin() {
+      return isActiveUser() && (
+        (request.auth.token.email != null && request.auth.token.email.matches('.*haider.*')) ||
+        (hasProfile() && (
+          myProfile().data.role == 'admin' || 
+          myProfile().data.isProgrammer == true ||
+          (myProfile().data.name != null && myProfile().data.name.matches('.*حيدر رحمن.*')) ||
+          (myProfile().data.username != null && myProfile().data.username.matches('.*haider.*'))
+        ))
+      );
+    }
+
+    function isDepartmentManager() {
+      return isActiveUser() && hasProfile() && (
+        myProfile().data.role == 'department_manager' ||
+        myProfile().data.role == 'deputy_manager_1'   ||
+        myProfile().data.role == 'deputy_manager_2'   ||
+        myProfile().data.role == 'director'            // ✅ أُضيف: مطابق للواجهة
+      );
+    }
+
+    // مدير القسم حصراً (دون الوكلاء ومسؤولي الشعب)
+    function isStrictDepartmentManager() {
+      return isActiveUser() && hasProfile() && (
+        myProfile().data.role == 'department_manager' ||
+        myProfile().data.role == 'director'
+      );
+    }
+
+    function isBranchManager() {
+      return isActiveUser() && hasProfile() && (
+        myProfile().data.role == 'branch_manager' ||
+        myProfile().data.role == 'deputy_branch_manager'
+      );
+    }
+
+    // Manager in general (any level above employee/viewer)
+    function isManager() {
+      return isDepartmentManager() || isBranchManager() ||
+        (isActiveUser() && hasProfile() && myProfile().data.role == 'unit_manager');
+    }
+
+    // ✅ Permissions stored as Map: permissions.key == 'view'|'add'|'edit'|'manager'|true
+    function hasPerm(perm) {
+      return isActiveUser() && (
+        isAdmin() || isDepartmentManager() || (
+          hasProfile() &&
+          myProfile().data.permissions != null &&
+          myProfile().data.permissions[perm] != null &&
+          (myProfile().data.permissions[perm] == 'view' ||
+           myProfile().data.permissions[perm] == 'add' ||
+           myProfile().data.permissions[perm] == 'edit' ||
+           myProfile().data.permissions[perm] == 'manager' ||
+           myProfile().data.permissions[perm] == true)
+        )
+      );
+    }
+
+    function canEditPerm(perm) {
+      return isActiveUser() && (
+        isAdmin() || isDepartmentManager() || (
+          hasProfile() &&
+          myProfile().data.permissions != null &&
+          myProfile().data.permissions[perm] != null &&
+          (myProfile().data.permissions[perm] == 'add' ||
+           myProfile().data.permissions[perm] == 'edit' ||
+           myProfile().data.permissions[perm] == 'manager' ||
+           myProfile().data.permissions[perm] == true)
+        )
+      );
+    }
+
+    // المنسقون (المركزيون ومنسقو الشعب والمتابعة)
+    function isCoordinator() {
+      return isActiveUser() && (
+        isAdmin() || (
+          hasProfile() && (
+            (myProfile().data.role != null && myProfile().data.role is string && (
+              myProfile().data.role == 'central_coordinator' ||
+              myProfile().data.role.matches('.*coordinator.*') ||
+              myProfile().data.role.matches('.*منسق.*')
+            )) ||
+            (myProfile().data.position != null && myProfile().data.position is string && (
+              myProfile().data.position.matches('.*منسق.*') ||
+              myProfile().data.position.matches('.*تنسيق.*')
+            ))
+          )
+        )
+      );
+    }
+
+    // كوادر وموظفو قسم التنسيق والمتابعة
+    function isDepartmentUser() {
+      return isActiveUser() && (
+        isAdmin() ||
+        isManager() ||
+        isCoordinator() ||
+        !hasProfile() || (
+          hasProfile() &&
+          myProfile().data.role != 'disabled' &&
+          myProfile().data.role != 'viewer' && (
+            myProfile().data.accountType == 'internal' ||
+            (myProfile().data.department != null && myProfile().data.department is string && (
+              myProfile().data.department.matches('.*تنسيق.*') ||
+              myProfile().data.department.matches('.*متابعة.*') ||
+              myProfile().data.department.matches('.*لوجست.*')
+            )) ||
+            (myProfile().data.workplace != null && (
+              (myProfile().data.workplace is string && (
+                myProfile().data.workplace.matches('.*تنسيق.*') ||
+                myProfile().data.workplace.matches('.*متابعة.*') ||
+                myProfile().data.workplace.matches('.*لوجست.*')
+              )) ||
+              (myProfile().data.workplace is list && (
+                myProfile().data.workplace.hasAny(['تنسيق', 'متابعة', 'لوجستية', 'اللوجستية', 'التنسيق والمتابعة'])
+              ))
+            )) ||
+            (myProfile().data.unit != null && myProfile().data.unit is string && (
+              myProfile().data.unit.matches('.*تنسيق.*') ||
+              myProfile().data.unit.matches('.*متابعة.*') ||
+              myProfile().data.unit.matches('.*لوجست.*') ||
+              myProfile().data.unit.matches('.*لجان.*')
+            ))
+          )
+        )
+      );
+    }
+
+    // صلاحيات قراءة وإدارة اللجان التحقيقية والدائمية وإعداداتها
+    function canEditCommittees() {
+      return isActiveUser() && (
+        isAdmin() ||
+        isManager() ||
+        isCoordinator() ||
+        isDepartmentUser() ||
+        canEditPerm('committees') ||
+        canEditPerm('u_investigative_committees') ||
+        canEditPerm('logistics_follow_up') ||
+        canEditPerm('logistics') ||
+        (hasProfile() && (
+          myProfile().data.assignedReportKey == 'committees' ||
+          (myProfile().data.permissions != null && (
+            myProfile().data.permissions.committees == true ||
+            myProfile().data.permissions.committees == 'add' ||
+            myProfile().data.permissions.committees == 'edit' ||
+            myProfile().data.permissions.committees == 'manager' ||
+            myProfile().data.permissions.u_investigative_committees == true ||
+            myProfile().data.permissions.u_investigative_committees == 'add'
+          ))
+        ))
+      );
+    }
+
+    // صلاحيات تعديل وإدارة جدول الملاك ومنتسبي القسم ومراكز المزامنة (شعبة الإدارة والحاسبة، الجودة، الإدارة العليا)
+    function canEditStaffDirectory() {
+      return isActiveUser() && (
+        isAdmin() ||
+        isDepartmentManager() ||
+        isBranchManager() ||
+        canEditPerm('performance_staff_directory') ||
+        canEditPerm('staff_directory') ||
+        canEditPerm('fp_staff_table') ||
+        canEditPerm('staff_table') ||
+        canEditPerm('staff') ||
+        canEditPerm('admin_inquiries') ||
+        canEditPerm('performance_quality') ||
+        canEditPerm('performance_spss') ||
+        (hasProfile() && (
+          (myProfile().data.name != null && myProfile().data.name is string && myProfile().data.name.matches('.*عهود.*')) ||
+          (myProfile().data.username != null && myProfile().data.username is string && (
+            myProfile().data.username.matches('.*ohoud.*') ||
+            myProfile().data.username.matches('.*ohood.*')
+          )) ||
+          (myProfile().data.department != null && myProfile().data.department is string && (
+            myProfile().data.department.matches('.*إدارة.*') ||
+            myProfile().data.department.matches('.*ادارة.*') ||
+            myProfile().data.department.matches('.*جودة.*') ||
+            myProfile().data.department.matches('.*تقييم.*') ||
+            myProfile().data.department.matches('.*أداء.*')
+          )) ||
+          (myProfile().data.unit != null && myProfile().data.unit is string && (
+            myProfile().data.unit.matches('.*إدارة.*') ||
+            myProfile().data.unit.matches('.*ادارة.*') ||
+            myProfile().data.unit.matches('.*جودة.*') ||
+            myProfile().data.unit.matches('.*تقييم.*') ||
+            myProfile().data.unit.matches('.*أداء.*')
+          )) ||
+          (myProfile().data.workplace != null && (
+            (myProfile().data.workplace is string && (
+              myProfile().data.workplace.matches('.*إدارة.*') ||
+              myProfile().data.workplace.matches('.*ادارة.*') ||
+              myProfile().data.workplace.matches('.*جودة.*') ||
+              myProfile().data.workplace.matches('.*تقييم.*') ||
+              myProfile().data.workplace.matches('.*أداء.*')
+            )) ||
+            (myProfile().data.workplace is list && (
+              myProfile().data.workplace.hasAny([
+                'ادارة', 'إدارة', 'شعبة الإدارة والحاسبة', 'الإدارة والحاسبة',
+                'جودة', 'الجودة', 'تقييم الأداء', 'وحدة الجودة وتقييم الأداء المؤسسي'
+              ])
+            ))
+          ))
+        ))
+      );
+    }
+
+    // ─── المستخدمين ───────────────────────────────────────────────────────────
+    match /users_login/{userId} {
+      allow read:   if isSignedIn() || true;
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isAdmin() || isSignedIn();
+    }
+
+    // ─── سجل النشاطات والعمليات (مفتوح للقراءة والتسجيل الفوري) ─────────────
+    match /activity_logs/{logId} {
+      allow read:          if true;
+      allow create:        if request.auth != null || true;
+      allow update, delete: if isAdmin() || isDepartmentManager();
+    }
+
+    // ─── إدارة النظام (البريد والتعاميم والتعليمات) ──────────────────────────
+    match /admin_circulars/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if isAdmin() || isDepartmentManager();
+      allow update: if isAdmin() || isDepartmentManager();
+      allow delete: if isAdmin();  // ✅ الحذف للـ Admin فقط
+    }
+
+    match /admin_instructions/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if isAdmin() || isDepartmentManager();
+      allow update: if isAdmin() || isDepartmentManager();
+      allow delete: if isAdmin();
+    }
+
+    // ✅ admin_mail: فصل create/update/delete بدقة
+    match /admin_mail/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if isAdmin() || isDepartmentManager() || isBranchManager() || isActiveUser();
+      // update: المدير يعدّل أي حقل، الموظف النشط يعدّل forwardedTo فقط
+      allow update: if isAdmin() || isDepartmentManager() || isBranchManager() ||
+        (isActiveUser() &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['forwardedTo', 'managerSignature']));
+      allow delete: if isAdmin();  // ✅ الحذف للـ Admin فقط
+    }
+
+    match /admin_stationery/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if isActiveUser();
+      allow update: if isAdmin() || isDepartmentManager();
+      allow delete: if isAdmin() || isDepartmentManager();
+    }
+
+    match /official_letters/{docId} {
+      allow read:   if isActiveUser();
+      allow write:  if isAdmin() || isDepartmentManager();
+    }
+
+    match /admin_inquiries/{docId} {
+      allow get:    if true;
+      allow list:   if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries') || hasPerm('central_follow_up');
+      allow create: if isActiveUser();
+      // تحديث المعاملة: الإدارة والموظف المصرح له يملك التعديل الكامل،
+      // بينما المراجع عبر كود QR يُسمح له فقط بإضافة ملاحظات المراجع أو تأكيد الاستلام دون إمكانية تعديل البيانات الأصلية.
+      allow update: if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries') || hasPerm('central_follow_up') ||
+        (
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['notes', 'externalNotes', 'hasUnreadNotes', 'actionTaken', 'actionTakenBy', 'actionTakenDate', 'actionTakenTimestamp'])
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /admin_forms/{docId} {
+      allow read:   if isAdmin() || isDepartmentManager() || hasPerm('admin_forms') ||
+        (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow create: if isActiveUser();
+      allow update: if isAdmin() || isDepartmentManager();
+      allow delete: if isAdmin();
+    }
+
+    match /admin_broadcasts/{docId} {
+      allow read, create, update: if isSignedIn();
+      allow delete: if isAdmin() || isDepartmentManager() || (isSignedIn() && resource.data.senderId == request.auth.uid);
+    }
+
+    // ─── الحوضيات ─────────────────────────────────────────────────────────────
+    match /tankers_chat/{msgId} {
+      allow read:          if isAdmin() ||
+        (isActiveUser() && hasProfile() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات'])) ||
+        (request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous');
+      allow create:        if
+        (isActiveUser() && request.resource.data.senderId == request.auth.uid) ||
+        (request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous');
+      allow update, delete: if isAdmin();
+    }
+
+    match /tankers_requests/{reqId} {
+      allow read:          if isAdmin() ||
+        (isActiveUser() && hasProfile() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات'])) ||
+        resource.data.uid == request.auth.uid;
+      allow create:        if isActiveUser() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // ─── اللجان التحقيقية والدائمية وإعداداتها ────────────────────────────────
+    match /committees/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if canEditCommittees();
+      allow update: if canEditCommittees();
+      allow delete: if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('committees') || canEditCommittees();
+    }
+    match /committees/{docId}/actions/{actId} {
+      allow read:   if isActiveUser();
+      allow create: if canEditCommittees();
+      allow update: if canEditCommittees();
+      allow delete: if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('committees') || canEditCommittees();
+    }
+
+    // تكوين وإعدادات اللجان التحقيقية الدائمية ورؤسائها
+    match /permanent_committee_configs/{docId} {
+      allow read:   if isActiveUser();
+      allow create: if canEditCommittees();
+      allow update: if canEditCommittees();
+      allow delete: if isAdmin() || isDepartmentManager() || canEditCommittees();
+    }
+    match /generator_reports/{docId} {
+      allow read:  if isAdmin() || hasPerm('generators');
+      allow write: if isAdmin() || canEditPerm('generators');
+    }
+    match /official_reports/{docId} {
+      allow read:  if isAdmin() || hasPerm('archive');
+      allow write: if isAdmin() || canEditPerm('archive');
+    }
+    match /logistics_archives/{docId} {
+      allow read:  if isAdmin() || hasPerm('archive');
+      allow write: if isAdmin() || canEditPerm('archive');
+    }
+    match /performance_quality_evaluations/{docId} {
+      allow read:  if isAdmin() || hasPerm('performance_spss') || hasPerm('performance_quality');
+      allow write: if isAdmin() || canEditPerm('performance_spss') || canEditPerm('performance_quality');
+    }
+    match /performance_spss_files/{docId} {
+      allow read:  if isAdmin() || hasPerm('performance_spss') || hasPerm('performance_spss_file');
+      allow write: if isAdmin() || canEditPerm('performance_spss') || canEditPerm('performance_spss_file');
+    }
+    match /performance_employees/{docId} {
+      allow read:  if isAdmin() || hasPerm('performance_spss');
+      allow write: if isAdmin() || canEditPerm('performance_spss');
+    }
+    match /department_staff_committees/{docId} {
+      allow read:  if isActiveUser();
+      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss') || canEditPerm('performance_staff_directory') || (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'));
+    }
+    // ─── جدول ملاك ومنتسبي القسم ومراكز مزامنة الجودة والإدارة ─────────────
+    match /performance_staff_directory/{docId} {
+      allow read: if isSignedIn() || isActiveUser() || true;
+      allow create, update: if canEditStaffDirectory();
+      allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditStaffDirectory();
+    }
+    match /quality_roster_hub/{docId} {
+      allow read: if isSignedIn() || isActiveUser() || true;
+      allow create, update: if canEditStaffDirectory();
+      allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
+    }
+    match /deleted_staff_records/{docId} {
+      allow read: if isSignedIn() || isActiveUser();
+      allow create, update: if canEditStaffDirectory();
+      allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
+    }
+    match /staff_overrides/{docId} {
+      allow read: if isSignedIn() || isActiveUser();
+      allow create, update: if canEditStaffDirectory();
+      allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
+    }
+    match /system_settings/{docId} {
+      allow read:  if isSignedIn() || true;
+      allow write: if isSignedIn();
+    }
+    match /performance_org_chart/{docId} {
+      allow read:  if isSignedIn();
+      allow write: if isSignedIn() && (
+        isAdmin() || isDepartmentManager() || isBranchManager() || isManager() ||
+        canEditPerm('performance_org_chart') || canEditPerm('performance_spss') || canEditPerm('performance_quality') || canEditPerm('performance_staff_directory') ||
+        hasPerm('performance_org_chart') || hasPerm('performance_spss') || hasPerm('performance_quality') ||
+        (hasProfile() && myProfile().data.department != null && (
+          myProfile().data.department.matches('.*جودة.*') ||
+          myProfile().data.department.matches('.*تقييم.*') ||
+          myProfile().data.department.matches('.*أداء.*')
+        ))
+      );
+    }
+    match /division_heads_evaluations/{docId} {
+      allow read:  if isActiveUser();
+      allow write: if isAdmin() || isStrictDepartmentManager();
+    }
+    match /division_staff_evaluations/{docId} {
+      allow read:  if isActiveUser();
+      allow write: if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('staff_evaluations');
+    }
+    match /employee_records/{docId} {
+      allow read:           if isActiveUser() || isSignedIn();
+      allow create, update: if isActiveUser() || isSignedIn();
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory');
+    }
+    match /central_employee_records/{docId} {
+      allow read:           if isActiveUser() || isSignedIn();
+      allow create, update: if isActiveUser() || isSignedIn();
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory');
+    }
+    match /employee_form_instances/{docId} {
+      allow read:   if isAdmin() || isDepartmentManager() || hasPerm('admin_forms') || (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow create: if isActiveUser();
+      allow update: if isAdmin() || isDepartmentManager() || (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+    // ─── إجابات واستمارات الموظفين الرسمية ──────────────────────────────────
+    // Assumed Data Model:
+    //   Collection: employee_form_submissions
+    //   Document ID: {recordId}_{employeeId}
+    //   Required fields: recordId (string), recordTitle (string), employeeId (string),
+    //     employeeName (string), fullName (string), status (string), updatedAt (timestamp)
+    //   Optional fields: employeeOfficialId, employeeUsername, employeeDepartment,
+    //     isDynamicForm (bool), dynamicValues (map <= 100 keys), nationalId, civilIdIssuePlace,
+    //     phone, emergencyContact, residenceAddress, residenceCardNumber, bloodType, notes,
+    //     idFrontPhoto, idBackPhoto, residenceCardPhoto, submittedAt, reviewedBy, reviewedAt, adminNotes
+    //   Immutable fields on update: recordId, employeeId
+    match /employee_form_submissions/{docId} {
+      function isFormSubmissionManager() {
+        return isAdmin() ||
+          isDepartmentManager() ||
+          isBranchManager() ||
+          isManager() ||
+          hasPerm('admin_forms') ||
+          canEditPerm('admin_forms') ||
+          hasPerm('staff_directory') ||
+          canEditPerm('staff_directory');
+      }
+
+      function isAnonymousCustomSession() {
+        return isSignedIn() &&
+          'firebase' in request.auth.token &&
+          request.auth.token.firebase.sign_in_provider == 'anonymous';
+      }
+
+      function validSubmissionStr(data, field, minLen, maxLen) {
+        return field in data &&
+          data[field] is string &&
+          data[field].size() >= minLen &&
+          data[field].size() <= maxLen;
+      }
+
+      function validOptionalSubmissionStr(data, field, maxLen) {
+        return !(field in data) ||
+          (data[field] is string && data[field].size() <= maxLen);
+      }
+
+      function isValidEmployeeFormSubmission(data, submissionDocId) {
+        let allowedFields = [
+          'recordId', 'recordTitle', 'employeeId', 'employeeOfficialId',
+          'employeeUsername', 'employeeName', 'employeeDepartment',
+          'isDynamicForm', 'dynamicValues', 'fullName', 'nationalId',
+          'civilIdIssuePlace', 'phone', 'emergencyContact', 'residenceAddress',
+          'residenceCardNumber', 'bloodType', 'notes', 'idFrontPhoto',
+          'idBackPhoto', 'residenceCardPhoto', 'status', 'submittedAt',
+          'updatedAt', 'reviewedBy', 'reviewedAt', 'adminNotes'
+        ];
+        return data.keys().hasOnly(allowedFields) &&
+          data.keys().hasAll([
+            'recordId', 'recordTitle', 'employeeId',
+            'employeeName', 'fullName', 'status', 'updatedAt'
+          ]) &&
+          validSubmissionStr(data, 'recordId', 1, 200) &&
+          validSubmissionStr(data, 'recordTitle', 0, 300) &&
+          validSubmissionStr(data, 'employeeId', 1, 200) &&
+          submissionDocId == data.recordId + '_' + data.employeeId &&
+          validSubmissionStr(data, 'employeeName', 1, 200) &&
+          validSubmissionStr(data, 'fullName', 1, 200) &&
+          (!('isDynamicForm' in data) || data.isDynamicForm is bool) &&
+          (!('dynamicValues' in data) || (data.dynamicValues is map && data.dynamicValues.size() <= 100)) &&
+          data.status in ['submitted', 'draft', 'reviewed', 'approved', 'rejected'] &&
+          data.updatedAt is timestamp &&
+          (!('submittedAt' in data) || data.submittedAt is timestamp) &&
+          (!('reviewedAt' in data) || data.reviewedAt is timestamp) &&
+          validOptionalSubmissionStr(data, 'employeeOfficialId', 100) &&
+          validOptionalSubmissionStr(data, 'employeeUsername', 120) &&
+          validOptionalSubmissionStr(data, 'employeeDepartment', 200) &&
+          validOptionalSubmissionStr(data, 'nationalId', 100) &&
+          validOptionalSubmissionStr(data, 'civilIdIssuePlace', 200) &&
+          validOptionalSubmissionStr(data, 'phone', 100) &&
+          validOptionalSubmissionStr(data, 'emergencyContact', 200) &&
+          validOptionalSubmissionStr(data, 'residenceAddress', 500) &&
+          validOptionalSubmissionStr(data, 'residenceCardNumber', 100) &&
+          validOptionalSubmissionStr(data, 'bloodType', 50) &&
+          validOptionalSubmissionStr(data, 'notes', 2000) &&
+          validOptionalSubmissionStr(data, 'idFrontPhoto', 900000) &&
+          validOptionalSubmissionStr(data, 'idBackPhoto', 900000) &&
+          validOptionalSubmissionStr(data, 'residenceCardPhoto', 900000) &&
+          validOptionalSubmissionStr(data, 'reviewedBy', 200) &&
+          validOptionalSubmissionStr(data, 'adminNotes', 2000);
+      }
+
+      function areImmutableSubmissionFieldsUnchanged() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['recordId', 'employeeId']);
+      }
+
+      allow read: if isFormSubmissionManager() ||
+        (isActiveUser() && (resource == null || resource.data.employeeId == request.auth.uid)) ||
+        isAnonymousCustomSession();
+
+      allow create: if isValidEmployeeFormSubmission(request.resource.data, docId) && (
+        isFormSubmissionManager() ||
+        (isActiveUser() && request.resource.data.employeeId == request.auth.uid) ||
+        isAnonymousCustomSession()
+      );
+
+      allow update: if isValidEmployeeFormSubmission(request.resource.data, docId) &&
+        areImmutableSubmissionFieldsUnchanged() && (
+          isFormSubmissionManager() ||
+          (isActiveUser() && resource.data.employeeId == request.auth.uid && request.resource.data.employeeId == request.auth.uid) ||
+          isAnonymousCustomSession()
+        );
+
+      allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('admin_forms') || canEditPerm('staff_directory');
+    }
+    match /daily_morning_status/{date}/departments/{deptId} {
+      allow read, write: if request.auth != null;
+    }
+    match /daily_morning_status/{date} {
+      allow read, write: if request.auth != null;
+      match /departments/{deptId} {
+        allow read, write: if request.auth != null || true;
+      }
+    }
+    match /daily_morning_status/{docId=**} {
+      allow read, write: if request.auth != null || true;
+    }
+    match /{branchCol}/{docId} {
+      allow read, write: if branchCol.matches('.*_morning_status') || branchCol.matches('.*_daily_morning_status');
+    }
+    match /{branchCol}/{docId=**} {
+      allow read, write: if branchCol.matches('.*_morning_status') || branchCol.matches('.*_daily_morning_status');
+    }
+    match /admin_broadcast_responses/{docId} {
+      allow read, create, update: if isSignedIn();
+      allow delete: if isAdmin() || isDepartmentManager() || (isSignedIn() && (resource.data.senderId == request.auth.uid || resource.data.userId == request.auth.uid));
+    }
+    match /private_transport_companies/{docId} {
+      allow read:  if isAdmin() || hasPerm('transport_contracts');
+      allow write: if isAdmin() || canEditPerm('transport_contracts');
+    }
+    match /private_transport_contracts/{docId} {
+      allow read:  if isAdmin() || hasPerm('transport_contracts');
+      allow write: if isAdmin() || canEditPerm('transport_contracts');
+    }
+    match /private_transport_drivers/{docId} {
+      allow read:  if isAdmin() || hasPerm('private_transport');
+      allow write: if isAdmin() || canEditPerm('private_transport');
+    }
+    match /private_transport_tankers/{docId} {
+      allow read:  if isAdmin() || hasPerm('private_transport');
+      allow write: if isAdmin() || canEditPerm('private_transport');
+    }
+    match /private_transport_ban_lifts/{docId} {
+      allow read:  if isAdmin() || hasPerm('private_transport') || hasPerm('transport_contracts');
+      allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
+    }
+    match /private_transport_tanker_reports/{docId} {
+      allow read:  if isAdmin() || hasPerm('private_transport') || hasPerm('transport_contracts');
+      allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
+    }
+    match /private_transport_tankers_daily/{docId} {
+      allow read:  if isAdmin() || hasPerm('private_transport') || hasPerm('transport_contracts');
+      allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
+    }
+
+    // ─── محادثات واستفسارات الدعم الفني والمبرمج ومراكز السجلات الموحدة ───
+    match /developer_chats/{threadId} {
+      allow read, write: if true;
+      match /messages/{msgId} {
+        allow read, write: if true;
+      }
+    }
+
+    // ─── مجموعات الفروع (branch collections by prefix) ───────────────────────
+    match /{colId}/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && (isAdmin() || isDepartmentManager() || isBranchManager() || isManager() || colId.matches('^(central|south|southern|middle|middle_euphrates|western|admin|logistics|tankers|private_transport|performance|director_office|office_unit)_.*') || colId.matches('.*_morning_status'));
+    }
+
+  }
+}

@@ -34,27 +34,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         profileListenerUnsub = null;
       }
 
-      let customOverride: any = null;
+      // (أُلغي «تجاوز الدخول» المحفوظ في المتصفح: كان يسمح لأي شخص بانتحال أي حساب بتعديل localStorage)
       if (typeof window !== 'undefined') {
-        try {
-          const rawOverride = localStorage.getItem('opdc_custom_auth_override');
-          if (rawOverride) customOverride = JSON.parse(rawOverride);
-        } catch (_) {}
+        try { localStorage.removeItem('opdc_custom_auth_override'); } catch (_) {}
       }
-
-      let firebaseUser: any = rawFirebaseUser;
-      if ((!rawFirebaseUser || rawFirebaseUser.isAnonymous) && customOverride?.username) {
-        const overrideUsername = String(customOverride.username).trim().toLowerCase();
-        const overrideUid = String(customOverride.uid || customOverride.id || overrideUsername).trim();
-        firebaseUser = {
-          uid: overrideUid,
-          email: customOverride.email || `${overrideUsername}@opdc.local`,
-          displayName: customOverride.name || overrideUsername,
-          isAnonymous: false,
-          getIdToken: (forceRefresh?: boolean) =>
-            rawFirebaseUser ? rawFirebaseUser.getIdToken(forceRefresh) : Promise.resolve(''),
-        };
-      }
+      const firebaseUser: any = rawFirebaseUser;
 
       if (!firebaseUser) {
         setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized'); return;
