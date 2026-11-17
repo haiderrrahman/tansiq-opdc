@@ -144,6 +144,9 @@ import {
   isHqEntity,
   parseBranchPermKey,
   makeBranchPermKey,
+  isRealBranchEntity,
+  caseBranchOwner,
+  normalizePermanentKey,
   type PermCommitteeDefinition,
   type CommitteeItem,
   type CommitteeSubCase,
@@ -2131,12 +2134,13 @@ export default function CommitteesTab({
       // تحديد المفتاح المعياري الدائم الأصيل لمنع أي تداخل أو استيلاء بين اللجان
       const canonicalPermKey = explicitlyTemporary
         ? undefined
-        : (
+        : normalizePermanentKey(
             (override && (override as any)._manuallyAssignedPermKey) ||
             override?.permanentKey ||
             resolveCanonicalPermanentKey(override) ||
             resolveCanonicalPermanentKey(base) ||
-            base.permanentKey
+            base.permanentKey,
+            merged
           );
       const canonicalSheet = explicitlyTemporary
         ? 'الأوامر الإدارية (ورقة1)'
@@ -2740,9 +2744,20 @@ export default function CommitteesTab({
     }
 
     // 1-ب. تهيئة اللجان الدائمية المخصصة المخزنة في الإعدادات والتي تطابق نطاق العرض
+    // عنوان موحّد للمقارنة (لمنع ظهور نفس اللجنة مرتين بمفتاحين مختلفين)
+    const titleKey = (t: any) => String(t || '')
+      .replace(/\(مقر الشركة\)/g, '')
+      .replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/\s+/g, ' ').trim();
+    const hasTitle = (t: any) => Array.from(map.values()).some((e) => titleKey(e.title) === titleKey(t));
+
     Object.entries(permanentConfigs).forEach(([k, cfg]) => {
       if (!cfg || !cfg.title) return;
       if (map.has(k)) return;
+      // إعدادات محفوظة لمفتاح «لجنة فرع» أُنشئ خطأً من جهة رئيس اللجنة: لا تُعرض كلجنة مستقلة
+      const brCfg = parseBranchPermKey(k);
+      if (brCfg && (!isRealBranchEntity(brCfg.entity) || !isUserRestrictedToEntity)) return;
+      if (hasTitle(cfg.title)) return;
 
       const ent = cfg.entity || '';
       let isAllowed = false;
@@ -2789,9 +2804,9 @@ export default function CommitteesTab({
     scopedCommittees.forEach((c) => {
       if (!isPermanentCommitteeItem(c)) return;
 
-      let matchedKey = resolveCanonicalPermanentKey(c) || c.permanentKey;
-      // قضية تخص فرعاً لا تُطابق بالاسم على لجان مقر الشركة (كان هذا سبب ظهور قضايا الفروع في لجان المقر)
-      const caseIsBranch = !isHqEntity((c as any).ownerEntity || c.workplace);
+      let matchedKey = resolveCanonicalPermanentKey(c) || normalizePermanentKey(c.permanentKey, c);
+      // قضية أدخلها موظف فرع لا تُطابق بالاسم على لجان مقر الشركة
+      const caseIsBranch = Boolean(caseBranchOwner(c));
       if (!matchedKey && !caseIsBranch) {
         const sheetStr = (c.sheetName || '').trim();
         const defBySheet = PERM_COMMITTEE_DEFINITIONS.find((d) => d.sheetName.trim() === sheetStr || d.key === sheetStr);
@@ -2808,7 +2823,10 @@ export default function CommitteesTab({
 
       // إذا كانت اللجنة لا تملك مفتاحاً، ننشئ لها مفتاحاً مستقراً بناءً على اسمها
       if (!matchedKey) {
-        matchedKey = `perm_${(c.name || c.permanentTitle || 'committee').replace(/[\s/\\.]+/g, '_')}`;
+        // لجنة بنفس العنوان موجودة: تُضاف القضية إليها بدل إنشاء تبويب مكرر
+        const wanted = titleKey(c.permanentTitle || c.name);
+        const existingByTitle = wanted ? Array.from(map.values()).find((e) => titleKey(e.title) === wanted) : undefined;
+        matchedKey = existingByTitle?.key || `perm_${(c.name || c.permanentTitle || 'committee').replace(/[\s/\\.]+/g, '_')}`;
       }
 
       if (matchedKey) {
@@ -2876,6 +2894,32 @@ export default function CommitteesTab({
       }
     });
 
+    // دمج أي لجنتين بنفس العنوان في تبويب واحد (تبقى اللجنة الأصلية ذات الأولوية وتنتقل إليها القضايا)
+    {
+      const byTitle = new Map<string, string>();
+      Array.from(map.values())
+        .sort((a, b) => (a.priority || 99) - (b.priority || 99))
+        .forEach((e) => {
+          const t = titleKey(e.title);
+          if (!t) return;
+          const keep = byTitle.get(t);
+          if (!keep) { byTitle.set(t, e.key); return; }
+          const target = map.get(keep)!;
+          const seen = new Set(target.cases.map((x) => String(x.id || x.seedId || '')));
+          e.cases.forEach((x) => {
+            const id = String(x.id || x.seedId || '');
+            if (id && seen.has(id)) return;
+            seen.add(id);
+            target.cases.push(x);
+            const st = normalizeStatus(x.status || x.statusRaw, x);
+            if (st === 'منجز') target.doneCount++;
+            else if (st === 'متأخر') target.delayedCount++;
+            else target.inProgressCount++;
+          });
+          map.delete(e.key);
+        });
+    }
+
     // حسم وتثبيت الحصص الدقيقة الرسمية للجان النزاهة الستة منعاً لأي تداخل نهائياً
     // أولى نزاهة: 5 | ثانية نزاهة: 10 | ثالثة نزاهة: 4 | رابعة نزاهة: 7 | خامسة نزاهة: 9 | سادسة نزاهة: 12
     const deletedSet = new Set<string>(deletedCommitteeIds.map((x) => String(x || '').trim()).filter(Boolean));
@@ -2890,7 +2934,8 @@ export default function CommitteesTab({
           const idKey = String(cs.seedId || cs.id || '').trim();
           const subKey = String(cs.subject || cs.name || '').trim();
           if (idKey && seenIds.has(idKey)) return;
-          if (subKey && seenSubjects.has(subKey)) return;
+          // الموضوع وحده لا يكفي لحذف قضية: قضيتان مختلفتان قد تحملان نفس النص (كانت تُحذف الثانية وتختفي)
+          if (!idKey && subKey && seenSubjects.has(subKey)) return;
           if (idKey) seenIds.add(idKey);
           if (subKey) seenSubjects.add(subKey);
           dedupedCases.push(cs);
@@ -4260,19 +4305,22 @@ export default function CommitteesTab({
 
       // جلب السجلات الحالية من قاعدة البيانات وقائمة الذاكرة
       const oldSnap = await getDocs(collection(db, 'committees'));
-      let existingDocs = oldSnap.docs.map((d) => ({
+      let existingDocs: Array<{ id: string; ref: any; data: CommitteeItem; virtual?: boolean }> = oldSnap.docs.map((d) => ({
         id: d.id,
         ref: d.ref,
         data: d.data() as CommitteeItem,
       }));
 
-      // إذا كانت قاعدة البيانات فارغة محلياً، نعتمد على قائمة السجلات في الذاكرة لمنع تكرار اللجان المعتمدة
-      if (existingDocs.length === 0 && allCommittees.length > 0) {
-        existingDocs = allCommittees.map((c) => ({
-          id: c.id || doc(collection(db, 'committees')).id,
-          ref: doc(db, 'committees', c.id || `comm_${c.seq || Date.now()}`),
-          data: c,
-        }));
+      // القضايا المعروضة غير المحفوظة بعد في قاعدة البيانات (مثل قضايا اللجان الدائمية الأصلية) تدخل في المطابقة
+      // حتى يُحدَّث سجلها نفسه بدل إضافة نسخة جديدة مكررة
+      {
+        const inDb = new Set(existingDocs.map((d) => String(d.id)));
+        allCommittees.forEach((c) => {
+          const id = String(c.id || (c as any).seedId || '').trim();
+          if (!id || inDb.has(id)) return;
+          inDb.add(id);
+          existingDocs.push({ id, ref: doc(db, 'committees', id), data: c, virtual: true });
+        });
       }
 
       const cleanDigits = (val: any) => String(val || '').replace(/\D+/g, '');
@@ -4281,6 +4329,22 @@ export default function CommitteesTab({
           .trim()
           .toLowerCase()
           .replace(/[\s\-_/\\,،.]+/g, ' ');
+
+      // قضايا اللجان الدائمية تشترك برقم أمر اللجنة نفسه، فلا تُطابق برقم الأمر بل باللجنة + الموضوع (أو رقم الإحالة)
+      const permBaseKey = (x: any): string => {
+        const k = resolveCanonicalPermanentKey(x) || normalizePermanentKey(x?.permanentKey, x) || '';
+        return parseBranchPermKey(k)?.baseKey || k;
+      };
+      const isPermItem = (x: any) => Boolean(x && x.isTemporary !== true && permBaseKey(x));
+      const subjKey = (v: any) => cleanText(v).replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+      const refNum = (x: any) => {
+        const r = extractReferralInfo(x);
+        const n = cleanDigits(r.num);
+        const ord = cleanDigits(x?.orderNumber || x?.adminOrderNumber);
+        return n && n.length >= 2 && n !== ord ? n : '';
+      };
+      const permPool = new Map<string, Array<(typeof existingDocs)[0]>>();
+      const usedPermIds = new Set<string>();
 
       const byOrderNum = new Map<string, Array<(typeof existingDocs)[0]>>();
       const bySeq = new Map<number, (typeof existingDocs)[0]>();
@@ -4303,7 +4367,44 @@ export default function CommitteesTab({
           if (!bySubject.has(subj)) bySubject.set(subj, []);
           bySubject.get(subj)!.push(item);
         }
+
+        if (isPermItem(item.data)) {
+          const pk = permBaseKey(item.data);
+          if (!permPool.has(pk)) permPool.set(pk, []);
+          permPool.get(pk)!.push(item);
+        }
       }
+
+      const findPermMatch = (imp: any): (typeof existingDocs)[0] | null => {
+        const pool = (permPool.get(permBaseKey(imp)) || []).filter((d) => !usedPermIds.has(d.id));
+        if (!pool.length) return null;
+        const s = subjKey(imp.subject || imp.name);
+        // 1) نفس الموضوع
+        let hit = s ? pool.find((d) => subjKey(d.data.subject || d.data.name) === s) : undefined;
+        // 2) نفس رقم كتاب الإحالة
+        if (!hit) {
+          const rn = refNum(imp);
+          if (rn) hit = pool.find((d) => refNum(d.data) === rn);
+        }
+        // 3) بداية الموضوع متطابقة (تعديل طفيف في نص الموضوع)
+        if (!hit && s && s.length >= 20) {
+          const head = s.slice(0, 40);
+          hit = pool.find((d) => {
+            const ds = subjKey(d.data.subject || d.data.name);
+            return ds.length >= 20 && (ds.startsWith(head) || s.startsWith(ds.slice(0, 40)));
+          });
+        }
+        // 4) القضية نفسها مسجلة في لجنة دائمية أخرى (نُقلت في ملف الإكسل): تُحدَّث وتنتقل للجنة الواردة في الملف
+        if (!hit && s && s.length >= 12) {
+          const allLists = Array.from(permPool.values());
+          for (const list of allLists) {
+            hit = list.find((d) => !usedPermIds.has(d.id) && subjKey(d.data.subject || d.data.name) === s);
+            if (hit) break;
+          }
+        }
+        if (hit) usedPermIds.add(hit.id);
+        return hit || null;
+      };
 
       // دمج أسطر الإكسل المرفوع التي تشترك في نفس رقم وتاريخ الأمر الإداري لمنع التكرار نهائياً وتضمين القضايا المشتقة في نفس السلايد
       const preGroupedItems: CommitteeItem[] = [];
@@ -4361,6 +4462,7 @@ export default function CommitteesTab({
         docId: string;
         changes: Array<{ field: string; label: string; oldVal: string; newVal: string }>;
         updates: Record<string, any>;
+        baseData?: Record<string, any>;
       }> = [];
 
       const toInsert: CommitteeItem[] = [];
@@ -4390,18 +4492,21 @@ export default function CommitteesTab({
       for (const item of preGroupedItems) {
         let matched: (typeof existingDocs)[0] | null = null;
         const impOrderDigits = cleanDigits(item.orderNumber || item.adminOrderNumber || item.adminOrderNumberAndDate);
+        const itemIsPerm = isPermItem(item);
 
-        if (impOrderDigits && impOrderDigits.length >= 2) {
+        if (itemIsPerm) {
+          matched = findPermMatch(item);
+        } else if (impOrderDigits && impOrderDigits.length >= 2) {
           const candidates = byOrderNum.get(impOrderDigits);
           if (candidates && candidates.length > 0) matched = candidates[0];
         }
 
-        if (!matched && item.seq && Number(item.seq) > 0) {
+        if (!matched && !itemIsPerm && item.seq && Number(item.seq) > 0) {
           const candidate = bySeq.get(Number(item.seq));
-          if (candidate) matched = candidate;
+          if (candidate && !isPermItem(candidate.data)) matched = candidate;
         }
 
-        if (!matched && item.subject) {
+        if (!matched && !itemIsPerm && item.subject) {
           const impSubj = cleanText(item.subject);
           if (impSubj.length >= 8) {
             const candidates = bySubject.get(impSubj);
@@ -4456,10 +4561,27 @@ export default function CommitteesTab({
           checkField('orderDate');
           checkField('subject');
           checkField('monthSection');
-          checkField('permanentKey');
-          checkField('permanentTitle');
+          if (!itemIsPerm) {
+            checkField('permanentKey');
+            checkField('permanentTitle');
+          } else if (permBaseKey(matched.data) !== permBaseKey(item)) {
+            // ملف الإكسل يضع القضية في لجنة دائمية أخرى: تُنقل إليها (الملف هو المرجع الأحدث)
+            const newKey = permBaseKey(item);
+            const newTitle = getCanonicalPermanentTitle(newKey) || item.permanentTitle || '';
+            updates.permanentKey = newKey;
+            updates.permanentTitle = newTitle;
+            updates.sheetName = getCanonicalPermanentSheet(newKey) || item.sheetName || '';
+            updates._manuallyAssignedPermKey = newKey;
+            updates.isManuallyTransferred = true;
+            changes.push({
+              field: 'permanentKey',
+              label: 'اللجنة الدائمية',
+              oldVal: getCanonicalPermanentTitle(permBaseKey(matched.data)) || permBaseKey(matched.data) || '—',
+              newVal: newTitle || newKey,
+            });
+          }
 
-          const safeItemWp = getSafeWorkplace(item);
+          const safeItemWp = itemIsPerm ? '' : getSafeWorkplace(item);
           const safeMatchedWp = getSafeWorkplace(matched.data);
           if (safeItemWp && safeItemWp !== safeMatchedWp) {
             updates.workplace = safeItemWp;
@@ -4483,7 +4605,7 @@ export default function CommitteesTab({
             }
           }
 
-          if (item.subject && cleanText(item.subject) !== cleanText(matched.data.subject)) {
+          if (!itemIsPerm && item.subject && cleanText(item.subject) !== cleanText(matched.data.subject)) {
             if (!existingSubs.some((s) => cleanText(s.subject) === cleanText(item.subject))) {
               existingSubs.push({
                 id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -4522,6 +4644,11 @@ export default function CommitteesTab({
               docId: matched.id,
               changes,
               updates,
+              // قضية معروضة غير محفوظة في قاعدة البيانات بعد: تُحفظ كاملة مع التحديث
+              baseData: matched.virtual ? (() => {
+                const { ref: _r, ...rest } = matched!.data as any;
+                return JSON.parse(JSON.stringify(rest));
+              })() : undefined,
             });
           } else {
             unchangedCount++;
@@ -4619,6 +4746,7 @@ export default function CommitteesTab({
           currentBatch.set(
             item.ref,
             {
+              ...((item as any).baseData || {}),
               ...item.updates,
               updatedAt: new Date().toISOString(),
               lastExcelSyncedAt: serverTimestamp(),
@@ -7623,9 +7751,20 @@ export default function CommitteesTab({
               </button>
             ) : null}
 
-            {permanentCommitteesList.map((perm) => {
+            {permanentCommitteesList.map((perm, permIdx) => {
               const isSelected = selectedPermanentKey === perm.key;
+              // فاصل واضح بين لجان مقر الشركة الـ16 ولجان الفروع (حتى لا تبدو لجان الفروع تكراراً)
+              const startsBranchGroup =
+                !CANONICAL_PERM_KEY_SET.has(perm.key) &&
+                permIdx > 0 &&
+                CANONICAL_PERM_KEY_SET.has(permanentCommitteesList[permIdx - 1].key);
               return (
+                <React.Fragment key={perm.key}>
+                {startsBranchGroup && (
+                  <span className="shrink-0 px-2 text-[11px] font-black text-slate-400 border-r-2 border-slate-300 dark:border-slate-700 mr-1 pr-3 whitespace-nowrap">
+                    لجان الفروع والجهات
+                  </span>
+                )}
                 <button
                   key={perm.key}
                   type="button"
@@ -7644,6 +7783,7 @@ export default function CommitteesTab({
                     {perm.cases.length}
                   </span>
                 </button>
+                </React.Fragment>
               );
             })}
           </div>

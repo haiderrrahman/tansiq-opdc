@@ -136,23 +136,58 @@ export function parseBranchPermKey(key: string): { entity: string; baseKey: stri
   return m ? { entity: m[1].replace(/_/g, ' '), baseKey: m[2] } : null;
 }
 
-/** جهة القضية الحقيقية: الجهة المالكة (تُسجَّل عند إدخال موظف الفرع) ثم مكان العمل */
-function caseOwnerEntity(c: any): string {
-  return String(c?.ownerEntity || c?.workplace || '').trim();
+/* فروع المحافظات والهيئات التوزيعية الإقليمية (خارج مقر الشركة في بغداد) */
+const PROVINCE_RE = /(البصر[ةه]|ميسان|ذي\s*قار|واسط|بابل|الديواني[ةه]|كربلاء|النجف|المثنى|ال[اأ]نبار|نينوى|صلاح\s*الدين|كركوك|ديالى)/;
+const REGIONAL_RE = /توزيع\s*(?:ال)?(?:جنوب|فرات|شمال|غربي)/;
+
+/**
+ * هل الجهة فرع محافظة أو هيأة توزيع إقليمية فعلاً؟
+ * هيئات المقر وأقسامه (الهيأة القانونية، هيأة النقل، هيأة توزيع بغداد...) ليست فروعاً.
+ */
+export function isRealBranchEntity(entity: any): boolean {
+  const e = String(entity ?? '').replace(/_/g, ' ').trim();
+  if (!e || e === '-' || e === 'غير محدد') return false;
+  if (/عدا/.test(e)) return false;
+  if (/مقر|بغداد/.test(e) && !PROVINCE_RE.test(e)) return false;
+  return PROVINCE_RE.test(e) || REGIONAL_RE.test(e);
+}
+
+/**
+ * جهة القضية التي تُفصل بها لجنة الفرع: فقط القضايا التي أدخلها موظف فرع/جهة محصور بجهته.
+ * سابقاً كان مكان العمل يُعتمد أيضاً، ومكان العمل صار يُستخرج من جهة رئيس اللجنة (مثل الهيأة القانونية)،
+ * فكانت قضايا لجان المقر تنتقل إلى «لجان» جديدة مكررة وتختفي من لجنتها عند أي تعديل أو استيراد.
+ */
+export function caseBranchOwner(c: any): string {
+  if (!c || c.enteredByRestrictedEntity !== true) return '';
+  const owner = String(c.enteredByEntity || c.ownerEntity || c.workplace || '').trim();
+  return isRealBranchEntity(owner) ? owner : '';
 }
 
 /** يحوّل مفتاح لجنة مقر الشركة إلى لجنة الفرع المقابلة إذا كانت القضية تخص فرعاً */
 function scopeToBranch(c: any, key: string | undefined): string | undefined {
   if (!key || !HQ_DEF_KEYS.has(key)) return key;
-  const owner = caseOwnerEntity(c);
-  if (isHqEntity(owner)) return key;
+  const owner = caseBranchOwner(c);
+  if (!owner) return key;
   // لجنة نقوصات البصرة هي أصلاً لجنة فرع البصرة
   if (key === 'perm_shortage_basra' && /البصر[ةه]/.test(owner)) return key;
   return makeBranchPermKey(owner, key);
 }
 
+/**
+ * مفتاح لجنة فرع لا يخص فرعاً حقيقياً (أُنشئ خطأً من جهة رئيس اللجنة) يعود للجنة المقر الأصلية.
+ * ومفتاح لجنة فرع لقضية لم يُدخلها موظف ذلك الفرع يعود كذلك للجنة المقر.
+ */
+export function normalizePermanentKey(key: string | undefined, c?: any): string | undefined {
+  if (!key) return key;
+  const br = parseBranchPermKey(key);
+  if (!br) return key;
+  if (!isRealBranchEntity(br.entity)) return br.baseKey;
+  if (c && !caseBranchOwner(c) && !(c.isManuallyTransferred === true || c._manuallyAssignedPermKey)) return br.baseKey;
+  return key;
+}
+
 export function resolveCanonicalPermanentKey(c: any): string | undefined {
-  const k = resolveCanonicalPermanentKeyRaw(c);
+  const k = normalizePermanentKey(resolveCanonicalPermanentKeyRaw(c), c);
   if (!k || !c) return k;
   // القضايا الأصلية المستوردة من شيتات لجان المقر (معرّف البذرة) والمنقولة يدوياً تبقى كما هي
   if (c.isManuallyTransferred === true || c._manuallyAssignedPermKey) return k;
