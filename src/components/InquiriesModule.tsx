@@ -37,6 +37,13 @@ function inquiryTimeMs(item: any): number {
     return 0;
 }
 
+// كل الجهات المعتمدة: تظهر في فلتر الجهة دائماً (حتى لو لم تُسجَّل لها معاملة بعد)
+const INQUIRY_DESTINATIONS = [
+  'هيأة الشؤون القانونية', 'هيأة الشؤون المالية', 'هيأة التجهيز', 'هيأة الدراسات', 'هيأة ادارة وتنمية البشرية',
+  'هيأة المواد', 'قسم البحوث المركزي', 'قسم البيئة المركزي', 'قسم الخدمات', 'قسم التنسيق والمتابعة المركزي',
+  'قسم المطابقة المركزي', 'قسم الاعلام المركزي', 'مكتب المدير العام', 'مكتب المعاون الاول', 'مكتب المعاون الثاني',
+];
+
 const PRINT_PAGE_WIDTH = 1200;
 const PRINT_PAGE_HEIGHT = 1697;
 const PRINT_ROW_HEIGHT = 74;
@@ -155,7 +162,7 @@ function InquiriesTracker({
     const [isUploadingEdit, setIsUploadingEdit] = useState(false);
     const [destinationFilter, setDestinationFilter] = useState('all');
     const [selectedEntityFilter, setSelectedEntityFilter] = useState('all');
-    const uniqueDestinations = Array.from(new Set(inquiries.map(item => item.destination))).filter(Boolean);
+    const uniqueDestinations = Array.from(new Set([...INQUIRY_DESTINATIONS, ...inquiries.map(item => item.destination)])).filter(Boolean);
 
     const [usersMap, setUsersMap] = useState<Record<string, any>>({});
     useEffect(() => {
@@ -1222,6 +1229,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
     const isCoordination = isCoordinationStaff(profile || user);
 
     const [inquiries, setInquiries] = useState<any[]>([]);
+    const [loadError, setLoadError] = useState('');
     const [showInquiryForm, setShowInquiryForm] = useState(false);
     const [inquiryAutofill, setInquiryAutofill] = useState<any>(null);
     const [isUploadingInquiry, setIsUploadingInquiry] = useState(false);
@@ -1229,12 +1237,21 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
 
     useEffect(() => {
         // بلا orderBy: قاعدة البيانات كانت تُسقط من النتائج أي سجل لا يحمل حقل timestamp فتختفي سجلات قديمة. الترتيب يتم في الواجهة.
-        const unsub = onSnapshot(collection(db, 'admin_inquiries'), (s) => setInquiries(
-            s.docs
-                .map(d => ({ ...d.data(), id: d.id }))
-                .filter((d: any) => d.isDeleted !== true)
-                .sort((a: any, b: any) => inquiryTimeMs(b) - inquiryTimeMs(a))
-        ), (err) => console.warn("Firebase Warning:", err.message));
+        const unsub = onSnapshot(collection(db, 'admin_inquiries'), (s) => {
+            setLoadError('');
+            setInquiries(
+                s.docs
+                    .map(d => ({ ...d.data(), id: d.id }))
+                    .filter((d: any) => d.isDeleted !== true)
+                    .sort((a: any, b: any) => inquiryTimeMs(b) - inquiryTimeMs(a))
+            );
+        }, (err: any) => {
+            console.warn("Firebase Warning:", err?.message);
+            // بدل جدول فارغ بصمت: نوضح أن قاعدة البيانات رفضت القراءة
+            setLoadError(err?.code === 'permission-denied'
+                ? 'قاعدة البيانات رفضت عرض سجلات الاستعلامات لهذا الحساب (لا توجد صلاحية قراءة). راجع مدير النظام.'
+                : 'تعذر تحميل سجلات الاستعلامات — تحقق من الاتصال ثم حدّث الصفحة.');
+        });
         return () => unsub();
     }, []);
 
@@ -1350,6 +1367,11 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
 
     return (
         <div className="space-y-4">
+            {loadError && (
+                <div className="rounded-2xl border border-rose-300 bg-rose-50 dark:bg-rose-950/30 dark:border-rose-800 p-4 text-sm font-black text-rose-700 dark:text-rose-300">
+                    {loadError}
+                </div>
+            )}
             <InquiriesTracker 
                 inquiries={inquiries} 
                 onAdd={() => setShowInquiryForm(true)} 

@@ -344,13 +344,26 @@ service cloud.firestore {
       allow write:  if isAdmin() || isDepartmentManager();
     }
 
+    // متابعة الاستعلامات: الإدارة + كل من يملك صلاحية الاستعلامات بأي مفتاح + كادر شعبة المتابعة المركزية (يتابعون كل الجهات)
+    // + الجهات الخارجية المخصصة (تُصفّى بالواجهة حسب جهتها)
+    function canWorkInquiries() {
+      return isAdmin() || isDepartmentManager() ||
+        hasPerm('admin_inquiries') || hasPerm('central_inquiries') || hasPerm('inquiries') || hasPerm('inquiries_all') ||
+        hasPerm('central_follow_up') ||
+        (isActiveUser() && hasProfile() && (
+          myProfile().data.get('assignedReportKey', '') == 'inquiries' ||
+          myProfile().data.get('isExternalEntity', false) == true ||
+          (myProfile().data.get('department', '') is string && myProfile().data.get('department', '').matches('.*المتابعة المركزية.*')) ||
+          (myProfile().data.get('workplace', '') is string && myProfile().data.get('workplace', '').matches('.*المتابعة المركزية.*'))
+        ));
+    }
     match /admin_inquiries/{docId} {
       allow get:    if true;
-      allow list:   if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries') || hasPerm('central_follow_up');
+      allow list:   if canWorkInquiries();
       allow create: if isActiveUser();
       // تحديث المعاملة: الإدارة والموظف المصرح له يملك التعديل الكامل،
       // بينما المراجع عبر كود QR يُسمح له فقط بإضافة ملاحظات المراجع أو تأكيد الاستلام دون إمكانية تعديل البيانات الأصلية.
-      allow update: if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries') || hasPerm('central_follow_up') ||
+      allow update: if canWorkInquiries() ||
         (
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['notes', 'externalNotes', 'hasUnreadNotes', 'actionTaken', 'actionTakenBy', 'actionTakenDate', 'actionTakenTimestamp'])
