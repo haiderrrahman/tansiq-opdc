@@ -17,7 +17,7 @@ import {
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache, buildQualityStaffRoster, isStaffActive, listenQualityStaffRoster } from '@/lib/qualityRoster';
-import { listenUnifiedActivityLogs, getActivityLogTimeMs, formatLogStamp } from '@/lib/activityLog';
+import { listenUnifiedActivityLogs, getActivityLogTimeMs, formatLogStamp, registerActivityActorDirectory } from '@/lib/activityLog';
 import { saveAs } from 'file-saver';
 import { AnimatePresence } from 'motion/react';
 import { rtlSheetJsWorkbook } from '@/lib/exportRtl';
@@ -103,11 +103,25 @@ export default function DepartmentActivityLogsTab({
     const unsubUsers = onSnapshot(collection(db, 'users_login'), (snapshot) => {
       const uList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       setSystemUsers(uList);
+      // ربط معرّف المنفّذ باسمه الحقيقي (تصحيح السجلات القديمة التي حُفظ فيها اسم الموظف المستهدف)
+      registerActivityActorDirectory(uList);
     }, (error) => {
       console.warn("Error fetching users_login for activity log tab:", error);
     });
     return () => unsubUsers();
   }, []);
+
+  // فهرس الملاك (بدل البحث الخطي في كل سجل)
+  const staffIndex = useMemo(() => {
+    const byName = new Map<string, any>();
+    const byId = new Map<string, any>();
+    canonicalStaffList.forEach((s: any) => {
+      if (!s) return;
+      if (s.name) byName.set(String(s.name).trim(), s);
+      [s.id, s.uid, s.username].forEach((k: any) => { if (k) byId.set(String(k).trim().toLowerCase(), s); });
+    });
+    return { byName, byId };
+  }, [canonicalStaffList]);
 
   // Quick lookup maps for registered users
   const userMaps = useMemo(() => {
@@ -150,10 +164,10 @@ export default function DepartmentActivityLogsTab({
     // 2. فحص سجل الملاك الرسمي للقسم (الملاك الموحد) بالاسم أو المعرف
     const uName = (log.userName || log.name || userDoc?.name || '').trim();
     const uId = log.uid || log.userId || userDoc?.id || '';
-    const inStaffData = canonicalStaffList.some(s => 
-      s.name === uName || 
-      s.id === uId || 
-      (log.username && s.id === log.username)
+    const inStaffData = Boolean(
+      (uName && staffIndex.byName.has(uName)) ||
+      (uId && staffIndex.byId.has(String(uId).toLowerCase())) ||
+      (log.username && staffIndex.byId.has(String(log.username).toLowerCase()))
     );
     if (inStaffData) return true;
 
@@ -197,9 +211,9 @@ export default function DepartmentActivityLogsTab({
         const userName = data.userName || data.name || data.username || '';
 
         if (!itemDept || itemDept === 'عام' || itemDept === 'قسم التنسيق والمتابعة المركزي') {
-          const match = canonicalStaffList.find(
-            s => s.name === userName || s.id === (data.uid || data.userId || data.actorId)
-          );
+          const match =
+            staffIndex.byName.get(String(userName).trim()) ||
+            staffIndex.byId.get(String(data.uid || data.userId || data.actorId || '').toLowerCase());
           if (match) {
             itemDept = match.department || itemDept;
             itemRole = itemRole || match.role;
@@ -222,7 +236,7 @@ export default function DepartmentActivityLogsTab({
     });
 
     return () => unsub();
-  }, [canonicalStaffList]);
+  }, [staffIndex]);
 
   // 3. Available staff for filters
   const availableStaff = useMemo(() => {
@@ -253,6 +267,18 @@ export default function DepartmentActivityLogsTab({
     return merged;
   }, [isCentralDirector, departmentName, systemUsers, canonicalStaffList]);
 
+  const divisionStaffIndex = useMemo(() => {
+    const clean = (str: any) => String(str || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
+    const names = new Set<string>();
+    const ids = new Set<string>();
+    availableStaff.forEach((s: any) => {
+      if (!s) return;
+      if (s.name) names.add(clean(s.name));
+      [s.id, s.uid, s.username].forEach((k: any) => { if (k) ids.add(String(k).toLowerCase()); });
+    });
+    return { names, ids };
+  }, [availableStaff]);
+
   // 3. Filtered Logs Computation
   const filteredLogs = useMemo(() => {
     const now = new Date();
@@ -262,28 +288,31 @@ export default function DepartmentActivityLogsTab({
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
 
     return logs.filter(log => {
-      // Branch / Central boundary check
-      if (!isCentralDirector) {
-        // إذا كان العرض لمسؤول شعبة معينة: يُحصر السجل بكادر ومنتسبي تلك الشعبة أو الفروع التابعة لها
-        const isSameDept = isSameDepartment(log.department || '', departmentName) ||
-          (log.departmentName && isSameDepartment(log.departmentName, departmentName)) ||
-          (log.departmentId && isSameDepartment(log.departmentId, departmentName)) ||
-          (log.department && (log.department.includes(departmentName) || departmentName.includes(log.department))) ||
-          (log.workplace && (log.workplace.includes(departmentName) || departmentName.includes(log.workplace)));
-
+      // حدود السجل:
+      //  - مدير القسم: عمليات منتسبي القسم فقط (تُستبعد حسابات الفروع والهيئات الخارجية)
+      //  - الشعبة: العمليات التي نفّذها منتسبو الشعبة أنفسهم (المنفّذ لا الموظف المستهدف)
+      if (isCentralDirector) {
+        if (!isLogFromDepartmentStaff(log, findUserDoc(log))) return false;
+      } else {
         const clean = (str: any) => String(str || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
-        const isBranchStaff = availableStaff.some(s => {
-          if (!s) return false;
-          const sName = (s.name || '').trim();
-          const lName = (log.userName || log.name || '').trim();
-          if (sName && lName && (sName === lName || clean(sName) === clean(lName))) return true;
-          if (s.id && (s.id === log.uid || s.id === log.userId || s.id === log.username)) return true;
-          if (s.username && (s.username === log.username || s.username === log.uid || s.username === log.userId)) return true;
-          return false;
-        });
+        const lName = (log.userName || log.name || '').trim();
+        const lIds = [log.uid, log.userId, log.username, (log as any).actorId].filter(Boolean).map((x: any) => String(x).toLowerCase());
+        const isBranchStaff = divisionStaffIndex.names.has(clean(lName)) || lIds.some(id => divisionStaffIndex.ids.has(id));
 
-        if (!isSameDept && !isBranchStaff) {
-          return false;
+        if (!isBranchStaff) {
+          // منفّذ معروف في الملاك أو الحسابات لكنه من شعبة أخرى ← ليس من عمليات هذه الشعبة
+          const knownStaff = staffIndex.byName.get(lName) || lIds.map(id => staffIndex.byId.get(id)).find(Boolean);
+          const userDoc = findUserDoc(log);
+          const actorDept = knownStaff?.department || userDoc?.department || userDoc?.workplace || '';
+          if (knownStaff || (userDoc && actorDept)) {
+            if (!actorDept || !isSameDepartment(actorDept, departmentName)) return false;
+          } else {
+            // منفّذ غير معروف (سجل تشغيلي قديم بالاسم فقط): نعتمد شعبة السجل
+            if (log.accountType === 'external' || log.isExternalEntity === true) return false;
+            const isSameDept = isSameDepartment(log.department || '', departmentName) ||
+              (log.departmentName && isSameDepartment(log.departmentName, departmentName));
+            if (!isSameDept) return false;
+          }
         }
       }
 
@@ -307,33 +336,17 @@ export default function DepartmentActivityLogsTab({
         }
       }
 
-      // User filter (Matches operations performed BY the user OR ON the user)
+      // فلتر الموظف: العمليات التي نفّذها هو فقط
       if (selectedUser !== 'all') {
         const clean = (str: any) => String(str || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
         const cTarget = clean(selectedUser);
-        const firstTwo = selectedUser.split(/\s+/).slice(0, 2).join(' ');
-
-        const isActorMatch = 
-          log.userName === selectedUser || 
-          log.uid === selectedUser || 
+        const isActorMatch =
+          log.userName === selectedUser ||
+          log.uid === selectedUser ||
           log.userId === selectedUser ||
           clean(log.userName) === cTarget ||
           clean(log.name) === cTarget;
-
-        const isSubjectMatch =
-          log.employeeName === selectedUser ||
-          log.targetEmployeeName === selectedUser ||
-          clean(log.employeeName) === cTarget ||
-          clean(log.targetEmployeeName) === cTarget ||
-          (Array.isArray(log.targetEmployees) && (log.targetEmployees.includes(selectedUser) || log.targetEmployees.some((t: any) => clean(t) === cTarget))) ||
-          (Array.isArray(log.targetEmployeeNames) && log.targetEmployeeNames.some((t: any) => clean(t) === cTarget || (t && firstTwo && t.includes(firstTwo)))) ||
-          (Array.isArray(log.employeeNames) && log.employeeNames.some((t: any) => clean(t) === cTarget || (t && firstTwo && t.includes(firstTwo)))) ||
-          (log.details && (log.details.includes(selectedUser) || (firstTwo.length >= 4 && log.details.includes(firstTwo)))) ||
-          (log.action && log.action.includes(selectedUser));
-
-        if (!isActorMatch && !isSubjectMatch) {
-          return false;
-        }
+        if (!isActorMatch) return false;
       }
 
       // Category filter
@@ -408,7 +421,7 @@ export default function DepartmentActivityLogsTab({
         const q = searchQuery.toLowerCase().trim();
         const u = (log.userName || '').toLowerCase();
         const a = (log.action || log.activity || '').toLowerCase();
-        const d = (log.details || '').toLowerCase();
+        const d = `${log.details || ''} ${(log as any).targetName || ''}`.toLowerCase();
         const dept = (log.department || '').toLowerCase();
         const role = (log.role || '').toLowerCase();
         if (!u.includes(q) && !a.includes(q) && !d.includes(q) && !dept.includes(q) && !role.includes(q)) {
@@ -418,7 +431,7 @@ export default function DepartmentActivityLogsTab({
 
       return true;
     });
-  }, [logs, isCentralDirector, departmentName, availableStaff, selectedDept, selectedRole, selectedUser, selectedCategory, dateFilter, customStartDate, customEndDate, searchQuery]);
+  }, [logs, isCentralDirector, departmentName, availableStaff, divisionStaffIndex, staffIndex, userMaps, selectedDept, selectedRole, selectedUser, selectedCategory, dateFilter, customStartDate, customEndDate, searchQuery]);
 
   // 4. Summary Statistics
   const stats = useMemo(() => {
@@ -464,7 +477,8 @@ export default function DepartmentActivityLogsTab({
       return {
         'ت': index + 1,
         'التاريخ والوقت': dateStr,
-        'اسم الموظف / المسؤول': log.userName || '-',
+        'المنفّذ (صاحب العملية)': log.userName || '-',
+        'الموظف المستهدف': (log as any).targetName || '-',
         'الصفة / المنصب': log.jobTitle || log.role || '-',
         'الشعبة': log.department || '-',
         'نوع العملية / الحركة': log.action || log.activity || '-',
@@ -939,6 +953,11 @@ export default function DepartmentActivityLogsTab({
                         <p className={`text-xs font-bold text-slate-800 dark:text-slate-200 leading-relaxed ${isExpanded ? '' : 'line-clamp-2'}`} title={log.details}>
                           {log.details || '-'}
                         </p>
+                        {(log as any).targetName && (
+                          <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400 mt-1">
+                            على الموظف: {(log as any).targetName}
+                          </p>
+                        )}
                       </td>
 
                       <td className="p-4 text-center">
@@ -1146,6 +1165,11 @@ export default function DepartmentActivityLogsTab({
                     <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-2 leading-relaxed">
                       {log.details || 'لا توجد تفاصيل إضافية'}
                     </p>
+                    {(log as any).targetName && (
+                      <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400 mt-1">
+                        على الموظف: {(log as any).targetName}
+                      </p>
+                    )}
                   </div>
                 </div>
 

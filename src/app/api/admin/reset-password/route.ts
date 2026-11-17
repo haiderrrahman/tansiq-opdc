@@ -120,7 +120,16 @@ export async function POST(req: NextRequest) {
         targetDept = uData?.department || '';
       } catch {}
 
-      const actorName = decoded.name || decoded.email || 'مستخدم';
+      // اسم المنفّذ الحقيقي (المسؤول أو الموظف نفسه) — لا اسم الموظف المستهدف
+      let actorName = decoded.name || '';
+      let actorDept = '';
+      try {
+        const aDoc = await adminDb.collection('users_login').doc(decoded.uid).get();
+        const a = aDoc.exists ? aDoc.data() : null;
+        if (a?.name) actorName = a.name;
+        actorDept = a?.department || '';
+      } catch {}
+      if (!actorName) actorName = decoded.email ? String(decoded.email).split('@')[0] : 'مستخدم';
       const isSelf = decoded.uid === uid;
       const actionTitle = isSelf ? 'تغيير كلمة المرور' : 'إعادة تعيين كلمة المرور';
       const detailsMsg = isSelf 
@@ -128,12 +137,17 @@ export async function POST(req: NextRequest) {
         : `قام المسؤول (${actorName}) بإعادة تعيين كلمة المرور للموظف (${targetName || uid})`;
 
       await adminDb.collection('activity_logs').add({
-        uid: uid,
-        userId: uid,
-        userName: targetName || actorName,
-        name: targetName || actorName,
+        uid: decoded.uid,
+        userId: decoded.uid,
+        actorId: decoded.uid,
+        userName: actorName,
+        name: actorName,
+        actorName,
+        targetUserId: uid,
+        targetUserName: targetName || uid,
         email: decoded.email || '',
-        department: targetDept || 'عام',
+        department: (isSelf ? targetDept : actorDept) || 'عام',
+        date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date()),
         role: isSelf ? 'موظف' : 'مسؤول النظام',
         action: actionTitle,
         activity: actionTitle,
@@ -141,7 +155,6 @@ export async function POST(req: NextRequest) {
         timestamp: new Date(),
         createdAt: new Date().toISOString(),
         actorUid: decoded.uid,
-        actorName,
         isSelfChange: isSelf,
       });
     } catch (logErr) {

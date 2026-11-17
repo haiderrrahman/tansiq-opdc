@@ -549,8 +549,6 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
             const clean = (s: any) => String(s || '').trim().toLowerCase().replace(/[\s\-_/\\,،.]+/g, '');
             const cEmpName = clean(rawEmpName);
-            const firstTwoWords = rawEmpName.split(/\s+/).slice(0, 2).join(' ');
-
             const all = unifiedLogs.filter((l: any) => {
                 const logUsername = String(l.username || l.userId || l.actorId || '').trim().toLowerCase();
 
@@ -563,22 +561,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 if (rawEmpName && (l.userName === rawEmpName || l.name === rawEmpName)) return true;
                 if (cEmpName && (clean(l.userName) === cEmpName || clean(l.name) === cEmpName)) return true;
 
-                // 2. Direct Target / Subject Employee match
-                if (rawEmpId && (l.employeeId === rawEmpId || l.targetEmployeeId === rawEmpId || l.targetUserId === rawEmpId)) return true;
-                if (rawEmpUsername && (l.targetUsername === rawEmpUsername || l.targetUserId === rawEmpUsername)) return true;
-                if (rawEmpName && (l.employeeName === rawEmpName || l.targetEmployeeName === rawEmpName || l.targetUserName === rawEmpName)) return true;
-                if (cEmpName && (clean(l.employeeName) === cEmpName || clean(l.targetEmployeeName) === cEmpName || clean(l.targetUserName) === cEmpName)) return true;
-
-                // 3. Array target matches (e.g. targetEmployees, targetEmployeeNames, employeeNames)
-                if (Array.isArray(l.targetEmployees) && (l.targetEmployees.includes(rawEmpId) || l.targetEmployees.includes(rawEmpName) || l.targetEmployees.includes(rawEmpUsername))) return true;
-                if (Array.isArray(l.targetEmployeeNames) && l.targetEmployeeNames.some((n: any) => clean(n) === cEmpName || (n && firstTwoWords && n.includes(firstTwoWords)))) return true;
-                if (Array.isArray(l.employeeNames) && l.employeeNames.some((n: any) => clean(n) === cEmpName || (n && firstTwoWords && n.includes(firstTwoWords)))) return true;
-
-                // 4. Details / Note / Action text mentioning employee name
-                const detailsText = `${l.details || ''} ${l.action || ''} ${l.note || ''} ${l.description || ''}`;
-                if (rawEmpName && detailsText.includes(rawEmpName)) return true;
-                if (firstTwoWords && firstTwoWords.length >= 4 && detailsText.includes(firstTwoWords)) return true;
-
+                // سجل الموظف = العمليات التي نفّذها هو فقط (لا العمليات التي نفّذها غيره على حسابه)
                 return false;
             });
             setEmployeeLogs(all);

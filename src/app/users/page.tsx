@@ -102,7 +102,7 @@ import {
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
 import { BRANCH_REPORTS } from '@/lib/branchReports';
-import { logActivity, listenUnifiedActivityLogs, formatLogStamp } from '@/lib/activityLog';
+import { logActivity, listenUnifiedActivityLogs, formatLogStamp, registerActivityActorDirectory } from '@/lib/activityLog';
 import {
   syncStaffMemberChange,
   runFullSystemSync,
@@ -2163,66 +2163,52 @@ function UsersContent() {
   };
 
   // مطابقة شاملة ودقيقة لكل حركات الموظف (الفاعل، المشمول، الحساب، أو المذكور بالتفاصيل)
-  const matchLogToUser = (log: any, u: any): boolean => {
-    if (!log || !u) return false;
+  // سجل عمليات الموظف في الصلاحيات = العمليات التي نفّذها هو فقط (المنفّذ)، لا التي نُفّذت على حسابه.
+  // مطابقة بالمعرّفات أو الاسم المطابق تماماً (بلا مطابقة جزئية كانت تخلط أسماء متشابهة).
+  const userActorKeys = (u: any): string[] => {
+    const keys: string[] = [];
+    [u?.id, u?.uid, u?.username].forEach((k: any) => { const n = normalizeIdText(k); if (n) keys.push(`i:${n}`); });
+    [u?.email, u?.authEmail, ...(Array.isArray(u?.authEmails) ? u.authEmails : [])].forEach((e: any) => {
+      const n = String(e || '').trim().toLowerCase();
+      if (n) keys.push(`e:${n}`);
+    });
+    const nm = normalizeArabicText(u?.name || u?.displayName);
+    if (nm) keys.push(`n:${nm}`);
+    return keys;
+  };
+  const logActorKeys = (log: any): string[] => {
+    const keys: string[] = [];
+    [log?.uid, log?.userId, log?.actorId, log?.username].forEach((k: any) => { const n = normalizeIdText(k); if (n) keys.push(`i:${n}`); });
+    const em = String(log?.email || '').trim().toLowerCase();
+    if (em) keys.push(`e:${em}`);
+    const nm = normalizeArabicText(log?.userName || log?.name);
+    if (nm) keys.push(`n:${nm}`);
+    return keys;
+  };
+  // ربط معرّفات الحسابات بأسماء أصحابها لتصحيح اسم المنفّذ في السجلات القديمة
+  useEffect(() => {
+    if (users.length) registerActivityActorDirectory(users);
+  }, [users]);
 
-    const uId = normalizeIdText(u.id || u.uid);
-    const uUsername = normalizeIdText(u.username);
-    const uEmail = String(u.email || '').trim().toLowerCase();
-    const uName = (u.name || u.displayName || '').trim();
-    const normUName = normalizeArabicText(uName);
-    const nameParts = uName.split(/\s+/).filter(Boolean);
-    const firstTwoNorm = nameParts.length >= 2 ? normalizeArabicText(nameParts.slice(0, 2).join('')) : '';
-
-    // 1. Direct Actor match by IDs or Username
-    const logUid = normalizeIdText(log.uid);
-    const logUserId = normalizeIdText(log.userId);
-    const logActorId = normalizeIdText(log.actorId);
-    const logUsername = normalizeIdText(log.username);
-    const logEmail = String(log.email || '').trim().toLowerCase();
-
-    if (uId && (logUid === uId || logUserId === uId || logActorId === uId)) return true;
-    if (uUsername && (logUsername === uUsername || logUserId === uUsername || logUid === uUsername || logActorId === uUsername)) return true;
-    if (uEmail && logEmail && logEmail === uEmail) return true;
-
-    // 2. Direct Actor match by Name (مع تطبيع الهمزات والأحرف العربية)
-    const logUserNameNorm = normalizeArabicText(log.userName || log.name);
-    if (normUName && logUserNameNorm && (logUserNameNorm === normUName || logUserNameNorm.includes(normUName) || normUName.includes(logUserNameNorm))) return true;
-
-    // 3. Direct Target / Subject Employee match
-    const logEmpId = normalizeIdText(log.employeeId || log.targetEmployeeId || log.targetUserId);
-    if (uId && logEmpId === uId) return true;
-    if (uUsername && logEmpId === uUsername) return true;
-
-    const logEmpNameNorm = normalizeArabicText(log.employeeName || log.targetEmployeeName || log.targetUserName);
-    if (normUName && logEmpNameNorm && (logEmpNameNorm === normUName || logEmpNameNorm.includes(normUName) || normUName.includes(logEmpNameNorm))) return true;
-
-    // 4. Array target matches
-    if (Array.isArray(log.targetEmployees)) {
-      if (uId && log.targetEmployees.some((x: any) => normalizeIdText(x) === uId)) return true;
-      if (uUsername && log.targetEmployees.some((x: any) => normalizeIdText(x) === uUsername)) return true;
-      if (normUName && log.targetEmployees.some((x: any) => normalizeArabicText(x) === normUName)) return true;
-    }
-    if (Array.isArray(log.targetEmployeeNames)) {
-      if (normUName && log.targetEmployeeNames.some((x: any) => {
-        const nx = normalizeArabicText(x);
-        return nx === normUName || nx.includes(normUName) || normUName.includes(nx);
-      })) return true;
-    }
-    if (Array.isArray(log.employeeNames)) {
-      if (normUName && log.employeeNames.some((x: any) => {
-        const nx = normalizeArabicText(x);
-        return nx === normUName || nx.includes(normUName) || normUName.includes(nx);
-      })) return true;
-    }
-
-    // 5. Details / Action text mentioning employee name
-    const detailsNorm = normalizeArabicText(`${log.details || ''} ${log.action || ''} ${log.note || ''} ${log.description || ''}`);
-    if (normUName && normUName.length >= 6 && detailsNorm.includes(normUName)) return true;
-    if (firstTwoNorm && firstTwoNorm.length >= 6 && detailsNorm.includes(firstTwoNorm)) return true;
-    if (uUsername && uUsername.length >= 4 && normalizeIdText(detailsNorm).includes(uUsername)) return true;
-
-    return false;
+  // فهرس: مفتاح المنفّذ ← سجلاته (يُبنى مرة واحدة بدل مقارنة كل مستخدم بكل سجل)
+  const logsByActorKey = useMemo(() => {
+    const map = new Map<string, any[]>();
+    allRecentLogs.forEach((log: any) => {
+      const seen = new Set<string>();
+      logActorKeys(log).forEach((k) => {
+        if (seen.has(k)) return;
+        seen.add(k);
+        const arr = map.get(k);
+        if (arr) arr.push(log); else map.set(k, [log]);
+      });
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allRecentLogs]);
+  const logsForUser = (u: any): any[] => {
+    const out = new Set<any>();
+    userActorKeys(u).forEach((k) => { (logsByActorKey.get(k) || []).forEach((l) => out.add(l)); });
+    return Array.from(out);
   };
 
   // Helper to check if a log was created today
@@ -2323,7 +2309,7 @@ function UsersContent() {
 
     users.forEach(u => {
       const uKey = u.id || u.uid || u.username;
-      const matchedAll = allRecentLogs.filter(log => matchLogToUser(log, u));
+      const matchedAll = logsForUser(u);
       totalCounts[uKey] = matchedAll.length;
       if (u.id) totalCounts[u.id] = matchedAll.length;
       if (u.uid) totalCounts[u.uid] = matchedAll.length;
@@ -2337,7 +2323,7 @@ function UsersContent() {
     });
 
     return { todayCounts, totalCounts };
-  }, [allRecentLogs, users]);
+  }, [logsByActorKey, users]);
 
   // When viewingLogsUser changes, populate userLogs and default filter to 'today'
   useEffect(() => {
@@ -2346,13 +2332,13 @@ function UsersContent() {
       return;
     }
     setLogsLoading(true);
-    const userMatched = allRecentLogs.filter(l => matchLogToUser(l, viewingLogsUser));
+    const userMatched = logsForUser(viewingLogsUser).sort((a: any, b: any) => (b._timeMs || 0) - (a._timeMs || 0));
     setUserLogs(userMatched);
     // تفعيل اليوم الافتراضي صراحة بكل سجلات العمليات
     setLogsTimeFilter('today');
     setLogsSearchQuery('');
     setLogsLoading(false);
-  }, [viewingLogsUser, allRecentLogs]);
+  }, [viewingLogsUser, logsByActorKey]);
 
   const todayUserLogsCount = useMemo(() => {
     if (!viewingLogsUser) return 0;
@@ -4973,6 +4959,11 @@ function UsersContent() {
                           {log.details && (
                             <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium leading-relaxed break-words">
                               {log.details}
+                            </p>
+                          )}
+                          {log.targetName && (
+                            <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400 mt-1">
+                              على الموظف: {log.targetName}
                             </p>
                           )}
                         </div>

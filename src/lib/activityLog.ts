@@ -39,19 +39,96 @@ const STORAGE_LOGS_PATH = 'public/activity_logs/logs_archive.json';
 /**
  * قراءة جدول الملاك المحدث من الكاش أو STAFF_DATA
  */
+// جدول الملاك يُقرأ ويُفهرس مرة واحدة لكل نسخة من الكاش (سابقاً كان يُحلَّل JSON الملاك كاملاً
+// مع كل سجل يُعرض — آلاف المرات في كل تحديث، وهو السبب الرئيسي لبطء سجل العمليات)
+let rosterCacheRaw: string | null | undefined;
+let rosterCacheList: any[] = STAFF_DATA as any[];
+let rosterIndex: { byId: Map<string, any>; byName: Map<string, any>; list: any[]; partial: Map<string, any> } | null = null;
+let rosterCheckedAt = 0;
+
 function getActiveRoster(): any[] {
-  if (typeof window !== 'undefined') {
-    try {
-      const cached =
-        localStorage.getItem('opdc_staff_cache_v4') ||
-        localStorage.getItem('opdc_quality_roster_cache');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (_) {}
+  if (typeof window === 'undefined') return STAFF_DATA as any[];
+  const now = Date.now();
+  if (rosterIndex && now - rosterCheckedAt < 5000) return rosterCacheList;
+  rosterCheckedAt = now;
+  try {
+    const raw =
+      localStorage.getItem('opdc_staff_cache_v4') ||
+      localStorage.getItem('opdc_quality_roster_cache');
+    if (raw === rosterCacheRaw && rosterIndex) return rosterCacheList;
+    rosterCacheRaw = raw;
+    let list: any[] = STAFF_DATA as any[];
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) list = parsed;
+    }
+    rosterCacheList = list;
+    rosterIndex = null;
+  } catch (_) {
+    rosterCacheList = STAFF_DATA as any[];
+    rosterIndex = null;
   }
-  return STAFF_DATA;
+  return rosterCacheList;
+}
+
+function getRosterIndex() {
+  const list = getActiveRoster();
+  if (rosterIndex && rosterIndex.list === list) return rosterIndex;
+  const byId = new Map<string, any>();
+  const byName = new Map<string, any>();
+  list.forEach((s: any) => {
+    if (!s) return;
+    [s.id, s.uid, s.username].forEach((k: any) => {
+      const key = String(k || '').trim().toLowerCase();
+      if (key && !byId.has(key)) byId.set(key, s);
+    });
+    const n = String(s.name || '').trim();
+    if (n && !byName.has(n)) byName.set(n, s);
+  });
+  rosterIndex = { byId, byName, list, partial: new Map<string, any>() } as any;
+  return rosterIndex!;
+}
+
+// دليل حسابات الدخول (users_login) لربط معرّف المنفّذ باسمه الحقيقي في السجلات القديمة
+const actorDirectory = new Map<string, string>();
+let actorDirectoryVersion = 0;
+export function registerActivityActorDirectory(users: any[]) {
+  if (!Array.isArray(users) || !users.length) return;
+  let changed = false;
+  users.forEach((u: any) => {
+    const name = String(u?.name || u?.displayName || '').trim();
+    if (!name) return;
+    const keys = [u.id, u.uid, u.username, u.email, u.authEmail, ...(Array.isArray(u.authEmails) ? u.authEmails : [])];
+    keys.forEach((k: any) => {
+      const key = String(k || '').trim().toLowerCase();
+      if (key && actorDirectory.get(key) !== name) { actorDirectory.set(key, name); changed = true; }
+      if (key.includes('@')) {
+        const pre = key.split('@')[0].replace(/--k[a-z0-9]+$/, '');
+        if (pre && !actorDirectory.has(pre)) { actorDirectory.set(pre, name); changed = true; }
+      }
+    });
+  });
+  if (changed) {
+    actorDirectoryVersion++;
+    notifySharedStoresDirectoryChanged();
+  }
+}
+
+/** اسم المنفّذ الحقيقي من معرّفاته فقط (لا من اسم الموظف المستهدف) */
+function resolveActorNameByIds(ids: any[]): string {
+  const idx = getRosterIndex();
+  for (const raw of ids) {
+    const k = String(raw || '').trim().toLowerCase();
+    if (!k) continue;
+    const variants = k.includes('@') ? [k, k.split('@')[0].replace(/--k[a-z0-9]+$/, '')] : [k];
+    for (const v of variants) {
+      const d = actorDirectory.get(v);
+      if (d) return d;
+      const s = idx.byId.get(v);
+      if (s?.name) return String(s.name).trim();
+    }
+  }
+  return '';
 }
 
 /**
@@ -85,28 +162,26 @@ export function resolveDepartmentArabicName(deptOrId: string = ''): string {
  * البحث عن موظف في جدول الملاك بالاسم أو المعرّف
  */
 function findStaffMember(identifier?: string, nameHint?: string): any | null {
-  const roster = getActiveRoster();
+  const idx = getRosterIndex();
   const cleanId = String(identifier || '').trim().toLowerCase();
   const cleanName = String(nameHint || '').trim();
 
   if (cleanId) {
-    const byId = roster.find(
-      (s) =>
-        String(s.id || '').toLowerCase() === cleanId ||
-        String(s.uid || '').toLowerCase() === cleanId ||
-        String(s.username || '').toLowerCase() === cleanId
-    );
+    const byId = idx.byId.get(cleanId);
     if (byId) return byId;
   }
   if (cleanName) {
-    const byExactName = roster.find((s) => String(s.name || '').trim() === cleanName);
+    const byExactName = idx.byName.get(cleanName);
     if (byExactName) return byExactName;
-    const byPartial = roster.find(
-      (s) =>
-        cleanName.length >= 5 &&
-        (String(s.name || '').includes(cleanName) || cleanName.includes(String(s.name || '')))
-    );
-    if (byPartial) return byPartial;
+    if (cleanName.length >= 5) {
+      if (idx.partial.has(cleanName)) return idx.partial.get(cleanName);
+      const byPartial =
+        idx.list.find(
+          (s: any) => s && s.name && (String(s.name).includes(cleanName) || cleanName.includes(String(s.name)))
+        ) || null;
+      idx.partial.set(cleanName, byPartial);
+      return byPartial;
+    }
   }
   return null;
 }
@@ -226,21 +301,30 @@ export async function logActivity(
       (email ? email.split('@')[0] : '') ||
       '';
 
+    // اسم المنفّذ = المستخدم المسجّل دخوله فقط. (خطأ سابق: كان يُؤخذ extra.employeeName أولاً،
+    // وهو اسم الموظف المستهدف بالعملية، فيظهر الموظف نفسه كأنه هو من عدّل حسابه)
+    const hasActorObject = Boolean(resolvedUser.name || resolvedUser.displayName || actorId || email);
     let userName =
-      extra.employeeName ||
-      extra.userName ||
+      extra.actorName ||
       resolvedUser.name ||
       resolvedUser.displayName ||
+      resolveActorNameByIds([actorId, username, email, authUid]) ||
+      (!hasActorObject ? extra.userName : '') ||
       (typeof window !== 'undefined' ? localStorage.getItem('opdc_cached_name') : '') ||
       username ||
       email ||
       'مستخدم النظام';
     userName = String(userName).trim();
 
-    // استخراج الشعبة، الدور، والعنوان الوظيفي بدقة
-    let dept = extra.department || resolvedUser.department || resolvedUser.workplace || '';
-    let role = extra.role || resolvedUser.role || '';
-    let jobTitle = extra.jobTitle || resolvedUser.jobTitle || resolvedUser.position || '';
+    // الموظف المستهدف بالعملية (إن وُجد) يُحفظ منفصلاً عن المنفّذ
+    const targetName = String(
+      extra.targetEmployeeName || extra.targetUserName || extra.employeeName || ''
+    ).trim();
+
+    // الشعبة/الدور/العنوان الوظيفي = للمنفّذ نفسه (لا للموظف المستهدف)، حتى يُحصر سجل الشعبة بعمليات منتسبيها
+    let dept = resolvedUser.department || resolvedUser.workplace || resolvedUser.unit || '';
+    let role = resolvedUser.role || extra.role || '';
+    let jobTitle = resolvedUser.jobTitle || resolvedUser.position || '';
 
     // إكمال النواقص من جدول الملاك الرسمي المحدث
     const staffMember = findStaffMember(actorId || username, userName);
@@ -259,7 +343,9 @@ export async function logActivity(
       }
     }
 
+    if (!dept) dept = extra.department || '';
     dept = resolveDepartmentArabicName(dept);
+    const contextDepartment = extra.department ? resolveDepartmentArabicName(extra.department) : '';
 
     const accountType =
       extra.accountType ||
@@ -278,6 +364,9 @@ export async function logActivity(
       actorId: actorId || firebaseUid,
       userName,
       name: userName,
+      actorName: userName,
+      ...(targetName && targetName !== userName ? { targetEmployeeName: targetName } : {}),
+      ...(contextDepartment && contextDepartment !== dept ? { contextDepartment } : {}),
       username: username || staffMember?.id || '',
       email: email || '',
       role: role || 'موظف',
@@ -400,19 +489,44 @@ export function normalizeActivityLogItem(raw: any, fallbackId?: string): any {
   if (!action) return null;
 
   const id = String(raw.id || fallbackId || `log_${getActivityLogTimeMs(raw)}_${action.slice(0, 10)}`);
+  const actorId = String(raw.actorId || raw.userId || raw.uid || raw.username || '').trim();
+  const targetName = String(raw.targetEmployeeName || raw.targetUserName || raw.employeeName || '').trim();
+
   let userName = String(
-    raw.userName ||
+    raw.actorName ||
+      raw.userName ||
       raw.name ||
-      raw.employeeName ||
       raw.submittedBy ||
       raw.dataEntryBy ||
       raw.createdBy ||
-      raw.actorName ||
+      raw.performedBy ||
       raw.username ||
+      (!actorId ? raw.employeeName : '') ||
       'مستخدم النظام'
   ).trim();
 
-  const actorId = String(raw.actorId || raw.userId || raw.uid || raw.username || '').trim();
+  // تصحيح السجلات القديمة: كان اسم الموظف المستهدف يُخزَّن مكان اسم المنفّذ.
+  // إذا تطابق اسم المنفّذ مع المستهدف ومعرّف المنفّذ لا يعود للمستهدف ← نستخرج الاسم الحقيقي من المعرّف.
+  let actorCorrected = false;
+  if (!raw.actorName && targetName && userName === targetName && (actorId || raw.email)) {
+    const targetIds = [raw.employeeId, raw.targetEmployeeId, raw.targetUserId, raw.targetUsername]
+      .map((x: any) => String(x || '').trim().toLowerCase())
+      .filter(Boolean);
+    const actorIds = [raw.actorId, raw.userId, raw.uid, raw.username, raw.email]
+      .map((x: any) => String(x || '').trim().toLowerCase())
+      .filter(Boolean);
+    const sameAsTarget = actorIds.some((a) => targetIds.includes(a));
+    if (!sameAsTarget) {
+      const real = resolveActorNameByIds(actorIds);
+      if (real && real !== targetName) {
+        userName = real;
+        actorCorrected = true;
+      } else if (raw.username && String(raw.username).trim().toLowerCase() !== targetName.toLowerCase()) {
+        userName = String(raw.username).trim();
+        actorCorrected = true;
+      }
+    }
+  }
   let dept = String(raw.department || raw.departmentName || raw.departmentId || '').trim();
   let role = String(raw.role || '').trim();
   let jobTitle = String(raw.jobTitle || '').trim();
@@ -423,6 +537,8 @@ export function normalizeActivityLogItem(raw: any, fallbackId?: string): any {
     if (!userName || userName === 'مستخدم النظام' || userName === username) {
       userName = staffMember.name || userName;
     }
+    // سجل قديم صُحّح فاعله: الشعبة المخزنة كانت شعبة الموظف المستهدف
+    if (actorCorrected && staffMember.department) dept = staffMember.department;
     if (!dept || dept === 'عام' || dept === 'قسم التنسيق والمتابعة المركزي') {
       dept = staffMember.department || dept;
     }
@@ -448,6 +564,8 @@ export function normalizeActivityLogItem(raw: any, fallbackId?: string): any {
     id,
     userName,
     name: userName,
+    actorName: userName,
+    targetName: targetName && targetName !== userName ? targetName : '',
     username,
     userId: actorId || raw.uid || '',
     uid: raw.uid || actorId || '',
@@ -841,10 +959,87 @@ async function collectOperationalBackfillLogs(): Promise<any[]> {
  * 4. أرشيف السيرفر و Cloud Storage (/api/activity-log + logs_archive.json)
  * 5. السجلات التشغيلية الفعلية (المواقف الصباحية، اللجان، البريد، البصمة، الاستعلامات، التقييمات، الملاك)
  */
+// ===== مصدر موحّد مشترك =====
+// كانت كل لوحة/صفحة تفتح مستمعيها الخاصين (حتى 6 مستمعين + قراءة 15 مجموعة) لنفس السجلات.
+// الآن كل المكونات بنفس الإعدادات تشترك بمصدر واحد، ويُعاد استخدام آخر نتيجة فوراً.
+let normCache = new WeakMap<object, { rosterList: any[]; dirVer: number; value: any }>();
+function normalizeCached(val: any, key: string) {
+  if (!val || typeof val !== 'object') return normalizeActivityLogItem(val, key);
+  const rosterList = getActiveRoster();
+  const hit = normCache.get(val);
+  if (hit && hit.rosterList === rosterList && hit.dirVer === actorDirectoryVersion) return hit.value;
+  const value = normalizeActivityLogItem(val, key);
+  normCache.set(val, { rosterList, dirVer: actorDirectoryVersion, value });
+  return value;
+}
+
+type SharedStore = {
+  subscribers: Set<(logs: any[]) => void>;
+  last: any[] | null;
+  source: { dispose: () => void; refresh: () => void } | null;
+  disposeTimer: ReturnType<typeof setTimeout> | null;
+};
+const sharedStores = new Map<string, SharedStore>();
+
+function notifySharedStoresDirectoryChanged() {
+  sharedStores.forEach((st) => st.source?.refresh());
+}
+
 export function listenUnifiedActivityLogs(
   onUpdate: (logs: any[]) => void,
   options?: { includeOperationalBackfill?: boolean; maxLimit?: number; days?: number }
 ): () => void {
+  const key = `${options?.includeOperationalBackfill !== false}|${options?.maxLimit || 5000}|${Math.max(1, options?.days || 31)}`;
+  let st = sharedStores.get(key);
+  if (!st) {
+    st = { subscribers: new Set(), last: null, source: null, disposeTimer: null };
+    sharedStores.set(key, st);
+  }
+  const store = st;
+  if (store.disposeTimer) {
+    clearTimeout(store.disposeTimer);
+    store.disposeTimer = null;
+  }
+  store.subscribers.add(onUpdate);
+  if (store.last) {
+    const snapshot = store.last;
+    setTimeout(() => {
+      if (store.subscribers.has(onUpdate)) onUpdate(snapshot);
+    }, 0);
+  }
+  if (!store.source) {
+    store.source = createUnifiedActivityLogsSource((logs) => {
+      store.last = logs;
+      store.subscribers.forEach((fn) => {
+        try {
+          fn(logs);
+        } catch (e) {
+          console.warn('Activity log subscriber error:', e);
+        }
+      });
+    }, options);
+  }
+  return () => {
+    store.subscribers.delete(onUpdate);
+    if (store.subscribers.size === 0 && !store.disposeTimer) {
+      // مهلة قصيرة: التنقل بين التبويبات لا يعيد فتح المستمعين من الصفر
+      store.disposeTimer = setTimeout(() => {
+        store.disposeTimer = null;
+        if (store.subscribers.size === 0) {
+          store.source?.dispose();
+          store.source = null;
+          store.last = null;
+          sharedStores.delete(key);
+        }
+      }, 60000);
+    }
+  };
+}
+
+function createUnifiedActivityLogsSource(
+  onUpdate: (logs: any[]) => void,
+  options?: { includeOperationalBackfill?: boolean; maxLimit?: number; days?: number }
+): { dispose: () => void; refresh: () => void } {
   const includeBackfill = options?.includeOperationalBackfill !== false;
   const maxLimit = options?.maxLimit || 5000;
   // نجلب سجلات آخر N يوم بالتاريخ (الافتراضي 31 يوماً)، والواجهة تعرض اليوم افتراضياً.
@@ -859,7 +1054,16 @@ export function listenUnifiedActivityLogs(
   const remoteArchiveMap = new Map<string, any>();
   const operationalMap = new Map<string, any>();
 
+  let emitTimer: ReturnType<typeof setTimeout> | null = null;
+  // دمج التحديثات المتتالية (عدة مستمعين + الكاش + السجلات التشغيلية) في عرض واحد بدل إعادة الحساب مع كل لقطة
   const emitMerged = () => {
+    if (isDisposed || emitTimer) return;
+    emitTimer = setTimeout(() => {
+      emitTimer = null;
+      emitMergedNow();
+    }, 120);
+  };
+  const emitMergedNow = () => {
     if (isDisposed) return;
 
     const combinedById = new Map<string, any>();
@@ -868,7 +1072,7 @@ export function listenUnifiedActivityLogs(
     const mergeSource = (sourceMap: Map<string, any>) => {
       sourceMap.forEach((val, key) => {
         if (!val) return;
-        const normalized = normalizeActivityLogItem(val, key);
+        const normalized = normalizeCached(val, key);
         if (normalized) {
           combinedById.set(normalized.id, {
             ...(combinedById.get(normalized.id) || {}),
@@ -931,8 +1135,10 @@ export function listenUnifiedActivityLogs(
   const unsubHub = onSnapshot(
     query(collection(db, 'developer_chats', 'activity_logs_hub', 'messages'), where('date', '>=', sinceKey), limit(maxLimit)),
     (snap) => {
-      snap.docs.forEach((d) => {
-        hubMap.set(d.id, { id: d.id, ...d.data() });
+      // تحديث الوثائق المتغيرة فقط (بدل إعادة بناء كل السجلات مع كل عملية جديدة)
+      snap.docChanges().forEach((ch) => {
+        if (ch.type === 'removed') hubMap.delete(ch.doc.id);
+        else hubMap.set(ch.doc.id, { id: ch.doc.id, ...ch.doc.data() });
       });
       emitMerged();
     },
@@ -943,8 +1149,10 @@ export function listenUnifiedActivityLogs(
   const unsubPrimary = onSnapshot(
     query(collection(db, 'activity_logs'), where('date', '>=', sinceKey), limit(maxLimit)),
     (snap) => {
-      snap.docs.forEach((d) => {
-        primaryMap.set(d.id, { id: d.id, ...d.data() });
+      // تحديث الوثائق المتغيرة فقط (بدل إعادة بناء كل السجلات مع كل عملية جديدة)
+      snap.docChanges().forEach((ch) => {
+        if (ch.type === 'removed') primaryMap.delete(ch.doc.id);
+        else primaryMap.set(ch.doc.id, { id: ch.doc.id, ...ch.doc.data() });
       });
       emitMerged();
     },
@@ -994,7 +1202,9 @@ export function listenUnifiedActivityLogs(
   let unsubCommHub: (() => void) | null = null;
 
   if (includeBackfill) {
-    collectOperationalBackfillLogs()
+    // السجلات التشغيلية (قراءة ~15 مجموعة) تُجلب بعد ظهور السجلات الأساسية حتى لا تؤخر فتح الصفحة
+    new Promise<void>((resolve) => setTimeout(resolve, 1500))
+      .then(() => (isDisposed ? [] : collectOperationalBackfillLogs()))
       .then((opLogs) => {
         if (isDisposed) return;
         opLogs.forEach((item) => {
@@ -1009,7 +1219,9 @@ export function listenUnifiedActivityLogs(
       unsubMorningHub = onSnapshot(
         query(collection(db, 'developer_chats', 'morning_status_hub', 'messages'), limit(200)),
         (snap) => {
-          snap.docs.forEach((docSnap) => {
+          snap.docChanges().forEach((ch) => {
+            if (ch.type === 'removed') return;
+            const docSnap = ch.doc;
             const d = docSnap.data();
             if (!d || (!d.departmentId && !d.departmentName)) return;
             const deptName = resolveDepartmentArabicName(d.departmentName || d.departmentId);
@@ -1058,7 +1270,9 @@ export function listenUnifiedActivityLogs(
       unsubCommHub = onSnapshot(
         query(collection(db, 'developer_chats', 'committees_hub', 'messages'), limit(200)),
         (snap) => {
-          snap.docs.forEach((docSnap) => {
+          snap.docChanges().forEach((ch) => {
+            if (ch.type === 'removed') return;
+            const docSnap = ch.doc;
             const d = docSnap.data();
             if (!d || d._deleted || (!d.committeeName && !d.orderNumber && !d.subject)) return;
             const isPerm = d.committeeType === 'permanent' || d.type === 'permanent' || d.category === 'دائمية';
@@ -1087,8 +1301,10 @@ export function listenUnifiedActivityLogs(
     } catch (_) {}
   }
 
-  return () => {
+  const refresh = () => emitMerged();
+  const dispose = () => {
     isDisposed = true;
+    if (emitTimer) clearTimeout(emitTimer);
     if (typeof window !== 'undefined') {
       window.removeEventListener('opdc_activity_log_added', handleLocalEvent);
     }
@@ -1097,6 +1313,7 @@ export function listenUnifiedActivityLogs(
     if (unsubMorningHub) unsubMorningHub();
     if (unsubCommHub) unsubCommHub();
   };
+  return { dispose, refresh };
 }
 
 /**
