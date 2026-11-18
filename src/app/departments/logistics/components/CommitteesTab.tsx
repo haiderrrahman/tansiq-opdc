@@ -56,6 +56,8 @@ import {
   doc,
   getDocs,
   writeBatch,
+  arrayUnion,
+  where,
 } from 'firebase/firestore';
 import {
   Users,
@@ -173,6 +175,7 @@ import CommitteesChartsModule from './CommitteesChartsModule';
 const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
 export const STORAGE_CACHE_KEY = 'opdc_committees_v2026';
 export const DELETED_COMMITTEES_STORAGE_KEY = 'opdc_deleted_committees_v2';
+const DELETED_RESET_STORAGE_KEY = 'opdc_deleted_committees_reset_v1';
 
 const getDocTimestampMs = (c: any): number => {
   if (!c) return 0;
@@ -195,6 +198,9 @@ const isCommitteeMarkedDeleted = (c: Partial<CommitteeItem> | null | undefined, 
   if (c.id && deletedSet.has(String(c.id).trim())) return true;
   if ((c as any).seedId && deletedSet.has(String((c as any).seedId).trim())) return true;
   if ((c as any).firestoreDocId && deletedSet.has(String((c as any).firestoreDocId).trim())) return true;
+  // المفاتيح المركّبة (اللجنة + التسلسل) تُطبَّق على سجلات البذور فقط (التي لا تملك مستنداً في قاعدة البيانات).
+  // سابقاً كانت تحجب أي قضية جديدة تأخذ نفس التسلسل بعد حذف قضية قديمة، فتختفي القضية بعد إضافتها مباشرة.
+  if ((c as any).firestoreDocId) return false;
   if (c.permanentKey && c.seq !== undefined && deletedSet.has(`perm_${c.permanentKey}_${c.seq}`)) return true;
   if (!c.permanentKey && c.sheetName && c.seq !== undefined && deletedSet.has(`sheet_${String(c.sheetName).trim()}_${c.seq}`)) return true;
   return false;
@@ -1337,6 +1343,9 @@ export default function CommitteesTab({
         : (isLogisticsStaff || isCommitteesUnitOrLogisticsMember || isDivisionHead)
     ))
   );
+  const canEditCommsRef = useRef(canEditComms);
+  canEditCommsRef.current = canEditComms;
+  const deletedHealDoneRef = useRef(false);
 
   // فحص آمن لصفة الحساب الخارجي واسم الجهة التابعة في موضع مهيأ
   const isExternalUserAccount = Boolean(
@@ -1683,11 +1692,31 @@ export default function CommitteesTab({
         if (docSnap.exists()) {
           const data = docSnap.data();
           if (Array.isArray(data?.ids)) {
+            const serverIds: string[] = data.ids.map((x: any) => String(x || '').trim()).filter(Boolean);
+            const serverReset = String(data.resetAt || '');
+            let localReset = '';
+            try { localReset = localStorage.getItem(DELETED_RESET_STORAGE_KEY) || ''; } catch {}
+            const resetChanged = serverReset !== localReset;
             setDeletedCommitteeIds((prev) => {
-              const merged = Array.from(new Set([...prev, ...data.ids.map((x: any) => String(x || '').trim()).filter(Boolean)]));
+              // عند تصفير القائمة من الإدارة تُعتمد قائمة الخادم كما هي، وإلا تُدمج
+              const merged = resetChanged ? serverIds : Array.from(new Set([...prev, ...serverIds]));
               try {
                 localStorage.setItem(DELETED_COMMITTEES_STORAGE_KEY, JSON.stringify(merged));
+                localStorage.setItem(DELETED_RESET_STORAGE_KEY, serverReset);
               } catch {}
+              // معالجة: عمليات حذف قديمة ضاعت من الخادم (كانت القائمة تُستبدل) وبقيت محفوظة على جهاز اللوجستية فقط،
+              // فتبقى اللجنة ظاهرة عند الفرع. تُرفع مرة واحدة بالإضافة الذرية حتى تختفي في كل مكان.
+              if (!resetChanged && canEditCommsRef.current && !deletedHealDoneRef.current) {
+                const serverSet = new Set(serverIds);
+                const missing = prev.filter((x) => x && !serverSet.has(x));
+                deletedHealDoneRef.current = true;
+                if (missing.length > 0) {
+                  updateDoc(doc(db, 'system_settings', 'deleted_committees'), {
+                    ids: arrayUnion(...missing.slice(0, 500)),
+                    updatedAt: new Date().toISOString(),
+                  }).catch(() => {});
+                }
+              }
               return merged;
             });
           }
@@ -3617,10 +3646,8 @@ export default function CommitteesTab({
     const deleteKeySet = new Set<string>(keysToDelete);
 
     // 1. تسجيل المعرفات كمحذوفة فوراً في الذاكرة و localStorage لمنع عودة السجل من seedCommittees
-    let updatedDeletedIdsList: string[] = [];
     setDeletedCommitteeIds((prev) => {
       const merged = Array.from(new Set([...prev, ...keysToDelete]));
-      updatedDeletedIdsList = merged;
       try {
         localStorage.setItem(DELETED_COMMITTEES_STORAGE_KEY, JSON.stringify(merged));
       } catch {}
@@ -3657,14 +3684,22 @@ export default function CommitteesTab({
 
     await Promise.allSettled([
       ...docIdsToRemoveFromCollection.map((idToDel) => deleteDoc(doc(db, 'committees', idToDel))),
+      // إضافة ذرية للقائمة: لا تُستبدل القائمة أبداً (كان الاستبدال يُضيّع عمليات الحذف السابقة فتعود اللجان عند الفروع)
       setDoc(
         doc(db, 'system_settings', 'deleted_committees'),
         {
-          ids: updatedDeletedIdsList.length > 0 ? updatedDeletedIdsList : keysToDelete,
+          ids: arrayUnion(...keysToDelete),
           updatedAt: new Date().toISOString(),
         },
         { merge: true }
       ),
+      // حذف أي نسخ مكررة للسجل نفسه محفوظة بمعرّف مستند مختلف (كانت تظهر عند الفرع بعد حذف النسخة الأصلية)
+      ...(['id', 'seedId'] as const).map(async (field) => {
+        const ids = docIdsToRemoveFromCollection.slice(0, 30);
+        if (ids.length === 0) return;
+        const dupSnap = await getDocs(query(collection(db, 'committees'), where(field, 'in', ids)));
+        await Promise.allSettled(dupSnap.docs.map((d) => deleteDoc(d.ref)));
+      }),
       fetch('/api/committees/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -4177,7 +4212,9 @@ export default function CommitteesTab({
             await Promise.all(addBatches);
           }
 
-          await setDoc(doc(db, 'system_settings', 'deleted_committees'), { ids: [], updatedAt: new Date().toISOString() }).catch(() => {});
+          const resetStamp = new Date().toISOString();
+          await setDoc(doc(db, 'system_settings', 'deleted_committees'), { ids: [], resetAt: resetStamp, updatedAt: resetStamp }).catch(() => {});
+          try { localStorage.setItem(DELETED_RESET_STORAGE_KEY, resetStamp); } catch {}
           setDeletedCommitteeIds([]);
           try {
             localStorage.removeItem(DELETED_COMMITTEES_STORAGE_KEY);
@@ -5045,7 +5082,8 @@ export default function CommitteesTab({
       return globalShowAlert('يرجى إدخال موضوع القضية والمحور التحقيقي', 'error');
     }
 
-    const maxSeq = allCommittees.reduce((m, c) => Math.max(m, Number(c.seq) || 0), 0);
+    // التسلسل الجديد يُحسب من كل السجلات المعروفة (المعروضة والمخزنة والبذور) حتى لا يتكرر تسلسل قضية محذوفة أو خارج نطاق الفرع
+    const maxSeq = [...allCommittees, ...(firestoreCommittees || []), ...seedCommittees].reduce((m, c) => Math.max(m, Number(c?.seq) || 0), 0);
     const docId = doc(collection(db, 'committees')).id;
     const nowIso = new Date().toISOString();
 

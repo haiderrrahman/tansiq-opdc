@@ -2,6 +2,7 @@
 
 import { enrichErrorMessage } from '@/lib/smartErrors';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { db, storage } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc, getDoc, getDocFromServer } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
@@ -4305,8 +4306,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 </div>
               </div>
 
-              {showForm && (
-                <div className="fixed inset-0 z-[250] bg-black/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6" dir="rtl">
+              {showForm && typeof document !== 'undefined' && createPortal(
+                <div className="fixed inset-0 z-[250] bg-black/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto" dir="rtl">
                   <div className="w-full max-w-5xl max-h-[94vh] flex flex-col bg-white dark:bg-[#0c1f16] border border-slate-200 dark:border-slate-700 rounded-3xl sm:rounded-[2rem] shadow-2xl overflow-hidden transition-all">
 
                     {/* 1. ترويسة نافذة الإدخال اليدوي */}
@@ -4691,7 +4692,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
                   </div>
                 </div>
-              )}
+              , document.body)}
 
               {/* نافذة معاينة المرفق الرسمي للموقف */}
               {showAttachmentViewer && monthAttachment && (
