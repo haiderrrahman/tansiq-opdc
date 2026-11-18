@@ -2754,10 +2754,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
       {/* محادثة المبرمج والدعم الفني المطورة - تأثير النبض والرادار والأمواج المشعة لمختلف الأجهزة */}
       {!isChatOpen && pathname !== '/dev-chat' && !isExternalUser && (
-        <div className={`fixed ${isDesktopView ? 'bottom-4 lg:bottom-6' : 'bottom-20 sm:bottom-24'} left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-4 lg:left-6 z-40 no-print print:hidden flex flex-col items-start gap-1.5 select-none`}>
+        <div className={`fixed ${isDesktopView ? 'bottom-4 lg:bottom-6 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-4 lg:left-6' : 'top-[45%] left-[max(0.25rem,env(safe-area-inset-left,0px))]'} z-40 no-print print:hidden flex flex-col items-start gap-1.5 select-none`}>
+          {/* بالموبايل: زر دائري صغير على حافة الشاشة بالمنتصف حتى لا يغطي أزرار الأعلى أو الأسفل */}
           
           {/* فقاعة التوجيه واللفْت الذكية النابضة فوق الزر */}
-          {showSupportPrompt && (
+          {showSupportPrompt && isDesktopView && (
             <div 
               onClick={() => setIsChatOpen(true)}
               className="animate-support-bounce cursor-pointer group/prompt relative flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-900/95 dark:bg-slate-900/95 backdrop-blur-md border border-emerald-500/50 text-white shadow-xl shadow-emerald-950/40 transition-all hover:scale-105 active:scale-95 max-w-[260px] sm:max-w-xs"
@@ -2813,7 +2814,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 setIsChatOpen(true);
                 setShowSupportPrompt(false);
               }}
-              className={`relative group flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-lg shadow-emerald-950/40 hover:shadow-emerald-500/50 hover:scale-105 active:scale-95 transition-all duration-300 border-2 border-emerald-300/60 backdrop-blur-sm cursor-pointer ${
+              className={`relative group flex items-center gap-2 ${isDesktopView ? 'px-3.5 py-2.5 sm:px-4 sm:py-3' : 'p-2 opacity-90'} rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-lg shadow-emerald-950/40 hover:shadow-emerald-500/50 hover:scale-105 active:scale-95 transition-all duration-300 border-2 border-emerald-300/60 backdrop-blur-sm cursor-pointer ${
                 isDevBadgePulsing ? 'animate-support-pulse-3' : ''
               }`}
               title={isProgrammer ? 'لوحة المبرمج حيدر رحمن للرد على الموظفين' : 'مراسلة الدعم الفني • حيدر رحمن'}
@@ -2837,7 +2838,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </div>
 
               {/* نص الزر: يظهر بوضوح وبحجم مناسب جداً على الموبايل والتابلت والحاسوب */}
-              <div className="flex flex-col text-right leading-none">
+              <div className={`${isDesktopView ? 'flex' : 'hidden'} flex-col text-right leading-none`}>
                 <span className="text-[12px] sm:text-[13px] font-black tracking-wide whitespace-nowrap drop-shadow-sm flex items-center gap-1.5">
                   <span>{isProgrammer ? '👨‍💻 لوحة المبرمج' : '💬 مراسلة الدعم'}</span>
                 </span>
@@ -2847,7 +2848,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </div>
 
               {/* نقطة الاتصال الحية: تنبض خلال النبضات الـ 3 ثم تستقر كنقطة خضراء أنيقة وثابتة */}
-              <span className="relative flex h-2.5 w-2.5 shrink-0 mr-1">
+              <span className={`relative ${isDesktopView ? 'flex' : 'hidden'} h-2.5 w-2.5 shrink-0 mr-1`}>
                 {isDevBadgePulsing && (
                   <span className="animate-ping-3 absolute inline-flex h-full w-full rounded-full bg-emerald-200 opacity-75"></span>
                 )}

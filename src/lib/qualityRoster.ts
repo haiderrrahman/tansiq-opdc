@@ -367,7 +367,10 @@ export function writeStaffCache(users: any[], activeCount?: number, deletedStaff
  * كتابة مجمّعة في Firestore + تحديث واحد لملف التخزين بدل قراءة وكتابة الملف لكل موظف (كانت تتسابق وتضيع تعديلات).
  * ترجع عدد السجلات التي وصلت لقاعدة البيانات فعلاً.
  */
-export async function saveStaffOverridesBulk(records: Record<string, Record<string, any>>): Promise<{ saved: number; failed: number }> {
+export async function saveStaffOverridesBulk(
+  records: Record<string, Record<string, any>>,
+  options?: { remoteRecords?: Record<string, Record<string, any>> }
+): Promise<{ saved: number; failed: number }> {
   const now = new Date().toISOString();
   const full: Record<string, any> = {};
   Object.entries(records || {}).forEach(([docId, payload]) => {
@@ -379,7 +382,6 @@ export async function saveStaffOverridesBulk(records: Record<string, Record<stri
 
   if (typeof window !== 'undefined') {
     writeStaffOverridesCache(full);
-    writeStaffCache(Object.values(full));
     try {
       if (typeof BroadcastChannel !== 'undefined') {
         const bc = new BroadcastChannel(QUALITY_ROSTER_CHANNEL_NAME);
@@ -389,15 +391,19 @@ export async function saveStaffOverridesBulk(records: Record<string, Record<stri
     } catch (_) {}
   }
 
+  // الكتابة للسحابة بالحقول المتغيرة فقط (دمج) — مستندات أصغر = حفظ أسرع
+  const remote: Record<string, any> = {};
+  ids.forEach((docId) => {
+    const r = options?.remoteRecords?.[docId];
+    remote[docId] = r ? { ...r, id: docId, firestoreDocId: docId, isQualityRosterOverride: true, updatedAt: now, updatedAtMs: full[docId].updatedAtMs } : full[docId];
+  });
   let saved = 0;
   let failed = 0;
-  for (let i = 0; i < ids.length; i += 200) {
-    const chunk = ids.slice(i, i + 200);
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+  await Promise.all(chunks.map(async (chunk) => {
     const batch = writeBatch(db);
-    chunk.forEach((docId) => {
-      batch.set(doc(db, 'quality_roster_hub', docId), full[docId], { merge: true });
-      batch.set(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', docId), full[docId], { merge: true });
-    });
+    chunk.forEach((docId) => batch.set(doc(db, 'quality_roster_hub', docId), remote[docId], { merge: true }));
     try {
       await batch.commit();
       saved += chunk.length;
@@ -405,8 +411,15 @@ export async function saveStaffOverridesBulk(records: Record<string, Record<stri
       console.warn('saveStaffOverridesBulk batch failed:', err);
       failed += chunk.length;
     }
-  }
+  }));
 
+  // المرآة الاحتياطية وملف التخزين تُحدَّث في الخلفية بدون انتظار (كانت تؤخر رسالة الإنجاز)
+  void (async () => {
+    await Promise.allSettled(chunks.map((chunk) => {
+      const b = writeBatch(db);
+      chunk.forEach((docId) => b.set(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', docId), remote[docId], { merge: true }));
+      return b.commit();
+    }));
   try {
     const fileRef = storageRef(storage, QUALITY_ROSTER_STORAGE_PATH);
     let currentObj: Record<string, any> = {};
@@ -418,12 +431,13 @@ export async function saveStaffOverridesBulk(records: Record<string, Record<stri
         if (json && typeof json === 'object') currentObj = json;
       }
     } catch (_) {}
-    ids.forEach((docId) => { currentObj[docId] = { ...(currentObj[docId] || {}), ...full[docId] }; });
+    ids.forEach((docId) => { currentObj[docId] = { ...(currentObj[docId] || {}), ...remote[docId] }; });
     await uploadString(fileRef, JSON.stringify(currentObj), 'raw', {
       contentType: 'application/json',
       customMetadata: { updatedAt: now },
     });
   } catch (_) {}
+  })();
 
   return { saved, failed };
 }

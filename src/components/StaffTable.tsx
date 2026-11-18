@@ -19,6 +19,7 @@ import {
   UserMinus, Building2, Calendar, LogOut, ShieldAlert, Loader2
 } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import StaffFullFormTable from '@/components/StaffFullFormTable';
 import SpssImportModal, { type SpssNewStaff, type SpssApplyResult } from '@/components/SpssImportModal';
 import { exportReportXlsx, type XlsxField } from '@/lib/xlsxReports';
 import { compressDocumentScan } from '@/lib/imageCompression';
@@ -126,6 +127,7 @@ const STAFF_EXPORT_FIELDS: XlsxField[] = [
 export default function StaffTable({ canEdit = true, canDelete = false, hideTotalRegister = false }: { canEdit?: boolean, canDelete?: boolean, hideTotalRegister?: boolean }) {
   const [showSpssImport, setShowSpssImport] = useState(false);
   const [hrFileStaff, setHrFileStaff] = useState<any | null>(null);
+  const [fullView, setFullView] = useState(false);
   const router = useRouter();
   const { user, profile } = useAuth() as any;
   const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
@@ -722,16 +724,29 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     if (!effectiveCanEdit) throw new Error('عذراً، ليست لديك صلاحية تعديل جدول الملاك');
     const nowIso = new Date().toISOString();
     const records: Record<string, any> = {};
+    const remoteRecords: Record<string, any> = {};
     const loginPatches: { id: string; patch: Record<string, any> }[] = [];
 
     changes.forEach(({ staff, patch }) => {
       const key = String(staff.id || staff.firestoreDocId || '').trim();
       if (!key) return;
       records[key] = { ...staff, ...patch, isCadreMember: true, isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
+      // للسحابة: الحقول المتغيرة + هوية السجل فقط (دمج مع المستند الموجود)
+      remoteRecords[key] = {
+        ...patch,
+        name: patch.name || staff.name,
+        officialId: staff.officialId || staff.id || key,
+        department: staff.department || '',
+        isCadreMember: true,
+      };
+      if (patch.name && staff.name && patch.name !== staff.name) {
+        const newKey = staffNameKey(patch.name);
+        if (newKey) unmarkStaffDeleted(newKey);
+      }
       const loginId = String(staff.firestoreDocId || staff.id || '').trim();
       // حساب الموظف يأخذ الحقول الوظيفية الأساسية فقط (بيانات الملف الكاملة تبقى في جدول الملاك)
       const basic: Record<string, any> = {};
-      ['jobTitle', 'education', 'grade', 'employmentType', 'hireDate', 'employeeNumber'].forEach((k) => { if (patch[k]) basic[k] = patch[k]; });
+      ['name', 'jobTitle', 'education', 'grade', 'employmentType', 'hireDate', 'employeeNumber'].forEach((k) => { if (patch[k]) basic[k] = patch[k]; });
       if (loginId && Object.keys(basic).length && (staff.username || staff.uid || staff.authEmail)) loginPatches.push({ id: loginId, patch: basic });
     });
 
@@ -773,10 +788,11 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       return copy;
     });
 
-    const res = await saveStaffOverridesBulk(records);
+    Object.keys(records).forEach((k) => { if (!remoteRecords[k]) remoteRecords[k] = records[k]; });
+    const res = await saveStaffOverridesBulk(records, { remoteRecords });
 
-    // مزامنة حسابات الموظفين (إن وُجدت) حتى لا يعيد تعديلٌ لاحق على الحساب القيمَ القديمة
-    await Promise.allSettled(loginPatches.map(({ id, patch }) =>
+    // مزامنة حسابات الموظفين (إن وُجدت) في الخلفية دون انتظار، حتى لا يعيد تعديلٌ لاحق على الحساب القيمَ القديمة
+    void Promise.allSettled(loginPatches.map(({ id, patch }) =>
       updateDoc(doc(db, 'users_login', id), { ...patch, updatedAt: nowIso })
     ));
 
@@ -1422,8 +1438,16 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         className="mb-4"
       />
 
+      {/* اختيار العرض: الجدول المختصر أو الجدول الكامل بحقول استمارة شؤون الموظفين */}
+      <div className="mb-3 flex flex-wrap items-center gap-2" data-html2canvas-ignore="true">
+        <button type="button" onClick={() => setFullView(false)} className={`h-9 px-4 rounded-xl text-xs font-black border ${!fullView ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}>الجدول المختصر</button>
+        <button type="button" onClick={() => setFullView(true)} className={`h-9 px-4 rounded-xl text-xs font-black border ${fullView ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}>الجدول الكامل (حقول استمارة شؤون الموظفين)</button>
+      </div>
+
+      {fullView && <StaffFullFormTable staff={filteredData} canSeeSensitive={effectiveCanEdit} />}
+
       {/* ── جدول عرض أسماء وملاك ومنتسبي القسم ── */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 shadow-sm">
+      <div className={`overflow-hidden rounded-2xl ${fullView ? 'hidden' : ''} border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 shadow-sm`}>
         <div 
           ref={tableContainerRef} 
           className="overflow-x-auto transition-transform duration-150 origin-top-right"

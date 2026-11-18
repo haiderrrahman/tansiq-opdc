@@ -389,7 +389,12 @@ export function prefillDynamicFormValues(
     }
 
     let prefilled = '';
-    if (f.prefillFrom && empData) {
+    // بيانات ملف SPSS المضافة لجدول الملاك (بنفس مفاتيح الاستمارة) تُعبّئ الاستمارة تلقائياً
+    const fromFile = empData?.hrForm?.[f.key];
+    if (fromFile !== undefined && fromFile !== null && String(fromFile).trim() !== '') {
+      prefilled = String(fromFile).trim();
+    }
+    if (!prefilled && f.prefillFrom && empData) {
       const raw = empData[f.prefillFrom];
       if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
         prefilled = String(raw).trim();

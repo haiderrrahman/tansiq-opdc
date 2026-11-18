@@ -2734,7 +2734,7 @@ export default function DeveloperSupportChat({
 
       {/* زر المحادثة العائم في أسفل الشاشة */}
       {!isOpen && !embedded && (
-        <div className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-24 landscape:bottom-4 lg:bottom-6 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-4 lg:left-6 z-[80] no-print print:hidden">
+        <div className="fixed top-[45%] lg:top-auto lg:bottom-6 left-[max(0.25rem,env(safe-area-inset-left,0px))] lg:left-6 z-[80] no-print print:hidden">
           <div key={`dev-chat-badge-${pulseKey}`} className="relative">
             {/* حلقات النبض والرادار المشعة تظهر فقط خلال النبضات الثلاث وتختفي تماماً بعدها */}
             {isDevBadgePulsing && (
@@ -2750,7 +2750,7 @@ export default function DeveloperSupportChat({
                 setShowWelcomeBanner(false);
                 playWhatsAppTone('pop');
               }}
-              className={`relative group flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-lg shadow-emerald-950/40 hover:shadow-emerald-500/50 hover:scale-105 active:scale-95 transition-all duration-300 border-2 border-emerald-300/60 backdrop-blur-sm cursor-pointer ${
+              className={`relative group flex items-center gap-2 p-2 lg:px-4 lg:py-3 rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-lg shadow-emerald-950/40 hover:shadow-emerald-500/50 hover:scale-105 active:scale-95 transition-all duration-300 border-2 border-emerald-300/60 backdrop-blur-sm cursor-pointer ${
                 isDevBadgePulsing ? 'animate-support-pulse-3' : ''
               }`}
               title={isProgrammer ? 'لوحة المبرمج حيدر رحمن للرد على الموظفين' : 'مراسلة الدعم • حيدر رحمن'}
@@ -2770,7 +2770,7 @@ export default function DeveloperSupportChat({
                 )}
               </div>
 
-              <div className="flex flex-col text-right leading-none">
+              <div className="hidden lg:flex flex-col text-right leading-none">
                 <span className="text-[12px] sm:text-[13px] font-black tracking-wide whitespace-nowrap drop-shadow-sm flex items-center gap-1.5">
                   <span>{isProgrammer ? '👨‍💻 لوحة المبرمج' : '💬 مراسلة الدعم'}</span>
                 </span>
@@ -2780,7 +2780,7 @@ export default function DeveloperSupportChat({
               </div>
 
               {/* نقطة الاتصال الحية: تنبض خلال النبضات الـ 3 ثم تستقر كنقطة خضراء أنيقة وثابتة */}
-              <span className="relative flex h-2.5 w-2.5 shrink-0 mr-1">
+              <span className="relative hidden lg:flex h-2.5 w-2.5 shrink-0 mr-1">
                 {isDevBadgePulsing && (
                   <span className="animate-ping-3 absolute inline-flex h-full w-full rounded-full bg-emerald-200 opacity-75"></span>
                 )}

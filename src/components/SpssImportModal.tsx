@@ -66,7 +66,7 @@ type MatchRow = { name: string; staff: any; diffs: Diff[]; patch: Record<string,
  */
 const HR_EXCLUDED = ['اسم_الام_الثلاثي', 'الاسم_1', 'الاسم_2', 'الاسم_3', 'الاسم_4', 'اللقب', 'رقم_البطاقة_الموحدة',
   'رقم_البطاقة_تموينية', 'رقم_المركز_التمويني', 'جهة_الاصدار', 'اسم_المركز_التمويني', 'القومية', 'الديانة',
-  'عنوان_السكن', 'محلة_زقاق_دار', 'المواليد_يوم', 'المواليد_شهر', 'المواليد_سنة', 'عدد_الخدمة_يوم', 'عدد_الخدمة_شهر', 'عدد_الخدمة_سنة'];
+  'عنوان_السكن', 'محلة_زقاق_دار', 'حالة_الاجتماعية', 'الفئات', 'المواليد_يوم', 'المواليد_شهر', 'المواليد_سنة', 'عدد_الخدمة_يوم', 'عدد_الخدمة_شهر', 'عدد_الخدمة_سنة'];
 const hrKey = (h: string) => normAr(h).replace(/[_\s]+/g, ' ');
 const HR_EXCLUDED_SET = new Set(HR_EXCLUDED.map(hrKey));
 export const HR_LABEL = (h: string) => String(h || '').replace(/_/g, ' ').trim();
@@ -111,7 +111,10 @@ export function buildComparison(table: Table, roster: any[]) {
   if (iName < 0) return null;
   const iBY = col(['المواليد_سنة']); const iBM = col(['المواليد_شهر']); const iBD = col(['المواليد_يوم']);
   const iSY = col(['عدد_الخدمة_سنة']); const iSM = col(['عدد_الخدمة_شهر']); const iSD = col(['عدد_الخدمة_يوم']);
-  const iHire = col(['تاريخ_التعيين', 'تاريخ_تعيين_الموظف']);
+  const iHire = col(['تاريخ_تعيين_الموظف']) >= 0 ? col(['تاريخ_تعيين_الموظف']) : col(['تاريخ_التعيين']);
+  const iHireYear = col(['تاريخ_التعيين']);
+  const iGender = col(['الجنس']); const iSpec = col(['الاختصاص_الدقيق']);
+  const iPos = col(['المنصب']); const iResp = col(['اسم_المسؤولية']); const iOut = col(['خارجون']);
   const iEmpNo = col(['رقم_الموظف']); const iUJN = col(['الرقم_الوظيفي_الموحد']);
   // سجل الملف الوظيفي الكامل للموظف (عدا الحساس) + حقول مسطحة للعرض والتصدير
   const buildHr = (r: string[]) => {
@@ -122,14 +125,29 @@ export function buildComparison(table: Table, roster: any[]) {
       const val = v(i);
       if (val) hrFile[HR_LABEL(h)] = val;
     });
-    const birth = [v(iBY), v(iBM), v(iBD)].filter(Boolean).join('/');
-    if (birth) hrFile['تاريخ الميلاد'] = birth;
+    // تاريخ الميلاد والحالة الزوجية لا تُخزن في جدول الملاك (مجموعته مقروءة للجميع) — تبقى في الاستمارة
     const svc = [v(iSY) && `${v(iSY)} سنة`, v(iSM) && `${v(iSM)} شهر`, v(iSD) && `${v(iSD)} يوم`].filter(Boolean).join(' و ');
     if (svc) hrFile['مدة الخدمة'] = svc;
     const flat: Record<string, any> = { hrFile, hrFileSource: table.fileName, hrFileUpdatedAt: new Date().toISOString() };
     if (v(iHire)) flat.hireDate = v(iHire);
     if (v(iEmpNo)) flat.employeeNumber = v(iEmpNo);
     if (v(iUJN)) flat.unifiedJobNumber = v(iUJN);
+    // حقول «استمارة طلب بيانات منتسبي قسم شؤون الموظفين» المقابلة لأعمدة الملف (بنفس مفاتيح الاستمارة)
+    const hrForm: Record<string, string> = {};
+    const put = (k: string, val: string) => { if (val) hrForm[k] = val; };
+    put('fullName4', v(iName));
+    const g = v(iGender); put('gender', g ? (/انث|أنث/.test(g) ? 'أنثى' : 'ذكر') : '');
+    put('divisionName', v(iDiv));
+    put('hireStartDate', v(iHire) || v(iHireYear));
+    put('currentGrade', v(iGrade));
+    put('currentJobTitle', v(iTitle));
+    const pos = v(iPos); const resp = v(iResp);
+    put('jobPosition', pos ? `${pos}${resp ? ` / ${resp}` : ''}` : '');
+    put('unifiedJobNumber', v(iUJN));
+    const out = v(iOut); put('isDeputedOutside', out ? (/تنسيب|منسب/.test(out) ? 'نعم' : 'لا') : '');
+    put('appointmentDegree', v(iEdu));
+    put('appointmentSpecialization', v(iSpec));
+    flat.hrForm = hrForm;
     return flat;
   };
   const active = roster.filter((s) => s && s.name && s.isDeleted !== true);
@@ -207,6 +225,15 @@ export function buildComparison(table: Table, roster: any[]) {
     add('العنوان الوظيفي', 'jobTitle', iTitle, st.jobTitle);
     add('التحصيل الدراسي', 'education', iEdu, st.education);
     add('الدرجة الوظيفية', 'grade', iGrade, st.grade);
+    // الاسم: الاسم الثلاثي في النظام يُحدَّث إلى الاسم الرباعي واللقب من الملف (إذا كان امتداداً له)
+    const sysName = String(st.name || '').trim();
+    const sysWords = normAr(sysName).split(' ').filter(Boolean);
+    const fileWords = normAr(name).split(' ').filter(Boolean);
+    if (sysName && fileWords.length > sysWords.length && (compact(name, 8).startsWith(compact(sysName, 8)) || lev(compact(name, sysWords.length), compact(sysName, sysWords.length)) <= 1)) {
+      diffs.push({ field: 'الاسم', file: name, system: sysName });
+      patch.name = name;
+      patch.previousName = sysName;
+    }
     const fileType = kindToType(cell(iKind));
     if (fileType && fileType !== systemType(st)) {
       diffs.push({ field: 'نوع التعيين', file: fileType, system: String(st.employmentType || 'ملاك') });
