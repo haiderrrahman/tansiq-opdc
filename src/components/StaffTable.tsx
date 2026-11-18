@@ -1288,7 +1288,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
           )}
 
           {showSpssImport && (
-            <SpssImportModal onClose={() => setShowSpssImport(false)} userName={String(profile?.name || user?.name || user?.displayName || '')} />
+            <SpssImportModal onClose={() => setShowSpssImport(false)} userName={String(profile?.name || user?.name || user?.displayName || '')} roster={mergedStaff} />
           )}
 
           {effectiveCanEdit && (

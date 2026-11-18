@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.17.1',
+    date: '2026-11-18',
+    title: 'مطابقة ملف SPSS مع جدول الملاك',
+    items: [
+      { type: 'new', text: 'رفع أكثر من ملف معاً (الملاك + العقود) ودمجهما، و«#NULL!» تُعامل كقيمة فارغة' },
+      { type: 'new', text: 'تقرير مطابقة مع جدول الملاك: المطابَقون واختلافات العنوان الوظيفي والتحصيل والدرجة، ومن في الملف وليس في النظام والعكس — مع تنزيله Excel (لا يغيّر أي بيانات)' },
+    ],
+  },
+  {
     version: '3.17.0',
     date: '2026-11-18',
     title: 'رفع ملفات SPSS في جدول الملاك',

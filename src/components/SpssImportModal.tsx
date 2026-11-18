@@ -8,6 +8,7 @@
  * الملف الأصلي لا يُخزَّن: تُحفظ البيانات المستخرجة فقط.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Upload, Download, Trash2, Loader2, Database, FileSpreadsheet, UploadCloud } from 'lucide-react';
 import { collection, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
@@ -49,7 +50,90 @@ async function downloadXlsx(t: { header: string[]; rows: string[][] }, name: str
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
-export default function SpssImportModal({ onClose, userName }: { onClose: () => void; userName: string }) {
+// ── مطابقة سجلات الملف مع جدول الملاك في النظام (تقرير فقط، لا يغيّر شيئاً) ──
+const normAr = (v: any) => String(v ?? '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').trim();
+const nameKey = (v: any, n: number) => normAr(v).split(' ').filter(Boolean).slice(0, n).join(' ');
+const cleanCell = (v: any) => { const t = String(v ?? '').trim(); return t === '#NULL!' ? '' : t; };
+
+type Diff = { field: string; file: string; system: string };
+type MatchRow = { name: string; staff: any; diffs: Diff[] };
+
+export function buildComparison(table: Table, roster: any[]) {
+  const col = (names: string[]) => table.header.findIndex((h) => names.some((n) => normAr(h).replace(/[_\s]+/g, ' ') === normAr(n).replace(/[_\s]+/g, ' ')));
+  const iName = col(['الاسم_الرباعي_واللقب', 'الاسم الرباعي واللقب', 'الاسم']);
+  const iTitle = col(['العنوان_الوظيفي', 'العنوان الوظيفي']);
+  const iEdu = col(['التحصيل_الدراسي', 'التحصيل الدراسي']);
+  const iGrade = col(['الدرجة_الوظيفية', 'الدرجة الوظيفية']);
+  const iKind = col(['صفة_الموظف', 'صفة الموظف']);
+  const iDiv = col(['الشعبة']);
+  if (iName < 0) return null;
+  const active = roster.filter((s) => s && s.name && s.isDeleted !== true);
+  const used = new Set<any>();
+  const matched: MatchRow[] = [];
+  const onlyFile: { name: string; kind: string; division: string }[] = [];
+  // مطابقة متسامحة مع فروق الكتابة (رحمان/رحمن، «عبد الله»/«عبدالله»، مسافة ناقصة...)
+  const compact = (v: any, n: number) => nameKey(String(v ?? '').replace(/عبد\s+/g, 'عبد'), n).replace(/\s/g, '');
+  const lev = (a: string, b: string) => {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  };
+  const findStaff = (fullName: string) => {
+    for (const n of [4, 3]) {
+      const k = nameKey(fullName, n);
+      const hit = active.find((s) => !used.has(s) && (nameKey(s.name, n) === k));
+      if (hit) return hit;
+    }
+    for (const n of [4, 3]) {
+      const k = compact(fullName, n);
+      const hit = active.find((s) => !used.has(s) && compact(s.name, n) === k);
+      if (hit) return hit;
+    }
+    // اسم مكتوب بلا مسافات أو أقصر (رشافاضل حريز ↔ رشا فاضل حريز، محمدعبدالله ↔ محمد)
+    const full = compact(fullName, 6);
+    const pref = active.filter((s) => {
+      if (used.has(s)) return false;
+      const o = compact(s.name, 6);
+      const shorter = o.length < full.length ? o : full;
+      return shorter.length >= 9 && (full.startsWith(o) || o.startsWith(full));
+    });
+    if (pref.length === 1) return pref[0];
+    const k3 = compact(fullName, 3);
+    let best: any = null; let bestD = 99;
+    active.forEach((s) => {
+      if (used.has(s)) return;
+      const d = lev(k3, compact(s.name, 3));
+      if (d < bestD) { bestD = d; best = s; }
+    });
+    return bestD <= 1 && k3.length >= 9 ? best : null;
+  };
+  const same = (a: string, b: string) => !a || !b || normAr(a).replace(/\s/g, '') === normAr(b).replace(/\s/g, '') ||
+    normAr(a).includes(normAr(b)) || normAr(b).includes(normAr(a));
+  table.rows.forEach((r) => {
+    const name = cleanCell(r[iName]);
+    if (!name) return;
+    const st = findStaff(name);
+    if (!st) { onlyFile.push({ name, kind: iKind >= 0 ? cleanCell(r[iKind]) : '', division: iDiv >= 0 ? cleanCell(r[iDiv]) : '' }); return; }
+    used.add(st);
+    const diffs: Diff[] = [];
+    const add = (field: string, i: number, sys: any) => {
+      if (i < 0) return;
+      const f = cleanCell(r[i]); const sv = String(sys ?? '').trim();
+      if (f && !same(f, sv)) diffs.push({ field, file: f, system: sv || '—' });
+    };
+    add('العنوان الوظيفي', iTitle, st.jobTitle);
+    add('التحصيل الدراسي', iEdu, st.education);
+    add('الدرجة الوظيفية', iGrade, st.grade);
+    matched.push({ name, staff: st, diffs });
+  });
+  const onlySystem = active.filter((s) => !used.has(s));
+  return { matched, onlyFile, onlySystem };
+}
+
+export default function SpssImportModal({ onClose, userName, roster = [] }: { onClose: () => void; userName: string; roster?: any[] }) {
   const [table, setTable] = useState<Table | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -64,21 +148,35 @@ export default function SpssImportModal({ onClose, userName }: { onClose: () => 
     return () => unsub();
   }, []);
 
-  const onFile = async (f: File | undefined) => {
-    if (!f) return;
+  // يقبل ملفاً أو أكثر (مثلاً: الملاك + العقود) ويدمجها في جدول واحد بعناوين موحدة
+  const onFile = async (list: FileList | null | undefined) => {
+    const files = Array.from(list || []);
+    if (!files.length) return;
     setError(''); setNotice(''); setTable(null);
     setBusy('جاري قراءة الملف...');
     try {
-      if (/\.sav$/i.test(f.name)) {
-        const data = await readSpssFile(f);
-        const t = spssToTable(data, true);
-        setTable({ ...t, fileName: f.name, source: 'spss' });
-      } else if (/\.(xlsx|xls|csv)$/i.test(f.name)) {
-        const t = await readExcelOrCsv(f);
-        setTable({ ...t, fileName: f.name, source: 'excel' });
-      } else {
-        throw new Error('نوع الملف غير مدعوم — المدعوم: SPSS (.sav) أو Excel أو CSV');
+      const parts: { header: string[]; rows: string[][]; name: string; source: 'spss' | 'excel' }[] = [];
+      for (const f of files) {
+        if (/\.sav$/i.test(f.name)) {
+          const t = spssToTable(await readSpssFile(f), true);
+          parts.push({ ...t, name: f.name, source: 'spss' });
+        } else if (/\.(xlsx|xls|csv)$/i.test(f.name)) {
+          parts.push({ ...(await readExcelOrCsv(f)), name: f.name, source: 'excel' });
+        } else {
+          throw new Error(`«${f.name}»: نوع الملف غير مدعوم — المدعوم: SPSS (.sav) أو Excel أو CSV`);
+        }
       }
+      const header: string[] = [];
+      parts.forEach((p) => p.header.forEach((h) => { if (!header.includes(h)) header.push(h); }));
+      const rows: string[][] = [];
+      parts.forEach((p) => p.rows.forEach((r) => {
+        rows.push(header.map((h) => {
+          const i = p.header.indexOf(h);
+          const v = i >= 0 ? String(r[i] ?? '') : '';
+          return v.trim() === '#NULL!' ? '' : v; // #NULL! = قيمة فارغة في SPSS
+        }));
+      }));
+      setTable({ header, rows, fileName: parts.map((p) => p.name).join(' + '), source: parts.some((p) => p.source === 'spss') ? 'spss' : 'excel' });
     } catch (e: any) {
       setError(e?.message || 'تعذرت قراءة الملف');
     } finally {
@@ -138,8 +236,27 @@ export default function SpssImportModal({ onClose, userName }: { onClose: () => 
   };
 
   const preview = useMemo(() => table?.rows.slice(0, 25) || [], [table]);
+  const comparison = useMemo(() => (table && roster.length ? buildComparison(table, roster) : null), [table, roster]);
+  const [compareTab, setCompareTab] = useState<'diff' | 'file' | 'system'>('diff');
 
-  return (
+  const exportComparison = async () => {
+    if (!comparison) return;
+    const header = ['الحالة', 'الاسم', 'الحقل', 'في ملف SPSS', 'في النظام'];
+    const rows: string[][] = [];
+    comparison.matched.forEach((m) => {
+      if (m.diffs.length === 0) rows.push(['مطابق', m.name, '', '', '']);
+      m.diffs.forEach((d) => rows.push(['اختلاف', m.name, d.field, d.file, d.system]));
+    });
+    comparison.onlyFile.forEach((x) => rows.push(['في الملف فقط', x.name, 'صفة الموظف / الشعبة', `${x.kind} ${x.division}`.trim(), '—']));
+    comparison.onlySystem.forEach((s) => rows.push(['في النظام فقط', s.name, 'العنوان الوظيفي', '—', s.jobTitle || '']));
+    await downloadXlsx({ header, rows }, `مطابقة_${table?.fileName || 'الملاك'}`);
+  };
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  if (!mounted) return null;
+
+  // تُعرض النافذة على مستوى الصفحة كاملة (لا داخل الجدول) حتى لا تُقص أو تختفي خلف القائمة الجانبية
+  return createPortal(
     <div dir="rtl" className="fixed inset-0 z-[10050] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-6xl max-h-[92vh] overflow-hidden rounded-3xl bg-white dark:bg-[#0b1a12] border border-slate-200 dark:border-white/10 shadow-2xl flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-white/10">
@@ -155,9 +272,9 @@ export default function SpssImportModal({ onClose, userName }: { onClose: () => 
 
         <div className="p-5 space-y-4 overflow-auto">
           <div className="flex flex-wrap items-center gap-2">
-            <input ref={fileRef} type="file" accept=".sav,.xlsx,.xls,.csv" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+            <input ref={fileRef} type="file" multiple accept=".sav,.xlsx,.xls,.csv" className="hidden" onChange={(e) => onFile(e.target.files)} />
             <button onClick={() => fileRef.current?.click()} disabled={!!busy} className="h-11 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-black flex items-center gap-2 disabled:opacity-60">
-              <Upload className="w-4 h-4" /> اختيار ملف (.sav / Excel)
+              <Upload className="w-4 h-4" /> اختيار ملف أو أكثر (.sav / Excel)
             </button>
             {table && (
               <>
@@ -202,6 +319,56 @@ export default function SpssImportModal({ onClose, userName }: { onClose: () => 
             </div>
           )}
 
+          {comparison && (
+            <div className="space-y-2 rounded-2xl border border-indigo-200 dark:border-indigo-900 p-3 bg-indigo-50/40 dark:bg-indigo-950/20">
+              <div className="flex flex-wrap items-center gap-2 justify-between">
+                <div className="text-sm font-black text-slate-800 dark:text-slate-100">مطابقة مع جدول الملاك في النظام <span className="text-xs font-bold text-slate-500">(تقرير فقط — لا يغيّر أي بيانات)</span></div>
+                <button onClick={exportComparison} className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> تنزيل تقرير المطابقة</button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  ['diff', `مطابَقون (${comparison.matched.length}) — باختلافات: ${comparison.matched.filter((m) => m.diffs.length).length}`],
+                  ['file', `في الملف وغير موجودين بالنظام (${comparison.onlyFile.length})`],
+                  ['system', `في النظام وغير موجودين بالملف (${comparison.onlySystem.length})`],
+                ] as const).map(([k, label]) => (
+                  <button key={k} onClick={() => setCompareTab(k)} className={`h-9 px-3 rounded-lg text-xs font-black ${compareTab === k ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-white/10 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-white/10'}`}>{label}</button>
+                ))}
+              </div>
+              <div className="overflow-auto max-h-[35vh] rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-transparent">
+                <table data-no-filter="true" className="min-w-full text-xs">
+                  <tbody>
+                    {compareTab === 'diff' && comparison.matched.filter((m) => m.diffs.length).flatMap((m) => m.diffs.map((d, i) => (
+                      <tr key={m.name + d.field} className="border-t border-slate-100 dark:border-white/5">
+                        <td className="p-2 font-black text-slate-800 dark:text-slate-100 whitespace-nowrap">{i === 0 ? m.name : ''}</td>
+                        <td className="p-2 font-bold text-slate-500 whitespace-nowrap">{d.field}</td>
+                        <td className="p-2 text-emerald-700 dark:text-emerald-300 font-bold">الملف: {d.file}</td>
+                        <td className="p-2 text-amber-700 dark:text-amber-300 font-bold">النظام: {d.system}</td>
+                      </tr>
+                    )))}
+                    {compareTab === 'diff' && comparison.matched.every((m) => !m.diffs.length) && (
+                      <tr><td className="p-3 font-bold text-slate-500">لا توجد اختلافات في العنوان الوظيفي والتحصيل والدرجة.</td></tr>
+                    )}
+                    {compareTab === 'file' && comparison.onlyFile.map((x) => (
+                      <tr key={x.name} className="border-t border-slate-100 dark:border-white/5">
+                        <td className="p-2 font-black text-slate-800 dark:text-slate-100">{x.name}</td>
+                        <td className="p-2 font-bold text-slate-500">{x.kind}</td>
+                        <td className="p-2 font-bold text-slate-500">{x.division}</td>
+                      </tr>
+                    ))}
+                    {compareTab === 'system' && comparison.onlySystem.map((s: any) => (
+                      <tr key={s.id || s.name} className="border-t border-slate-100 dark:border-white/5">
+                        <td className="p-2 font-black text-slate-800 dark:text-slate-100">{s.name}</td>
+                        <td className="p-2 font-bold text-slate-500">{s.jobTitle || ''}</td>
+                        <td className="p-2 font-bold text-slate-500">{s.unit || s.department || ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="text-[11px] font-bold text-slate-500">المطابقة بالاسم الرباعي (أو الثلاثي). «في النظام وغير موجودين بالملف» تشمل موظفي العقود إذا رفعت ملف الملاك وحده.</div>
+            </div>
+          )}
+
           <div className="space-y-2">
             <div className="text-sm font-black text-slate-700 dark:text-slate-200 flex items-center gap-2"><FileSpreadsheet className="w-4 h-4" /> ملفات محفوظة مؤقتاً</div>
             {saved.length === 0 ? (
@@ -224,5 +391,5 @@ export default function SpssImportModal({ onClose, userName }: { onClose: () => 
         </div>
       </div>
     </div>
-  );
+  , document.body);
 }
