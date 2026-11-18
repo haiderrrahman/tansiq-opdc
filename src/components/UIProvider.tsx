@@ -11,6 +11,7 @@ import dynamic from 'next/dynamic';
 
 // التنبيه الذكي (الإنترنت/الحفظ/الأخطاء) يُحمَّل في المتصفح فقط بعد فتح الصفحة
 const SmartStatus = dynamic(() => import('@/components/SmartStatus'), { ssr: false });
+const OnlineGate = dynamic(() => import('@/components/OnlineGate'), { ssr: false });
 const TableColumnFilters = dynamic(() => import('@/components/TableColumnFilters'), { ssr: false });
 const ScannerSetupDialog = dynamic(() => import('@/components/ScannerSetupDialog'), { ssr: false });
 import { AnimatePresence, motion } from 'motion/react';
@@ -229,6 +230,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
     <UIContext.Provider value={{ showAlert, showConfirm, showPrompt }}>
       {children}
       <SmartStatus />
+      <OnlineGate />
       <ScrollSmoother />
       <TableColumnFilters />
       <ScannerSetupDialog />
