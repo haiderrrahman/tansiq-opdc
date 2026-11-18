@@ -13,6 +13,7 @@ import { X, Upload, Download, Trash2, Loader2, Database, FileSpreadsheet, Upload
 import { collection, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
 import { readSpssFile, spssToTable } from '@/lib/spssReader';
+import { columnFromHeader } from '@/lib/staffSheet';
 
 type Table = { header: string[]; rows: string[][]; fileName: string; source: 'spss' | 'excel' };
 const CHUNK_ROWS = 150;
@@ -93,6 +94,11 @@ const DIVISION_MAP: [RegExp, string][] = [
   [/المركزي/, 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد'],
   [/الجوده|تقييم الاداء/, 'وحدة الجودة وتقييم الأداء المؤسسي'],
 ];
+export const mapDivisionStrict = (v: string) => {
+  const n = normAr(v);
+  const hit = DIVISION_MAP.find(([re]) => re.test(n));
+  return hit ? hit[1] : '';
+};
 export const mapDivision = (v: string) => {
   const n = normAr(v);
   const hit = DIVISION_MAP.find(([re]) => re.test(n));
@@ -148,6 +154,18 @@ export function buildComparison(table: Table, roster: any[]) {
     put('appointmentDegree', v(iEdu));
     put('appointmentSpecialization', v(iSpec));
     flat.hrForm = hrForm;
+    // قيم أعمدة جدول الملاك بنفس ترتيب الملف: العادية في sheet والحساسة تُفصل للمجموعة المحمية
+    const sheet: Record<string, string> = {};
+    const sensitiveValues: Record<string, string> = {};
+    table.header.forEach((h, i) => {
+      const c = columnFromHeader(h);
+      if (c.bind) return;
+      const val = v(i);
+      if (!val) return;
+      if (c.sensitive) sensitiveValues[c.key] = val; else sheet[c.key] = val;
+    });
+    flat.sheet = sheet;
+    flat.sensitiveValues = sensitiveValues;
     return flat;
   };
   const active = roster.filter((s) => s && s.name && s.isDeleted !== true);
@@ -194,7 +212,7 @@ export function buildComparison(table: Table, roster: any[]) {
   };
   const same = (a: string, b: string) => !a || !b || normAr(a).replace(/\s/g, '') === normAr(b).replace(/\s/g, '') ||
     normAr(a).includes(normAr(b)) || normAr(b).includes(normAr(a));
-  table.rows.forEach((r) => {
+  table.rows.forEach((r, rowIndex) => {
     const name = cleanCell(r[iName]);
     if (!name) return;
     const st = findStaff(name);
@@ -208,6 +226,7 @@ export function buildComparison(table: Table, roster: any[]) {
           employmentType: kindToType(kind) || 'ملاك', department: mapDivision(division) || 'شعبة الإدارة والحاسبة',
           unit: cell(iUnit), position: '', role: 'employee', employmentStatus: 'مستمر', isActive: true,
           ...buildHr(r),
+          sheetOrder: rowIndex + 1,
         },
       });
       return;
@@ -215,7 +234,13 @@ export function buildComparison(table: Table, roster: any[]) {
     used.add(st);
     const diffs: Diff[] = [];
     // بيانات الملف الوظيفي تُضاف لكل موظف مطابق حتى لو لم يختلف شيء في الحقول الأساسية
-    const patch: Record<string, any> = buildHr(r);
+    const patch: Record<string, any> = { ...buildHr(r), sheetOrder: rowIndex + 1 };
+    // الشعبة: تُنقل للنظام فقط إذا عُرفت الشعبة الرسمية المقابلة بدقة
+    const fileDiv = mapDivisionStrict(cell(iDiv));
+    if (fileDiv && fileDiv !== String(st.department || '').trim()) {
+      diffs.push({ field: 'الشعبة', file: fileDiv, system: String(st.department || '—') });
+      patch.department = fileDiv;
+    }
     // الحقل الفارغ في النظام يُعبّأ من الملف أيضاً
     const add = (field: string, key: string, i: number, sys: any) => {
       if (i < 0) return;
@@ -248,7 +273,7 @@ export function buildComparison(table: Table, roster: any[]) {
 export default function SpssImportModal({ onClose, userName, roster = [], onApply }: {
   onClose: () => void; userName: string; roster?: any[];
   // تحديث جدول الملاك من الملف (يمرَّر فقط لمن يملك صلاحية تعديل الملاك)
-  onApply?: (changes: { staff: any; patch: Record<string, any> }[], additions: SpssNewStaff[]) => Promise<SpssApplyResult>;
+  onApply?: (changes: { staff: any; patch: Record<string, any> }[], additions: SpssNewStaff[], headers: string[]) => Promise<SpssApplyResult>;
 }) {
   const [table, setTable] = useState<Table | null>(null);
   const [busy, setBusy] = useState('');
@@ -365,7 +390,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
     if (!window.confirm(msg)) return;
     setBusy('جاري تحديث جدول الملاك...'); setError(''); setNotice('');
     try {
-      const res = await onApply(changes, additions);
+      const res = await onApply(changes, additions, table?.header || []);
       if (res.failed > 0) {
         setError(`تم حفظ ${res.saved} سجل، وتعذر حفظ ${res.failed} (تحقق من الاتصال والصلاحية ثم أعد المحاولة).`);
       } else {

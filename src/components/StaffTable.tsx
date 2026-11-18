@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import StaffFullFormTable from '@/components/StaffFullFormTable';
+import StaffSheetTable, { type SheetCellChange } from '@/components/StaffSheetTable';
+import { ensureSheetColumns, saveSensitiveBulk } from '@/lib/staffSheetStore';
 import SpssImportModal, { type SpssNewStaff, type SpssApplyResult } from '@/components/SpssImportModal';
 import { exportReportXlsx, type XlsxField } from '@/lib/xlsxReports';
 import { compressDocumentScan } from '@/lib/imageCompression';
@@ -127,7 +129,8 @@ const STAFF_EXPORT_FIELDS: XlsxField[] = [
 export default function StaffTable({ canEdit = true, canDelete = false, hideTotalRegister = false }: { canEdit?: boolean, canDelete?: boolean, hideTotalRegister?: boolean }) {
   const [showSpssImport, setShowSpssImport] = useState(false);
   const [hrFileStaff, setHrFileStaff] = useState<any | null>(null);
-  const [fullView, setFullView] = useState(false);
+  const [viewMode, setViewMode] = useState<'sheet' | 'accounts' | 'form'>('sheet');
+  const fullView = viewMode !== 'accounts';
   const router = useRouter();
   const { user, profile } = useAuth() as any;
   const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
@@ -719,17 +722,24 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   // تحديث جدول الملاك والعقود مباشرة من ملف SPSS: تعديل الموجودين + إضافة غير الموجودين (لا حذف)
   const applySpssToRoster = async (
     changes: { staff: any; patch: Record<string, any> }[],
-    additions: SpssNewStaff[]
+    additions: SpssNewStaff[],
+    headers: string[] = []
   ): Promise<SpssApplyResult> => {
     if (!effectiveCanEdit) throw new Error('عذراً، ليست لديك صلاحية تعديل جدول الملاك');
     const nowIso = new Date().toISOString();
+    const sensitiveEntries: Record<string, { name: string; values: Record<string, any> }> = {};
+    // أعمدة الملف تُضاف لجدول الملاك (بترتيبها) قبل حفظ القيم
+    if (headers.length) await ensureSheetColumns(headers, nowIso).catch((e) => console.warn('schema update note:', e));
     const records: Record<string, any> = {};
     const remoteRecords: Record<string, any> = {};
     const loginPatches: { id: string; patch: Record<string, any> }[] = [];
 
-    changes.forEach(({ staff, patch }) => {
+    changes.forEach(({ staff, patch: rawPatch }) => {
       const key = String(staff.id || staff.firestoreDocId || '').trim();
       if (!key) return;
+      const { sensitiveValues, ...patch } = rawPatch as any;
+      patch.sheetImportAt = nowIso;
+      if (sensitiveValues && Object.keys(sensitiveValues).length) sensitiveEntries[key] = { name: patch.name || staff.name, values: sensitiveValues };
       records[key] = { ...staff, ...patch, isCadreMember: true, isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
       // للسحابة: الحقول المتغيرة + هوية السجل فقط (دمج مع المستند الموجود)
       remoteRecords[key] = {
@@ -754,10 +764,13 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       const cleanName = cleanPersonName(a.record.name || a.name);
       if (!cleanName) return;
       const key = `staff_${Date.now()}_${i}_${cleanName.replace(/\s+/g, '_')}`;
+      const { sensitiveValues: addSens, ...addRecord } = a.record as any;
+      if (addSens && Object.keys(addSens).length) sensitiveEntries[key] = { name: a.record.name || a.name, values: addSens };
       const nameKey = staffNameKey(cleanName);
       if (nameKey) unmarkStaffDeleted(nameKey);
       records[key] = {
-        ...a.record,
+        ...addRecord,
+        sheetImportAt: nowIso,
         name: a.record.name || a.name,
         officialId: key,
         accountType: 'internal',
@@ -790,6 +803,11 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
     Object.keys(records).forEach((k) => { if (!remoteRecords[k]) remoteRecords[k] = records[k]; });
     const res = await saveStaffOverridesBulk(records, { remoteRecords });
+    // البيانات الحساسة في المجموعة المحمية فقط
+    if (Object.keys(sensitiveEntries).length) {
+      try { await saveSensitiveBulk(sensitiveEntries); }
+      catch (e: any) { console.warn('sensitive save:', e); res.failed += 0; globalShowAlert('تم حفظ الجدول، لكن تعذر حفظ الحقول الحساسة (تأكد من نشر قواعد Firestore الجديدة وصلاحيتك).', 'warning'); }
+    }
 
     // مزامنة حسابات الموظفين (إن وُجدت) في الخلفية دون انتظار، حتى لا يعيد تعديلٌ لاحق على الحساب القيمَ القديمة
     void Promise.allSettled(loginPatches.map(({ id, patch }) =>
@@ -807,6 +825,72 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { bulk: true } }));
     }
     return res;
+  };
+
+  // حفظ تعديل خلايا جدول الملاك (أو إضافة اسم جديد): المربوطة لحقول النظام، العادية في sheet، الحساسة في المجموعة المحمية
+  const saveSheetRow = async (member: any | null, changes: SheetCellChange[]) => {
+    if (!effectiveCanEdit) throw new Error('عذراً، ليست لديك صلاحية تعديل جدول الملاك');
+    const nowIso = new Date().toISOString();
+    const isNew = !member;
+    const nameChange = changes.find((c) => c.col.bind === 'name');
+    const newName = (nameChange?.value || member?.name || '').trim();
+    if (!newName) throw new Error('الاسم مطلوب');
+    const id = isNew
+      ? `staff_${Date.now()}_${cleanPersonName(newName).replace(/\s+/g, '_')}`
+      : String(member.id || member.firestoreDocId);
+    const bindPatch: Record<string, any> = {};
+    const sheetPatch: Record<string, any> = {};
+    const sensPatch: Record<string, any> = {};
+    changes.forEach(({ col, value }) => {
+      if (col.bind) bindPatch[col.bind] = value;
+      else if (col.sensitive) sensPatch[col.key] = value;
+      else sheetPatch[col.key] = value;
+    });
+    const maxOrder = firestoreUsers.reduce((m, u) => Math.max(m, Number(u.sheetOrder) || 0), 0);
+    const base = isNew
+      ? {
+          id, officialId: id, department: 'شعبة الإدارة والحاسبة', employmentType: 'ملاك', employmentStatus: 'مستمر', isActive: true,
+          role: 'employee', accountType: 'internal', isExternalEntity: false, isCadreMember: true, addedViaRoster: true,
+          sheetOrder: maxOrder + 1, createdAt: nowIso,
+        }
+      : member;
+    const full = {
+      ...base, ...bindPatch, name: newName,
+      sheet: { ...(base.sheet || {}), ...sheetPatch },
+      isQualityRosterOverride: true, isCadreMember: true, updatedAt: nowIso, updatedAtMs: Date.now(),
+    };
+    const remote = isNew ? full : {
+      ...bindPatch, name: newName, officialId: member.officialId || id, department: full.department || '',
+      ...(Object.keys(sheetPatch).length ? { sheet: sheetPatch } : {}), isCadreMember: true,
+    };
+    if (bindPatch.name && member?.name && bindPatch.name !== member.name) remote.previousName = member.name;
+    const nk = staffNameKey(newName);
+    if (nk) unmarkStaffDeleted(nk);
+
+    setFirestoreUsers((prev) => {
+      const copy = [...prev];
+      const idx = copy.findIndex((u) => u.id === id || u.firestoreDocId === id);
+      const rec = { ...full, id, firestoreDocId: id };
+      if (idx >= 0) copy[idx] = { ...copy[idx], ...rec }; else copy.push(rec);
+      writeStaffCache(copy);
+      return copy;
+    });
+
+    const res = await saveStaffOverridesBulk({ [id]: full }, { remoteRecords: { [id]: remote } });
+    if (res.failed) throw new Error('تعذر الحفظ في قاعدة البيانات — تحقق من الاتصال والصلاحية');
+    if (Object.keys(sensPatch).length) await saveSensitiveBulk({ [id]: { name: newName, values: sensPatch } });
+
+    // حساب الموظف يتبع الحقول الأساسية (الاسم، العنوان، الشعبة، البصمة...) في الخلفية
+    if (!isNew && Object.keys(bindPatch).length && (member.username || member.uid || member.authEmail)) {
+      const loginId = String(member.firestoreDocId || member.id || '');
+      if (loginId) void updateDoc(doc(db, 'users_login', loginId), { ...bindPatch, updatedAt: nowIso }).catch(() => {});
+    }
+    logActivity(
+      profile || user,
+      isNew ? 'إضافة موظف للملاك' : 'تعديل بيانات موظف',
+      `${isNew ? 'إضافة' : 'تعديل'} (${newName}) في جدول الملاك: ${changes.map((c) => c.col.label).join('، ')}`,
+      { employeeName: newName, targetEmployeeName: newName, employeeId: id, targetEmployeeId: id, category: 'data_edit' }
+    ).catch(() => {});
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -1440,11 +1524,17 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
       {/* اختيار العرض: الجدول المختصر أو الجدول الكامل بحقول استمارة شؤون الموظفين */}
       <div className="mb-3 flex flex-wrap items-center gap-2" data-html2canvas-ignore="true">
-        <button type="button" onClick={() => setFullView(false)} className={`h-9 px-4 rounded-xl text-xs font-black border ${!fullView ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}>الجدول المختصر</button>
-        <button type="button" onClick={() => setFullView(true)} className={`h-9 px-4 rounded-xl text-xs font-black border ${fullView ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}>الجدول الكامل (حقول استمارة شؤون الموظفين)</button>
+        {([
+          ['sheet', 'جدول الملاك (بأعمدة ملف SPSS)'],
+          ['accounts', 'الحسابات والإجراءات'],
+          ['form', 'حقول استمارة شؤون الموظفين'],
+        ] as const).map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setViewMode(k)} className={`h-9 px-4 rounded-xl text-xs font-black border ${viewMode === k ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}>{label}</button>
+        ))}
       </div>
 
-      {fullView && <StaffFullFormTable staff={filteredData} canSeeSensitive={effectiveCanEdit} />}
+      {viewMode === 'sheet' && <StaffSheetTable staff={filteredData} canEdit={effectiveCanEdit} onSaveRow={saveSheetRow} onDeleteRow={handleDelete} />}
+      {viewMode === 'form' && <StaffFullFormTable staff={filteredData} canSeeSensitive={effectiveCanEdit} />}
 
       {/* ── جدول عرض أسماء وملاك ومنتسبي القسم ── */}
       <div className={`overflow-hidden rounded-2xl ${fullView ? 'hidden' : ''} border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 shadow-sm`}>
