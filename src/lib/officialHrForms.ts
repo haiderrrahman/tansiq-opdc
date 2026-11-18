@@ -253,7 +253,7 @@ export const OFFICIAL_HR_DATA_FIELDS: SmartFormField[] = [
     group: 'عنوان السكن والموقع الجغرافي للعمل',
     type: 'text',
     required: true,
-    defaultValue: 'الرصافة',
+    defaultValue: 'الكرخ',
     placeholder: 'اسم قضاء موقع العمل',
   },
   {
@@ -262,7 +262,7 @@ export const OFFICIAL_HR_DATA_FIELDS: SmartFormField[] = [
     group: 'عنوان السكن والموقع الجغرافي للعمل',
     type: 'text',
     required: true,
-    defaultValue: 'الكرادة / المنصور',
+    defaultValue: 'الدورة',
     placeholder: 'اسم الناحية أو المنطقة لموقع العمل',
   },
 
@@ -361,6 +361,11 @@ export function formatIraqDateDisplay(val: any): string {
 /**
  * تعبئة تلقائية ذكية لحقول الاستمارة من ملف الموظف وجدول الملاك دون الكتابة فوق ما عبأه الموظف مسبقاً
  */
+const WORK_LOCATION_FIX: Record<string, { old: string[]; value: string }> = {
+  workDistrict: { old: ['الرصافة'], value: 'الكرخ' },
+  workSubdistrict: { old: ['الكرادة / المنصور', 'الكرادة', 'المنصور'], value: 'الدورة' },
+};
+
 export function prefillDynamicFormValues(
   fields: SmartFormField[],
   empData: any,
@@ -370,7 +375,14 @@ export function prefillDynamicFormValues(
   const existing = existingValues || {};
 
   fields.forEach((f) => {
-    const savedVal = existing[f.key];
+    let savedVal = existing[f.key];
+    // موقع العمل الصحيح: الكرخ / الدورة — القيم الافتراضية القديمة (الرصافة، الكرادة / المنصور)
+    // المحفوظة في نموذج الاستمارة أو في إجابات سابقة تُستبدل تلقائياً
+    const fixed = WORK_LOCATION_FIX[f.key];
+    if (fixed) {
+      if (savedVal !== undefined && savedVal !== null && fixed.old.includes(String(savedVal).trim())) savedVal = fixed.value;
+      if (f.defaultValue !== undefined && fixed.old.includes(String(f.defaultValue).trim())) f = { ...f, defaultValue: fixed.value };
+    }
     if (savedVal !== undefined && savedVal !== null && String(savedVal).trim() !== '') {
       result[f.key] = String(savedVal);
       return;

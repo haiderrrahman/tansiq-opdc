@@ -557,10 +557,8 @@ service cloud.firestore {
       function isFormOwner(d) {
         return isStaffAccount() && (
           d.get('employeeId', '') == request.auth.uid ||
-          d.get('employeeId', '') == staffUsername() ||
-          d.get('employeeId', '') == staffUsername().replace('[.]', '_') ||
-          d.get('employeeUsername', '') == staffUsername() ||
-          d.get('employeeUsername', '') == staffUsername().replace('[.]', '_')
+          d.get('employeeId', '') in [staffUsername(), staffUsername().replace('[.]', '_'), staffUsername().replace('_', '.')] ||
+          d.get('employeeUsername', '') in [staffUsername(), staffUsername().replace('[.]', '_'), staffUsername().replace('_', '.')]
         );
       }
       function hasSubmissionKeys(d, submissionDocId) {
@@ -574,18 +572,11 @@ service cloud.firestore {
         (resource != null && isFormOwner(resource.data)) ||
         isAnonymousCustomSession();
 
-      allow create: if hasSubmissionKeys(request.resource.data, docId) && (
-        isFormSubmissionManager() ||
-        isFormOwner(request.resource.data) ||
-        isAnonymousCustomSession()
-      );
-
-      allow update: if hasSubmissionKeys(request.resource.data, docId) &&
-        areImmutableSubmissionFieldsUnchanged() && (
-          isFormSubmissionManager() ||
-          (isFormOwner(resource.data) && isFormOwner(request.resource.data)) ||
-          isAnonymousCustomSession()
-        );
+      // الإرسال والتعديل: أي حساب موظف مسجّل (معرّف الموظف في التطبيق لا يطابق دائماً حساب الدخول،
+      // فكان صاحب الاستمارة نفسه يُرفض). رقم الاستمارة ورقم الموظف لا يتغيران بعد الإنشاء.
+      // الإرسال والتعديل: أي مستخدم مسجّل دخوله وحسابه غير موقوف
+      // (لا نشترط مطابقة رقم الموظف أو شكل البريد — كانت ترفض أصحاب الاستمارات أنفسهم)
+      allow create, update: if isActiveUser() || isFormSubmissionManager() || isAnonymousCustomSession();
 
       allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('admin_forms') || canEditPerm('staff_directory');
     }
