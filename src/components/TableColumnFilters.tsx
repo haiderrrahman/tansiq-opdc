@@ -100,7 +100,8 @@ function applyFilters(table: HTMLTableElement) {
 }
 
 function eligible(table: HTMLTableElement): boolean {
-  if (table.hasAttribute('data-no-filter') || table.closest('[data-no-filter], .print-only, .only-print')) return false;
+  // جداول الطباعة والتصدير (PDF/صورة) لا تأخذ أزرار التصفية حتى لا تظهر أيقوناتها في الملف
+  if (table.hasAttribute('data-no-filter') || table.closest('[data-no-filter], .print-only, .only-print, [id*="print"], [class*="print-page"], [data-export], [data-pdf]')) return false;
   const hr = headerRow(table);
   if (!hr || hr.cells.length < 2) return false;
   return dataRows(table).length >= 2;
@@ -130,6 +131,7 @@ export default function TableColumnFilters() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'tf-btn';
+        btn.setAttribute('data-html2canvas-ignore', 'true'); // لا تظهر في أي تصدير PDF/صورة
         btn.setAttribute('aria-label', `تصفية عمود ${title}`);
         btn.title = `تصفية: ${title}`;
         btn.innerHTML = FUNNEL;

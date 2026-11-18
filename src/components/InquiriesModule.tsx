@@ -701,7 +701,7 @@ function InquiriesTracker({
             </div>
 
             {/* Hidden Print Container — صفحات A4 موحدة الشكل والأبعاد (تُسحب بنفس المخرج على الموبايل والحاسوب) */}
-            <div id="print-table-container" className="hidden absolute top-0 left-0 z-[-50] bg-white text-black" dir="rtl" style={{ width: '1200px', fontFamily: "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif", letterSpacing: 'normal', wordSpacing: 'normal' }}>
+            <div id="print-table-container" data-no-filter="true" className="hidden absolute top-0 left-0 z-[-50] bg-white text-black" dir="rtl" style={{ width: '1200px', fontFamily: "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif", letterSpacing: 'normal', wordSpacing: 'normal' }}>
                 {(printChunks.length === 0 ? [[]] : printChunks).map((chunk: any[], chunkIndex: number, allChunks: any[][]) => {
                     const totalPages = allChunks.length;
                     // صفوف فارغة لملء ما تبقى من الصفحة فقط (حتى يبقى شكل الصفحات متناسقاً)
