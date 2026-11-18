@@ -8,7 +8,7 @@ import {
   Filter, Sparkles, ArrowLeft
 } from 'lucide-react';
 import { 
-  BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_PREFIXES, 
+  BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_PREFIXES, getReportDivisionPrefixes, 
   getCollectionName, matchesReportPeriod, getDivisionReportRows,
   getDefaultReportMonth, getDefaultWeeklyMonth, getDefaultWeeklyWeekNumber,
   type BranchReportConfig 
@@ -44,7 +44,7 @@ export default function SmartReportDirectory({
       let totalEntries = 0;
       const submittingDivisions: string[] = [];
 
-      DIVISION_PREFIXES.forEach((prefix) => {
+      getReportDivisionPrefixes(report).forEach((prefix) => {
         const rows = getDivisionReportRows(records, prefix, report);
         const effectiveTargetMonth = (report.period === 'weekly' && selectedMonth === getDefaultReportMonth())
           ? getDefaultWeeklyMonth()
@@ -72,7 +72,7 @@ export default function SmartReportDirectory({
         totalEntries,
         submittingDivisions,
         divisionsCount: submittingDivisions.length,
-        isFullySubmitted: submittingDivisions.length === DIVISION_PREFIXES.length,
+        isFullySubmitted: submittingDivisions.length === getReportDivisionPrefixes(report).length,
       };
     });
   }, [records, selectedMonth, selectedWeek, weekId]);
@@ -262,7 +262,7 @@ export default function SmartReportDirectory({
                     <span className="text-slate-400">الشعب المسلمة:</span>
                     <div className="flex items-center gap-1 font-black">
                       <span className={isFullySubmitted ? 'text-emerald-400' : divisionsCount > 0 ? 'text-amber-400' : 'text-slate-400'}>
-                        {divisionsCount} / 4 شعب
+                        {getReportDivisionPrefixes(report).length === 1 ? (divisionsCount ? 'مُسلَّم' : 'غير مُسلَّم') : `${divisionsCount} / ${getReportDivisionPrefixes(report).length} شعب`}
                       </span>
                       {isFullySubmitted ? (
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />

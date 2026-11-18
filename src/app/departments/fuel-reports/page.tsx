@@ -24,7 +24,7 @@ import {
   BRANCH_REPORTS, CATEGORY_TITLES, DIVISION_LABELS, DIVISION_PREFIXES, 
   DIVISION_PROVINCES, getCollectionName, matchesReportPeriod, 
   getReportRowValue, isMatchingBranch, isPercentageField, extractRowMonth,
-  getCandidateCollectionNames, getDivisionReportRows,
+  getCandidateCollectionNames, getDivisionReportRows, getReportDivisionPrefixes, isReportForDivision, isStrictDivisionSourceReport,
   getDefaultReportMonth, getDefaultWeeklyPeriod, getDefaultWeeklyWeekNumber, getDefaultWeeklyMonth,
   type BranchReportConfig, type ReportField 
 } from '@/lib/branchReports';
@@ -159,6 +159,7 @@ function FuelReportsContent() {
     const initialRecords: Record<string, any[]> = {};
     DIVISION_PREFIXES.forEach((prefix) => {
       BRANCH_REPORTS.forEach((report) => {
+        if (!isReportForDivision(report, prefix)) return;
         const candidateNames = getCandidateCollectionNames(prefix, report);
         candidateNames.forEach((collectionName) => {
           const combinedDocs: any[] = [];
@@ -185,8 +186,8 @@ function FuelReportsContent() {
             } catch {}
           }
 
-          // ج. السجلات الأساسية المعتمدة
-          const baseDocs = getBaselineDocsForCollection(collectionName);
+          // ج. السجلات الأساسية المعتمدة (لا تُستخدم للمواقف التي تُغذّى من إدخالات الشعب فقط)
+          const baseDocs = isStrictDivisionSourceReport(report) ? [] : getBaselineDocsForCollection(collectionName);
           if (baseDocs.length > 0) {
             combinedDocs.push(...baseDocs);
           }
@@ -212,6 +213,8 @@ function FuelReportsContent() {
     const activeCollections = new Set<string>();
     DIVISION_PREFIXES.forEach((prefix) => {
       BRANCH_REPORTS.forEach((report) => {
+        // لا اشتراك بمجموعات شعبة غير معنية بالموقف (قراءات بلا فائدة)
+        if (!isReportForDivision(report, prefix)) return;
         activeCollections.add(getCollectionName(prefix, report));
         activeCollections.add(`${prefix}_${report.dbCollection}`);
         if (report.key && report.key !== report.dbCollection) {
@@ -326,14 +329,15 @@ function FuelReportsContent() {
     (report: BranchReportConfig, monthOverride?: string, weekOverride?: number | 'all') => {
       const targetMonth = monthOverride || selectedMonth;
       const targetWeek = weekOverride !== undefined ? weekOverride : selectedWeek;
-      const dataFields = report.fields.filter((f) => f.name !== 'branch');
+      const byProduct = !report.fields.some((f) => f.name === 'branch') && report.fields.some((f) => f.name === 'product');
+      const dataFields = report.fields.filter((f) => f.name !== 'branch' && !(byProduct && f.name === 'product'));
 
       // المواقف اليومية: الموقف الكلي يُحسب ليوم واحد (آخر يوم مُدخل ضمن الشهر المختار) —
       // كانت كل أيام السنة تُجمع معاً فيتضاعف الخزين والكميات
       let dailyDate = '';
       if (report.period === 'daily') {
         const rowDate = (r: any) => String(r?.periodDate || r?.date || r?.dayDate || r?.periodKey || '').slice(0, 10);
-        DIVISION_PREFIXES.forEach((prefix) => {
+        getReportDivisionPrefixes(report).forEach((prefix) => {
           getDivisionReportRows(records, prefix, report).forEach((r: any) => {
             const d = rowDate(r);
             if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (targetMonth === 'all' || d.startsWith(targetMonth)) && d > dailyDate) dailyDate = d;
@@ -342,8 +346,15 @@ function FuelReportsContent() {
       }
       const numericKeys = report.totalFields || dataFields.filter((f) => f.type === 'number' || f.total).map((f) => f.name);
 
-      const divisionRows = DIVISION_PREFIXES.map((prefix) => {
-        const provinces = DIVISION_PROVINCES[prefix] || [];
+      // موقف بلا حقل فرع لكنه مقسّم حسب المنتوج (مثل استلام وتجهيز المحطات): يُعرض لكل شعبة حسب المنتوج
+      const groupByProduct = !report.fields.some((f) => f.name === 'branch') && report.fields.some((f) => f.name === 'product');
+      const isSumProduct = (v: any) => /^(ال)?مجموع/.test(String(v ?? '').trim());
+      const productOrder = (report.fields.find((f) => f.name === 'product') as any)?.options || [];
+      // أعداد المحطات لا تُجمع عبر الأسابيع (المحطة نفسها تتكرر كل أسبوع) بل يؤخذ أعلاها
+      const stationCountFields = new Set(['govStationsCount', 'privateStationsCount']);
+
+      const divisionRows = getReportDivisionPrefixes(report).map((prefix) => {
+        const provinces = groupByProduct ? [] : (DIVISION_PROVINCES[prefix] || []);
         const rows = getDivisionReportRows(records, prefix, report);
         const periodRows = report.period === 'daily'
           ? (dailyDate ? rows.filter((row) => matchesReportPeriod(row, { periodType: 'daily', targetDate: dailyDate, reportKey: report.key })) : [])
@@ -422,7 +433,9 @@ function FuelReportsContent() {
         if (unmatchedEntries.length > 0) {
           const unmatchedMap = new Map<string, any[]>();
           unmatchedEntries.forEach((r) => {
-            const b = String(r.branch || 'أخرى / عام').trim();
+            const b = groupByProduct
+              ? String(getReportRowValue(r, report.fields.find((f) => f.name === 'product')!) || r.product || 'غير محدد').trim()
+              : String(r.branch || 'أخرى / عام').trim();
             if (!unmatchedMap.has(b)) unmatchedMap.set(b, []);
             unmatchedMap.get(b)!.push(r);
           });
@@ -436,6 +449,8 @@ function FuelReportsContent() {
             } else if (kind !== 'text') {
                 if (isPercent) {
                   values[field.name] = Math.round((uList.reduce((sum, row) => sum + toNumber(getReportRowValue(row, field)), 0) / uList.length) * 10) / 10;
+                } else if (groupByProduct && stationCountFields.has(field.name)) {
+                  values[field.name] = Math.max(0, ...uList.map((row) => toNumber(getReportRowValue(row, field))));
                 } else {
                   values[field.name] = uList.reduce((sum, row) => sum + toNumber(getReportRowValue(row, field)), 0);
                 }
@@ -454,6 +469,13 @@ function FuelReportsContent() {
           });
         }
 
+        if (groupByProduct) {
+          const idx = (b: string) => { const i = productOrder.findIndex((o: string) => o.trim() === b); return i < 0 ? 99 : i; };
+          branchRows.sort((a, b) => idx(a.branch) - idx(b.branch));
+        }
+        // مجموع الشعبة: صف «المجموع» المُدخل إن وجد، وإلا جمع المنتجات (حتى لا يتضاعف المجموع)
+        const sumRows = groupByProduct ? branchRows.filter((r) => isSumProduct(r.branch)) : [];
+        const totalBasis = groupByProduct ? (sumRows.length > 0 ? sumRows : branchRows) : branchRows;
         const totalValues: Record<string, any> = {};
         dataFields.forEach((field) => {
           const kind = aggKind(report, field);
@@ -462,12 +484,12 @@ function FuelReportsContent() {
               totalValues[field.name] = '';
             } else if (kind !== 'text') {
             if (isPercent) {
-              const activeBranches = branchRows.filter((r) => r.count > 0 && r.values[field.name] !== undefined);
+              const activeBranches = totalBasis.filter((r) => r.count > 0 && r.values[field.name] !== undefined);
               totalValues[field.name] = activeBranches.length > 0
                 ? Math.round((activeBranches.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0) / activeBranches.length) * 10) / 10
                 : 0;
             } else {
-              totalValues[field.name] = branchRows.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0);
+              totalValues[field.name] = totalBasis.reduce((sum, row) => sum + toNumber(row.values[field.name]), 0);
             }
           } else {
             totalValues[field.name] = '';
@@ -495,7 +517,7 @@ function FuelReportsContent() {
           grandValues[field.name] = '';
         }
       });
-      return { report, dataFields, divisionRows, grandCount: divisionRows.reduce((s, r) => s + r.count, 0), grandValues, dailyDate };
+      return { report, dataFields, divisionRows, grandCount: divisionRows.reduce((s, r) => s + r.count, 0), grandValues, dailyDate, rowLabel: groupByProduct ? 'المنتوج' : 'الفرع / المحافظة' };
     },
     [records, selectedMonth, selectedWeek]
   );
@@ -573,7 +595,7 @@ function FuelReportsContent() {
 
   const exportTotalExcel = async () => {
     if (!activeTotal) return;
-    const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: 'الفرع / المحافظة' }, ...activeTotal.dataFields];
+    const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: activeTotal.rowLabel || 'الفرع / المحافظة' }, ...activeTotal.dataFields];
     await exportReportXlsx({
       fileName: `الموقف_الكلي_${sanitizeXlsxFileName(activeTotal.report.title)}_${isWeeklyReport(activeTotal.report) ? makeWeekId(selectedMonth, selectedWeek) : selectedMonth}`,
       sheetName: activeTotal.report.title,
@@ -588,7 +610,7 @@ function FuelReportsContent() {
 
   const printTotalPdf = () => {
     if (!activeTotal) return;
-    const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: 'الفرع / المحافظة' }, ...activeTotal.dataFields];
+    const fields: ReportField[] = [{ name: 'division', label: 'الشعبة' }, { name: 'branch', label: activeTotal.rowLabel || 'الفرع / المحافظة' }, ...activeTotal.dataFields];
     const rows = getExportRows(activeTotal);
     const columnCount = fields.length;
     const fontSize = columnCount > 18 ? 7 : columnCount > 14 ? 8 : columnCount > 10 ? 10 : 12;
@@ -1798,7 +1820,7 @@ function UnifiedGlassDashboard({ item, prevItem, prevLabel, periodText, theme, e
               <thead className="sticky top-0 z-20 shadow-md">
                 <tr className={theme === 'dark' ? 'text-slate-300 bg-slate-800' : 'text-slate-700 bg-slate-100'}>
                   <th className="p-4 font-black text-right pr-6">الشعبة</th>
-                  <th className="p-4 font-black">الفرع / المحافظة</th>
+                  <th className="p-4 font-black">{item.rowLabel || 'الفرع / المحافظة'}</th>
                   <th className="p-4 font-black">الإدخالات</th>
                   {fields.map((f: any) => (
                     <th key={f.name} className="p-4 font-black">{f.label}</th>

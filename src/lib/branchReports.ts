@@ -646,6 +646,7 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
     category: 'electricity',
     period: 'daily',
     title: 'موقف محطات الكهرباء العاملة اليومي (الخزين والتجهيز)',
+    allowedDivisions: ['central'],
     subtitle: 'موقف يومي لمتابعة الطاقة الخزنية والخزين الفعلي والكميات المخصصة والمستلمة لمحطات الكهرباء',
     dbCollection: 'rep_daily_power_stations_operating',
     fields: [
@@ -667,6 +668,7 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
     category: 'electricity',
     period: 'daily',
     title: 'موقف الكميات المجهزة للمحطات الكهربائية اليومي - الدائرة الفنية',
+    allowedDivisions: ['central'],
     subtitle: 'موقف يومي لتجهيز وخزين منتوجي زيت الوقود وزيت الغاز لمحطات الكهرباء مع تفاصيل النقل والأوامر',
     dbCollection: 'rep_daily_power_stations_technical',
     fields: [
@@ -804,6 +806,25 @@ export const getReportsByCategory = (category: BranchReportConfig['category'], d
 };
 export const getCollectionName = (prefix: string, report: BranchReportConfig) => `${prefix}_${report.dbCollection}`;
 
+const normPrefix = (prefix: string) => (prefix === 'southern' ? 'south' : prefix === 'middle_euphrates' ? 'middle' : prefix);
+
+/** الشعب المعنية بالموقف: موقف محصور بشعبة (مثل مواقف الكهرباء للمركزية) لا يظهر ولا يُجمع من الشعب الأخرى */
+export const isReportForDivision = (report: BranchReportConfig, prefix: string): boolean =>
+  !report?.allowedDivisions || report.allowedDivisions.includes(normPrefix(prefix) as any);
+export const getReportDivisionPrefixes = (report: BranchReportConfig) =>
+  DIVISION_PREFIXES.filter((p) => isReportForDivision(report, p));
+
+/**
+ * مواقف تُغذّى في الموقف الكلي من إدخالات كل شعبة فقط (مجموعتها هي بأسابيعها/أيامها):
+ * لا تُقرأ من المجموعات العامة غير المنسوبة لشعبة ولا من السجلات الأساسية الافتراضية.
+ */
+const STRICT_DIVISION_SOURCE_REPORTS = new Set<string>([
+  'depots_stations_supply_weekly',
+  'daily_power_stations_operating',
+  'daily_power_stations_technical',
+]);
+export const isStrictDivisionSourceReport = (report?: BranchReportConfig | null) => Boolean(report && STRICT_DIVISION_SOURCE_REPORTS.has(report.key));
+
 /**
  * توليد كافة أسماء المجموعات المحتملة للموقف والشعبة في Firestore
  * يضمن استرجاع كافة البيانات التاريخية المسجلة سواء سُجلت بالبادئة المختصرة (south/middle)
@@ -897,7 +918,13 @@ export function getDivisionReportRows(
   report: BranchReportConfig
 ): any[] {
   if (!report) return [];
-  const candidateNames = getCandidateCollectionNames(prefix, report);
+  if (!isReportForDivision(report, prefix)) return [];
+  const strict = isStrictDivisionSourceReport(report);
+  const divPrefixes = new Set([prefix, normPrefix(prefix), ...(normPrefix(prefix) === 'south' ? ['southern'] : []), ...(normPrefix(prefix) === 'middle' ? ['middle_euphrates', 'euphrates'] : [])]);
+  // في المواقف المحصورة تُقرأ مجموعات الشعبة نفسها فقط (المبدوءة ببادئتها)
+  const candidateNames = getCandidateCollectionNames(prefix, report).filter((name) =>
+    !strict || Array.from(divPrefixes).some((p) => name.startsWith(`${p}_`) || name.startsWith(`rep_${p}_`))
+  );
   const map = new Map<string, any>();
 
   const processItem = (item: any) => {
@@ -950,7 +977,7 @@ export function getDivisionReportRows(
   }
 
   // في حال لم تتوفر سجلات بعد، يعتمد فورياً على السجلات الأساسية الرسمية المعتمدة
-  if (map.size === 0) {
+  if (map.size === 0 && !strict) {
     const baseDocs = getBaselineDocsForReport(prefix, report);
     baseDocs.forEach(processItem);
   }
