@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.16.0',
+    date: '2026-11-18',
+    title: 'تحية بداية ونهاية الدوام',
+    items: [
+      { type: 'new', text: 'رسالة ترحيب مسرحية عند بداية الدوام (الأحد–الخميس 7:00 صباحاً) وتوديع عند انتهائه (1:30 ظهراً) برسائل تحفيزية تتغير يومياً — والنظام يبقى يعمل بعد الدوام' },
+      { type: 'improve', text: 'تقليل قراءات إشعارات التعاميم في كل الصفحات' },
+    ],
+  },
+  {
     version: '3.15.0',
     date: '2026-11-18',
     title: 'النظام يعمل متصلاً فقط',

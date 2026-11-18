@@ -17,6 +17,7 @@ import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import TheatricalMailAlert from '@/components/TheatricalMailAlert';
 import TheatricalCommitteesAlert from '@/components/TheatricalCommitteesAlert';
 import TheatricalProfileAlert from '@/components/TheatricalProfileAlert';
+import WorkdayGreeting from '@/components/WorkdayGreeting';
 import TheatricalMorningStatusAlert from '@/components/TheatricalMorningStatusAlert';
 import {
   hasTheatricalShownOnce,
@@ -1003,7 +1004,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user) return;
     try {
-        const qBroadcast = query(collection(db, 'admin_broadcasts'), orderBy('timestamp', 'desc'));
+        const qBroadcast = query(collection(db, 'admin_broadcasts'), orderBy('timestamp', 'desc'), limit(150));
         const unsubBroadcast = onSnapshot(qBroadcast, (snap) => {
             const allBroadcasts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
@@ -2491,6 +2492,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       <TheatricalMailAlert />
       <TheatricalCommitteesAlert />
       <TheatricalProfileAlert />
+      <WorkdayGreeting />
       <TheatricalMorningStatusAlert />
 
       <AnimatePresence>
