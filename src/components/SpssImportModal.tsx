@@ -9,7 +9,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Upload, Download, Trash2, Loader2, Database, FileSpreadsheet, UploadCloud } from 'lucide-react';
+import { X, Upload, Download, Trash2, Loader2, Database, FileSpreadsheet, UploadCloud, RefreshCw } from 'lucide-react';
 import { collection, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
 import { readSpssFile, spssToTable } from '@/lib/spssReader';
@@ -57,7 +57,34 @@ const nameKey = (v: any, n: number) => normAr(v).split(' ').filter(Boolean).slic
 const cleanCell = (v: any) => { const t = String(v ?? '').trim(); return t === '#NULL!' ? '' : t; };
 
 type Diff = { field: string; file: string; system: string };
-type MatchRow = { name: string; staff: any; diffs: Diff[] };
+type MatchRow = { name: string; staff: any; diffs: Diff[]; patch: Record<string, string> };
+export type SpssNewStaff = { name: string; kind: string; division: string; record: Record<string, any> };
+export type SpssApplyResult = { saved: number; failed: number };
+
+// صفة الموظف في الملف («ملاك دائم» / «عقد 315») ← نوع التعيين في النظام
+const kindToType = (v: string) => (/عقد|عقود|اجر|أجر/.test(v) ? 'عقد' : /ملاك|دائم/.test(v) ? 'ملاك' : '');
+const systemType = (s: any) => {
+  const txt = [s?.employmentType, s?.jobTitle, s?.position, s?.statusNotes, s?.notes].map((x) => String(x || '')).join(' ');
+  return /عقد|عقود|اجر يومي|أجر يومي/.test(txt) || s?.role === 'contract' || s?.isContract === true ? 'عقد' : 'ملاك';
+};
+// شعبة الملف ← اسم الشعبة الرسمي في جدول الملاك
+const DIVISION_MAP: [RegExp, string][] = [
+  [/مكتب|مدير القسم/, 'مكتب مدير القسم'],
+  [/الادار|الحاسب/, 'شعبة الإدارة والحاسبة'],
+  [/الحوضيات/, 'شعبة متابعة الحوضيات'],
+  [/اللوجست/, 'شعبة المتابعة اللوجستية'],
+  [/الغربي/, 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى'],
+  [/الفرات/, 'شعبة متابعة فروع الفرات الأوسط'],
+  [/الجنوبي/, 'شعبة متابعة المنطقة الجنوبية وفرع واسط'],
+  [/النقل|عقود النقل/, 'شعبة متابعة النقل الأهلي'],
+  [/المركزي/, 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد'],
+  [/الجوده|تقييم الاداء/, 'وحدة الجودة وتقييم الأداء المؤسسي'],
+];
+export const mapDivision = (v: string) => {
+  const n = normAr(v);
+  const hit = DIVISION_MAP.find(([re]) => re.test(n));
+  return hit ? hit[1] : (v || '');
+};
 
 export function buildComparison(table: Table, roster: any[]) {
   const col = (names: string[]) => table.header.findIndex((h) => names.some((n) => normAr(h).replace(/[_\s]+/g, ' ') === normAr(n).replace(/[_\s]+/g, ' ')));
@@ -67,11 +94,12 @@ export function buildComparison(table: Table, roster: any[]) {
   const iGrade = col(['الدرجة_الوظيفية', 'الدرجة الوظيفية']);
   const iKind = col(['صفة_الموظف', 'صفة الموظف']);
   const iDiv = col(['الشعبة']);
+  const iUnit = col(['الوحدة']);
   if (iName < 0) return null;
   const active = roster.filter((s) => s && s.name && s.isDeleted !== true);
   const used = new Set<any>();
   const matched: MatchRow[] = [];
-  const onlyFile: { name: string; kind: string; division: string }[] = [];
+  const onlyFile: SpssNewStaff[] = [];
   // مطابقة متسامحة مع فروق الكتابة (رحمان/رحمن، «عبد الله»/«عبدالله»، مسافة ناقصة...)
   const compact = (v: any, n: number) => nameKey(String(v ?? '').replace(/عبد\s+/g, 'عبد'), n).replace(/\s/g, '');
   const lev = (a: string, b: string) => {
@@ -116,24 +144,47 @@ export function buildComparison(table: Table, roster: any[]) {
     const name = cleanCell(r[iName]);
     if (!name) return;
     const st = findStaff(name);
-    if (!st) { onlyFile.push({ name, kind: iKind >= 0 ? cleanCell(r[iKind]) : '', division: iDiv >= 0 ? cleanCell(r[iDiv]) : '' }); return; }
+    const cell = (i: number) => (i >= 0 ? cleanCell(r[i]).replace(/\s+/g, ' ') : '');
+    if (!st) {
+      const kind = cell(iKind); const division = cell(iDiv);
+      onlyFile.push({
+        name, kind, division,
+        record: {
+          name, jobTitle: cell(iTitle), education: cell(iEdu), grade: cell(iGrade),
+          employmentType: kindToType(kind) || 'ملاك', department: mapDivision(division) || 'شعبة الإدارة والحاسبة',
+          unit: cell(iUnit), position: '', role: 'employee', employmentStatus: 'مستمر', isActive: true,
+        },
+      });
+      return;
+    }
     used.add(st);
     const diffs: Diff[] = [];
-    const add = (field: string, i: number, sys: any) => {
+    const patch: Record<string, string> = {};
+    // الحقل الفارغ في النظام يُعبّأ من الملف أيضاً
+    const add = (field: string, key: string, i: number, sys: any) => {
       if (i < 0) return;
-      const f = cleanCell(r[i]); const sv = String(sys ?? '').trim();
-      if (f && !same(f, sv)) diffs.push({ field, file: f, system: sv || '—' });
+      const f = cell(i); const sv = String(sys ?? '').trim();
+      if (f && (!sv || !same(f, sv))) { diffs.push({ field, file: f, system: sv || '—' }); patch[key] = f; }
     };
-    add('العنوان الوظيفي', iTitle, st.jobTitle);
-    add('التحصيل الدراسي', iEdu, st.education);
-    add('الدرجة الوظيفية', iGrade, st.grade);
-    matched.push({ name, staff: st, diffs });
+    add('العنوان الوظيفي', 'jobTitle', iTitle, st.jobTitle);
+    add('التحصيل الدراسي', 'education', iEdu, st.education);
+    add('الدرجة الوظيفية', 'grade', iGrade, st.grade);
+    const fileType = kindToType(cell(iKind));
+    if (fileType && fileType !== systemType(st)) {
+      diffs.push({ field: 'نوع التعيين', file: fileType, system: String(st.employmentType || 'ملاك') });
+      patch.employmentType = fileType;
+    }
+    matched.push({ name, staff: st, diffs, patch });
   });
   const onlySystem = active.filter((s) => !used.has(s));
   return { matched, onlyFile, onlySystem };
 }
 
-export default function SpssImportModal({ onClose, userName, roster = [] }: { onClose: () => void; userName: string; roster?: any[] }) {
+export default function SpssImportModal({ onClose, userName, roster = [], onApply }: {
+  onClose: () => void; userName: string; roster?: any[];
+  // تحديث جدول الملاك من الملف (يمرَّر فقط لمن يملك صلاحية تعديل الملاك)
+  onApply?: (changes: { staff: any; patch: Record<string, string> }[], additions: SpssNewStaff[]) => Promise<SpssApplyResult>;
+}) {
   const [table, setTable] = useState<Table | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -238,6 +289,28 @@ export default function SpssImportModal({ onClose, userName, roster = [] }: { on
   const preview = useMemo(() => table?.rows.slice(0, 25) || [], [table]);
   const comparison = useMemo(() => (table && roster.length ? buildComparison(table, roster) : null), [table, roster]);
   const [compareTab, setCompareTab] = useState<'diff' | 'file' | 'system'>('diff');
+  const [applied, setApplied] = useState(false);
+
+  const applyToRoster = async () => {
+    if (!comparison || !onApply) return;
+    const changes = comparison.matched.filter((m) => Object.keys(m.patch).length > 0).map((m) => ({ staff: m.staff, patch: m.patch }));
+    const additions = comparison.onlyFile;
+    if (changes.length === 0 && additions.length === 0) { setNotice('جدول الملاك مطابق للملف — لا يوجد ما يُحدَّث.'); return; }
+    const msg = `تحديث جدول الملاك من الملف:\n\n• تعديل ${changes.length} موظف (العنوان الوظيفي، التحصيل، الدرجة، نوع التعيين)\n• إضافة ${additions.length} موظف غير موجود بالنظام\n• الموظفون غير الموجودين بالملف (${comparison.onlySystem.length}) لن يُحذفوا\n\nهل تريد المتابعة؟`;
+    if (!window.confirm(msg)) return;
+    setBusy('جاري تحديث جدول الملاك...'); setError(''); setNotice('');
+    try {
+      const res = await onApply(changes, additions);
+      if (res.failed > 0) {
+        setError(`تم حفظ ${res.saved} سجل، وتعذر حفظ ${res.failed} (تحقق من الاتصال والصلاحية ثم أعد المحاولة).`);
+      } else {
+        setApplied(true);
+        setNotice(`تم تحديث جدول الملاك: تعديل ${changes.length} موظف وإضافة ${additions.length} موظف.`);
+      }
+    } catch (e: any) {
+      setError(e?.code === 'permission-denied' ? 'لا تملك صلاحية تعديل جدول الملاك.' : (e?.message || 'تعذر التحديث'));
+    } finally { setBusy(''); }
+  };
 
   const exportComparison = async () => {
     if (!comparison) return;
@@ -322,8 +395,13 @@ export default function SpssImportModal({ onClose, userName, roster = [] }: { on
           {comparison && (
             <div className="space-y-2 rounded-2xl border border-indigo-200 dark:border-indigo-900 p-3 bg-indigo-50/40 dark:bg-indigo-950/20">
               <div className="flex flex-wrap items-center gap-2 justify-between">
-                <div className="text-sm font-black text-slate-800 dark:text-slate-100">مطابقة مع جدول الملاك في النظام <span className="text-xs font-bold text-slate-500">(تقرير فقط — لا يغيّر أي بيانات)</span></div>
-                <button onClick={exportComparison} className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> تنزيل تقرير المطابقة</button>
+                <div className="text-sm font-black text-slate-800 dark:text-slate-100">مطابقة مع جدول الملاك في النظام</div>
+                <div className="flex flex-wrap gap-2">
+                  {onApply && !applied && (
+                    <button onClick={applyToRoster} disabled={!!busy} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60"><RefreshCw className="w-3.5 h-3.5" /> تحديث جدول الملاك من الملف</button>
+                  )}
+                  <button onClick={exportComparison} className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> تنزيل تقرير المطابقة</button>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {([
@@ -352,7 +430,7 @@ export default function SpssImportModal({ onClose, userName, roster = [] }: { on
                       <tr key={x.name} className="border-t border-slate-100 dark:border-white/5">
                         <td className="p-2 font-black text-slate-800 dark:text-slate-100">{x.name}</td>
                         <td className="p-2 font-bold text-slate-500">{x.kind}</td>
-                        <td className="p-2 font-bold text-slate-500">{x.division}</td>
+                        <td className="p-2 font-bold text-slate-500">{x.division}{x.record.department && x.record.department !== x.division ? ` ← ${x.record.department}` : ''}</td>
                       </tr>
                     ))}
                     {compareTab === 'system' && comparison.onlySystem.map((s: any) => (
@@ -365,7 +443,7 @@ export default function SpssImportModal({ onClose, userName, roster = [] }: { on
                   </tbody>
                 </table>
               </div>
-              <div className="text-[11px] font-bold text-slate-500">المطابقة بالاسم الرباعي (أو الثلاثي). «في النظام وغير موجودين بالملف» تشمل موظفي العقود إذا رفعت ملف الملاك وحده.</div>
+              <div className="text-[11px] font-bold text-slate-500">المطابقة بالاسم الرباعي (أو الثلاثي). التحديث يعدّل الموجودين ويضيف غير الموجودين، ولا يحذف أحداً. ارفع ملفي الملاك والعقود معاً حتى تكتمل المطابقة.</div>
             </div>
           )}
 

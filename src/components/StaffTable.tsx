@@ -18,7 +18,7 @@ import {
   UserMinus, Building2, Calendar, LogOut, ShieldAlert, Loader2
 } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import SpssImportModal from '@/components/SpssImportModal';
+import SpssImportModal, { type SpssNewStaff, type SpssApplyResult } from '@/components/SpssImportModal';
 import { exportReportXlsx, type XlsxField } from '@/lib/xlsxReports';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import Link from 'next/link';
@@ -68,7 +68,8 @@ import {
   saveStaffOverrideToHubAndStorage,
   mergeQualityRosterOverrides,
   unmarkStaffDeleted,
-  writeStaffOverridesCache
+  writeStaffOverridesCache,
+  saveStaffOverridesBulk
 } from '@/lib/qualityRoster';
 
 
@@ -708,6 +709,82 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     setShowModal(true);
   };
 
+  // تحديث جدول الملاك والعقود مباشرة من ملف SPSS: تعديل الموجودين + إضافة غير الموجودين (لا حذف)
+  const applySpssToRoster = async (
+    changes: { staff: any; patch: Record<string, string> }[],
+    additions: SpssNewStaff[]
+  ): Promise<SpssApplyResult> => {
+    if (!effectiveCanEdit) throw new Error('عذراً، ليست لديك صلاحية تعديل جدول الملاك');
+    const nowIso = new Date().toISOString();
+    const records: Record<string, any> = {};
+    const loginPatches: { id: string; patch: Record<string, string> }[] = [];
+
+    changes.forEach(({ staff, patch }) => {
+      const key = String(staff.id || staff.firestoreDocId || '').trim();
+      if (!key) return;
+      records[key] = { ...staff, ...patch, isCadreMember: true, isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
+      const loginId = String(staff.firestoreDocId || staff.id || '').trim();
+      if (loginId && (staff.username || staff.uid || staff.authEmail)) loginPatches.push({ id: loginId, patch });
+    });
+
+    additions.forEach((a, i) => {
+      const cleanName = cleanPersonName(a.record.name || a.name);
+      if (!cleanName) return;
+      const key = `staff_${Date.now()}_${i}_${cleanName.replace(/\s+/g, '_')}`;
+      const nameKey = staffNameKey(cleanName);
+      if (nameKey) unmarkStaffDeleted(nameKey);
+      records[key] = {
+        ...a.record,
+        name: a.record.name || a.name,
+        officialId: key,
+        accountType: 'internal',
+        isExternalEntity: false,
+        isCadreMember: true,
+        addedViaRoster: true,
+        addedViaSpss: true,
+        isTransferred: false,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        updatedAtMs: Date.now(),
+      };
+    });
+
+    const keys = Object.keys(records);
+    if (keys.length === 0) return { saved: 0, failed: 0 };
+
+    // عرض فوري في الجدول
+    setFirestoreUsers((prev) => {
+      const copy = [...prev];
+      keys.forEach((k) => {
+        const rec = { ...records[k], id: k, firestoreDocId: k };
+        const idx = copy.findIndex((u) => u.id === k || u.firestoreDocId === k);
+        if (idx >= 0) copy[idx] = { ...copy[idx], ...rec };
+        else copy.unshift(rec);
+      });
+      writeStaffCache(copy);
+      return copy;
+    });
+
+    const res = await saveStaffOverridesBulk(records);
+
+    // مزامنة حسابات الموظفين (إن وُجدت) حتى لا يعيد تعديلٌ لاحق على الحساب القيمَ القديمة
+    await Promise.allSettled(loginPatches.map(({ id, patch }) =>
+      updateDoc(doc(db, 'users_login', id), { ...patch, updatedAt: nowIso })
+    ));
+
+    logActivity(
+      profile || user,
+      'تحديث الملاك من ملف SPSS',
+      `تم تحديث جدول الملاك من ملف SPSS: تعديل ${changes.length} موظف وإضافة ${additions.length} موظف`,
+      { category: 'data_edit', updatedCount: changes.length, addedCount: additions.length }
+    ).catch(() => {});
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { bulk: true } }));
+    }
+    return res;
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!effectiveCanEdit) {
@@ -1288,7 +1365,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
           )}
 
           {showSpssImport && (
-            <SpssImportModal onClose={() => setShowSpssImport(false)} userName={String(profile?.name || user?.name || user?.displayName || '')} roster={mergedStaff} />
+            <SpssImportModal onClose={() => setShowSpssImport(false)} userName={String(profile?.name || user?.name || user?.displayName || '')} roster={mergedStaff} onApply={effectiveCanEdit ? applySpssToRoster : undefined} />
           )}
 
           {effectiveCanEdit && (

@@ -27,7 +27,8 @@ import {
   doc,
   onSnapshot,
   setDoc,
-  deleteDoc
+  deleteDoc,
+  writeBatch
 } from 'firebase/firestore';
 import {
   ref as storageRef,
@@ -361,6 +362,72 @@ export function writeStaffCache(users: any[], activeCount?: number, deletedStaff
  * حفظ تعديل أو إضافة منتسب في مركز المزامنة اللحظي لوحدة الجودة + Firebase Storage + BroadcastChannel
  * لضمان وصول التحديث فوراً لوحدة البصمة وكافة الشعب والوحدات حتى مع القيود القديمة لقواعد الأمان
  */
+/**
+ * حفظ مجموعة تعديلات للملاك دفعة واحدة (مثل التحديث من ملف SPSS):
+ * كتابة مجمّعة في Firestore + تحديث واحد لملف التخزين بدل قراءة وكتابة الملف لكل موظف (كانت تتسابق وتضيع تعديلات).
+ * ترجع عدد السجلات التي وصلت لقاعدة البيانات فعلاً.
+ */
+export async function saveStaffOverridesBulk(records: Record<string, Record<string, any>>): Promise<{ saved: number; failed: number }> {
+  const now = new Date().toISOString();
+  const full: Record<string, any> = {};
+  Object.entries(records || {}).forEach(([docId, payload]) => {
+    if (!docId || !payload) return;
+    full[docId] = { ...payload, id: docId, firestoreDocId: docId, isQualityRosterOverride: true, updatedAt: now, updatedAtMs: Date.now() };
+  });
+  const ids = Object.keys(full);
+  if (ids.length === 0) return { saved: 0, failed: 0 };
+
+  if (typeof window !== 'undefined') {
+    writeStaffOverridesCache(full);
+    writeStaffCache(Object.values(full));
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel(QUALITY_ROSTER_CHANNEL_NAME);
+        ids.forEach((docId) => bc.postMessage({ type: 'STAFF_UPDATED', docId, record: full[docId], ts: Date.now() }));
+        bc.close();
+      }
+    } catch (_) {}
+  }
+
+  let saved = 0;
+  let failed = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const batch = writeBatch(db);
+    chunk.forEach((docId) => {
+      batch.set(doc(db, 'quality_roster_hub', docId), full[docId], { merge: true });
+      batch.set(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', docId), full[docId], { merge: true });
+    });
+    try {
+      await batch.commit();
+      saved += chunk.length;
+    } catch (err) {
+      console.warn('saveStaffOverridesBulk batch failed:', err);
+      failed += chunk.length;
+    }
+  }
+
+  try {
+    const fileRef = storageRef(storage, QUALITY_ROSTER_STORAGE_PATH);
+    let currentObj: Record<string, any> = {};
+    try {
+      const url = await getDownloadURL(fileRef);
+      const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && typeof json === 'object') currentObj = json;
+      }
+    } catch (_) {}
+    ids.forEach((docId) => { currentObj[docId] = { ...(currentObj[docId] || {}), ...full[docId] }; });
+    await uploadString(fileRef, JSON.stringify(currentObj), 'raw', {
+      contentType: 'application/json',
+      customMetadata: { updatedAt: now },
+    });
+  } catch (_) {}
+
+  return { saved, failed };
+}
+
 export async function saveStaffOverrideToHubAndStorage(docId: string, payload: Record<string, any>): Promise<void> {
   if (!docId || !payload) return;
   const fullRecord = {
