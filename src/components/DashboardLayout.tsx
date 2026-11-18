@@ -430,7 +430,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (loading || !pathname?.startsWith('/users')) return;
     const roleNow = String((dbUserData || profile || user)?.role || '');
-    const allowed = isProgrammer || ['admin', 'department_manager', 'director'].includes(roleNow);
+    const allowed = isProgrammer || ['admin', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(roleNow);
     if (!allowed && (dbUserData || profile)) router.replace('/');
   }, [loading, pathname, isProgrammer, dbUserData, profile, user, router]);
 

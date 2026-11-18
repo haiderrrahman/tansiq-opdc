@@ -33,11 +33,18 @@ export async function middleware(req: NextRequest) {
   if (isPublic(req)) return NextResponse.next({ request: { headers } });
 
   const token = bearerFrom(req.headers.get('authorization'));
-  if (!token) return deny(401, 'غير مصرح: يجب تسجيل الدخول');
+  const verified = token ? await verifyFirebaseIdToken(token) : null;
+  const isAdminRoute = req.nextUrl.pathname.startsWith('/api/admin/');
 
-  const verified = await verifyFirebaseIdToken(token);
-  if (!verified) return deny(401, 'غير مصرح: انتهت الجلسة أو رمز الدخول غير صالح — أعد تسجيل الدخول');
-  if (verified.anonymous) return deny(403, 'مرفوض: هذه العملية تتطلب حساباً مسجلاً');
+  // مسارات الإدارة (الحسابات والصلاحيات والتهيئة) تتطلب دائماً حساباً موثّقاً.
+  // باقي المسارات تكتب في قاعدة البيانات بلا حساب خدمة، فقواعد Firestore هي الحماية الفعلية لها؛
+  // نسمح بها حتى للأجهزة التي ما زالت تعمل بنسخة قديمة من النظام لا ترسل رمز الدخول (كانت تُرفض فتظهر «لا تملك الصلاحية»).
+  if (!verified || verified.anonymous) {
+    if (isAdminRoute) {
+      return deny(401, 'غير مصرح: انتهت الجلسة أو لم يتم تسجيل الدخول — حدّث الصفحة وأعد تسجيل الدخول');
+    }
+    return NextResponse.next({ request: { headers } });
+  }
 
   headers.set('x-opdc-uid', verified.uid);
   headers.set('x-opdc-email', verified.email);

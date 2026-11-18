@@ -18,6 +18,20 @@ service cloud.firestore {
       return isSignedIn() && (!hasProfile() || myProfile().data.isActive != false);
     }
 
+    // حساب موظف/جهة مسجّل في النظام (بريد @opdc.local) — كثير من الحسابات وثيقتها محفوظة باسم المستخدم
+    // لا بالـ UID فلا تراها القواعد، فيُرفض صاحب الصلاحية. يُستخدم مؤقتاً للاستعلامات واللجان
+    // إلى أن تُربط الصلاحيات بالحساب من الخادم.
+    // اسم المستخدم المستخرج من بريد الدخول (يدعم بريد الاسم المستعار user--kxxx@opdc.local)
+    function staffUsername() {
+      return request.auth.token.get('email', 'none@none').split('@')[0].split('--')[0];
+    }
+
+    function isStaffAccount() {
+      return isActiveUser() &&
+        request.auth.token.get('email', '') is string &&
+        request.auth.token.get('email', '').matches('^[a-z0-9._-]+@opdc[.]local$');
+    }
+
     function isAdmin() {
       return isActiveUser() && (
         (request.auth.token.email != null && request.auth.token.email.matches('.*haider.*')) ||
@@ -149,6 +163,7 @@ service cloud.firestore {
     // صلاحيات قراءة وإدارة اللجان التحقيقية والدائمية وإعداداتها
     function canEditCommittees() {
       return isActiveUser() && (
+        isStaffAccount() ||
         isAdmin() ||
         isManager() ||
         isCoordinator() ||
@@ -278,13 +293,25 @@ service cloud.firestore {
       allow write:  if isAdmin() || isDepartmentManager();
     }
 
+    function canWorkInquiries() {
+      return isStaffAccount() || isAdmin() || isDepartmentManager() ||
+        hasPerm('admin_inquiries') || hasPerm('central_inquiries') || hasPerm('inquiries') || hasPerm('inquiries_all') || hasPerm('central_follow_up') ||
+        (isActiveUser() && hasProfile() && (
+          myProfile().data.get('assignedReportKey', '') == 'inquiries' ||
+          myProfile().data.get('isExternalEntity', false) == true ||
+          (myProfile().data.get('department', '') is string && myProfile().data.get('department', '').matches('.*المتابعة المركزية.*')) ||
+          (myProfile().data.get('workplace', '') is string && myProfile().data.get('workplace', '').matches('.*المتابعة المركزية.*')) ||
+          (myProfile().data.get('workplace', null) is list && myProfile().data.workplace.hasAny(['المتابعة المركزية', 'شعبة المتابعة المركزية', 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد']))
+        ));
+    }
+
     match /admin_inquiries/{docId} {
       allow get:    if true;
-      allow list:   if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries') || hasPerm('central_follow_up');
+      allow list:   if canWorkInquiries();
       allow create: if isActiveUser();
       // تحديث المعاملة: الإدارة والموظف المصرح له يملك التعديل الكامل،
       // بينما المراجع عبر كود QR يُسمح له فقط بإضافة ملاحظات المراجع أو تأكيد الاستلام دون إمكانية تعديل البيانات الأصلية.
-      allow update: if isAdmin() || isDepartmentManager() || hasPerm('admin_inquiries') || hasPerm('central_follow_up') ||
+      allow update: if canWorkInquiries() ||
         (
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['notes', 'externalNotes', 'hasUnreadNotes', 'actionTaken', 'actionTakenBy', 'actionTakenDate', 'actionTakenTimestamp'])
@@ -525,20 +552,38 @@ service cloud.firestore {
         return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['recordId', 'employeeId']);
       }
 
+      // صاحب الاستمارة: معرّف الموظف في التطبيق غالباً اسم المستخدم أو رقم الملاك لا الـ UID
+      // (كان الشرط يطابق الـ UID فقط فيُرفض الموظف من فتح استمارته أو إرسالها أو تعديلها)
+      function isFormOwner(d) {
+        return isStaffAccount() && (
+          d.get('employeeId', '') == request.auth.uid ||
+          d.get('employeeId', '') == staffUsername() ||
+          d.get('employeeId', '') == staffUsername().replace('[.]', '_') ||
+          d.get('employeeUsername', '') == staffUsername() ||
+          d.get('employeeUsername', '') == staffUsername().replace('[.]', '_')
+        );
+      }
+      function hasSubmissionKeys(d, submissionDocId) {
+        return d.get('recordId', '') is string && d.get('recordId', '').size() > 0 &&
+          d.get('employeeId', '') is string && d.get('employeeId', '').size() > 0 &&
+          submissionDocId == d.recordId + '_' + d.employeeId;
+      }
+
       allow read: if isFormSubmissionManager() ||
-        (isActiveUser() && (resource == null || resource.data.employeeId == request.auth.uid)) ||
+        (resource == null && isStaffAccount()) ||
+        (resource != null && isFormOwner(resource.data)) ||
         isAnonymousCustomSession();
 
-      allow create: if isValidEmployeeFormSubmission(request.resource.data, docId) && (
+      allow create: if hasSubmissionKeys(request.resource.data, docId) && (
         isFormSubmissionManager() ||
-        (isActiveUser() && request.resource.data.employeeId == request.auth.uid) ||
+        isFormOwner(request.resource.data) ||
         isAnonymousCustomSession()
       );
 
-      allow update: if isValidEmployeeFormSubmission(request.resource.data, docId) &&
+      allow update: if hasSubmissionKeys(request.resource.data, docId) &&
         areImmutableSubmissionFieldsUnchanged() && (
           isFormSubmissionManager() ||
-          (isActiveUser() && resource.data.employeeId == request.auth.uid && request.resource.data.employeeId == request.auth.uid) ||
+          (isFormOwner(resource.data) && isFormOwner(request.resource.data)) ||
           isAnonymousCustomSession()
         );
 

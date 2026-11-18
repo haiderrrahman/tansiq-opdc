@@ -47,6 +47,7 @@ const INQUIRY_DESTINATIONS = [
 const PRINT_PAGE_WIDTH = 1200;
 const PRINT_PAGE_HEIGHT = 1697;
 const PRINT_ROW_HEIGHT = 74;
+const PRINT_MIN_ROW_HEIGHT = 46;
 
 const compressImageAsBase64 = async (file: File): Promise<string> => {
     return compressDocumentScan(file);
@@ -458,11 +459,48 @@ function InquiriesTracker({
         }
     };
 
+    // تقسيم الصفحات حسب طول محتوى كل سطر (لا عدد ثابت): الخلية تتمدد لتظهر بياناتها كاملة
+    // بدل ارتفاع ثابت كان يقص النصوص الطويلة (الجهة، الهدف، المدخل، الإجراء...)
     const printChunks: any[][] = [];
-    const chunkSize = 16;
-    for (let i = 0; i < filteredInquiries.length; i += chunkSize) {
-        printChunks.push(filteredInquiries.slice(i, i + chunkSize));
+    const printChunkStarts: number[] = [];
+    const printChunkUsed: number[] = [];
+    {
+        const TABLE_W = PRINT_PAGE_WIDTH - 80;
+        const colPct = [4, 12, 10, 9, 9, 11, 10, 9, 12, 8, 6];
+        const charW = 7.6;      // عرض تقريبي لحرف عربي بخط 13px
+        const lineH = 19;       // ارتفاع السطر
+        const linesFor = (text: any, col: number) => {
+            const t = String(text ?? '').trim();
+            if (!t) return 1;
+            const cpl = Math.max(4, Math.floor(((TABLE_W * colPct[col]) / 100 - 14) / charW));
+            return t.split(/\n/).reduce((n, part) => n + Math.max(1, Math.ceil(part.length / cpl)), 0);
+        };
+        const rowHeight = (m: any) => {
+            const action = `${m.actionTaken === 'نعم' ? 'منجز (الجهة المعنية)' : m.actionTaken === 'لا' ? 'غير منجز' : (m.actionTaken || '-')} (بواسطة: ${m.actionTakenBy ? resolveUserName(m.actionTakenBy) : ''})`;
+            const cells = [
+                '00', m.visitorName, m.bookNumberDate || `${m.bookNumber || ''} ${m.bookDate || ''}`, m.visitorId, m.visitorPhone,
+                `${m.destination || ''} ${m.detailedDestination || ''}`, m.purpose, String(formatBaghdadTime(m) || ''),
+                String(resolveEntrantWithWorkplace(m) || ''), action, m.notes,
+            ];
+            const lines = Math.max(...cells.map((c, i) => linesFor(c, i)));
+            return Math.max(PRINT_MIN_ROW_HEIGHT, lines * lineH + 12);
+        };
+        // المساحة المتاحة لصفوف الجدول في الصفحة (بعد الهامش والترويسة ورأس الجدول ومساحة التواقيع)
+        const AVAILABLE = PRINT_PAGE_HEIGHT - 64 - 216 - 54 - 170;
+        let cur: any[] = [];
+        let used = 0;
+        let start = 0;
+        filteredInquiries.forEach((m: any, idx: number) => {
+            const h = rowHeight(m);
+            if (cur.length > 0 && used + h > AVAILABLE) {
+                printChunks.push(cur); printChunkStarts.push(start); printChunkUsed.push(used);
+                cur = []; used = 0; start = idx;
+            }
+            cur.push(m); used += h;
+        });
+        if (cur.length) { printChunks.push(cur); printChunkStarts.push(start); printChunkUsed.push(used); }
     }
+    const chunkSize = 16;
 
     let reportDateString = '';
     if (filteredInquiries.length > 0) {
@@ -666,7 +704,10 @@ function InquiriesTracker({
             <div id="print-table-container" className="hidden absolute top-0 left-0 z-[-50] bg-white text-black" dir="rtl" style={{ width: '1200px', fontFamily: "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif", letterSpacing: 'normal', wordSpacing: 'normal' }}>
                 {(printChunks.length === 0 ? [[]] : printChunks).map((chunk: any[], chunkIndex: number, allChunks: any[][]) => {
                     const totalPages = allChunks.length;
-                    const emptyRowsCount = Math.max(0, chunkSize - chunk.length);
+                    // صفوف فارغة لملء ما تبقى من الصفحة فقط (حتى يبقى شكل الصفحات متناسقاً)
+                    const emptyRowsCount = printChunks.length === 0
+                        ? Math.max(0, chunkSize - 1)
+                        : Math.max(0, Math.floor((PRINT_PAGE_HEIGHT - 64 - 216 - 54 - 170 - (printChunkUsed[chunkIndex] || 0)) / PRINT_MIN_ROW_HEIGHT));
                     const isLastPage = chunkIndex === totalPages - 1;
                     const cellBase: React.CSSProperties = {
                         border: '1px solid #000',
@@ -675,11 +716,12 @@ function InquiriesTracker({
                         lineHeight: '1.4',
                         textAlign: 'center',
                         verticalAlign: 'middle',
-                        height: `${PRINT_ROW_HEIGHT}px`,
-                        overflow: 'hidden',
+                        height: `${PRINT_MIN_ROW_HEIGHT}px`, // حد أدنى — الخلية تتمدد مع النص
                         wordBreak: 'break-word',
+                        overflowWrap: 'anywhere',
+                        whiteSpace: 'normal',
                     };
-                    const cellInner: React.CSSProperties = { maxHeight: `${PRINT_ROW_HEIGHT - 10}px`, overflow: 'hidden' };
+                    const cellInner: React.CSSProperties = {};
                     const thStyle: React.CSSProperties = {
                         border: '1px solid #000',
                         padding: '6px 4px',
@@ -768,7 +810,7 @@ function InquiriesTracker({
                                         </tr>
                                     )}
                                     {chunk.map((m: any, i: number) => {
-                                        const globalIndex = (chunkIndex * chunkSize) + i + 1;
+                                        const globalIndex = (printChunkStarts[chunkIndex] || 0) + i + 1;
                                         return (
                                             <tr key={m.id || i}>
                                                 <td style={{ ...cellBase, fontWeight: 800 }}><div style={cellInner}>{globalIndex}</div></td>
@@ -792,7 +834,7 @@ function InquiriesTracker({
                                         );
                                     })}
                                     {/* صفوف فارغة لتثبيت ارتفاع الجدول ليكون شكل كل الصفحات متطابقاً */}
-                                    {Array.from({ length: printChunks.length === 0 ? Math.max(0, emptyRowsCount - 1) : emptyRowsCount }).map((_, k) => (
+                                    {Array.from({ length: emptyRowsCount }).map((_, k) => (
                                         <tr key={`empty-${k}`}>
                                             {Array.from({ length: 11 }).map((__, c) => (
                                                 <td key={c} style={cellBase}>&nbsp;</td>

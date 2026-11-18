@@ -72,10 +72,26 @@ function canvasCompress(
 
   let result = canvas.toDataURL('image/jpeg', quality);
 
-  // If still too large, make a second pass with lower quality
-  if (result.length > maxSizeBytes && quality > 0.5) {
-    quality = Math.max(0.5, quality - 0.18);
+  // Iterative quality step-down to stay within maxSizeBytes
+  while (result.length > maxSizeBytes && quality > 0.36) {
+    quality = Math.max(0.35, Number((quality - 0.14).toFixed(2)));
     result = canvas.toDataURL('image/jpeg', quality);
+  }
+
+  // If still above maxSizeBytes, progressively downscale dimensions
+  let scaleAttempts = 0;
+  while (result.length > maxSizeBytes && scaleAttempts < 3 && canvas.width > 320 && canvas.height > 320) {
+    scaleAttempts += 1;
+    canvas.width = Math.max(320, Math.round(canvas.width * 0.75));
+    canvas.height = Math.max(320, Math.round(canvas.height * 0.75));
+    const retryCtx = canvas.getContext('2d');
+    if (!retryCtx) break;
+    retryCtx.fillStyle = '#ffffff';
+    retryCtx.fillRect(0, 0, canvas.width, canvas.height);
+    retryCtx.imageSmoothingEnabled = true;
+    retryCtx.imageSmoothingQuality = 'high';
+    retryCtx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    result = canvas.toDataURL('image/jpeg', Math.max(0.45, quality));
   }
 
   return result;
@@ -167,9 +183,12 @@ export async function compressAvatarFile(file: File): Promise<string> {
 /**
  * Compresses any input (File or base64 string) using document scan settings.
  */
-export async function compressDocumentScan(input: File | string): Promise<string> {
+export async function compressDocumentScan(
+  input: File | string,
+  options: CompressionOptions = DOCUMENT_PRESET
+): Promise<string> {
   if (typeof input === 'string') {
-    return compressBase64Image(input, DOCUMENT_PRESET);
+    return compressBase64Image(input, options);
   }
-  return compressImageFile(input, DOCUMENT_PRESET);
+  return compressImageFile(input, options);
 }

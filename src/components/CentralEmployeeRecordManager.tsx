@@ -196,18 +196,44 @@ export default function CentralEmployeeRecordManager({
             return;
         }
         setLoadingFormResponses(true);
+        let primaryList: any[] = [];
+        let hubList: any[] = [];
+        const mergeResponses = () => {
+            const byKey = new Map<string, any>();
+            hubList.forEach((item) => {
+                const k = item.employeeId || item.id;
+                if (k) byKey.set(k, item);
+            });
+            primaryList.forEach((item) => {
+                const k = item.employeeId || item.id;
+                if (k) byKey.set(k, item);
+            });
+            setFormResponses(Array.from(byKey.values()));
+            setLoadingFormResponses(false);
+        };
+
         const qSubs = query(
             collection(db, 'employee_form_submissions'),
             where('recordId', '==', viewingFormRecord.id)
         );
-        const unsub = onSnapshot(qSubs, (snap) => {
-            setFormResponses(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-            setLoadingFormResponses(false);
+        const unsub1 = onSnapshot(qSubs, (snap) => {
+            primaryList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            mergeResponses();
         }, (err) => {
             console.warn('Form submissions snapshot error:', err);
             setLoadingFormResponses(false);
         });
-        return () => unsub();
+
+        const qHub = query(
+            collection(db, 'developer_chats', 'employee_form_submissions_hub', 'messages'),
+            where('recordId', '==', viewingFormRecord.id)
+        );
+        const unsub2 = onSnapshot(qHub, (snap) => {
+            hubList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            mergeResponses();
+        }, () => {});
+
+        return () => { unsub1(); unsub2(); };
     }, [viewingFormRecord]);
 
     useEffect(() => {

@@ -3,8 +3,9 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { auth, db } from '@/lib/firebase';
+import { auth, db, storage } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, updateDoc, setDoc, limit } from 'firebase/firestore';
+import { ref as storageRef, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -242,17 +243,60 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
     const handleFileUploadForForm = async (field: 'idFrontPhoto' | 'idBackPhoto' | 'residenceCardPhoto', file: File) => {
         if (!file) return;
-        if (file.size > 10 * 1024 * 1024) {
-            globalShowAlert('حجم الملف كبير جداً، يرجى اختيار ملف أقل من 10 ميغابايت', 'warning');
+        if (file.size > 25 * 1024 * 1024) {
+            globalShowAlert('حجم الملف كبير جداً، يرجى اختيار ملف أقل من 25 ميغابايت', 'warning');
             return;
         }
         setUploadingField(field);
         try {
-            const compressed = await compressDocumentScan(file);
-            setFormInputs(prev => ({ ...prev, [field]: compressed }));
+            const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+            const recordFolder = fillingFormRecord?.id || 'general';
+            const ownerFolder = employeeId || auth.currentUser?.uid || 'emp';
+
+            if (isPdf) {
+                try {
+                    const sRef = storageRef(storage, `employee_forms/${recordFolder}/${ownerFolder}/${field}_${Date.now()}.pdf`);
+                    await uploadBytes(sRef, file, { contentType: 'application/pdf' });
+                    const url = await getDownloadURL(sRef);
+                    setFormInputs(prev => ({ ...prev, [field]: url }));
+                    return;
+                } catch (storageErr) {
+                    console.warn('Storage PDF upload failed, trying inline fallback:', storageErr);
+                    const pdfBase64 = await compressDocumentScan(file);
+                    if (pdfBase64.length > 850_000) {
+                        globalShowAlert('ملف الـ PDF كبير جداً عند الحفظ المباشر؛ يرجى رفعه كصورة أو ملف PDF أصغر حجماً', 'warning');
+                        return;
+                    }
+                    setFormInputs(prev => ({ ...prev, [field]: pdfBase64 }));
+                    return;
+                }
+            }
+
+            // ضغط تلقائي ذكي للصورة بحيث تبقى واضحة وملائمة حتى في حال الحفظ الاحتياطي المباشر
+            const compressed = await compressDocumentScan(file, {
+                maxWidth: 1400,
+                maxHeight: 1400,
+                quality: 0.78,
+                maxSizeBytes: 220_000,
+            });
+
+            // رفع الصورة المضغوطة إلى Firebase Storage لتجنب حد 1MB في Firestore، مع fallback تلقائي
+            try {
+                const sRef = storageRef(storage, `employee_forms/${recordFolder}/${ownerFolder}/${field}_${Date.now()}.jpg`);
+                await uploadString(sRef, compressed, 'data_url');
+                const url = await getDownloadURL(sRef);
+                setFormInputs(prev => ({ ...prev, [field]: url }));
+            } catch (storageErr) {
+                console.warn('Storage image upload failed, using compressed inline fallback:', storageErr);
+                if (compressed.length > 850_000) {
+                    globalShowAlert('تعذر ضغط الصورة بالحجم المطلوب، يرجى اختيار صورة أصغر', 'warning');
+                    return;
+                }
+                setFormInputs(prev => ({ ...prev, [field]: compressed }));
+            }
         } catch (err: any) {
             console.error(err);
-            globalShowAlert('فشل ضغط ومعالجة الصورة: ' + (err?.message || ''));
+            globalShowAlert('فشل ضغط ومعالجة الملف: ' + (err?.message || ''));
         } finally {
             setUploadingField(null);
         }
@@ -261,6 +305,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const handleSubmitForm = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!fillingFormRecord) return;
+        if (uploadingField) {
+            globalShowAlert('يرجى الانتظار لحين اكتمال رفع وضغط الملف المرفق...', 'warning');
+            return;
+        }
         const customFields: SmartFormField[] = Array.isArray(fillingFormRecord?.customFields) ? fillingFormRecord.customFields : [];
         const isDynamicForm = customFields.length > 0;
 
@@ -332,28 +380,30 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 updatedAt: serverTimestamp()
             };
 
-            let savedOk = false;
             try {
                 await setDoc(doc(db, 'employee_form_submissions', subDocId), submissionPayload, { merge: true });
-                savedOk = true;
-            } catch (_) {}
+            } catch (primaryErr: any) {
+                console.error('Primary employee_form_submissions write failed:', primaryErr);
+                const code = primaryErr?.code || '';
+                if (code === 'permission-denied') {
+                    throw new Error('تعذر الإرسال بسبب صلاحيات الحساب في قاعدة البيانات (permission-denied). يرجى تحديث الصفحة والمحاولة مجدداً.');
+                }
+                if (code === 'invalid-argument' || code === 'resource-exhausted' || String(primaryErr?.message || '').includes('exceeds the maximum allowed size')) {
+                    throw new Error('حجم المرفقات تجاوز الحد المسموح؛ يرجى إعادة رفع الصور أو إزالتها والمحاولة مجدداً.');
+                }
+                throw primaryErr;
+            }
 
             try {
                 await setDoc(doc(db, 'employee_records', `formsub_${subDocId}`), {
                     ...submissionPayload,
                     type: 'form_submission_mirror',
                 }, { merge: true });
-                savedOk = true;
             } catch (_) {}
 
             try {
                 await setDoc(doc(db, 'developer_chats', 'employee_form_submissions_hub', 'messages', subDocId), submissionPayload, { merge: true });
-                savedOk = true;
             } catch (_) {}
-
-            if (!savedOk) {
-                throw new Error('تعذر تأكيد إرسال الاستمارة لقاعدة البيانات');
-            }
 
             await logActivity(
                 profile || user,
@@ -1825,8 +1875,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         });
 
                         return typeof document !== 'undefined' ? createPortal(
-                        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
-                            <div className={`relative w-full ${isDynamicForm ? 'max-w-5xl' : 'max-w-2xl'} bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[94vh]`}>
+                        <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200" dir="rtl">
+                            <div className={`relative w-full ${isDynamicForm ? 'max-w-5xl' : 'max-w-2xl'} bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[94vh]`}>
                                 {/* رأس النافذة */}
                                 <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/40">
                                     <div className="flex items-center gap-3">
@@ -2076,13 +2126,20 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 </div>
 
                                                 {formInputs.idFrontPhoto ? (
-                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800">
-                                                        <img src={formInputs.idFrontPhoto} alt="وجه الهوية" className="w-full h-full object-cover" />
+                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800 flex items-center justify-center">
+                                                        {(formInputs.idFrontPhoto.startsWith('data:application/pdf') || formInputs.idFrontPhoto.toLowerCase().includes('.pdf')) ? (
+                                                            <div className="flex flex-col items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                                                                <FileText className="w-8 h-8" />
+                                                                <span className="text-[10px] font-black">تم إرفاق ملف PDF</span>
+                                                            </div>
+                                                        ) : (
+                                                            <img src={formInputs.idFrontPhoto} alt="وجه الهوية" className="w-full h-full object-cover" />
+                                                        )}
                                                         <button
                                                             type="button"
                                                             onClick={() => setFormInputs({ ...formInputs, idFrontPhoto: '' })}
                                                             className="absolute top-1 left-1 p-1 rounded-lg bg-rose-600 text-white text-xs hover:bg-rose-500"
-                                                            title="حذف الصورة"
+                                                            title="حذف الملف"
                                                         >
                                                             <X className="w-3.5 h-3.5" />
                                                         </button>
@@ -2103,6 +2160,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                             className="hidden"
                                                             onChange={(e) => {
                                                                 const file = e.target.files?.[0];
+                                                                e.target.value = '';
                                                                 if (file) handleFileUploadForForm('idFrontPhoto', file);
                                                             }}
                                                         />
@@ -2120,13 +2178,20 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 </div>
 
                                                 {formInputs.idBackPhoto ? (
-                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800">
-                                                        <img src={formInputs.idBackPhoto} alt="ظهر الهوية" className="w-full h-full object-cover" />
+                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800 flex items-center justify-center">
+                                                        {(formInputs.idBackPhoto.startsWith('data:application/pdf') || formInputs.idBackPhoto.toLowerCase().includes('.pdf')) ? (
+                                                            <div className="flex flex-col items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                                                                <FileText className="w-8 h-8" />
+                                                                <span className="text-[10px] font-black">تم إرفاق ملف PDF</span>
+                                                            </div>
+                                                        ) : (
+                                                            <img src={formInputs.idBackPhoto} alt="ظهر الهوية" className="w-full h-full object-cover" />
+                                                        )}
                                                         <button
                                                             type="button"
                                                             onClick={() => setFormInputs({ ...formInputs, idBackPhoto: '' })}
                                                             className="absolute top-1 left-1 p-1 rounded-lg bg-rose-600 text-white text-xs hover:bg-rose-500"
-                                                            title="حذف الصورة"
+                                                            title="حذف الملف"
                                                         >
                                                             <X className="w-3.5 h-3.5" />
                                                         </button>
@@ -2147,6 +2212,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                             className="hidden"
                                                             onChange={(e) => {
                                                                 const file = e.target.files?.[0];
+                                                                e.target.value = '';
                                                                 if (file) handleFileUploadForForm('idBackPhoto', file);
                                                             }}
                                                         />
@@ -2164,13 +2230,20 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 </div>
 
                                                 {formInputs.residenceCardPhoto ? (
-                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800">
-                                                        <img src={formInputs.residenceCardPhoto} alt="بطاقة السكن" className="w-full h-full object-cover" />
+                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800 flex items-center justify-center">
+                                                        {(formInputs.residenceCardPhoto.startsWith('data:application/pdf') || formInputs.residenceCardPhoto.toLowerCase().includes('.pdf')) ? (
+                                                            <div className="flex flex-col items-center gap-1 text-teal-600 dark:text-teal-400">
+                                                                <FileText className="w-8 h-8" />
+                                                                <span className="text-[10px] font-black">تم إرفاق ملف PDF</span>
+                                                            </div>
+                                                        ) : (
+                                                            <img src={formInputs.residenceCardPhoto} alt="بطاقة السكن" className="w-full h-full object-cover" />
+                                                        )}
                                                         <button
                                                             type="button"
                                                             onClick={() => setFormInputs({ ...formInputs, residenceCardPhoto: '' })}
                                                             className="absolute top-1 left-1 p-1 rounded-lg bg-rose-600 text-white text-xs hover:bg-rose-500"
-                                                            title="حذف الصورة"
+                                                            title="حذف الملف"
                                                         >
                                                             <X className="w-3.5 h-3.5" />
                                                         </button>
@@ -2191,6 +2264,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                             className="hidden"
                                                             onChange={(e) => {
                                                                 const file = e.target.files?.[0];
+                                                                e.target.value = '';
                                                                 if (file) handleFileUploadForForm('residenceCardPhoto', file);
                                                             }}
                                                         />
@@ -2201,18 +2275,21 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                     </div>
 
                                     {/* أزرار الحفظ والإرسال */}
-                                    <div className="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                                    <div
+                                        className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-3 border-t border-slate-200 dark:border-slate-800"
+                                        style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))' }}
+                                    >
                                         <button
                                             type="button"
                                             onClick={() => setFillingFormRecord(null)}
-                                            className="px-5 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs"
+                                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs"
                                         >
                                             إلغاء
                                         </button>
                                         <button
                                             type="submit"
-                                            disabled={submittingForm}
-                                            className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/30 disabled:opacity-50 flex items-center gap-2"
+                                            disabled={submittingForm || Boolean(uploadingField)}
+                                            className="w-full sm:w-auto justify-center px-6 py-3 sm:py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/30 disabled:opacity-50 flex items-center gap-2"
                                         >
                                             {submittingForm ? (
                                                 <>
