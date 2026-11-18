@@ -57,7 +57,20 @@ const nameKey = (v: any, n: number) => normAr(v).split(' ').filter(Boolean).slic
 const cleanCell = (v: any) => { const t = String(v ?? '').trim(); return t === '#NULL!' ? '' : t; };
 
 type Diff = { field: string; file: string; system: string };
-type MatchRow = { name: string; staff: any; diffs: Diff[]; patch: Record<string, string> };
+type MatchRow = { name: string; staff: any; diffs: Diff[]; patch: Record<string, any> };
+
+/**
+ * حقول ملف الملاك التي تُضاف لسجل الموظف في جدول الملاك (بيانات الملف الوظيفي).
+ * لا تُنقل البيانات الشخصية الحساسة (أرقام البطاقات، البطاقة التموينية، الديانة، القومية، السكن، اسم الأم)
+ * لأن جدول الملاك يطّلع عليه موظفون كثيرون.
+ */
+const HR_EXCLUDED = ['اسم_الام_الثلاثي', 'الاسم_1', 'الاسم_2', 'الاسم_3', 'الاسم_4', 'اللقب', 'رقم_البطاقة_الموحدة',
+  'رقم_البطاقة_تموينية', 'رقم_المركز_التمويني', 'جهة_الاصدار', 'اسم_المركز_التمويني', 'القومية', 'الديانة',
+  'عنوان_السكن', 'محلة_زقاق_دار', 'المواليد_يوم', 'المواليد_شهر', 'المواليد_سنة', 'عدد_الخدمة_يوم', 'عدد_الخدمة_شهر', 'عدد_الخدمة_سنة'];
+const hrKey = (h: string) => normAr(h).replace(/[_\s]+/g, ' ');
+const HR_EXCLUDED_SET = new Set(HR_EXCLUDED.map(hrKey));
+export const HR_LABEL = (h: string) => String(h || '').replace(/_/g, ' ').trim();
+
 export type SpssNewStaff = { name: string; kind: string; division: string; record: Record<string, any> };
 export type SpssApplyResult = { saved: number; failed: number };
 
@@ -96,6 +109,29 @@ export function buildComparison(table: Table, roster: any[]) {
   const iDiv = col(['الشعبة']);
   const iUnit = col(['الوحدة']);
   if (iName < 0) return null;
+  const iBY = col(['المواليد_سنة']); const iBM = col(['المواليد_شهر']); const iBD = col(['المواليد_يوم']);
+  const iSY = col(['عدد_الخدمة_سنة']); const iSM = col(['عدد_الخدمة_شهر']); const iSD = col(['عدد_الخدمة_يوم']);
+  const iHire = col(['تاريخ_التعيين', 'تاريخ_تعيين_الموظف']);
+  const iEmpNo = col(['رقم_الموظف']); const iUJN = col(['الرقم_الوظيفي_الموحد']);
+  // سجل الملف الوظيفي الكامل للموظف (عدا الحساس) + حقول مسطحة للعرض والتصدير
+  const buildHr = (r: string[]) => {
+    const v = (i: number) => (i >= 0 ? cleanCell(r[i]).replace(/\s+/g, ' ') : '');
+    const hrFile: Record<string, string> = {};
+    table.header.forEach((h, i) => {
+      if (i === iName || HR_EXCLUDED_SET.has(hrKey(h))) return;
+      const val = v(i);
+      if (val) hrFile[HR_LABEL(h)] = val;
+    });
+    const birth = [v(iBY), v(iBM), v(iBD)].filter(Boolean).join('/');
+    if (birth) hrFile['تاريخ الميلاد'] = birth;
+    const svc = [v(iSY) && `${v(iSY)} سنة`, v(iSM) && `${v(iSM)} شهر`, v(iSD) && `${v(iSD)} يوم`].filter(Boolean).join(' و ');
+    if (svc) hrFile['مدة الخدمة'] = svc;
+    const flat: Record<string, any> = { hrFile, hrFileSource: table.fileName, hrFileUpdatedAt: new Date().toISOString() };
+    if (v(iHire)) flat.hireDate = v(iHire);
+    if (v(iEmpNo)) flat.employeeNumber = v(iEmpNo);
+    if (v(iUJN)) flat.unifiedJobNumber = v(iUJN);
+    return flat;
+  };
   const active = roster.filter((s) => s && s.name && s.isDeleted !== true);
   const used = new Set<any>();
   const matched: MatchRow[] = [];
@@ -153,13 +189,15 @@ export function buildComparison(table: Table, roster: any[]) {
           name, jobTitle: cell(iTitle), education: cell(iEdu), grade: cell(iGrade),
           employmentType: kindToType(kind) || 'ملاك', department: mapDivision(division) || 'شعبة الإدارة والحاسبة',
           unit: cell(iUnit), position: '', role: 'employee', employmentStatus: 'مستمر', isActive: true,
+          ...buildHr(r),
         },
       });
       return;
     }
     used.add(st);
     const diffs: Diff[] = [];
-    const patch: Record<string, string> = {};
+    // بيانات الملف الوظيفي تُضاف لكل موظف مطابق حتى لو لم يختلف شيء في الحقول الأساسية
+    const patch: Record<string, any> = buildHr(r);
     // الحقل الفارغ في النظام يُعبّأ من الملف أيضاً
     const add = (field: string, key: string, i: number, sys: any) => {
       if (i < 0) return;
@@ -183,7 +221,7 @@ export function buildComparison(table: Table, roster: any[]) {
 export default function SpssImportModal({ onClose, userName, roster = [], onApply }: {
   onClose: () => void; userName: string; roster?: any[];
   // تحديث جدول الملاك من الملف (يمرَّر فقط لمن يملك صلاحية تعديل الملاك)
-  onApply?: (changes: { staff: any; patch: Record<string, string> }[], additions: SpssNewStaff[]) => Promise<SpssApplyResult>;
+  onApply?: (changes: { staff: any; patch: Record<string, any> }[], additions: SpssNewStaff[]) => Promise<SpssApplyResult>;
 }) {
   const [table, setTable] = useState<Table | null>(null);
   const [busy, setBusy] = useState('');
@@ -296,7 +334,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
     const changes = comparison.matched.filter((m) => Object.keys(m.patch).length > 0).map((m) => ({ staff: m.staff, patch: m.patch }));
     const additions = comparison.onlyFile;
     if (changes.length === 0 && additions.length === 0) { setNotice('جدول الملاك مطابق للملف — لا يوجد ما يُحدَّث.'); return; }
-    const msg = `تحديث جدول الملاك من الملف:\n\n• تعديل ${changes.length} موظف (العنوان الوظيفي، التحصيل، الدرجة، نوع التعيين)\n• إضافة ${additions.length} موظف غير موجود بالنظام\n• الموظفون غير الموجودين بالملف (${comparison.onlySystem.length}) لن يُحذفوا\n\nهل تريد المتابعة؟`;
+    const msg = `إضافة بيانات الملف لجدول ملاك ومنتسبي وعقود القسم:\n\n• تحديث ${changes.length} موظف (العنوان الوظيفي، التحصيل، الدرجة، نوع التعيين + بيانات الملف الوظيفي)\n• إضافة ${additions.length} موظف غير موجود بالنظام\n• الموظفون غير الموجودين بالملف (${comparison.onlySystem.length}) لن يُحذفوا\n\nهل تريد المتابعة؟`;
     if (!window.confirm(msg)) return;
     setBusy('جاري تحديث جدول الملاك...'); setError(''); setNotice('');
     try {
@@ -305,7 +343,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
         setError(`تم حفظ ${res.saved} سجل، وتعذر حفظ ${res.failed} (تحقق من الاتصال والصلاحية ثم أعد المحاولة).`);
       } else {
         setApplied(true);
-        setNotice(`تم تحديث جدول الملاك: تعديل ${changes.length} موظف وإضافة ${additions.length} موظف.`);
+        setNotice(`تمت إضافة بيانات الملف لجدول الملاك: تحديث ${changes.length} موظف وإضافة ${additions.length} موظف. تظهر بيانات كل موظف من زر «ملف» بجانب اسمه.`);
       }
     } catch (e: any) {
       setError(e?.code === 'permission-denied' ? 'لا تملك صلاحية تعديل جدول الملاك.' : (e?.message || 'تعذر التحديث'));
@@ -336,8 +374,8 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 dark:text-indigo-300 flex items-center justify-center"><Database className="w-5 h-5" /></div>
             <div>
-              <div className="font-black text-slate-900 dark:text-white">رفع ملف SPSS أو Excel</div>
-              <div className="text-xs font-bold text-slate-500">يُقرأ الملف داخل المتصفح — لا حاجة لفلاش ولا لبرنامج SPSS</div>
+              <div className="font-black text-slate-900 dark:text-white">إضافة ملف SPSS / Excel لجدول الملاك والعقود</div>
+              <div className="text-xs font-bold text-slate-500">يُقرأ الملف داخل المتصفح (بلا فلاش ولا برنامج SPSS) وتُضاف بياناته لجدول الملاك فقط</div>
             </div>
           </div>
           <button onClick={onClose} className="w-9 h-9 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center" aria-label="إغلاق"><X className="w-5 h-5" /></button>
@@ -354,9 +392,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
                 <button onClick={() => downloadXlsx(table, table.fileName)} disabled={!!busy} className="h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black flex items-center gap-2 disabled:opacity-60">
                   <Download className="w-4 h-4" /> تحميل كملف Excel
                 </button>
-                <button onClick={saveTemp} disabled={!!busy} className="h-11 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-sm font-black flex items-center gap-2 disabled:opacity-60">
-                  <UploadCloud className="w-4 h-4" /> حفظ مؤقت في النظام (لتنزيله من حاسبة أخرى)
-                </button>
+
               </>
             )}
             {busy && <span className="text-sm font-bold text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> {busy}</span>}
@@ -398,7 +434,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
                 <div className="text-sm font-black text-slate-800 dark:text-slate-100">مطابقة مع جدول الملاك في النظام</div>
                 <div className="flex flex-wrap gap-2">
                   {onApply && !applied && (
-                    <button onClick={applyToRoster} disabled={!!busy} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60"><RefreshCw className="w-3.5 h-3.5" /> تحديث جدول الملاك من الملف</button>
+                    <button onClick={applyToRoster} disabled={!!busy} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60"><RefreshCw className="w-3.5 h-3.5" /> إضافة الملف لجدول الملاك والعقود</button>
                   )}
                   <button onClick={exportComparison} className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> تنزيل تقرير المطابقة</button>
                 </div>
@@ -447,11 +483,9 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
             </div>
           )}
 
-          <div className="space-y-2">
-            <div className="text-sm font-black text-slate-700 dark:text-slate-200 flex items-center gap-2"><FileSpreadsheet className="w-4 h-4" /> ملفات محفوظة مؤقتاً</div>
-            {saved.length === 0 ? (
-              <div className="text-xs font-bold text-slate-400">لا توجد ملفات محفوظة.</div>
-            ) : (
+          <div className={`space-y-2 ${saved.length ? '' : 'hidden'}`}>
+            <div className="text-sm font-black text-slate-700 dark:text-slate-200 flex items-center gap-2"><FileSpreadsheet className="w-4 h-4" /> ملفات محفوظة مؤقتاً سابقاً (احذفها بعد إضافة البيانات للجدول)</div>
+            {saved.length === 0 ? null : (
               <div className="divide-y divide-slate-100 dark:divide-white/5 rounded-xl border border-slate-200 dark:border-white/10">
                 {saved.map((it) => (
                   <div key={it.id} className="flex flex-wrap items-center gap-2 p-3">

@@ -3,6 +3,7 @@
 import { scannerPing, scannerFetchScan, openScannerSetup } from '@/lib/scannerBridge';
 import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { db, auth } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { 
@@ -106,6 +107,9 @@ const STAFF_EXPORT_FIELDS: XlsxField[] = [
   { name: 'jobTitle', label: 'العنوان الوظيفي' },
   { name: 'position', label: 'المنصب والملاحظات الرسمية' },
   { name: 'education', label: 'التحصيل الدراسي' },
+  { name: 'grade', label: 'الدرجة الوظيفية' },
+  { name: 'hireDate', label: 'تاريخ التعيين' },
+  { name: 'employeeNumber', label: 'رقم الموظف' },
   { name: 'department', label: 'الشعبة' },
   { name: 'unit', label: 'الوحدة' },
   { name: 'fingerprintNumber', label: 'رقم البصمة' },
@@ -121,6 +125,7 @@ const STAFF_EXPORT_FIELDS: XlsxField[] = [
 
 export default function StaffTable({ canEdit = true, canDelete = false, hideTotalRegister = false }: { canEdit?: boolean, canDelete?: boolean, hideTotalRegister?: boolean }) {
   const [showSpssImport, setShowSpssImport] = useState(false);
+  const [hrFileStaff, setHrFileStaff] = useState<any | null>(null);
   const router = useRouter();
   const { user, profile } = useAuth() as any;
   const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
@@ -711,20 +716,23 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
   // تحديث جدول الملاك والعقود مباشرة من ملف SPSS: تعديل الموجودين + إضافة غير الموجودين (لا حذف)
   const applySpssToRoster = async (
-    changes: { staff: any; patch: Record<string, string> }[],
+    changes: { staff: any; patch: Record<string, any> }[],
     additions: SpssNewStaff[]
   ): Promise<SpssApplyResult> => {
     if (!effectiveCanEdit) throw new Error('عذراً، ليست لديك صلاحية تعديل جدول الملاك');
     const nowIso = new Date().toISOString();
     const records: Record<string, any> = {};
-    const loginPatches: { id: string; patch: Record<string, string> }[] = [];
+    const loginPatches: { id: string; patch: Record<string, any> }[] = [];
 
     changes.forEach(({ staff, patch }) => {
       const key = String(staff.id || staff.firestoreDocId || '').trim();
       if (!key) return;
       records[key] = { ...staff, ...patch, isCadreMember: true, isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
       const loginId = String(staff.firestoreDocId || staff.id || '').trim();
-      if (loginId && (staff.username || staff.uid || staff.authEmail)) loginPatches.push({ id: loginId, patch });
+      // حساب الموظف يأخذ الحقول الوظيفية الأساسية فقط (بيانات الملف الكاملة تبقى في جدول الملاك)
+      const basic: Record<string, any> = {};
+      ['jobTitle', 'education', 'grade', 'employmentType', 'hireDate', 'employeeNumber'].forEach((k) => { if (patch[k]) basic[k] = patch[k]; });
+      if (loginId && Object.keys(basic).length && (staff.username || staff.uid || staff.authEmail)) loginPatches.push({ id: loginId, patch: basic });
     });
 
     additions.forEach((a, i) => {
@@ -775,7 +783,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     logActivity(
       profile || user,
       'تحديث الملاك من ملف SPSS',
-      `تم تحديث جدول الملاك من ملف SPSS: تعديل ${changes.length} موظف وإضافة ${additions.length} موظف`,
+      `تمت إضافة بيانات ملف SPSS لجدول الملاك والعقود: تحديث ${changes.length} موظف وإضافة ${additions.length} موظف`,
       { category: 'data_edit', updatedCount: changes.length, addedCount: additions.length }
     ).catch(() => {});
 
@@ -1357,11 +1365,36 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
               type="button"
               onClick={() => setShowSpssImport(true)}
               className="flex-1 lg:flex-initial px-4 py-3 bg-violet-600 hover:bg-violet-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-violet-500/20 flex items-center justify-center gap-2 transition-all"
-              title="رفع ملف SPSS (.sav) أو Excel وقراءته وتحويله"
+              title="إضافة بيانات ملف SPSS (.sav) أو Excel لجدول الملاك والعقود"
             >
               <Upload className="w-4 h-4" />
-              <span>رفع ملف SPSS</span>
+              <span>إضافة ملف SPSS للجدول</span>
             </button>
+          )}
+
+          {hrFileStaff && typeof document !== 'undefined' && createPortal(
+            <div dir="rtl" className="fixed inset-0 z-[10050] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3" onClick={() => setHrFileStaff(null)}>
+              <div onClick={(e) => e.stopPropagation()} className="w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-3xl bg-white dark:bg-[#0b1a12] border border-slate-200 dark:border-white/10 shadow-2xl flex flex-col">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-white/10">
+                  <div>
+                    <div className="font-black text-slate-900 dark:text-white">الملف الوظيفي — {hrFileStaff.name}</div>
+                    <div className="text-xs font-bold text-slate-500">من ملف: {hrFileStaff.hrFileSource || 'SPSS'}{hrFileStaff.hrFileUpdatedAt ? ` · ${String(hrFileStaff.hrFileUpdatedAt).slice(0, 10)}` : ''}</div>
+                  </div>
+                  <button onClick={() => setHrFileStaff(null)} className="w-9 h-9 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center" aria-label="إغلاق"><X className="w-5 h-5" /></button>
+                </div>
+                <div className="p-5 overflow-auto">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {Object.entries(hrFileStaff.hrFile || {}).map(([k, v]) => (
+                      <div key={k} className="rounded-xl border border-slate-200 dark:border-white/10 p-3">
+                        <div className="text-[11px] font-black text-slate-500">{k}</div>
+                        <div className="text-sm font-bold text-slate-900 dark:text-white break-words">{String(v)}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>,
+            document.body
           )}
 
           {showSpssImport && (
@@ -1473,6 +1506,17 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                               <span title="كادر مستمر نشط على الملاك الدائم"><ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" /></span>
                             )}
                             <span>{staffMember.name}</span>
+                            {staffMember.hrFile && Object.keys(staffMember.hrFile).length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setHrFileStaff(staffMember)}
+                                title="بيانات الملف الوظيفي (من ملف SPSS)"
+                                className="no-print text-[10px] px-2 py-0.5 rounded-full font-black bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700 hover:bg-indigo-200"
+                                data-html2canvas-ignore="true"
+                              >
+                                ملف
+                              </button>
+                            )}
                             {isContract ? (
                               <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
                                 عقد وزاري
@@ -1493,6 +1537,11 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                               </span>
                             )}
                           </div>
+                          {(staffMember.grade || staffMember.hireDate) && (
+                            <div className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                              {staffMember.grade || ''}{staffMember.grade && staffMember.hireDate ? ' · ' : ''}{staffMember.hireDate ? `تعيين ${staffMember.hireDate}` : ''}
+                            </div>
+                          )}
                         </td>
 
                         {/* العنوان الوظيفي */}

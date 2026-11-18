@@ -99,7 +99,9 @@ function PerformanceContent() {
   const { user, loading, profile } = useAuth() as any;
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'home';
+  const rawTab = searchParams.get('tab') || 'home';
+  // تبويبا المؤشرات (SPSS والجودة) حُذفا: أي رابط قديم يفتح الرئيسية
+  const activeTab = rawTab === 'spss' || rawTab === 'quality' ? 'home' : rawTab;
   const [theme, setTheme] = useState('dark');
   const [spssRows, setSpssRows] = useState<any[]>([]);
   const [qualityRows, setQualityRows] = useState<any[]>([]);
@@ -141,8 +143,9 @@ function PerformanceContent() {
   useEffect(() => { if (!loading && !user) router.push('/auth/login'); }, [user, loading, router]);
   useEffect(() => {
     if (!user) return;
-    const u1 = onSnapshot(query(collection(db, 'performance_spss_files'), orderBy('timestamp', 'desc')), s => setSpssRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setSpssRows([]));
-    const u2 = onSnapshot(query(collection(db, 'performance_quality_evaluations'), orderBy('timestamp', 'desc')), s => setQualityRows(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => setQualityRows([]));
+    // مؤشرات SPSS والجودة حُذفت من الوحدة: لا اشتراك بمجموعاتها (توفير قراءات)
+    const u1 = () => {};
+    const u2 = () => {};
     
     // 1. الموظفين المستمرين (الملاك الفعلي المعتمد 70 منتسباً مستمراً)
     const syncStaffCountFallback = async () => {
@@ -638,23 +641,12 @@ function PerformanceContent() {
                       <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-3 sm:gap-6 justify-center">
                           {canViewTab('performance_org_chart') && <HomeCard id="org_chart" theme={theme} title="مخطط هيكلية القسم" count={1} countLabel="مخطط معتمد" icon={<Network className="w-8 h-8 sm:w-12 sm:h-12 text-violet-400"/>} desc="هيكلية قسم التنسيق والمتابعة المركزي والشعب والوحدات" bg={theme === 'dark' ? 'bg-violet-500/20' : 'bg-violet-50'} borderC={theme === 'dark' ? 'border-violet-500/50' : 'border-violet-200'} />}
                           {canViewTab('performance_staff_directory') && <HomeCard id="staff_directory" theme={theme} title="جدول ملاك ومنتسبي القسم" count={counts.staff} countLabel="كادر كلي مستمر" icon={<Table2 className="w-8 h-8 sm:w-12 sm:h-12 text-orange-400"/>} desc="أسماء وعناوين ومواقع عمل كافة كوادر ومنتسبي القسم المستمرين فعلياً" bg={theme === 'dark' ? 'bg-orange-500/20' : 'bg-orange-50'} borderC={theme === 'dark' ? 'border-orange-500/50' : 'border-orange-200'} />}
-                          {canViewTab('performance_spss_file') && <HomeCard id="spss" theme={theme} title="ملف SPSS الإحصائي" count={spssRows.length} countLabel="متغير إحصائي" icon={<BarChart3 className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} desc="المتغيرات والنتائج الإحصائية ونماذج Excel و CSV" bg={theme === 'dark' ? 'bg-cyan-500/20' : 'bg-cyan-50'} borderC={theme === 'dark' ? 'border-cyan-500/50' : 'border-cyan-200'} />}
-                          {canViewTab('performance_quality') && <HomeCard id="quality" theme={theme} title="تقييم الأداء والجودة" count={qualityRows.length} countLabel="مؤشر جودة" icon={<ClipboardCheck className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>} desc="مؤشرات، أهداف، تحقق، أوزان ودرجات وتقييم نوعي" bg={theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50'} borderC={theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200'} />}
                           {canViewTab('performance_committees') && <HomeCard id="committees" theme={theme} title="لجان موظفي القسم" count={counts.committees} countLabel="لجنة مسجلة" icon={<Users className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} desc="متابعة وإحصاء اللجان الخاصة بموظفي القسم وتكليفاتهم وملاحظاتها" bg={theme === 'dark' ? 'bg-teal-500/20' : 'bg-teal-50'} borderC={theme === 'dark' ? 'border-teal-500/50' : 'border-teal-200'} />}
                           {canViewTab('performance_courses') && <HomeCard id="courses" theme={theme} title="الدورات التدريبية" count={counts.courses} countLabel="دورة تدريبية" icon={<GraduationCap className="w-8 h-8 sm:w-12 sm:h-12 text-indigo-400"/>} desc="إدارة دورات الموظفين وتطوير الكفاءات والمهارات" bg={theme === 'dark' ? 'bg-indigo-500/20' : 'bg-indigo-50'} borderC={theme === 'dark' ? 'border-indigo-500/50' : 'border-indigo-200'} />}
                           {canViewTab('performance_bonuses') && <HomeCard id="bonuses_title" theme={theme} title="العلاوات وتغيير عنوان" count={counts.bonuses} countLabel="علاوة وتغيير عنوان" icon={<TrendingUp className="w-8 h-8 sm:w-12 sm:h-12 text-pink-400"/>} desc="متابعة وإضافة علاوات وتغيير العناوين الوظيفية" bg={theme === 'dark' ? 'bg-pink-500/20' : 'bg-pink-50'} borderC={theme === 'dark' ? 'border-pink-500/50' : 'border-pink-200'} />}
                           {canViewTab('performance_division_heads_evaluations') && <HomeCard id="division_heads_evaluations" theme={theme} title="تقييم مسؤولي الشعب والوكلاء" count={counts.headsEvaluations} countLabel="استمارة تقييم" icon={<Award className="w-8 h-8 sm:w-12 sm:h-12 text-amber-400"/>} desc="نسخ استمارات تقييم الأداء القيادي الصادرة من مدير القسم" bg={theme === 'dark' ? 'bg-amber-500/20' : 'bg-amber-50'} borderC={theme === 'dark' ? 'border-amber-500/50' : 'border-amber-200'} />}
                           {canViewTab('performance_division_heads_evaluations') && <HomeCard id="staff_evaluation_copies" theme={theme} title="نسخ تقييمات موظفي الشعب" count={counts.staffEvalCopies} countLabel="نسخة تقييم" icon={<FileBadge className="w-8 h-8 sm:w-12 sm:h-12 text-yellow-400"/>} desc="نسخة تلقائية من كل تقييم حافز أو أداء يصدر في الشعب والوحدات" bg={theme === 'dark' ? 'bg-yellow-500/20' : 'bg-yellow-50'} borderC={theme === 'dark' ? 'border-yellow-500/50' : 'border-yellow-200'} />}
-                          {canViewTab('performance_quality') && (
-                            <div className={`group relative p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] border shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-xl overflow-hidden text-center flex flex-col items-center justify-center ${theme === 'dark' ? 'bg-amber-500/20 border-amber-500/50 text-white' : 'bg-amber-50 border-amber-200 text-slate-900'}`}>
-                              <p className="text-xs sm:text-sm font-bold text-amber-600 dark:text-amber-400">معدل الجودة العام</p>
-                              <p className="text-4xl sm:text-5xl font-black text-amber-500 dark:text-yellow-400 mt-2">{avgQuality}%</p>
-                              <span className="mt-2 text-xs font-black px-3 py-1 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                                {scoreLevel(avgQuality)}
-                              </span>
-                            </div>
-                          )}
-                      </div>
+                                                </div>
                   </div>
                   )}
 
@@ -760,136 +752,7 @@ function PerformanceContent() {
           </div>
         )}
 
-        {!unauthorizedTab && activeTab === 'spss' && canViewTab('performance_spss_file') && (
-          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50 space-y-6">
-            <input
-              type="file"
-              ref={spssFileRef}
-              accept=".xlsx, .xls, .csv"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleImportExcel(file, 'spss');
-                e.target.value = '';
-              }}
-            />
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleDownloadBlankTemplate('spss')}
-                  className="px-4 py-2 bg-slate-700/60 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl font-bold text-sm flex items-center gap-2 border border-slate-600 transition-colors shadow-sm"
-                >
-                  <FileDown className="w-4 h-4 text-cyan-400" />
-                  تنزيل نموذج إكسل فارغ
-                </button>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => spssFileRef.current?.click()}
-                    className="px-4 py-2 bg-emerald-600/90 hover:bg-emerald-600 text-white rounded-xl font-bold text-sm flex items-center gap-2 border border-emerald-500/40 transition-colors shadow-sm"
-                  >
-                    <Upload className="w-4 h-4" />
-                    استيراد إكسل مملوء بالمعلومات
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleExportExcel('spss')}
-                  className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold text-sm flex items-center gap-2 shadow-sm"
-                >
-                  <Download className="w-4 h-4" />
-                  تصدير بيانات SPSS (إكسل)
-                </button>
-                <button onClick={exportSpssCsv} className="px-3 py-2 bg-slate-800/80 hover:bg-slate-700 text-slate-300 rounded-xl font-bold text-xs flex items-center gap-1.5 border border-slate-700"><Download className="w-3.5 h-3.5"/> CSV</button>
-              </div>
-            </div>
-            {canEdit && (
-              <form onSubmit={addSpss} className="p-6 rounded-2xl bg-white/60 dark:bg-[#0a1c13]/60 border border-cyan-500/30 space-y-4">
-                <h4 className="font-black text-cyan-500 text-lg">إدخال متغير إحصائي لـ SPSS</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <input name="fileName" required placeholder="اسم ملف SPSS" className={input} />
-                  <input name="variableName" required placeholder="اسم المتغير (Code)" className={input} />
-                  <input name="variableLabel" required placeholder="وصف المتغير (Label)" className={input} />
-                  <input name="department" required placeholder="الشعبة / الوحدة" className={input} />
-                  <input name="month" required placeholder="الشهر" className={input} />
-                  <input name="sampleSize" type="number" required placeholder="حجم العينة N" className={input} />
-                  <input name="mean" type="number" step="0.01" required placeholder="المتوسط الحسابي Mean" className={input} />
-                  <input name="stdDev" type="number" step="0.01" required placeholder="الانحراف المعياري Std. Dev" className={input} />
-                  <input name="score" type="number" required placeholder="الدرجة المئوية 0-100" className={input} />
-                </div>
-                <input name="notes" placeholder="ملاحظات وتفسير إحصائي" className={input} />
-                <div className="flex justify-end"><button type="submit" className="px-6 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white font-black rounded-xl">حفظ المتغير</button></div>
-              </form>
-            )}
-            <DataTable rows={spssRows} columns={[['fileName','الملف'],['variableName','المتغير'],['variableLabel','الوصف'],['department','الشعبة'],['sampleSize','العينة'],['mean','المتوسط'],['score','الدرجة']]} collectionName="performance_spss_files" canEdit={canEdit} />
-          </div>
-        )}
-
-        {!unauthorizedTab && activeTab === 'quality' && canViewTab('performance_quality') && (
-          <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50 space-y-6">
-            <input
-              type="file"
-              ref={qualityFileRef}
-              accept=".xlsx, .xls, .csv"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleImportExcel(file, 'quality');
-                e.target.value = '';
-              }}
-            />
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-              <button onClick={() => router.push('/departments/performance?tab=home')} className="p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-800 dark:text-white font-bold text-sm">العودة لوحدة تقييم الأداء</button>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleDownloadBlankTemplate('quality')}
-                  className="px-4 py-2 bg-slate-700/60 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl font-bold text-sm flex items-center gap-2 border border-slate-600 transition-colors shadow-sm"
-                >
-                  <FileDown className="w-4 h-4 text-emerald-400" />
-                  تنزيل نموذج إكسل فارغ
-                </button>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => qualityFileRef.current?.click()}
-                    className="px-4 py-2 bg-emerald-600/90 hover:bg-emerald-600 text-white rounded-xl font-bold text-sm flex items-center gap-2 border border-emerald-500/40 transition-colors shadow-sm"
-                  >
-                    <Upload className="w-4 h-4" />
-                    استيراد إكسل مملوء بالمعلومات
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleExportExcel('quality')}
-                  className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold text-sm flex items-center gap-2 shadow-sm"
-                >
-                  <Download className="w-4 h-4" />
-                  تصدير تقييم الأداء (إكسل)
-                </button>
-              </div>
-            </div>
-            {canEdit && (
-              <form onSubmit={addQuality} className="p-6 rounded-2xl bg-white/60 dark:bg-[#0a1c13]/60 border border-emerald-500/30 space-y-4">
-                <h4 className="font-black text-emerald-500 text-lg">إدخال مؤشر أداء وجودة</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <input name="indicator" required placeholder="اسم المؤشر" className={input} />
-                  <input name="department" required placeholder="الشعبة المعنية" className={input} />
-                  <input name="month" required placeholder="الشهر / الربع" className={input} />
-                  <input name="target" type="number" required placeholder="المستهدف Target" className={input} />
-                  <input name="achieved" type="number" required placeholder="المتحقق Achieved" className={input} />
-                  <input name="weight" type="number" required placeholder="وزن المؤشر %" className={input} />
-                  <input name="score" type="number" required placeholder="درجة التقييم 0-100" className={input} />
-                </div>
-                <input name="qualityNotes" placeholder="ملاحظات الجودة والتحسين" className={input} />
-                <div className="flex justify-end"><button type="submit" className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl">حفظ المؤشر</button></div>
-              </form>
-            )}
-            <DataTable rows={qualityRows} columns={[['indicator','المؤشر'],['department','الشعبة'],['month','الشهر'],['target','المستهدف'],['achieved','المتحقق'],['weight','الوزن %'],['score','الدرجة']]} collectionName="performance_quality_evaluations" canEdit={canEdit} />
-          </div>
-        )}
+        {/* تم حذف تبويبي «ملف SPSS الإحصائي» و«تقييم الأداء والجودة» (المؤشرات) — بيانات SPSS تُرفع من جدول الملاك مباشرة */}
 
         {!unauthorizedTab && activeTab === 'committees' && canViewTab('performance_committees') && (
           <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50 space-y-6">
