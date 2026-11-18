@@ -32,6 +32,7 @@ import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { useOrgChartLive, getLiveDivisionTitle, getLiveUnitTitle, getLiveUnitDesc } from '@/lib/orgChartUnits';
 import dynamic from 'next/dynamic';
 import TabLoading from '@/components/TabLoading';
+import { subscribeCount } from '@/lib/liveCount';
 
 // التبويبات تُحمَّل عند الحاجة (كانت الصفحة تنزّل كل التبويبات قبل أن تفتح فتتأخر أول مرة)،
 // ثم تُجلب بهدوء بعد فتح الصفحة لتكون جاهزة عند الضغط عليها
@@ -93,39 +94,39 @@ function CentralContent() {
       collection(db, 'admin_mail'),
       where('recipientDept', 'in', ['المتابعة المركزية', 'شعبة المتابعة المركزية', 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد'])
     );
-    const unsubStaffMail = onSnapshot(qStaffMail, (snap) => {
-      setCounts((prev) => ({ ...prev, staffMail: snap.size }));
+    const unsubStaffMail = subscribeCount(qStaffMail, (cnt) => {
+      setCounts((prev) => ({ ...prev, staffMail: cnt }));
     }, (err) => console.log('Central staffMail listener error:', err));
 
     const qStaffEval = query(
       collection(db, 'division_staff_evaluations'),
       where('department', 'in', ['المتابعة المركزية', 'شعبة المتابعة المركزية', 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد'])
     );
-    const unsubStaffEval = onSnapshot(qStaffEval, (snap) => {
-      setCounts((prev) => ({ ...prev, staffEvaluations: snap.size }));
+    const unsubStaffEval = subscribeCount(qStaffEval, (cnt) => {
+      setCounts((prev) => ({ ...prev, staffEvaluations: cnt }));
     }, (err) => console.log('Central staffEval listener error:', err));
 
     const unsubActivity = listenUnifiedActivityLogs((allLogs) => {
       const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'شعبة المتابعة المركزية')).length;
       setCounts((prev) => ({ ...prev, staffActivity: cnt }));
-    });
+    }, { includeOperationalBackfill: false, maxLimit: 400, days: 1 }); // عدّاد خفيف: عمليات اليوم فقط (كان يقرأ آلاف الوثائق مع كل فتح للصفحة)
 
     const qArchive = collection(db, 'central_incoming_mail');
-    const unsubArchive = onSnapshot(qArchive, (snap) => {
-      setCounts((prev) => ({ ...prev, archive: snap.size }));
+    const unsubArchive = subscribeCount(qArchive, (cnt) => {
+      setCounts((prev) => ({ ...prev, archive: cnt }));
     }, (err) => console.log('Central archive listener error:', err));
 
     const qStationery = query(
       collection(db, 'admin_broadcasts'),
       where('department', 'in', ['المتابعة المركزية', 'شعبة المتابعة المركزية', 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد'])
     );
-    const unsubStationery = onSnapshot(qStationery, (snap) => {
-      setCounts((prev) => ({ ...prev, stationery: snap.size }));
+    const unsubStationery = subscribeCount(qStationery, (cnt) => {
+      setCounts((prev) => ({ ...prev, stationery: cnt }));
     }, (err) => console.log('Central stationery listener error:', err));
 
     const qInquiries = collection(db, 'admin_inquiries');
-    const unsubInquiries = onSnapshot(qInquiries, (snap) => {
-      setCounts((prev) => ({ ...prev, inquiries: snap.size }));
+    const unsubInquiries = subscribeCount(qInquiries, (cnt) => {
+      setCounts((prev) => ({ ...prev, inquiries: cnt }));
     }, (err) => console.log('Central inquiries listener error:', err));
 
     const qCommittees = collection(db, 'committees');

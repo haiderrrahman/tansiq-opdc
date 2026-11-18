@@ -27,6 +27,7 @@ import { listenUnifiedActivityLogs } from '@/lib/activityLog';
 import RegionalTankersWorkspace, { SectorKey, matchesSector } from './components/RegionalTankersWorkspace';
 import dynamic from 'next/dynamic';
 import TabLoading from '@/components/TabLoading';
+import { subscribeCount } from '@/lib/liveCount';
 
 // التبويبات تُحمَّل عند الحاجة (كانت الصفحة تنزّل كل التبويبات قبل أن تفتح فتتأخر أول مرة)،
 // ثم تُجلب بهدوء بعد فتح الصفحة لتكون جاهزة عند الضغط عليها
@@ -176,34 +177,34 @@ function TankersContent() {
     }, () => {});
 
     // 4. الأرشيف
-    const unsubArchives = onSnapshot(collection(db, 'logistics_archives'), (snapshot) => {
-      setCounts(prev => ({ ...prev, archives: snapshot.size }));
+    const unsubArchives = subscribeCount(collection(db, 'logistics_archives'), (cnt) => {
+      setCounts((prev) => ({ ...prev, archives: cnt }));
     }, () => {});
 
     // 5. بريد موظفي الشعبة المحال
-    const unsubMail = onSnapshot(collection(db, 'admin_mail'), (snapshot) => {
-      setCounts(prev => ({ ...prev, staffMail: snapshot.size }));
+    const unsubMail = subscribeCount(collection(db, 'admin_mail'), (cnt) => {
+      setCounts((prev) => ({ ...prev, staffMail: cnt }));
     }, () => {});
 
     // 6. تقييم موظفي الشعبة
-    const unsubEval = onSnapshot(collection(db, 'division_staff_evaluations'), (snapshot) => {
-      setCounts(prev => ({ ...prev, staffEvaluations: snapshot.size }));
+    const unsubEval = subscribeCount(collection(db, 'division_staff_evaluations'), (cnt) => {
+      setCounts((prev) => ({ ...prev, staffEvaluations: cnt }));
     }, () => {});
 
     // 7. سجل حركات موظفي الشعبة
     const unsubActivity = listenUnifiedActivityLogs((allLogs) => {
       const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'شعبة الحوضيات')).length;
       setCounts(prev => ({ ...prev, staffActivity: cnt }));
-    });
+    }, { includeOperationalBackfill: false, maxLimit: 400, days: 1 }); // عدّاد خفيف: عمليات اليوم فقط (كان يقرأ آلاف الوثائق مع كل فتح للصفحة)
 
     // 8. اقتراحات موظفي الشعبة
-    const unsubSug = onSnapshot(collection(db, 'central_employee_records'), (snapshot) => {
-      setCounts(prev => ({ ...prev, suggestions: snapshot.size }));
+    const unsubSug = subscribeCount(collection(db, 'central_employee_records'), (cnt) => {
+      setCounts((prev) => ({ ...prev, suggestions: cnt }));
     }, () => {});
 
     // 9. احتياجات الشعبة
-    const unsubStationery = onSnapshot(collection(db, 'admin_broadcasts'), (snapshot) => {
-      setCounts(prev => ({ ...prev, stationery: snapshot.size }));
+    const unsubStationery = subscribeCount(collection(db, 'admin_broadcasts'), (cnt) => {
+      setCounts((prev) => ({ ...prev, stationery: cnt }));
     }, () => {});
 
     return () => {

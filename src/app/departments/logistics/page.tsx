@@ -21,6 +21,7 @@ import { listenUnifiedActivityLogs } from '@/lib/activityLog';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import dynamic from 'next/dynamic';
 import TabLoading from '@/components/TabLoading';
+import { subscribeCount } from '@/lib/liveCount';
 
 // التبويبات تُحمَّل عند الحاجة (كانت الصفحة تنزّل كل التبويبات قبل أن تفتح فتتأخر أول مرة)،
 // ثم تُجلب بهدوء بعد فتح الصفحة لتكون جاهزة عند الضغط عليها
@@ -168,23 +169,23 @@ function LogisticsContent() {
   // الاشتراك الآمن بالعدادات الحية لكافة أقسام الشعبة
   useEffect(() => {
     // 1. اللجان التحقيقية
-    const unsubCommittees = onSnapshot(collection(db, 'committees'), (s) => {
-      setCounts(prev => ({ ...prev, committees: s.size }));
+    const unsubCommittees = subscribeCount(collection(db, 'committees'), (cnt) => {
+      setCounts((prev) => ({ ...prev, committees: cnt }));
     }, () => {});
 
     // 2. المولدات السكنية
-    const unsubGens = onSnapshot(collection(db, 'generator_reports'), (s) => {
-      setCounts(prev => ({ ...prev, generators: s.size }));
+    const unsubGens = subscribeCount(collection(db, 'generator_reports'), (cnt) => {
+      setCounts((prev) => ({ ...prev, generators: cnt }));
     }, () => {});
 
     // 3. الحوضيات
-    const unsubTankers = onSnapshot(collection(db, 'logistics_tankers_systems'), (s) => {
-      setCounts(prev => ({ ...prev, tankers: s.size }));
+    const unsubTankers = subscribeCount(collection(db, 'logistics_tankers_systems'), (cnt) => {
+      setCounts((prev) => ({ ...prev, tankers: cnt }));
     }, () => {});
 
     // 4. أجهزة تعقب المركبات GPRS
-    const unsubGprs = onSnapshot(collection(db, 'logistics_gprs_tracking'), (s) => {
-      setCounts(prev => ({ ...prev, gprs: s.size }));
+    const unsubGprs = subscribeCount(collection(db, 'logistics_gprs_tracking'), (cnt) => {
+      setCounts((prev) => ({ ...prev, gprs: cnt }));
     }, () => {});
 
     // 5. تقارير الوزير والوكيل
@@ -200,34 +201,34 @@ function LogisticsContent() {
     }, () => {});
 
     // 6. البريد الوارد والصادر (الأرشيف)
-    const unsubArchives = onSnapshot(collection(db, 'logistics_archives'), (s) => {
-      setCounts(prev => ({ ...prev, archives: s.size }));
+    const unsubArchives = subscribeCount(collection(db, 'logistics_archives'), (cnt) => {
+      setCounts((prev) => ({ ...prev, archives: cnt }));
     }, () => {});
 
     // 7. بريد موظفي الشعبة المحال
-    const unsubStaffMail = onSnapshot(collection(db, 'admin_mail'), (s) => {
-      setCounts(prev => ({ ...prev, staffMail: s.size }));
+    const unsubStaffMail = subscribeCount(collection(db, 'admin_mail'), (cnt) => {
+      setCounts((prev) => ({ ...prev, staffMail: cnt }));
     }, () => {});
 
     // 8. تقييم موظفي الشعبة
-    const unsubEval = onSnapshot(collection(db, 'division_staff_evaluations'), (s) => {
-      setCounts(prev => ({ ...prev, staffEvaluations: s.size }));
+    const unsubEval = subscribeCount(collection(db, 'division_staff_evaluations'), (cnt) => {
+      setCounts((prev) => ({ ...prev, staffEvaluations: cnt }));
     }, () => {});
 
     // 9. سجل حركات موظفي الشعبة
     const unsubActivity = listenUnifiedActivityLogs((allLogs) => {
       const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'الشعبة اللوجستية')).length;
       setCounts(prev => ({ ...prev, staffActivity: cnt }));
-    });
+    }, { includeOperationalBackfill: false, maxLimit: 400, days: 1 }); // عدّاد خفيف: عمليات اليوم فقط (كان يقرأ آلاف الوثائق مع كل فتح للصفحة)
 
     // 10. اقتراحات موظفي الشعبة
-    const unsubSuggestions = onSnapshot(collection(db, 'central_employee_records'), (s) => {
-      setCounts(prev => ({ ...prev, suggestions: s.size }));
+    const unsubSuggestions = subscribeCount(collection(db, 'central_employee_records'), (cnt) => {
+      setCounts((prev) => ({ ...prev, suggestions: cnt }));
     }, () => {});
 
     // 11. احتياجات الشعبة
-    const unsubStationery = onSnapshot(collection(db, 'admin_broadcasts'), (s) => {
-      setCounts(prev => ({ ...prev, stationery: s.size }));
+    const unsubStationery = subscribeCount(collection(db, 'admin_broadcasts'), (cnt) => {
+      setCounts((prev) => ({ ...prev, stationery: cnt }));
     }, () => {});
 
     return () => {

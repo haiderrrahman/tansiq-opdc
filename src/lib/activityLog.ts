@@ -989,7 +989,7 @@ export function listenUnifiedActivityLogs(
   onUpdate: (logs: any[]) => void,
   options?: { includeOperationalBackfill?: boolean; maxLimit?: number; days?: number }
 ): () => void {
-  const key = `${options?.includeOperationalBackfill !== false}|${options?.maxLimit || 5000}|${Math.max(1, options?.days || 31)}`;
+  const key = `${options?.includeOperationalBackfill !== false}|${options?.maxLimit || 2000}|${Math.max(1, options?.days || 31)}`;
   let st = sharedStores.get(key);
   if (!st) {
     st = { subscribers: new Set(), last: null, source: null, disposeTimer: null };
@@ -1041,7 +1041,7 @@ function createUnifiedActivityLogsSource(
   options?: { includeOperationalBackfill?: boolean; maxLimit?: number; days?: number }
 ): { dispose: () => void; refresh: () => void } {
   const includeBackfill = options?.includeOperationalBackfill !== false;
-  const maxLimit = options?.maxLimit || 5000;
+  const maxLimit = options?.maxLimit || 2000;
   // نجلب سجلات آخر N يوم بالتاريخ (الافتراضي 31 يوماً)، والواجهة تعرض اليوم افتراضياً.
   // سابقاً كان الجلب limit(2000) بلا ترتيب فيُرجع أقدم السجلات ويُخفي عمليات اليوم.
   const sinceDays = Math.max(1, options?.days || 31);

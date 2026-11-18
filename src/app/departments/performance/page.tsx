@@ -63,6 +63,7 @@ import {
 } from '@/lib/qualityRoster';
 import dynamic from 'next/dynamic';
 import TabLoading from '@/components/TabLoading';
+import { subscribeCount } from '@/lib/liveCount';
 
 // التبويبات تُحمَّل عند الحاجة (كانت الصفحة تنزّل كل التبويبات قبل أن تفتح فتتأخر أول مرة)،
 // ثم تُجلب بهدوء بعد فتح الصفحة لتكون جاهزة عند الضغط عليها
@@ -199,8 +200,8 @@ function PerformanceContent() {
     });
 
     // 2. لجان موظفي القسم
-    const uCommittees = onSnapshot(collection(db, 'department_staff_committees'), (s) => {
-      setCounts(prev => ({ ...prev, committees: s.size }));
+    const uCommittees = subscribeCount(collection(db, 'department_staff_committees'), (cnt) => {
+      setCounts((prev) => ({ ...prev, committees: cnt }));
     }, () => {});
 
     // 3. الدورات والعلاوات
@@ -216,8 +217,8 @@ function PerformanceContent() {
     }, () => {});
 
     // 4. تقييم مسؤولي الشعب
-    const uHeads = onSnapshot(collection(db, 'division_heads_evaluations'), (s) => {
-      setCounts(prev => ({ ...prev, headsEvaluations: s.size }));
+    const uHeads = subscribeCount(collection(db, 'division_heads_evaluations'), (cnt) => {
+      setCounts((prev) => ({ ...prev, headsEvaluations: cnt }));
     }, () => {});
 
     // 5. نسخ تقييمات موظفي الشعب والتقييمات الخاصة بالوحدة
@@ -242,15 +243,15 @@ function PerformanceContent() {
     }, () => {});
 
     // 7. الأرشيف (الوارد والصادر)
-    const uIncoming = onSnapshot(collection(db, 'performance_incoming_mail'), (sIn) => {
-      setCounts(prev => ({ ...prev, archive: sIn.size }));
+    const uIncoming = subscribeCount(collection(db, 'performance_incoming_mail'), (cnt) => {
+      setCounts((prev) => ({ ...prev, archive: cnt }));
     }, () => {});
 
     // 8. سجل الحركات
     const uActivity = listenUnifiedActivityLogs((allLogs) => {
       const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'وحدة الجودة وتقييم الأداء')).length;
       setCounts(prev => ({ ...prev, staffActivity: cnt }));
-    });
+    }, { includeOperationalBackfill: false, maxLimit: 400, days: 1 }); // عدّاد خفيف: عمليات اليوم فقط (كان يقرأ آلاف الوثائق مع كل فتح للصفحة)
 
     // 9. الاحتياجات
     const uStationery = onSnapshot(collection(db, 'admin_broadcasts'), (s) => {

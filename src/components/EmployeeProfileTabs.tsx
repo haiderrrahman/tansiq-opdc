@@ -566,7 +566,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             });
             setEmployeeLogs(all);
             setLogsLoading(false);
-        });
+        }, { includeOperationalBackfill: false, maxLimit: 1500 });
         return () => unsub();
     }, [employeeId, profile, user, employeeUserData]);
 

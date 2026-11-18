@@ -20,6 +20,7 @@ import { isSupervisoryRole, isSameDepartment } from '@/lib/departments';
 import { logActivity, listenUnifiedActivityLogs } from '@/lib/activityLog';
 import dynamic from 'next/dynamic';
 import TabLoading from '@/components/TabLoading';
+import { subscribeCount } from '@/lib/liveCount';
 
 // التبويبات تُحمَّل عند الحاجة (كانت الصفحة تنزّل كل التبويبات قبل أن تفتح فتتأخر أول مرة)،
 // ثم تُجلب بهدوء بعد فتح الصفحة لتكون جاهزة عند الضغط عليها
@@ -437,34 +438,34 @@ function PrivateTransportContent() {
       collection(db, 'admin_mail'),
       where('recipientDept', 'in', ['شعبة متابعة النقل الأهلي', 'النقل الأهلي'])
     );
-    const unsubStaffMail = onSnapshot(qStaffMail, (snap) => {
-      setCounts((prev) => ({ ...prev, staffMail: snap.size }));
+    const unsubStaffMail = subscribeCount(qStaffMail, (cnt) => {
+      setCounts((prev) => ({ ...prev, staffMail: cnt }));
     }, (err) => console.log('PT staffMail listener error:', err));
 
     const qStaffEval = query(
       collection(db, 'division_staff_evaluations'),
       where('department', 'in', ['شعبة متابعة النقل الأهلي', 'النقل الأهلي'])
     );
-    const unsubStaffEval = onSnapshot(qStaffEval, (snap) => {
-      setCounts((prev) => ({ ...prev, staffEvaluations: snap.size }));
+    const unsubStaffEval = subscribeCount(qStaffEval, (cnt) => {
+      setCounts((prev) => ({ ...prev, staffEvaluations: cnt }));
     }, (err) => console.log('PT staffEval listener error:', err));
 
     const unsubActivity = listenUnifiedActivityLogs((allLogs) => {
       const cnt = allLogs.filter(l => isSameDepartment(l.department || l.departmentName || '', 'شعبة النقل الأهلي')).length;
       setCounts((prev) => ({ ...prev, staffActivity: cnt }));
-    });
+    }, { includeOperationalBackfill: false, maxLimit: 400, days: 1 }); // عدّاد خفيف: عمليات اليوم فقط (كان يقرأ آلاف الوثائق مع كل فتح للصفحة)
 
     const qArchive = collection(db, 'private_transport_incoming_mail');
-    const unsubArchive = onSnapshot(qArchive, (snap) => {
-      setCounts((prev) => ({ ...prev, archive: snap.size }));
+    const unsubArchive = subscribeCount(qArchive, (cnt) => {
+      setCounts((prev) => ({ ...prev, archive: cnt }));
     }, (err) => console.log('PT archive listener error:', err));
 
     const qStationery = query(
       collection(db, 'admin_broadcasts'),
       where('department', 'in', ['شعبة متابعة النقل الأهلي', 'النقل الأهلي'])
     );
-    const unsubStationery = onSnapshot(qStationery, (snap) => {
-      setCounts((prev) => ({ ...prev, stationery: snap.size }));
+    const unsubStationery = subscribeCount(qStationery, (cnt) => {
+      setCounts((prev) => ({ ...prev, stationery: cnt }));
     }, (err) => console.log('PT stationery listener error:', err));
 
     return () => { 
