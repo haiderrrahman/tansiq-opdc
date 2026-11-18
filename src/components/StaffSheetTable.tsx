@@ -9,7 +9,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { Columns3, Plus, Trash2, ArrowUp, ArrowDown, X, Lock, Download, Loader2, Save, Pencil } from 'lucide-react';
+import { Columns3, Filter, Plus, Trash2, ArrowUp, ArrowDown, X, Lock, Download, Loader2, Save, Pencil } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { OFFICIAL_HR_DATA_FORM_ID } from '@/lib/officialHrForms';
 import { exportReportXlsx } from '@/lib/xlsxReports';
@@ -27,8 +27,10 @@ const DEPARTMENT_OPTIONS = [
 const norm = (v: any) => String(v ?? '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
 
 export default function StaffSheetTable({
-  staff, canEdit, onSaveRow, onDeleteRow,
+  staff, canEdit, onSaveRow, onDeleteRow, containerRef, zoom = 1,
 }: {
+  containerRef?: React.RefObject<HTMLDivElement>;
+  zoom?: number;
   staff: any[];
   canEdit: boolean;
   onSaveRow: (member: any | null, changes: SheetCellChange[]) => Promise<void>;
@@ -45,6 +47,9 @@ export default function StaffSheetTable({
   const [showColumns, setShowColumns] = useState(false);
   const [rowEditor, setRowEditor] = useState<{ member: any | null } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [sortMode, setSortMode] = useState<'alpha' | 'file'>('alpha');
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState<Record<string, string>>({});
 
   useEffect(() => listenSheetSchema((cols, meta) => { setColumns(cols); setLastImportAt(meta.lastImportAt); }), []);
   useEffect(() => {
@@ -60,7 +65,6 @@ export default function StaffSheetTable({
 
   const canSeeSensitive = canEdit && !sensitiveDenied;
   const visibleCols = useMemo(() => columns.filter((c) => !c.sensitive || canSeeSensitive), [columns, canSeeSensitive]);
-  const rows = useMemo(() => sortBySheetOrder(staff), [staff]);
 
   const formValuesFor = (emp: any): Record<string, any> | undefined => {
     if (!formSubs.length) return undefined;
@@ -73,6 +77,23 @@ export default function StaffSheetTable({
     return sub?.dynamicValues;
   };
   const sensFor = (emp: any) => sensitive[String(emp.id || emp.firestoreDocId || '')];
+
+  // الترتيب أبجدي افتراضياً (أو بترتيب ملف SPSS) + فلترة لكل عمود
+  const activeFilters = Object.entries(filters).filter(([, v]) => v.trim());
+  const rows = useMemo(() => {
+    let list = staff;
+    if (activeFilters.length) {
+      list = list.filter((emp) => activeFilters.every(([key, q]) => {
+        const col = columns.find((c) => c.key === key);
+        if (!col) return true;
+        return norm(readCell(emp, col, sensFor(emp), formValuesFor(emp))).includes(norm(q));
+      }));
+    }
+    return sortMode === 'file'
+      ? sortBySheetOrder(list)
+      : [...list].sort((a, b) => String(a.name || '').trim().localeCompare(String(b.name || '').trim(), 'ar'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staff, sortMode, filters, columns, sensitive, formSubs]);
 
   const startEdit = (emp: any, col: SheetColumn) => {
     if (!canEdit) return;
@@ -115,6 +136,17 @@ export default function StaffSheetTable({
             <button onClick={() => setShowColumns(true)} className="h-9 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-black flex items-center gap-1.5"><Columns3 className="w-3.5 h-3.5" /> إدارة الأعمدة</button>
           </>
         )}
+        <button onClick={() => setShowFilters((v) => !v)} className={`h-9 px-4 rounded-xl text-xs font-black flex items-center gap-1.5 border ${showFilters || activeFilters.length ? 'bg-amber-500 text-white border-amber-500' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}>
+          <Filter className="w-3.5 h-3.5" /> فلترة{activeFilters.length ? ` (${activeFilters.length})` : ''}
+        </button>
+        {activeFilters.length > 0 && (
+          <button onClick={() => setFilters({})} className="h-9 px-3 rounded-xl text-xs font-black text-rose-600 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/40">مسح الفلاتر</button>
+        )}
+        <select value={sortMode} onChange={(e) => setSortMode(e.target.value as 'alpha' | 'file')} className="h-9 px-3 rounded-xl text-xs font-black border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+          <option value="alpha">الترتيب: أبجدي</option>
+          <option value="file">الترتيب: حسب ملف SPSS</option>
+        </select>
+        <span className="text-xs font-black text-slate-500">{rows.length} اسم</span>
         <button onClick={exportExcel} disabled={exporting} className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60">
           {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} تصدير الجدول Excel
         </button>
@@ -126,18 +158,34 @@ export default function StaffSheetTable({
         </span>
       </div>
 
-      <div className="overflow-auto max-h-[78vh] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40">
-        <table className="min-w-max text-xs text-right" data-no-filter="true">
+      <div ref={containerRef} className="overflow-auto max-h-[78vh] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40">
+        <table className="min-w-max text-xs text-right" data-no-filter="true" style={{ zoom }}>
           <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800">
             <tr>
-              <th className="p-2 font-black text-center sticky right-0 z-30 bg-slate-100 dark:bg-slate-800">ت</th>
+              <th className="p-2 font-black text-center sticky right-0 z-30 bg-slate-100 dark:bg-slate-800 w-10 min-w-[2.5rem]">ت</th>
               {visibleCols.map((c) => (
-                <th key={c.key} className={`p-2 font-black text-slate-700 dark:text-slate-200 whitespace-nowrap ${c.bind === 'name' ? 'sticky right-8 z-30 bg-slate-100 dark:bg-slate-800 min-w-[220px]' : ''}`}>
+                <th key={c.key} className={`p-2 font-black text-slate-700 dark:text-slate-200 whitespace-nowrap ${c.bind === 'name' ? 'sticky right-10 z-30 bg-slate-100 dark:bg-slate-800 min-w-[220px]' : ''}`}>
                   <span className="inline-flex items-center gap-1">{c.sensitive && <Lock className="w-3 h-3 text-amber-500" />}{c.label}</span>
                 </th>
               ))}
-              {canEdit && <th className="p-2 font-black text-center">إجراءات</th>}
+              {canEdit && <th className="p-2 font-black text-center sticky left-0 z-30 bg-slate-100 dark:bg-slate-800 shadow-[4px_0_6px_-4px_rgba(0,0,0,0.25)]">تعديل / حذف</th>}
             </tr>
+            {showFilters && (
+              <tr className="bg-slate-50 dark:bg-slate-900">
+                <th className="p-1 sticky right-0 z-30 bg-slate-50 dark:bg-slate-900" />
+                {visibleCols.map((c) => (
+                  <th key={c.key} className={`p-1 ${c.bind === 'name' ? 'sticky right-10 z-30 bg-slate-50 dark:bg-slate-900' : ''}`}>
+                    <input
+                      value={filters[c.key] || ''}
+                      onChange={(e) => setFilters((p) => ({ ...p, [c.key]: e.target.value }))}
+                      placeholder="فلتر..."
+                      className="w-full min-w-[90px] h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold text-slate-900 dark:text-white"
+                    />
+                  </th>
+                ))}
+                {canEdit && <th className="p-1 sticky left-0 z-30 bg-slate-50 dark:bg-slate-900" />}
+              </tr>
+            )}
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {rows.map((emp, i) => {
@@ -147,7 +195,7 @@ export default function StaffSheetTable({
               const sv = sensFor(emp);
               return (
                 <tr key={id} className={`hover:bg-slate-50 dark:hover:bg-slate-800/60 ${notInFile ? 'bg-amber-50/60 dark:bg-amber-950/20' : ''}`}>
-                  <td className="p-2 text-center text-slate-400 font-bold sticky right-0 z-10 bg-white dark:bg-[#0c1a13]">{i + 1}</td>
+                  <td className="p-2 text-center text-slate-400 font-bold sticky right-0 z-10 bg-white dark:bg-[#0c1a13] w-10 min-w-[2.5rem]">{i + 1}</td>
                   {visibleCols.map((c) => {
                     const isEd = editing && editing.id === id && editing.key === c.key;
                     const val = readCell(emp, c, sv, fv);
@@ -155,7 +203,7 @@ export default function StaffSheetTable({
                       <td
                         key={c.key}
                         onClick={() => !isEd && startEdit(emp, c)}
-                        className={`p-2 whitespace-nowrap font-bold ${canEdit ? 'cursor-text' : ''} ${c.bind === 'name' ? 'sticky right-8 z-10 bg-white dark:bg-[#0c1a13] text-slate-900 dark:text-white font-black' : 'text-slate-700 dark:text-slate-300'}`}
+                        className={`p-2 whitespace-nowrap font-bold ${canEdit ? 'cursor-text' : ''} ${c.bind === 'name' ? 'sticky right-10 z-10 bg-white dark:bg-[#0c1a13] text-slate-900 dark:text-white font-black' : 'text-slate-700 dark:text-slate-300'}`}
                       >
                         {isEd ? (
                           <>
@@ -179,9 +227,11 @@ export default function StaffSheetTable({
                     );
                   })}
                   {canEdit && (
-                    <td className="p-2 whitespace-nowrap text-center">
-                      <button onClick={() => setRowEditor({ member: emp })} className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40" title="تعديل كل حقول الاسم"><Pencil className="w-4 h-4" /></button>
-                      <button onClick={() => onDeleteRow(emp)} className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40" title="حذف الاسم"><Trash2 className="w-4 h-4" /></button>
+                    <td className="p-2 whitespace-nowrap text-center sticky left-0 z-10 bg-white dark:bg-[#0c1a13] shadow-[4px_0_6px_-4px_rgba(0,0,0,0.25)]">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button onClick={() => setRowEditor({ member: emp })} className="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black inline-flex items-center gap-1" title="تعديل كل حقول الاسم"><Pencil className="w-3.5 h-3.5" /> تعديل</button>
+                        <button onClick={() => onDeleteRow(emp)} className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black inline-flex items-center gap-1" title="حذف الاسم"><Trash2 className="w-3.5 h-3.5" /> حذف</button>
+                      </div>
                     </td>
                   )}
                 </tr>

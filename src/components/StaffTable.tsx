@@ -19,7 +19,6 @@ import {
   UserMinus, Building2, Calendar, LogOut, ShieldAlert, Loader2
 } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import StaffFullFormTable from '@/components/StaffFullFormTable';
 import StaffSheetTable, { type SheetCellChange } from '@/components/StaffSheetTable';
 import { ensureSheetColumns, saveSensitiveBulk } from '@/lib/staffSheetStore';
 import SpssImportModal, { type SpssNewStaff, type SpssApplyResult } from '@/components/SpssImportModal';
@@ -129,8 +128,8 @@ const STAFF_EXPORT_FIELDS: XlsxField[] = [
 export default function StaffTable({ canEdit = true, canDelete = false, hideTotalRegister = false }: { canEdit?: boolean, canDelete?: boolean, hideTotalRegister?: boolean }) {
   const [showSpssImport, setShowSpssImport] = useState(false);
   const [hrFileStaff, setHrFileStaff] = useState<any | null>(null);
-  const [viewMode, setViewMode] = useState<'sheet' | 'accounts' | 'form'>('sheet');
-  const fullView = viewMode !== 'accounts';
+  // الجدول القديم (الحسابات والإجراءات) مخفي: جدول الملاك بأعمدة الملف هو المعتمد
+  const fullView = true;
   const router = useRouter();
   const { user, profile } = useAuth() as any;
   const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
@@ -1450,15 +1449,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
         {/* أزرار الإجراءات الجماعية */}
         <div className="flex items-center gap-2 w-full lg:w-auto flex-wrap">
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="flex-1 lg:flex-initial px-4 py-3 bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2 transition-all"
-            title="تصدير جدول الملاك بالكامل إلى ملف إكسل منسق"
-          >
-            <Download className="w-4 h-4" />
-            <span>تصدير إكسل</span>
-          </button>
+          {/* التصدير والإضافة صارت من جدول الملاك نفسه (بأعمدته) */}
 
           {effectiveCanEdit && (
             <button
@@ -1501,14 +1492,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
             <SpssImportModal onClose={() => setShowSpssImport(false)} userName={String(profile?.name || user?.name || user?.displayName || '')} roster={mergedStaff} onApply={effectiveCanEdit ? applySpssToRoster : undefined} />
           )}
 
-          {effectiveCanEdit && (
-            <button 
-              onClick={() => handleOpenModal()} 
-              className="flex-1 lg:flex-initial px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2 transition-all"
-            >
-              <Plus className="w-4 h-4" /> إضافة منتسب جديد
-            </button>
-          )}
+
         </div>
       </div>
 
@@ -1517,31 +1501,19 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         containerRef={tableContainerRef}
         zoom={tableZoom}
         onZoomChange={setTableZoom}
-        targetContentWidth={1650}
+        targetContentWidth={6000}
         tableName="جدول ملاك ومنتسبي وعقود القسم"
         className="mb-4"
       />
 
-      {/* اختيار العرض: الجدول المختصر أو الجدول الكامل بحقول استمارة شؤون الموظفين */}
-      <div className="mb-3 flex flex-wrap items-center gap-2" data-html2canvas-ignore="true">
-        {([
-          ['sheet', 'جدول الملاك (بأعمدة ملف SPSS)'],
-          ['accounts', 'الحسابات والإجراءات'],
-          ['form', 'حقول استمارة شؤون الموظفين'],
-        ] as const).map(([k, label]) => (
-          <button key={k} type="button" onClick={() => setViewMode(k)} className={`h-9 px-4 rounded-xl text-xs font-black border ${viewMode === k ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}>{label}</button>
-        ))}
-      </div>
-
-      {viewMode === 'sheet' && <StaffSheetTable staff={filteredData} canEdit={effectiveCanEdit} onSaveRow={saveSheetRow} onDeleteRow={handleDelete} />}
-      {viewMode === 'form' && <StaffFullFormTable staff={filteredData} canSeeSensitive={effectiveCanEdit} />}
+      {/* جدول الملاك المعتمد الرسمي (بأعمدة ملف SPSS) — الجدول الوحيد ومصدر بيانات النظام */}
+      <StaffSheetTable staff={filteredData} canEdit={effectiveCanEdit} onSaveRow={saveSheetRow} onDeleteRow={handleDelete} containerRef={tableContainerRef} zoom={tableZoom} />
 
       {/* ── جدول عرض أسماء وملاك ومنتسبي القسم ── */}
       <div className={`overflow-hidden rounded-2xl ${fullView ? 'hidden' : ''} border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 shadow-sm`}>
         <div 
-          ref={tableContainerRef} 
           className="overflow-x-auto transition-transform duration-150 origin-top-right"
-          style={{ zoom: tableZoom }}
+          style={{ zoom: 1 }}
         >
           <table className="w-full text-sm text-right min-w-[1450px]">
             <thead className="bg-slate-100 dark:bg-slate-900/80 text-indigo-900 dark:text-indigo-300">
