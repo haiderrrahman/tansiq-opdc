@@ -639,6 +639,19 @@ service cloud.firestore {
       }
     }
 
+    // ─── ملفات SPSS/Excel المرفوعة مؤقتاً (جدول الملاك) — فيها بيانات شخصية ───
+    match /staff_import_files/{fileId} {
+      allow create: if isStaffAccount() && request.resource.data.createdByUid == request.auth.uid;
+      allow read, delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory() ||
+        (isStaffAccount() && resource.data.createdByUid == request.auth.uid);
+      allow update: if false;
+      match /chunks/{chunkId} {
+        allow create: if isStaffAccount();
+        allow read, delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory() ||
+          (isStaffAccount() && get(/databases/$(database)/documents/staff_import_files/$(fileId)).data.createdByUid == request.auth.uid);
+      }
+    }
+
     // ─── مجموعات الفروع (branch collections by prefix) ───────────────────────
     match /{colId}/{docId} {
       allow read: if isSignedIn();

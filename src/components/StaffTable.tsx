@@ -11,13 +11,14 @@ import {
 } from 'firebase/firestore';
 import { STAFF_DATA, StaffMember } from '@/lib/staffData';
 import { 
-  Search, GraduationCap, Briefcase, ChevronDown, Plus, Edit, Trash2, 
+  Search, Upload, GraduationCap, Briefcase, ChevronDown, Plus, Edit, Trash2, 
   UserX, UserCheck, Key, Send, Award, FileSpreadsheet, Sparkles, 
   RefreshCw, ExternalLink, ShieldCheck, CheckCircle2, X, Download, User,
   Printer, FileText, Paperclip, CheckCircle, ArrowRightLeft, Sliders,
   UserMinus, Building2, Calendar, LogOut, ShieldAlert, Loader2
 } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import SpssImportModal from '@/components/SpssImportModal';
 import { exportReportXlsx, type XlsxField } from '@/lib/xlsxReports';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import Link from 'next/link';
@@ -118,6 +119,7 @@ const STAFF_EXPORT_FIELDS: XlsxField[] = [
 ];
 
 export default function StaffTable({ canEdit = true, canDelete = false, hideTotalRegister = false }: { canEdit?: boolean, canDelete?: boolean, hideTotalRegister?: boolean }) {
+  const [showSpssImport, setShowSpssImport] = useState(false);
   const router = useRouter();
   const { user, profile } = useAuth() as any;
   const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
@@ -1272,6 +1274,22 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
             <Download className="w-4 h-4" />
             <span>تصدير إكسل</span>
           </button>
+
+          {effectiveCanEdit && (
+            <button
+              type="button"
+              onClick={() => setShowSpssImport(true)}
+              className="flex-1 lg:flex-initial px-4 py-3 bg-violet-600 hover:bg-violet-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-violet-500/20 flex items-center justify-center gap-2 transition-all"
+              title="رفع ملف SPSS (.sav) أو Excel وقراءته وتحويله"
+            >
+              <Upload className="w-4 h-4" />
+              <span>رفع ملف SPSS</span>
+            </button>
+          )}
+
+          {showSpssImport && (
+            <SpssImportModal onClose={() => setShowSpssImport(false)} userName={String(profile?.name || user?.name || user?.displayName || '')} />
+          )}
 
           {effectiveCanEdit && (
             <button 

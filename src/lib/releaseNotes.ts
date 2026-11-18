@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.17.0',
+    date: '2026-11-18',
+    title: 'رفع ملفات SPSS في جدول الملاك',
+    items: [
+      { type: 'new', text: 'زر «رفع ملف SPSS» في جدول الملاك: يقرأ ملف .sav (أو Excel/CSV) داخل المتصفح بلا فلاش ولا برنامج SPSS، يعرض الحقول والسجلات بالعربي، ويحوّله إلى Excel' },
+      { type: 'new', text: 'حفظ مؤقت للملف المقروء في النظام لتنزيله من حاسبة أخرى ثم حذفه — الملف الأصلي لا يُخزَّن' },
+    ],
+  },
+  {
     version: '3.16.2',
     date: '2026-11-18',
     title: 'استمارة المعلومات: موقع العمل',
