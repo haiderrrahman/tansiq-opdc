@@ -167,6 +167,10 @@ function singleBranchOf(raw: string, c: any): string {
     const head = detectEntityFromHeadLineOnly(extractHeadMemberLine(c?.headAndMembers || c?._members || c?.headName || ''));
     const hit = head && parts.find((p) => p.includes(head.replace(/^فرع\s+/, '').split(' ')[0]));
     if (hit) return hit;
+    // ثم الفرع المذكور بموضوع القضية (للاختيار بين جهات المُدخِل فقط)
+    const subj = [c?.subject, c?.caseSubject, c?.title, c?.description, c?.notes].map((x: any) => String(x || '')).join(' ');
+    const bySubj = parts.find((p) => { const k = p.replace(/^فرع\s+/, '').split(' ')[0]; return k && subj.includes(k); });
+    if (bySubj) return bySubj;
   } catch { /* */ }
   return parts[0];
 }
@@ -205,6 +209,12 @@ export function normalizePermanentKey(key: string | undefined, c?: any): string 
   const br = parseBranchPermKey(key);
   if (!br) return key;
   if (!isRealBranchEntity(br.entity)) return br.baseKey;
+  // مفتاح قديم حُفظ بجهة مركّبة (مثل «فرع كربلاء المقدسة، فرع المثنى») كان يُظهر القضية بفلتر الفرعين: يُصحَّح لفرع واحد
+  const provinceHits = (br.entity.match(new RegExp(PROVINCE_RE.source, 'g')) || []).length;
+  if (provinceHits > 1) {
+    const one = (c && caseBranchOwner(c)) || singleBranchOf(br.entity.replace(/_/g, ' '), c);
+    return one ? makeBranchPermKey(one, br.baseKey) : br.baseKey;
+  }
   if (c && !caseBranchOwner(c) && !(c.isManuallyTransferred === true || c._manuallyAssignedPermKey)) return br.baseKey;
   return key;
 }

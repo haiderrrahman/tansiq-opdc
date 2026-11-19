@@ -2583,8 +2583,10 @@ export default function CommitteesTab({
       }
 
       // جهة المُدخل: تُقبل فقط إذا كانت جهة واحدة مطابقة (لا قائمة جهات)
-      if (enteredByEntNorm && !/[,،;]/.test(enteredByEntNorm) && (enteredByEntNorm === normFilter || enteredByEntNorm.includes(normKeyword))) {
-        return true;
+      if (enteredByEntNorm) {
+        // جهة المُدخِل المركّبة (حساب يغطي عدة فروع) تُحسم لفرع واحد (رئيس اللجنة ثم موضوع القضية)
+        const owner = /[,،;]/.test(enteredByEntNorm) ? normalizeEntityString(caseBranchOwner(c) || '') : enteredByEntNorm;
+        if (owner && (owner === normFilter || owner.includes(normKeyword))) return true;
       }
 
       // اللجان الدائمية المركزية الـ 16 لمقر الشركة لا تتبع فروع المحافظات
@@ -5615,143 +5617,8 @@ export default function CommitteesTab({
 
 
 
-          {/* أزرار الإضافة الذكية المتكيفة مع نمط العرض النشط */}
-          {canEditComms && (
-            <>
-              {committeesViewMode === 'investigative' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingItem(null);
-                    setShowCommitteeForm(true);
-                  }}
-                  className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-cyan-600/20 transition-all active:scale-95"
-                  title="إضافة أمر إداري أو لجنة تحقيقية مؤقتة جديدة"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>+ أمر إداري / لجنة مؤقتة</span>
-                </button>
-              ) : committeesViewMode === 'permanent' ? (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const activePerm = permanentCommitteesList.find((p) => p.key === selectedPermanentKey);
-                      setTargetPermKeyForCase(activePerm?.key || 'perm_hq_1');
-                      setShowAddCaseToPermModal(true);
-                    }}
-                    className="px-3.5 py-2.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-amber-600/20 transition-all active:scale-95"
-                    title="إضافة قضية أو إحالة جديدة للجنة الدائمية النشطة"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>+ إضافة قضية للجنة</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddPermanentModal(true)}
-                    className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
-                    title="تشكيل وإضافة لجنة تحقيقية دائمية جديدة وتخصيص تبويب لها"
-                  >
-                    <FolderPlus className="w-4 h-4" />
-                    <span>+ لجنة دائمية جديدة</span>
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingItem(null);
-                    setShowCommitteeForm(true);
-                  }}
-                  className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-cyan-600/20 transition-all active:scale-95"
-                  title="إضافة لجنة تحقيقية أو دائمية جديدة"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>+ لجنة جديدة</span>
-                </button>
-              )}
-            </>
-          )}
         </div>
       </div>
-
-      {/* شريط ترحيبي وصلاحيات الجهة الخارجية */}
-      {isUserRestrictedToEntity && (
-        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-cyan-950/40 via-slate-900/60 to-blue-950/40 border border-cyan-500/30 backdrop-blur-xl shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 print:hidden">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25 shrink-0">
-              <Building className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base font-black text-white">
-                  منظومة إدخال ومتابعة اللجان - {userExternalEntity}
-                </h3>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                  صلاحية إدخال وتصدير معتمدة
-                </span>
-              </div>
-              <p className="text-xs text-slate-300 mt-1 font-medium leading-relaxed">
-                لديك الصلاحية لإدخال بيانات اللجان التحقيقية والدائمية، وإضافة القضايا والإدخالات الفرعية المشتقة، وسحب ملفات Excel وتقارير PDF الشاملة الخاصة بإدخالاتكم ({filteredCommittees.length} لجنة مسجلة).
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 self-end md:self-center shrink-0">
-            {canEditComms && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingItem(null);
-                  setShowCommitteeForm(true);
-                }}
-                className="px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-cyan-600/25 transition-all"
-                title="إدخال أمر إداري أو لجنة تحقيقية جديدة لفرعكم"
-              >
-                <Plus className="w-4 h-4" />
-                <span>إدخال لجنة جديدة</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => exportSampleCommitteesXlsx('blank', userExternalEntity)}
-              className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/25 transition-all"
-              title="تنزيل نموذج إكسل فارغ مهيأ ومخصص لفرعكم لتعبئته وإعادة إرفاقه"
-            >
-              <FileText className="w-4 h-4" />
-              <span>نموذج إكسل فارغ</span>
-            </button>
-            {canEditComms && (
-              <button
-                type="button"
-                onClick={() => committeesFileRef.current?.click()}
-                className="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-amber-600/25 transition-all"
-                title="إرفاق وتدقيق ملف إكسل مملوء باللجان والقضايا الخاصة بفرعكم"
-              >
-                <Upload className="w-4 h-4" />
-                <span>إرفاق وتدقيق إكسل</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => exportComprehensiveCommitteesXlsx(entityScopedCommittees, entityFilter !== 'all' ? (entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter) : userExternalEntity)}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition-all"
-              title="سحب وتصدير كافة بيانات اللجان الخاصة بفرعكم إلى إكسل"
-            >
-              <Download className="w-4 h-4" />
-              <span>سحب Excel ({entityScopedCommittees.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => printComprehensiveCommitteesReport(filteredCommittees, userExternalEntity)}
-              className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition-all"
-              title="سحب وطباعة تقرير رسمي PDF خاص بفرعكم"
-            >
-              <Printer className="w-4 h-4" />
-              <span>سحب PDF</span>
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* لوحة متابعة اللجان التحقيقية والقضايا الإدارية الذكية (Smart Dashboard & KPI Cards) */}
       <div className="bg-white/80 dark:bg-[#0a1c13]/80 backdrop-blur-xl rounded-[2.5rem] p-6 shadow-xl border border-slate-200/70 dark:border-slate-800/70">
@@ -6860,6 +6727,116 @@ export default function CommitteesTab({
           </span>
         </button>
       </div>
+
+      {/* شريط الإضافة والإدخال — داخل قسم اللجان بجانب تبويبات (المؤقتة / الدائمية / السجل الموحد) */}
+      {(canEditComms || isUserRestrictedToEntity) && (
+        <div className="-mt-2 mb-4 flex flex-wrap items-center gap-2 p-3 rounded-3xl bg-slate-900/70 border border-slate-700/60 print:hidden">
+          {isUserRestrictedToEntity && (
+            <span className="px-3 py-1.5 rounded-xl text-[11px] font-black bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 ml-auto">
+              إدخالات {userExternalEntity} • {filteredCommittees.length} لجنة
+            </span>
+          )}
+          {/* أزرار الإضافة الذكية المتكيفة مع نمط العرض النشط */}
+          {canEditComms && (
+            <>
+              {committeesViewMode === 'investigative' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingItem(null);
+                    setShowCommitteeForm(true);
+                  }}
+                  className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-cyan-600/20 transition-all active:scale-95"
+                  title="إضافة أمر إداري أو لجنة تحقيقية مؤقتة جديدة"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ أمر إداري / لجنة مؤقتة</span>
+                </button>
+              ) : committeesViewMode === 'permanent' ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const activePerm = permanentCommitteesList.find((p) => p.key === selectedPermanentKey);
+                      setTargetPermKeyForCase(activePerm?.key || 'perm_hq_1');
+                      setShowAddCaseToPermModal(true);
+                    }}
+                    className="px-3.5 py-2.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-amber-600/20 transition-all active:scale-95"
+                    title="إضافة قضية أو إحالة جديدة للجنة الدائمية النشطة"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>+ إضافة قضية للجنة</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddPermanentModal(true)}
+                    className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+                    title="تشكيل وإضافة لجنة تحقيقية دائمية جديدة وتخصيص تبويب لها"
+                  >
+                    <FolderPlus className="w-4 h-4" />
+                    <span>+ لجنة دائمية جديدة</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingItem(null);
+                    setShowCommitteeForm(true);
+                  }}
+                  className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-2xl font-black text-xs flex items-center gap-1.5 shadow-md shadow-cyan-600/20 transition-all active:scale-95"
+                  title="إضافة لجنة تحقيقية أو دائمية جديدة"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ لجنة جديدة</span>
+                </button>
+              )}
+            </>
+          )}
+          {isUserRestrictedToEntity && (
+            <>
+            <button
+              type="button"
+              onClick={() => exportSampleCommitteesXlsx('blank', userExternalEntity)}
+              className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/25 transition-all"
+              title="تنزيل نموذج إكسل فارغ مهيأ ومخصص لفرعكم لتعبئته وإعادة إرفاقه"
+            >
+              <FileText className="w-4 h-4" />
+              <span>نموذج إكسل فارغ</span>
+            </button>
+            {canEditComms && (
+              <button
+                type="button"
+                onClick={() => committeesFileRef.current?.click()}
+                className="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-amber-600/25 transition-all"
+                title="إرفاق وتدقيق ملف إكسل مملوء باللجان والقضايا الخاصة بفرعكم"
+              >
+                <Upload className="w-4 h-4" />
+                <span>إرفاق وتدقيق إكسل</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => exportComprehensiveCommitteesXlsx(entityScopedCommittees, entityFilter !== 'all' ? (entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter) : userExternalEntity)}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition-all"
+              title="سحب وتصدير كافة بيانات اللجان الخاصة بفرعكم إلى إكسل"
+            >
+              <Download className="w-4 h-4" />
+              <span>سحب Excel ({entityScopedCommittees.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => printComprehensiveCommitteesReport(filteredCommittees, userExternalEntity)}
+              className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition-all"
+              title="سحب وطباعة تقرير رسمي PDF خاص بفرعكم"
+            >
+              <Printer className="w-4 h-4" />
+              <span>سحب PDF</span>
+            </button>
+            </>
+          )}
+        </div>
+      )}
 
       {/* تم إلغاء شريط مؤشر الأشهر والسنوات بناءً على طلب المستخدم لعرض كافة الأوامر واللجان دون حجب أو فقدان معلومات */}
 
@@ -8018,6 +7995,7 @@ export default function CommitteesTab({
                               <th className="py-2.5 px-3 font-black min-w-[220px]">إجابة رئيس اللجنة</th>
                               <th className="py-2.5 px-3 font-black min-w-[200px]">التوصيات والمصادقة</th>
                               <th className="py-2.5 px-3 font-black min-w-[220px]">الملاحظات</th>
+                              <th className="py-2.5 px-3 font-black min-w-[150px]">المُدخِل</th>
                               <th className="py-2.5 px-3 font-black text-center min-w-[200px]">الإجراءات</th>
                             </tr>
                           </thead>
@@ -8081,6 +8059,11 @@ export default function CommitteesTab({
                                         <span className="text-slate-500 font-normal">-</span>
                                       )}
                                     </div>
+                                  </td>
+                                  {/* اسم المُدخِل وجهته (حتى يُعرف من أدخل القضية) */}
+                                  <td className="py-2.5 px-3 text-slate-300 text-[11px]">
+                                    <div className="font-bold text-slate-200">{(cItem as any).dataEntryName || (cItem as any).createdByName || '-'}</div>
+                                    {(cItem as any).enteredByEntity && <div className="text-[10px] text-cyan-300/80 mt-0.5">{String((cItem as any).enteredByEntity)}</div>}
                                   </td>
                                   <td className="py-2.5 px-3 text-center">
                                     <div className="flex items-center justify-center gap-1.5">
