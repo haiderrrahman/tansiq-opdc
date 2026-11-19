@@ -341,9 +341,6 @@ function AdminContent() {
   const canForward = isTopLeader || isSupervisory;
 
   const isOhood = Boolean(
-    dbUserData?.name?.includes('عهود') ||
-    profile?.name?.includes('عهود') ||
-    user?.name?.includes('عهود') ||
     dbUserData?.username?.includes('ohoud') ||
     dbUserData?.username?.includes('ohood') ||
     profile?.username?.includes('ohoud') ||

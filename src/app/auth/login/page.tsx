@@ -279,7 +279,7 @@ export default function LoginPage() {
       }
 
       // Grant Ohood explicit staff management permissions unless customized otherwise
-      if (!profileData?.permissionsCustomized && (cleanUser.includes('ohoud') || cleanUser.includes('ohood') || profileData?.name?.includes('عهود'))) {
+      if (!profileData?.permissionsCustomized && (cleanUser.includes('ohoud') || cleanUser.includes('ohood'))) {
         profileData.permissions = {
           ...(profileData.permissions || {}),
           performance_staff_directory: 'edit',

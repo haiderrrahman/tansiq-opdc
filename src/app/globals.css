@@ -883,3 +883,44 @@ main {
   .opdc-div-hero [class*="h-16"][class*="w-16"] { width: 3.25rem !important; height: 3.25rem !important; }
   .opdc-div-hero p { font-size: 0.875rem !important; }
 }
+
+/* ── تجربة الجدول الموحّدة لكل جداول النظام (SmartTableEnhancer) ── */
+.opdc-smart-wrap {
+  max-height: 78vh;
+  overflow: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+table.opdc-smart > thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+table.opdc-smart > thead > tr > th.opdc-th-bg { background-color: #f1f5f9; }
+.dark table.opdc-smart > thead > tr > th.opdc-th-bg { background-color: #1e293b; }
+table.opdc-smart .opdc-stick-start {
+  position: sticky;
+  right: 0;
+  z-index: 4;
+}
+table.opdc-smart .opdc-stick-end {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  box-shadow: 4px 0 6px -4px rgba(0, 0, 0, 0.25);
+}
+table.opdc-smart > thead > tr > th.opdc-stick-start,
+table.opdc-smart > thead > tr > th.opdc-stick-end { z-index: 7; }
+table.opdc-smart > tbody td.opdc-stick-start,
+table.opdc-smart > tbody td.opdc-stick-end { background-color: #ffffff; }
+.dark table.opdc-smart > tbody td.opdc-stick-start,
+.dark table.opdc-smart > tbody td.opdc-stick-end { background-color: #0c1a13; }
+table.opdc-smart > tbody > tr:hover > td { background-image: linear-gradient(rgba(14, 165, 233, 0.07), rgba(14, 165, 233, 0.07)); }
+@media (max-width: 640px) {
+  .opdc-smart-wrap { max-height: 72vh; }
+  table.opdc-smart { font-size: 12px; }
+}
+@media print {
+  .opdc-smart-wrap { max-height: none !important; overflow: visible !important; }
+  table.opdc-smart th, table.opdc-smart td { position: static !important; box-shadow: none !important; background-image: none !important; }
+}

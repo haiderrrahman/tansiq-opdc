@@ -224,7 +224,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const finalizeData = (picked: any) => {
         const data: any = { ...picked, uid: firebaseUser.uid };
         // Grant Ohood explicit staff management permissions unless customized otherwise
-        if (!data?.permissionsCustomized && (cleanUsername.includes('ohoud') || cleanUsername.includes('ohood') || data?.name?.includes('عهود'))) {
+        if (!data?.permissionsCustomized && (cleanUsername.includes('ohoud') || cleanUsername.includes('ohood'))) {
           data.permissions = {
             ...(data.permissions || {}),
             performance_staff_directory: 'edit',

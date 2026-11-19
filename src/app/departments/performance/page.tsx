@@ -286,8 +286,7 @@ function PerformanceContent() {
   const isAdmin = effectiveUser?.role === 'admin';
   const isProgrammer = isProgrammerRole(effectiveUser);
   const isOhood = Boolean(
-    effectiveUser?.name?.includes('عهود') ||
-    user?.name?.includes('عهود') ||
+    profile?.username?.includes('ohoud') ||
     effectiveUser?.username?.includes('ohoud') ||
     effectiveUser?.username?.includes('ohood')
   );

@@ -128,16 +128,27 @@ export default function StaffSheetTable({
   const sensFor = useCallback((emp: any) => sensitive[String(emp.id || emp.firestoreDocId || '')], [sensitive]);
 
   // تجهيز كل القيم مرة واحدة لكل تغيير بيانات (التصفح والتمرير لا يعيد الحساب)
-  const prepared: PreparedRow[] = useMemo(() => staff.map((emp, i) => {
-    const sv = sensFor(emp); const fv = formValuesFor(emp);
-    return {
-      id: String(emp.id || emp.firestoreDocId || i),
-      emp,
-      values: visibleCols.map((c) => readCell(emp, c, sv, fv)),
-      tone: toneOf ? toneOf(emp) : '',
-      notInFile: Boolean(lastImportAt && emp.sheetImportAt !== lastImportAt),
-    };
-  }), [staff, visibleCols, sensFor, formValuesFor, toneOf, lastImportAt]);
+  // الصفوف التي لم تتغير قيمها تُعاد كما هي (نفس الكائن) فلا يُعاد رسمها عند كل تحديث من قاعدة البيانات
+  const rowCacheRef = useRef<Map<string, PreparedRow>>(new Map());
+  const prepared: PreparedRow[] = useMemo(() => {
+    const prevCache = rowCacheRef.current;
+    const next = new Map<string, PreparedRow>();
+    const out = staff.map((emp, i) => {
+      const sv = sensFor(emp); const fv = formValuesFor(emp);
+      const id = String(emp.id || emp.firestoreDocId || i);
+      const values = visibleCols.map((c) => readCell(emp, c, sv, fv));
+      const tone: RowTone = toneOf ? toneOf(emp) : '';
+      const notInFile = Boolean(lastImportAt && emp.sheetImportAt !== lastImportAt);
+      const old = prevCache.get(id);
+      const row = old && old.tone === tone && old.notInFile === notInFile && old.values.length === values.length && old.values.every((v, k) => v === values[k])
+        ? ((old.emp = emp), old)
+        : { id, emp, values, tone, notInFile };
+      next.set(id, row);
+      return row;
+    });
+    rowCacheRef.current = next;
+    return out;
+  }, [staff, visibleCols, sensFor, formValuesFor, toneOf, lastImportAt]);
 
   const activeFilters = Object.entries(filters).filter(([, v]) => v.trim());
   const nameIdx = visibleCols.findIndex((c) => c.bind === 'name');
@@ -186,6 +197,10 @@ export default function StaffSheetTable({
     try { await latest.current.onSaveRow(emp, [{ col, value: v }]); } finally { setSavingCell(false); }
   }, []);
   const openRow = useCallback((emp: any) => setRowEditor({ member: emp }), []);
+  // دالة الحذف ثابتة المرجع (دالة الأب تتغير كل رسم فتعيد رسم كل الصفوف)
+  const deleteRef = useRef(onDeleteRow);
+  deleteRef.current = onDeleteRow;
+  const deleteStable = useCallback((emp: any) => deleteRef.current(emp), []);
 
   const exportExcel = async () => {
     setExporting(true);
@@ -249,12 +264,12 @@ export default function StaffSheetTable({
       </div>
 
       <div ref={containerRef} className="overflow-auto max-h-[78vh] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40 overscroll-contain">
-        <table className="min-w-max text-xs text-right" data-no-filter="true" style={{ zoom }}>
+        <table className="min-w-max text-xs text-right" data-no-filter="true" data-no-smart="true" style={{ zoom }}>
           <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800">
             <tr>
               <th className="p-2 font-black text-center sticky right-0 z-30 bg-slate-100 dark:bg-slate-800 w-10 min-w-[2.5rem]">ت</th>
               {visibleCols.map((c) => (
-                <th key={c.key} className={`p-2 font-black text-slate-700 dark:text-slate-200 whitespace-nowrap ${c.bind === 'name' ? 'sticky right-10 z-30 bg-slate-100 dark:bg-slate-800 min-w-[220px]' : ''}`}>
+                <th key={c.key} className={`p-2 font-black text-slate-700 dark:text-slate-200 whitespace-nowrap ${c.bind === 'name' ? 'sticky right-10 z-30 bg-slate-100 dark:bg-slate-800 min-w-[150px] sm:min-w-[220px]' : ''}`}>
                   <span className="inline-flex items-center gap-1">{c.sensitive && <Lock className="w-3 h-3 text-amber-500" />}{c.label}</span>
                 </th>
               ))}
@@ -292,7 +307,7 @@ export default function StaffSheetTable({
                 onCommit={commitEdit}
                 onCancel={cancelEdit}
                 onOpenRow={openRow}
-                onDelete={onDeleteRow}
+                onDelete={deleteStable}
               />
             ))}
           </tbody>
@@ -331,7 +346,7 @@ const SheetRow = memo(function SheetRow({
   const bg = TONE_ROW[row.tone];
   const listId = `sheet-opt-${row.id}`;
   return (
-    <tr className={`${bg} ${row.notInFile ? 'opacity-80' : ''} hover:brightness-95 dark:hover:brightness-125`}>
+    <tr className={`${bg} ${row.notInFile ? 'opacity-80' : ''}`}>
       <td className={`p-2 text-center text-slate-400 font-bold sticky right-0 z-10 w-10 min-w-[2.5rem] ${bg} ${TONE_BAR[row.tone]}`}>{index + 1}</td>
       {cols.map((c, k) => {
         const isEd = k === editingIdx;
@@ -383,8 +398,8 @@ const SheetRow = memo(function SheetRow({
       {canEdit && (
         <td className={`p-2 whitespace-nowrap text-center sticky left-0 z-10 ${bg} shadow-[4px_0_6px_-4px_rgba(0,0,0,0.25)]`}>
           <div className="inline-flex items-center gap-1.5">
-            <button onClick={() => onOpenRow(row.emp)} className="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black inline-flex items-center gap-1" title="تعديل كل حقول الاسم وخياراته"><Pencil className="w-3.5 h-3.5" /> تعديل</button>
-            <button onClick={() => onDelete(row.emp)} className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black inline-flex items-center gap-1" title="حذف الاسم"><Trash2 className="w-3.5 h-3.5" /> حذف</button>
+            <button onClick={() => onOpenRow(row.emp)} className="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black inline-flex items-center gap-1" title="تعديل كل حقول الاسم وخياراته"><Pencil className="w-3.5 h-3.5" /><span className="hidden sm:inline">تعديل</span></button>
+            <button onClick={() => onDelete(row.emp)} className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black inline-flex items-center gap-1" title="حذف الاسم"><Trash2 className="w-3.5 h-3.5" /><span className="hidden sm:inline">حذف</span></button>
           </div>
         </td>
       )}

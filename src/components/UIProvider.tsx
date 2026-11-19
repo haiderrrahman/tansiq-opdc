@@ -13,6 +13,7 @@ import dynamic from 'next/dynamic';
 const SmartStatus = dynamic(() => import('@/components/SmartStatus'), { ssr: false });
 const OnlineGate = dynamic(() => import('@/components/OnlineGate'), { ssr: false });
 const TableColumnFilters = dynamic(() => import('@/components/TableColumnFilters'), { ssr: false });
+const SmartTableEnhancer = dynamic(() => import('@/components/SmartTableEnhancer'), { ssr: false });
 const ScannerSetupDialog = dynamic(() => import('@/components/ScannerSetupDialog'), { ssr: false });
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, AlertTriangle, Info, X, ShieldAlert, Sparkles, ShieldCheck, Database, Lock } from 'lucide-react';
@@ -233,6 +234,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       <OnlineGate />
       <ScrollSmoother />
       <TableColumnFilters />
+      <SmartTableEnhancer />
       <ScannerSetupDialog />
 
       <AnimatePresence>

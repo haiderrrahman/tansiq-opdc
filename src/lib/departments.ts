@@ -480,80 +480,39 @@ export function isExecutiveMarginRole(role?: string): boolean {
  * فحص صلاحية المبرمج (مدير النظام والمطور حصراً - حيدر رحمن خليف)
  * يُستخدم للعمليات الحساسة والاستثنائية مثل حذف كتب البريد وإدارة الحسابات
  */
+/**
+ * المبرمج يُعرَّف باسم المستخدم (الإنكليزي الثابت) أو البريد أو المعرّف — لا باسم الشخص،
+ * حتى لا تضيع الصلاحيات عند تعديل الاسم بجدول الملاك (مثل «رحمن» ↔ «رحمان»).
+ */
+const PROGRAMMER_USERNAMES = new Set(['admin', 'programmer', 'haider', 'haider_rahman', 'haider.rahman']);
+const PROGRAMMER_EMAILS = new Set([
+    'admin@opdc.local', 'programmer@opdc.local', 'haider@opdc.local', 'haider_rahman@opdc.local',
+    'haider.rahman@opdc.local', 'haider.opdc@gmail.com',
+]);
+const PROGRAMMER_IDS = new Set(['haider_rahman', 'haider', 'haider.rahman']);
+
 export function isProgrammerRole(userOrRole?: any): boolean {
     if (!userOrRole) return false;
 
     if (typeof userOrRole === 'string') {
-        const r = userOrRole.toLowerCase().trim().replace(/رحمان/g, 'رحمن');
-        if (r.includes('hadi') || r.includes('hassan') || r.includes('هادي') || r.includes('حسن')) return false;
-        return (
-            r === 'admin' ||
-            r === 'programmer' ||
-            r === 'developer' ||
-            r === 'مبرمج' ||
-            r === 'المبرمج' ||
-            r === 'haider' ||
-            r === 'haider_rahman' ||
-            r === 'haider.rahman' ||
-            r.includes('حيدر رحمن')
-        );
+        const r = userOrRole.toLowerCase().trim();
+        return r === 'programmer' || r === 'developer' || r === 'مبرمج' || r === 'المبرمج' || PROGRAMMER_USERNAMES.has(r);
     }
 
-    const role = String(userOrRole.role || '').toLowerCase().trim();
+    if (userOrRole.isProgrammer === true) return true;
     const username = String(userOrRole.username || '').toLowerCase().trim();
-    const email = String(userOrRole.email || '').toLowerCase().trim();
-    // «رحمان» و«رحمن» نفس الاسم (ملف الملاك يكتبه بالألف)
-    const name = String(userOrRole.name || userOrRole.displayName || '').toLowerCase().trim().replace(/رحمان/g, 'رحمن');
-    const id = String(userOrRole.id || userOrRole.uid || userOrRole.officialId || '').toLowerCase().trim();
+    const emails = [userOrRole.email, userOrRole.authEmail, userOrRole.loginEmail]
+        .map((e: any) => String(e || '').toLowerCase().trim()).filter(Boolean);
+    const ids = [userOrRole.id, userOrRole.uid, userOrRole.officialId, userOrRole.firestoreDocId]
+        .map((e: any) => String(e || '').toLowerCase().trim()).filter(Boolean);
 
-    // استثناء صريح لأي موظف آخر يحمل اسم حيدر (مثل حيدر هادي طعمه أو حيدر حسن محمد)
-    if (
-        username.includes('hadi') ||
-        username.includes('hassan') ||
-        email.includes('hadi') ||
-        email.includes('hassan') ||
-        id.includes('hadi') ||
-        id.includes('hassan') ||
-        name.includes('حيدر هادي') ||
-        name.includes('حيدر حسن')
-    ) {
-        return false;
-    }
-
-    // إذا كان الاسم معلوماً وليس حيدر رحمن أو حساب النظام الرسمي، لا يعتبر مبرمجاً
-    if (
-        name &&
-        !name.includes('حيدر رحمن') &&
-        !name.includes('مدير النظام') &&
-        !name.includes('المبرمج') &&
-        name !== 'admin' &&
-        name !== 'programmer' &&
-        name !== 'haider'
-    ) {
-        return false;
-    }
-
-    return (
-        role === 'admin' ||
-        role === 'programmer' ||
-        role === 'developer' ||
-        role === 'مبرمج' ||
-        role === 'المبرمج' ||
-        username === 'admin' ||
-        username === 'programmer' ||
-        username === 'haider' ||
-        username === 'haider_rahman' ||
-        username === 'haider.rahman' ||
-        email === 'admin@opdc.local' ||
-        email === 'programmer@opdc.local' ||
-        email === 'haider@opdc.local' ||
-        email === 'haider_rahman@opdc.local' ||
-        email === 'haider.rahman@opdc.local' ||
-        email === 'haider.opdc@gmail.com' ||
-        name.includes('حيدر رحمن') ||
-        id === 'haider_rahman' ||
-        id === 'haider'
-    );
+    if (username && PROGRAMMER_USERNAMES.has(username)) return true;
+    if (emails.some((e) => PROGRAMMER_EMAILS.has(e))) return true;
+    if (ids.some((x) => PROGRAMMER_IDS.has(x))) return true;
+    // حساب نظام بلا هوية مستخدم لكن دوره مبرمج صراحةً
+    const role = String(userOrRole.role || '').toLowerCase().trim();
+    if (!username && emails.length === 0 && (role === 'programmer' || role === 'developer')) return true;
+    return false;
 }
 
 /**
