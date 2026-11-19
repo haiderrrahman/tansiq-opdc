@@ -44,6 +44,8 @@ export async function isScannerBridgeOnline(): Promise<boolean> {
 
 /** بديل متوافق مع الكود القديم: يعيد كائناً فيه ok */
 export async function scannerPing(): Promise<{ ok: boolean }> {
+  // الطريقة بلا برنامج جاهزة دائماً (مجلد السكنر أو اختيار الملف) — فوراً بلا انتظار حتى تبقى نافذة الاختيار مسموحة
+  if (getScanMode() !== 'bridge') return { ok: true };
   return { ok: await isScannerBridgeOnline() };
 }
 
@@ -95,10 +97,12 @@ export type ScanOptions = { dpi?: number; color?: 'gray' | 'color' | 'bw'; feede
  *   { success, image (صورة واحدة تضم كل الصفحات), pages, count, method } أو { error } عند الفشل
  */
 export async function scannerFetchScan(opts: ScanOptions = {}): Promise<Response> {
+  // الطريقة الافتراضية بلا أي برنامج (لا يعترض عليها مضاد الفيروسات): مجلد السكنر أو اختيار الملف
+  if (getScanMode() !== 'bridge') return scanWithoutInstall();
   const online = cachedBase ? true : await isScannerBridgeOnline();
   if (!online || !cachedBase) {
-    openScannerSetup();
-    return new Response(JSON.stringify({ success: false, code: 'BRIDGE_OFFLINE', error: 'برنامج السكنر غير مشغّل على هذا الحاسوب.' }), { status: 503 });
+    // البرنامج غير شغال: نرجع للطريقة بلا برنامج بدل إيقاف الموظف
+    return scanWithoutInstall();
   }
   const t = withTimeout(180000);
   try {
@@ -136,4 +140,149 @@ export async function scanToDataUrl(opts: ScanOptions = {}): Promise<string> {
   const data = await r.json().catch(() => ({} as any));
   if (!data?.success || !data?.image) throw new Error(data?.error || scannerErrorMessage(String(data?.code || 'ERROR')));
   return String(data.image);
+}
+
+
+/* ════════════════ السحب بلا برامج (الطريقة الافتراضية) ════════════════
+ * 1) «مجلد السكنر»: يُربط مرة واحدة المجلد الذي يحفظ فيه السكنر صوره (زر السكنر أو تطبيق Windows Scan/Fax and Scan)،
+ *    فيأخذ النظام آخر الصفحات الجديدة منه تلقائياً بضغطة واحدة — بدون تنصيب، بدون برامج خلفية، بدون منافذ.
+ * 2) إذا لم يُربط مجلد أو لم توجد صفحات جديدة: نافذة اختيار الملف (صور السكنر أو صورة من كاميرا الموبايل).
+ */
+export type ScanMode = 'folder' | 'bridge';
+const MODE_KEY = 'opdc_scan_mode';
+const TAKEN_KEY = 'opdc_scan_taken_v1';
+const FOLDER_IDB = 'opdc_scan_folder';
+const IMG_RE = /\.(jpe?g|png|bmp|gif|webp)$/i;
+
+export function getScanMode(): ScanMode {
+  try { return (localStorage.getItem(MODE_KEY) as ScanMode) === 'bridge' ? 'bridge' : 'folder'; } catch { return 'folder'; }
+}
+export function setScanMode(m: ScanMode) {
+  try { localStorage.setItem(MODE_KEY, m); } catch { /* */ }
+}
+export const supportsScanFolder = () => typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+
+function idb(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(FOLDER_IDB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('h');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function idbGet(): Promise<any> {
+  try {
+    const db = await idb();
+    return await new Promise((res) => { const q = db.transaction('h').objectStore('h').get('folder'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); });
+  } catch { return null; }
+}
+async function idbSet(v: any) {
+  const db = await idb();
+  await new Promise<void>((res, rej) => { const t = db.transaction('h', 'readwrite'); t.objectStore('h').put(v, 'folder'); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+}
+
+/** ربط مجلد السكنر (مرة واحدة لكل حاسوب) — يُستدعى من زر */
+export async function linkScanFolder(): Promise<string> {
+  if (!supportsScanFolder()) throw new Error('هذا المتصفح لا يدعم ربط المجلد. استخدم Google Chrome أو Microsoft Edge، أو اختر الملف يدوياً.');
+  const h = await (window as any).showDirectoryPicker({ id: 'opdc-scans', mode: 'read' });
+  await idbSet(h);
+  setScanMode('folder');
+  // الملفات الموجودة حالياً تُعتبر قديمة: لا تُسحب إلا الصفحات الجديدة بعد الربط
+  try { await markExistingTaken(h); } catch { /* */ }
+  return String(h.name || '');
+}
+export async function getLinkedScanFolderName(): Promise<string> {
+  const h = await idbGet();
+  return h ? String(h.name || '') : '';
+}
+
+function takenSet(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(TAKEN_KEY) || '[]')); } catch { return new Set(); }
+}
+function saveTaken(set: Set<string>) {
+  try { localStorage.setItem(TAKEN_KEY, JSON.stringify(Array.from(set).slice(-500))); } catch { /* */ }
+}
+async function listImages(h: any): Promise<File[]> {
+  const out: File[] = [];
+  for await (const entry of h.values()) {
+    if (entry.kind === 'file' && IMG_RE.test(entry.name)) {
+      try { out.push(await entry.getFile()); } catch { /* */ }
+    }
+  }
+  return out;
+}
+async function markExistingTaken(h: any) {
+  const set = takenSet();
+  (await listImages(h)).forEach((f) => set.add(`${f.name}|${f.lastModified}`));
+  saveTaken(set);
+}
+
+const readAsDataUrl = (f: Blob) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+
+/** الصفحات الجديدة في مجلد السكنر (آخر 30 دقيقة ولم تُسحب سابقاً) مرتبة حسب وقت السحب */
+async function newPagesFromFolder(): Promise<File[] | null> {
+  const h = await idbGet();
+  if (!h) return null;
+  try {
+    let perm = await h.queryPermission?.({ mode: 'read' });
+    if (perm !== 'granted') perm = await h.requestPermission?.({ mode: 'read' });
+    if (perm !== 'granted') return null;
+  } catch { return null; }
+  const set = takenSet();
+  const since = Date.now() - 30 * 60 * 1000;
+  const files = (await listImages(h))
+    .filter((f) => f.lastModified >= since && !set.has(`${f.name}|${f.lastModified}`))
+    .sort((a, b) => a.lastModified - b.lastModified)
+    .slice(0, 8);
+  if (files.length) { files.forEach((f) => set.add(`${f.name}|${f.lastModified}`)); saveTaken(set); }
+  return files;
+}
+
+/** نافذة اختيار الملف (تعمل بكل المتصفحات والموبايل؛ على الموبايل تتيح الكاميرا) */
+function pickFiles(): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*,application/pdf';
+    input.multiple = true;
+    input.style.display = 'none';
+    let done = false;
+    const finish = (files: File[]) => { if (done) return; done = true; resolve(files); setTimeout(() => input.remove(), 0); };
+    input.addEventListener('change', () => finish(Array.from(input.files || [])));
+    input.addEventListener('cancel', () => finish([]));
+    // متصفحات قديمة لا ترسل cancel: نعتبره إلغاءً إذا عاد التركيز للصفحة بلا اختيار
+    window.addEventListener('focus', () => setTimeout(() => { if (!input.files?.length) finish([]); }, 1200), { once: true });
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+const fail = (code: string, error: string, status = 400) =>
+  new Response(JSON.stringify({ success: false, code, error }), { status, headers: { 'Content-Type': 'application/json' } });
+
+async function scanWithoutInstall(): Promise<Response> {
+  // أول مرة على حاسوب يدعم ربط المجلد: نعرض شرح الطريقة السهلة مرة واحدة
+  try {
+    if (supportsScanFolder() && !localStorage.getItem('opdc_scan_intro_v1') && !(await idbGet())) {
+      localStorage.setItem('opdc_scan_intro_v1', '1');
+      openScannerSetup();
+      return fail('SETUP', 'اربط مجلد السكنر (مرة واحدة) أو اختر «اختيار الصورة يدوياً»، ثم اضغط سحب من السكنر مرة أخرى.');
+    }
+  } catch { /* */ }
+  let files: File[] | null = null;
+  let method = 'folder';
+  try { files = await newPagesFromFolder(); } catch { files = null; }
+  if (!files || files.length === 0) {
+    method = 'file';
+    files = await pickFiles();
+  }
+  if (!files.length) return fail('CANCELLED', files === null ? 'لم يُختر أي ملف.' : 'لا توجد صفحات جديدة في مجلد السكنر ولم يُختر ملف. اسحب الورقة من السكنر أولاً ثم أعد المحاولة.');
+  if (files.some((f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name))) {
+    return fail('PDF_NOT_SUPPORTED', 'الملف PDF: اجعل السكنر يحفظ بصيغة صورة (JPG) أو اختر صورة. (من إعدادات السكنر: نوع الملف JPEG)');
+  }
+  const imgs = files.filter((f) => f.type.startsWith('image/') || IMG_RE.test(f.name)).slice(0, 8);
+  if (!imgs.length) return fail('NO_IMAGE', 'الملف المختار ليس صورة. اختر صورة المستند (JPG أو PNG).');
+  const pages = await Promise.all(imgs.map(readAsDataUrl));
+  const image = await stitchPages(pages);
+  return new Response(JSON.stringify({ success: true, image, pages, count: pages.length, method }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
