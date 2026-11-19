@@ -8,6 +8,14 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.22.3',
+    date: '2026-11-19',
+    title: 'اللجان: مقر الشركة افتراضياً للوجستية',
+    items: [
+      { type: 'improve', text: 'عند فتح اللجان من شعبة المتابعة اللوجستية يكون فلتر التشكيلات افتراضياً «مقر الشركة في بغداد»، ويمكن تغييره لأي فرع أو هيأة أو «كافة التشكيلات»' },
+    ],
+  },
+  {
     version: '3.22.2',
     date: '2026-11-19',
     title: 'أزرار الإضافة داخل قسم اللجان',

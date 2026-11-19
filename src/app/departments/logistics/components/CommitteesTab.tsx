@@ -1232,6 +1232,16 @@ export default function CommitteesTab({
   const userExternalEntities = useMemo(() => committeeScope || [], [committeeScope]);
   const userExternalEntity = committeeScope?.[0] || '';
   const isUserRestrictedToEntity = committeeScope !== null;
+  // شعبة المتابعة اللوجستية: الفلتر الافتراضي «مقر الشركة» عند فتح اللجان، ويمكن تغييره بعدها (مرة واحدة لكل فتح)
+  const entityDefaultAppliedRef = useRef(false);
+  useEffect(() => {
+    if (entityDefaultAppliedRef.current) return;
+    if (!(dbUser || user)) return;
+    entityDefaultAppliedRef.current = true;
+    if (!isUserRestrictedToEntity && !isDivisionView) {
+      setEntityFilter((prev) => (prev === 'all' ? 'hq_all' : prev));
+    }
+  }, [dbUser, user, isUserRestrictedToEntity, isDivisionView]);
   // لجان مقر الشركة الدائمية المسموح بها لهذا النطاق
   const scopeHqKeys = useMemo(() => {
     const keys = new Set<string>();
