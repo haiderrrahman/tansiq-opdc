@@ -2529,7 +2529,10 @@ export default function CommitteesTab({
 
     // 1. خيار: مقر الشركة (كافة الهيئات والأقسام في بغداد)
     if (filter === 'hq_all' || filter === 'مقر الشركة (كافة الهيئات في بغداد)') {
+      // قضية أو لجنة تخص فرعاً (لجنة فرع دائمية أو جهة رئيسها فرع) لا تظهر ضمن مقر الشركة
+      if (parseBranchPermKey(String(permKey || ''))) return false;
       if (isCanonicalPerm) return true;
+      if (headEntity && /^فرع\s/.test(headEntity.trim())) return false;
       if (isHQEntityName(wp)) return true;
       if (isPermItem && !headEntity) {
         if (!wp.startsWith('فرع ') && !wp.includes('فرع البصرة') && !wp.includes('فرع واسط') && !wp.includes('فرع النجف')) {
@@ -2571,21 +2574,21 @@ export default function CommitteesTab({
       if (brKey) {
         return normalizeEntityString(brKey.entity).includes(normKeyword);
       }
-      if (enteredByEntNorm && (enteredByEntNorm === normFilter || enteredByEntNorm.includes(normKeyword))) {
-        return true;
-      }
-
-      // اللجان الدائمية المركزية الـ 16 لمقر الشركة لا تتبع فروع المحافظات ما لم يدخلها الفرع أو يكون رئيسها من الفرع
-      if (isCanonicalPerm) {
-        return Boolean(headEntity && normalizeEntityString(headEntity).includes(normKeyword));
-      }
-
-      // ب) تبعية رئيس اللجنة حصراً للفرع (ولا يُفحص الموضوع ولا كتاب الإحالة ولا الأعضاء الآخرون!)
+      // ب) تبعية رئيس اللجنة للفرع هي الحاكمة أولاً (ولا يُفحص الموضوع ولا كتاب الإحالة ولا الأعضاء الآخرون!)
+      // سابقاً كانت جهة المُدخل تُفحص قبلها، فحساب يغطي فرعين (كربلاء والمثنى) كان يُظهر قضايا كربلاء بفلتر المثنى
       if (headEntity) {
         const normHead = normalizeEntityString(headEntity);
         if (normHead.includes('عدا')) return false;
         return normHead === normFilter || normHead === normKeyword || normHead.includes(normKeyword);
       }
+
+      // جهة المُدخل: تُقبل فقط إذا كانت جهة واحدة مطابقة (لا قائمة جهات)
+      if (enteredByEntNorm && !/[,،;]/.test(enteredByEntNorm) && (enteredByEntNorm === normFilter || enteredByEntNorm.includes(normKeyword))) {
+        return true;
+      }
+
+      // اللجان الدائمية المركزية الـ 16 لمقر الشركة لا تتبع فروع المحافظات
+      if (isCanonicalPerm) return false;
 
       // احتياط فقط إذا لم يُحدد رئيس لجنة أو جهة عمله إطلاقاً
       if (!normWp.includes('عدا') && (normWp === normFilter || normWp === normKeyword)) {

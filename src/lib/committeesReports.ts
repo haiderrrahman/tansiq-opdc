@@ -157,10 +157,33 @@ export function isRealBranchEntity(entity: any): boolean {
  * سابقاً كان مكان العمل يُعتمد أيضاً، ومكان العمل صار يُستخرج من جهة رئيس اللجنة (مثل الهيأة القانونية)،
  * فكانت قضايا لجان المقر تنتقل إلى «لجان» جديدة مكررة وتختفي من لجنتها عند أي تعديل أو استيراد.
  */
+const BRANCH_IN_TEXT_RE = /فرع\s+(?:البصر[ةه]|ميسان|ذي\s*قار|واسط|بابل|الديواني[ةه]|كربلاء(?:\s*المقدس[ةه])?|النجف(?:\s*ال[اأ]شرف)?|المثنى|ال[اأ]نبار|نينوى|صلاح\s*الدين|كركوك|ديالى)/;
+
+/** جهة واحدة فقط: إذا سُجّلت عدة جهات (حساب يغطي أكثر من فرع) تُختار جهة رئيس اللجنة، وإلا أول فرع */
+function singleBranchOf(raw: string, c: any): string {
+  const parts = String(raw || '').split(/[,،;\n]+|\s+و(?=\s*فرع)/).map((x) => x.trim()).filter(isRealBranchEntity);
+  if (parts.length <= 1) return parts[0] || '';
+  try {
+    const head = detectEntityFromHeadLineOnly(extractHeadMemberLine(c?.headAndMembers || c?._members || c?.headName || ''));
+    const hit = head && parts.find((p) => p.includes(head.replace(/^فرع\s+/, '').split(' ')[0]));
+    if (hit) return hit;
+  } catch { /* */ }
+  return parts[0];
+}
+
 export function caseBranchOwner(c: any): string {
-  if (!c || c.enteredByRestrictedEntity !== true) return '';
-  const owner = String(c.enteredByEntity || c.ownerEntity || c.workplace || '').trim();
-  return isRealBranchEntity(owner) ? owner : '';
+  if (!c) return '';
+  if (c.enteredByRestrictedEntity === true) {
+    const owner = singleBranchOf(String(c.enteredByEntity || c.ownerEntity || c.workplace || '').trim(), c);
+    if (owner) return owner;
+  }
+  // لجنة اسمها يحدد فرعاً صراحةً (مثل «الدائمية الأولى فرع واسط») لا تُدمج مع لجنة مقر الشركة بنفس الاسم
+  const title = [c.name, c.permanentTitle, c.committeeName].map((x) => String(x || '')).join(' ');
+  if (title && !/عدا/.test(title)) {
+    const m = title.match(BRANCH_IN_TEXT_RE);
+    if (m && isRealBranchEntity(m[0])) return m[0].replace(/\s+/g, ' ').trim();
+  }
+  return '';
 }
 
 /** يحوّل مفتاح لجنة مقر الشركة إلى لجنة الفرع المقابلة إذا كانت القضية تخص فرعاً */
