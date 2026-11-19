@@ -13,7 +13,7 @@ import { Columns3, Filter, Plus, Trash2, ArrowUp, ArrowDown, X, Lock, Download, 
 import { db } from '@/lib/firebase';
 import { OFFICIAL_HR_DATA_FORM_ID } from '@/lib/officialHrForms';
 import { exportReportXlsx } from '@/lib/xlsxReports';
-import { readCell, sortBySheetOrder, calcKindOf, type SheetColumn } from '@/lib/staffSheet';
+import { readCell, sortBySheetOrder, calcKindOf, groupColumnsByRelation, type SheetColumn } from '@/lib/staffSheet';
 import { isStaffContract } from '@/lib/qualityRoster';
 import { listenSheetSchema, listenSensitive, saveSheetSchema } from '@/lib/staffSheetStore';
 
@@ -93,7 +93,21 @@ export default function StaffSheetTable({
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [toneFilter, setToneFilter] = useState<RowTone | 'all' | 'permanent'>('all');
 
-  useEffect(() => listenSheetSchema((cols, meta) => { setColumns(cols); setLastImportAt(meta.lastImportAt); }), []);
+  const groupedOnceRef = useRef(false);
+  const canEditRef = useRef(canEdit);
+  canEditRef.current = canEdit;
+  useEffect(() => listenSheetSchema((cols, meta) => {
+    // ترتيب الأعمدة حسب الارتباط بالعمل يُطبَّق مرة واحدة تلقائياً (من يملك صلاحية التعديل)، ويمكن تغييره بعدها من «إدارة الأعمدة»
+    if (!meta.grouped && canEditRef.current && !groupedOnceRef.current) {
+      groupedOnceRef.current = true;
+      const g = groupColumnsByRelation(cols);
+      setColumns(g);
+      saveSheetSchema(g, { columnsGroupedV1: true }).catch(() => { groupedOnceRef.current = false; });
+    } else {
+      setColumns(meta.grouped ? cols : groupColumnsByRelation(cols));
+    }
+    setLastImportAt(meta.lastImportAt);
+  }), []);
   useEffect(() => {
     if (!canEdit) { setSensitiveDenied(true); return; }
     return listenSensitive((map, denied) => { setSensitive(map); setSensitiveDenied(denied); });
@@ -461,6 +475,9 @@ function ColumnManager({ columns, onClose }: { columns: SheetColumn[]; onClose: 
       </>
     }>
       <div className="space-y-2">
+        <button type="button" onClick={() => setCols((p) => groupColumnsByRelation(p))} className="w-full h-10 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-200 text-xs font-black">
+          ترتيب الأعمدة حسب الارتباط (الهوية ← التعيين والمنصب ← مكان العمل ← الخدمة ← الشهادة ← الإجازات ← الشخصية ← السكن ← التموينية ← الملاحظات)
+        </button>
         <div className="text-xs font-bold text-slate-500 mb-2">غيّر اسم العمود، رتّبه، أو احذفه. الأعمدة المربوطة بالنظام (🔗) يعتمد عليها النظام — حذفها يخفيها من الجدول فقط. 🔒 = حساس يظهر للمخولين فقط.</div>
         {cols.map((c, i) => (
           <div key={c.key} className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-white/10 p-2">

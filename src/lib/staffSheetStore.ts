@@ -21,7 +21,7 @@ const cleanColumns = (cols: any): SheetColumn[] =>
     });
 
 /** الاستماع لأعمدة جدول الملاك (أو الافتراضية إن لم تُحفظ بعد) */
-export function listenSheetSchema(cb: (cols: SheetColumn[], meta: { lastImportAt?: string; saved: boolean }) => void) {
+export function listenSheetSchema(cb: (cols: SheetColumn[], meta: { lastImportAt?: string; saved: boolean; grouped?: boolean }) => void) {
   return onSnapshot(schemaRef(), (snap) => {
     const data = snap.exists() ? snap.data() : null;
     const cols = cleanColumns(data?.columns);
@@ -30,7 +30,7 @@ export function listenSheetSchema(cb: (cols: SheetColumn[], meta: { lastImportAt
     const withSys = cols.length
       ? [...cols, ...EXTRA_COLUMNS.filter((x) => x.key.startsWith('sys_') && !removed.has(x.key) && !cols.some((c) => c.key === x.key || (calcKindOf(x) && calcKindOf(c) === calcKindOf(x))))]
       : DEFAULT_SHEET_COLUMNS;
-    cb(withSys, { lastImportAt: data?.lastImportAt, saved: cols.length > 0 });
+    cb(withSys, { lastImportAt: data?.lastImportAt, saved: cols.length > 0, grouped: Boolean(data?.columnsGroupedV1) });
   }, () => cb(DEFAULT_SHEET_COLUMNS, { saved: false }));
 }
 

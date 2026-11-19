@@ -222,3 +222,66 @@ export function sortBySheetOrder<T extends { sheetOrder?: number; name?: string 
     return String(a.name || '').localeCompare(String(b.name || ''), 'ar');
   });
 }
+
+/* ───────── ترتيب الأعمدة حسب الارتباط بالعمل ───────── */
+/** مجموعات الأعمدة بالترتيب: كل عنصر مفتاح عمود أو اسم عمود الملف (يُطابق بعد التوحيد) */
+const COLUMN_GROUPS: string[][] = [
+  // 1. هوية الموظف
+  ['name', 'الاسم_1', 'الاسم_2', 'الاسم_3', 'الاسم_4', 'اللقب', 'اسم_الام_الثلاثي', 'الجنس', 'رقم_الموظف', 'الرقم_الوظيفي_الموحد', 'sys_fingerprint'],
+  // 2. التعيين والحالة والمنصب
+  ['sys_employmentType', 'صفة_الموظف', 'sys_status', 'الدرجة_الوظيفية', 'العنوان_الوظيفي', 'المنصب', 'sys_position', 'اسم_المسؤولية', 'وكلاء', 'الفئات'],
+  // 3. مكان العمل
+  ['الشركة', 'مقر_العمل', 'القسم', 'الشعبة', 'الوحدة', 'sys_unit', 'المحافظات'],
+  // 4. الخدمة
+  ['تاريخ_تعيين_الموظف', 'تاريخ_التعيين', 'سنوات', 'sys_actualService', 'الخدمة_المضافة', 'تفاصيل_الخدمة', 'عدد_الخدمة_سنة', 'عدد_الخدمة_شهر', 'عدد_الخدمة_يوم', 'sys_fullService'],
+  // 5. الشهادة والتحصيل
+  ['التحصيل_الدراسي', 'الاختصاص_العام', 'الاختصاص_الدقيق', 'اسم_الجامعة_المعهد', 'الجهة_المانحة_للشهادة', 'نوع_الدراسة', 'الدبلوم', 'f_inServiceDegree'],
+  // 6. الإجازات والخروج
+  ['اجازات', 'خارجون', 'الموظف'],
+  // 7. البيانات الشخصية
+  ['المواليد_يوم', 'المواليد_شهر', 'المواليد_سنة', 'حالة_الاجتماعية', 'f_children', 'رقم_البطاقة_الموحدة', 'القومية', 'الديانة', 'f_blood', 'f_phone'],
+  // 8. السكن
+  ['عنوان_السكن', 'f_resGov', 'f_resDistrict', 'f_resSub', 'محلة_زقاق_دار'],
+  // 9. البطاقة التموينية
+  ['رقم_البطاقة_تموينية', 'رقم_المركز_التمويني', 'اسم_المركز_التمويني', 'جهة_الاصدار'],
+];
+const NOTES_NAMES = new Set(['الملاحظات', 'ملاحظات'].map(normHeader));
+
+const RANK = (() => {
+  const m = new Map<string, number>();
+  let r = 0;
+  COLUMN_GROUPS.forEach((g) => g.forEach((n) => {
+    if (!m.has(n)) m.set(n, r);
+    const h = normHeader(n);
+    if (!m.has('h:' + h)) m.set('h:' + h, r);
+    r += 1;
+  }));
+  return m;
+})();
+
+function columnRank(c: SheetColumn): number | null {
+  if (RANK.has(c.key)) return RANK.get(c.key)!;
+  const calc = calcKindOf(c);
+  if (calc) return RANK.get(calc === 'actual' ? 'sys_actualService' : 'sys_fullService')!;
+  for (const n of [c.source, c.key.startsWith('x_') ? c.key.slice(2) : '', c.label]) {
+    if (!n) continue;
+    const h = normHeader(n);
+    if (RANK.has('h:' + h)) return RANK.get('h:' + h)!;
+  }
+  return null;
+}
+
+/** إعادة ترتيب الأعمدة حسب التشابه والارتباط بالعمل (بدون تغيير أسمائها أو قيمها).
+ *  الأعمدة المضافة يدوياً وغير المعروفة تبقى بترتيبها قبل الملاحظات، والملاحظات آخراً. */
+export function groupColumnsByRelation(cols: SheetColumn[]): SheetColumn[] {
+  const known: { c: SheetColumn; r: number; i: number }[] = [];
+  const other: SheetColumn[] = [];
+  const notes: SheetColumn[] = [];
+  cols.forEach((c, i) => {
+    if (NOTES_NAMES.has(normHeader(c.source || c.label))) { notes.push(c); return; }
+    const r = columnRank(c);
+    if (r === null) other.push(c); else known.push({ c, r, i });
+  });
+  known.sort((a, b) => a.r - b.r || a.i - b.i);
+  return [...known.map((k) => k.c), ...other, ...notes];
+}
