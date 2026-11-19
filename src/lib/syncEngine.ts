@@ -264,8 +264,23 @@ export const findDivisionMapping = (deptOrBranchOrCardId: string): DivisionMappi
   });
 };
 
+/**
+ * الاسم الثلاثي للعرض في الهيكلية وبطاقات المسؤولين (الاسم الكامل يبقى في جدول الملاك):
+ * «عبد/ابو/ام/آل» تُدمج مع الكلمة التي بعدها، مثل: محمد عبد الله علي حسن ← محمد عبد الله علي
+ */
+export const threePartName = (rawName: string): string => {
+  const words = String(rawName || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  const parts: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (/^(عبد|عبدال|ابو|أبو|ام|أم|آل|ال)$/.test(w) && i + 1 < words.length) { parts.push(`${w} ${words[i + 1]}`); i++; }
+    else parts.push(w);
+  }
+  return parts.slice(0, 3).join(' ');
+};
+
 export const formatPolitePersonName = (rawName: string): string => {
-  const cleaned = cleanPersonName(rawName);
+  const cleaned = threePartName(cleanPersonName(rawName));
   if (!cleaned) return '';
   // Check female common names
   const femaleNames = ['زينب', 'خنساء', 'سليمة', 'مروة', 'علياء', 'بان', 'وركاء', 'رشا', 'انتصار', 'ميس', 'حنان', 'بشرى', 'عهود', 'زهراء', 'فاطمة', 'نور', 'مريم', 'هدى'];

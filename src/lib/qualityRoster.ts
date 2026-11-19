@@ -1400,13 +1400,20 @@ export function getDivisionManagerFromRoster(
       )
     );
 
-    // البحث عن مسؤول وحدة المكتب (مع استبعاد مدير القسم العام علي صباح حسن)
-    const oHead = officeStaff.find(s => {
-      if (s.role === 'department_manager' || isNameMatch(s.name, 'علي صباح حسن')) return false;
-      const pos = String(s.position || '');
+    // البحث عن مسؤول وحدة المكتب (مدير القسم مستبعد نهائياً حتى بالاحتياط)
+    const isDirector = (s: any) => {
       const role = String(s.role || '').toLowerCase();
-      return role === 'unit_manager' || pos.includes('مسؤول') || isNameMatch(s.name, 'محمود تركي دباش');
-    }) || officeStaff.find(s => isNameMatch(s.name, 'محمود تركي دباش')) || officeStaff[0];
+      const pos = String(s.position || '');
+      return role === 'department_manager' || role === 'director' || pos.includes('مدير قسم') || pos.includes('مدير القسم') || isNameMatch(s.name, 'علي صباح حسن');
+    };
+    const candidates = officeStaff.filter((s) => !isDirector(s));
+    // المنصب من جدول الملاك (عمودا «المنصب» و«اسم المسؤولية» من ملف الملاك) أو منصب النظام
+    const posText = (s: any) => [s.position, ...Object.entries(s.sheet || {}).filter(([k]) => /المنصب|المسؤوليه|المسؤولية/.test(k)).map(([, v]) => v)].map((v) => String(v || '')).join(' ');
+    const oHead = candidates.find((s) => String(s.role || '').toLowerCase() === 'unit_manager')
+      || candidates.find((s) => /مسؤول/.test(posText(s)) && /مكتب/.test(posText(s)))
+      || candidates.find((s) => /مسؤول/.test(posText(s)))
+      || candidates.find((s) => isNameMatch(s.name, 'محمود تركي'))
+      || candidates[0];
 
     const rawName = oHead?.name || CANONICAL_DIVISION_DEFAULTS['office-unit'].head;
     const polite = formatPolitePersonName(rawName) || `السيد ${rawName}`;

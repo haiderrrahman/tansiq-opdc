@@ -907,7 +907,7 @@ table.opdc-smart .opdc-stick-end {
   position: sticky;
   left: 0;
   z-index: 4;
-  box-shadow: 4px 0 6px -4px rgba(0, 0, 0, 0.25);
+  border-right: 2px solid rgba(100, 116, 139, 0.35);
 }
 table.opdc-smart > thead > tr > th.opdc-stick-start,
 table.opdc-smart > thead > tr > th.opdc-stick-end { z-index: 7; }
@@ -915,7 +915,6 @@ table.opdc-smart > tbody td.opdc-stick-start,
 table.opdc-smart > tbody td.opdc-stick-end { background-color: #ffffff; }
 .dark table.opdc-smart > tbody td.opdc-stick-start,
 .dark table.opdc-smart > tbody td.opdc-stick-end { background-color: #0c1a13; }
-table.opdc-smart > tbody > tr:hover > td { background-image: linear-gradient(rgba(14, 165, 233, 0.07), rgba(14, 165, 233, 0.07)); }
 @media (max-width: 640px) {
   .opdc-smart-wrap { max-height: 72vh; }
   table.opdc-smart { font-size: 12px; }

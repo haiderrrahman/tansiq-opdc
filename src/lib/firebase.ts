@@ -94,7 +94,8 @@ function installApiAuthFetch() {
       }
       const u = auth.currentUser;
       if (!u || u.isAnonymous) return '';
-      return await u.getIdToken();
+      // مهلة لتجديد الرمز حتى لا يعلق الطلب على شبكة بطيئة
+      return await Promise.race([u.getIdToken(), new Promise<string>((r) => setTimeout(() => r(''), 6000))]);
     } catch {
       return '';
     }
@@ -103,6 +104,8 @@ function installApiAuthFetch() {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
     if (!isApiUrl(url)) return originalFetch(input as any, init);
+    // نقاط الفحص العامة لا تحتاج رمز دخول (تجديد الرمز البطيء كان يُفشل فحص الاتصال)
+    if (/\/api\/(time|version)(\?|$)/.test(new URL(url, window.location.href).pathname + (url.includes('?') ? '?' : ''))) return originalFetch(input as any, init);
 
     const baseHeaders = new Headers(
       init?.headers || (typeof input !== 'string' && !(input instanceof URL) ? (input as Request).headers : undefined)

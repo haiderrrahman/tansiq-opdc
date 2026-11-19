@@ -29,8 +29,17 @@ function enhance(table: HTMLTableElement) {
   // جداول التصدير/الطباعة (تُلتقط صورتها لملفات PDF) تُترك كما هي حتى لا تُقص
   if (table.closest('.print-only, [data-print-container], #print-table-container, .print-page-chunk, [id*="print"], [data-no-filter]')) return;
   const heads = headerCells(table);
-  const bodyRows = table.tBodies[0]?.rows?.length || 0;
+  let bodyRows = 0;
+  for (let b = 0; b < table.tBodies.length; b++) bodyRows += table.tBodies[b].rows.length;
   if (heads.length < 4 || bodyRows === 0) return;
+  // لا إعادة معالجة لجدول لم يتغيّر عدد صفوفه (تخفيف الحمل)
+  const sig = `${heads.length}:${bodyRows}`;
+  const r0 = table.tBodies[0]?.rows?.[0];
+  const stillApplied = table.classList.contains('opdc-smart') &&
+    (table.dataset.smartStart !== '1' || Boolean(r0?.cells?.[0]?.classList.contains('opdc-stick-start'))) &&
+    (table.dataset.smartEnd !== '1' || Boolean(r0?.cells?.[r0.cells.length - 1]?.classList.contains('opdc-stick-end')));
+  if (table.dataset.smartSig === sig && stillApplied) return;
+  table.dataset.smartSig = sig;
 
   table.classList.add('opdc-smart');
 
@@ -56,7 +65,11 @@ function enhance(table: HTMLTableElement) {
   const stickEnd = last && last.colSpan === 1 && ACTION_HEADER.test(norm(last.textContent));
   if (stickStart) first.classList.add('opdc-stick-start');
   if (stickEnd) last.classList.add('opdc-stick-end');
+  table.dataset.smartStart = stickStart && bodyRows <= 300 ? '1' : '';
+  table.dataset.smartEnd = stickEnd && bodyRows <= 300 ? '1' : '';
   if (!stickStart && !stickEnd) return;
+  // الجداول الكبيرة جداً: يكفي تثبيت الرأس (تثبيت أعمدة آلاف الصفوف يستهلك ذاكرة المتصفح ويوقفه)
+  if (bodyRows > 300) return;
   const n = heads.reduce((s, c) => s + (c.colSpan || 1), 0);
   for (let b = 0; b < table.tBodies.length; b++) {
     const rows = table.tBodies[b].rows;

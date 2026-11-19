@@ -6,7 +6,7 @@
 export * from '@firebase/firestore';
 import * as F from '@firebase/firestore';
 import { trackWrite, pathOf } from './saveTracker';
-import { isWriteBlocked, reportDbError } from './connectivity';
+import { isWriteBlocked, reportDbError, markNetworkOk } from './connectivity';
 
 /**
  * النظام يعمل متصلاً فقط: بلا اتصال حقيقي تُرفض الكتابة فوراً بخطأ واضح،
@@ -21,7 +21,7 @@ function blockedError(): any {
 function guard<T>(run: () => Promise<T>): Promise<T> {
   if (isWriteBlocked()) return Promise.reject(blockedError());
   const p = run();
-  p.catch((err) => reportDbError(err));
+  p.then(() => markNetworkOk(), (err) => reportDbError(err));
   return p;
 }
 
@@ -31,12 +31,18 @@ export function onSnapshot(...args: any[]): any {
   // صيغ الاستدعاء: (ref, next, error?) أو (ref, options, next, error?) أو (ref, observer)
   const wrapErr = (fn?: any) => (err: any) => { reportDbError(err); if (typeof fn === 'function') fn(err); };
   const idx = a.findIndex((x, i) => i > 0 && typeof x === 'function');
+  // أي تحديث وصل من الخادم (ليس من ذاكرة الجهاز) يثبت أن الاتصال يعمل
+  const wrapNext = (fn: any) => (snap: any) => { try { if (snap?.metadata && snap.metadata.fromCache === false) markNetworkOk(); } catch { /* */ } return fn(snap); };
   if (idx > 0) {
+    a[idx] = wrapNext(a[idx]);
     if (typeof a[idx + 1] === 'function') a[idx + 1] = wrapErr(a[idx + 1]);
     else a.splice(idx + 1, 0, wrapErr(undefined));
   } else {
     const obs = a.find((x, i) => i > 0 && x && typeof x === 'object' && (typeof x.next === 'function' || typeof x.error === 'function'));
-    if (obs) { const orig = obs.error; obs.error = wrapErr(orig?.bind?.(obs)); }
+    if (obs) {
+      const orig = obs.error; obs.error = wrapErr(orig?.bind?.(obs));
+      if (typeof obs.next === 'function') obs.next = wrapNext(obs.next.bind(obs));
+    }
   }
   return (F.onSnapshot as any)(...a);
 }

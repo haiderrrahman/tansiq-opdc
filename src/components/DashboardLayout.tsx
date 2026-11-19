@@ -158,8 +158,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         sidebarAutoCollapsedRef.current = false;
         setIsSidebarOpen(true);
       }
-    }, 1500);
-    const obs = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(collapseIfTable, 250); });
+    }, 600);
+    const obs = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(() => requestAnimationFrame(collapseIfTable), 60); });
     obs.observe(main, { childList: true, subtree: true });
     return () => { obs.disconnect(); clearTimeout(timer); clearTimeout(restoreTimer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
