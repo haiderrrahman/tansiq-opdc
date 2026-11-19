@@ -484,7 +484,7 @@ export function isProgrammerRole(userOrRole?: any): boolean {
     if (!userOrRole) return false;
 
     if (typeof userOrRole === 'string') {
-        const r = userOrRole.toLowerCase().trim();
+        const r = userOrRole.toLowerCase().trim().replace(/رحمان/g, 'رحمن');
         if (r.includes('hadi') || r.includes('hassan') || r.includes('هادي') || r.includes('حسن')) return false;
         return (
             r === 'admin' ||
@@ -502,7 +502,8 @@ export function isProgrammerRole(userOrRole?: any): boolean {
     const role = String(userOrRole.role || '').toLowerCase().trim();
     const username = String(userOrRole.username || '').toLowerCase().trim();
     const email = String(userOrRole.email || '').toLowerCase().trim();
-    const name = String(userOrRole.name || userOrRole.displayName || '').toLowerCase().trim();
+    // «رحمان» و«رحمن» نفس الاسم (ملف الملاك يكتبه بالألف)
+    const name = String(userOrRole.name || userOrRole.displayName || '').toLowerCase().trim().replace(/رحمان/g, 'رحمن');
     const id = String(userOrRole.id || userOrRole.uid || userOrRole.officialId || '').toLowerCase().trim();
 
     // استثناء صريح لأي موظف آخر يحمل اسم حيدر (مثل حيدر هادي طعمه أو حيدر حسن محمد)

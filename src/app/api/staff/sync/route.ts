@@ -138,7 +138,7 @@ function canManageStaff(profile: any): boolean {
     name.includes('عهود') || 
     username.includes('ohoud') || 
     username.includes('ohood') || 
-    name.includes('حيدر رحمن') || 
+    name.replace(/رحمان/g, 'رحمن').includes('حيدر رحمن') || 
     username === 'haider' || 
     username === 'haider_rahman' || 
     username === 'haider.rahman'
@@ -385,7 +385,7 @@ export async function POST(req: NextRequest) {
     }
 
     // التحقق من صلاحية الحساب عبر البريد الإلكتروني أو هوية المبرمج
-    const isTokenHaider = tokenEmail.includes('haider') || tokenEmail.includes('admin') || decoded?.name?.includes('حيدر رحمن');
+    const isTokenHaider = tokenEmail.includes('haider') || tokenEmail.includes('admin') || String(decoded?.name || '').replace(/رحمان/g, 'رحمن').includes('حيدر رحمن');
     if (isTokenHaider && !actor) {
       actor = { 
         role: 'admin', 

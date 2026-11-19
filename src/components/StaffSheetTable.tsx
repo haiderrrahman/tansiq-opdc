@@ -395,7 +395,7 @@ const SheetRow = memo(function SheetRow({
 function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div dir="rtl" className="fixed inset-0 z-[10050] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3" onClick={onClose}>
+    <div dir="rtl" className="fixed inset-0 z-[10050] bg-black/70 flex items-center justify-center p-3" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-3xl bg-white dark:bg-[#0b1a12] border border-slate-200 dark:border-white/10 shadow-2xl flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-white/10">
           <div className="font-black text-slate-900 dark:text-white">{title}</div>
@@ -415,6 +415,12 @@ function ColumnManager({ columns, onClose }: { columns: SheetColumn[]; onClose: 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const move = (i: number, d: number) => setCols((p) => { const c = [...p]; const j = i + d; if (j < 0 || j >= c.length) return p; [c[i], c[j]] = [c[j], c[i]]; return c; });
+  // نقل العمود مباشرة لرقم معيّن (تكتب الرقم وتضغط Enter أو تخرج من الخانة)
+  const moveTo = (i: number, target: number) => setCols((p) => {
+    const j = Math.max(0, Math.min(p.length - 1, Math.round(target) - 1));
+    if (!Number.isFinite(j) || j === i) return p;
+    const c = [...p]; const [item] = c.splice(i, 1); c.splice(j, 0, item); return c;
+  });
   const save = async () => {
     setBusy(true); setErr('');
     try { await saveSheetSchema(cols, undefined, { trackRemoved: true }); onClose(); }
@@ -433,7 +439,17 @@ function ColumnManager({ columns, onClose }: { columns: SheetColumn[]; onClose: 
         <div className="text-xs font-bold text-slate-500 mb-2">غيّر اسم العمود، رتّبه، أو احذفه. الأعمدة المربوطة بالنظام (🔗) يعتمد عليها النظام — حذفها يخفيها من الجدول فقط. 🔒 = حساس يظهر للمخولين فقط.</div>
         {cols.map((c, i) => (
           <div key={c.key} className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-white/10 p-2">
-            <span className="w-7 text-center text-xs font-black text-slate-400">{i + 1}</span>
+            <input
+              key={`pos-${c.key}-${i}`}
+              type="number"
+              min={1}
+              max={cols.length}
+              defaultValue={i + 1}
+              title="اكتب رقم الترتيب الجديد ثم Enter"
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+              onBlur={(e) => { const v = Number(e.target.value); if (v && v !== i + 1) moveTo(i, v); else e.target.value = String(i + 1); }}
+              className="w-14 h-9 text-center rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-xs font-black text-slate-700 dark:text-slate-200"
+            />
             <input value={c.label} onChange={(e) => setCols((p) => p.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)))} className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-sm font-bold" />
             {c.bind && <span title="مربوط بحقول النظام" className="text-xs">🔗</span>}
             {!c.bind && (

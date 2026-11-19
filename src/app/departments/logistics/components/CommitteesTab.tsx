@@ -1220,7 +1220,7 @@ export default function CommitteesTab({
     isProgrammerRole(user) ||
     ['admin', 'branch_manager', 'department_manager', 'director', 'مدير قسم', 'مدير القسم', 'مسؤول شعبة'].includes((dbUser?.role || '').toLowerCase().trim()) ||
     (dbUser?.position && (dbUser.position.includes('مسؤول شعبة') || dbUser.position.includes('مسؤول الشعبة'))) ||
-    (dbUser?.name && dbUser.name.includes('حيدر رحمن'));
+    (dbUser?.name && String(dbUser.name).replace(/رحمان/g, 'رحمن').includes('حيدر رحمن'));
 
   const isProgrammer = isProgrammerRole(dbUser) || isProgrammerRole(user);
 
