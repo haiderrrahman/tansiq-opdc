@@ -6,10 +6,10 @@
  * وإضافة وحذف الأسماء. الأعمدة المربوطة تكتب في حقول النظام الأساسية (الاسم، الشعبة، العنوان، البصمة...)
  * فتبقى الهيكلية والموقف الصباحي والاستمارات والتقييم تعتمد على الجدول نفسه.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { Columns3, Filter, Plus, Trash2, ArrowUp, ArrowDown, X, Lock, Download, Loader2, Save, Pencil } from 'lucide-react';
+import { Columns3, Filter, Plus, Trash2, ArrowUp, ArrowDown, X, Lock, Download, Loader2, Save, Pencil, Settings2, UserX } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { OFFICIAL_HR_DATA_FORM_ID } from '@/lib/officialHrForms';
 import { exportReportXlsx } from '@/lib/xlsxReports';
@@ -26,8 +26,43 @@ const DEPARTMENT_OPTIONS = [
 
 const norm = (v: any) => String(v ?? '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
 
+
+/** خيارات ثابتة للحقول المعروفة (قائمة اختيار بدل الكتابة) */
+const GRADE_OPTIONS = ['الدرجة الاولى', 'الدرجة الثانية', 'الدرجة الثالثة', 'الدرجة الرابعة', 'الدرجة الخامسة', 'الدرجة السادسة', 'الدرجة السابعة', 'الدرجة الثامنة', 'الدرجة التاسعة', 'الدرجة العاشرة'];
+const EDUCATION_OPTIONS = ['دكتوراه', 'ماجستير', 'دبلوم عالي', 'بكالوريوس', 'دبلوم', 'اعدادية', 'متوسطة', 'ابتدائية', 'يقرأ ويكتب'];
+const fixedOptionsFor = (c: SheetColumn): string[] | undefined => {
+  if (c.bind === 'department') return DEPARTMENT_OPTIONS;
+  if (c.bind === 'employmentType') return ['ملاك', 'عقد'];
+  if (c.bind === 'employmentStatus') return ['مستمر', 'مجاز', 'منسب'];
+  if (c.bind === 'grade') return GRADE_OPTIONS;
+  if (c.bind === 'education') return EDUCATION_OPTIONS;
+  const src = c.source || '';
+  if (src === 'الجنس') return ['ذكر', 'انثى'];
+  if (src === 'حاله الاجتماعيه') return ['متزوج', 'متزوجة', 'اعزب', 'باكر', 'مطلق', 'مطلقة', 'ارمل', 'ارملة'];
+  if (src === 'صفه الموظف') return ['ملاك دائم', 'عقد 315'];
+  if (src === 'نوع الدراسه') return ['صباحي', 'مسائي', 'انتساب', 'الكتروني'];
+  return undefined;
+};
+
+export type RowTone = 'deputed' | 'leave' | 'contract' | '';
+const TONE_ROW: Record<string, string> = {
+  deputed: 'bg-sky-50 dark:bg-sky-950/40',
+  leave: 'bg-amber-50 dark:bg-amber-950/35',
+  contract: 'bg-violet-50 dark:bg-violet-950/40',
+  '': 'bg-white dark:bg-[#0c1a13]',
+};
+const TONE_BAR: Record<string, string> = { deputed: 'border-r-4 border-r-sky-500', leave: 'border-r-4 border-r-amber-500', contract: 'border-r-4 border-r-violet-500', '': 'border-r-4 border-r-transparent' };
+const TONE_LABEL: Record<string, string> = { deputed: 'منسب', leave: 'مجاز', contract: 'عقد' };
+const TONE_BADGE: Record<string, string> = {
+  deputed: 'bg-sky-100 text-sky-700 border-sky-300 dark:bg-sky-900/60 dark:text-sky-200 dark:border-sky-700',
+  leave: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/60 dark:text-amber-200 dark:border-amber-700',
+  contract: 'bg-violet-100 text-violet-700 border-violet-300 dark:bg-violet-900/60 dark:text-violet-200 dark:border-violet-700',
+};
+
+type PreparedRow = { id: string; emp: any; values: string[]; tone: RowTone; notInFile: boolean };
+
 export default function StaffSheetTable({
-  staff, canEdit, onSaveRow, onDeleteRow, containerRef, zoom = 1,
+  staff, canEdit, onSaveRow, onDeleteRow, containerRef, zoom = 1, toneOf, onAdvancedEdit, onStatusChange,
 }: {
   containerRef?: React.RefObject<HTMLDivElement>;
   zoom?: number;
@@ -35,6 +70,12 @@ export default function StaffSheetTable({
   canEdit: boolean;
   onSaveRow: (member: any | null, changes: SheetCellChange[]) => Promise<void>;
   onDeleteRow: (member: any) => void;
+  /** لون الصف: منسب / مجاز / عقد */
+  toneOf?: (emp: any) => RowTone;
+  /** نافذة التعديل المتقدمة (الحساب، الصلاحية، المنصب، الحالة، البصمة، الإجازات) */
+  onAdvancedEdit?: (emp: any) => void;
+  /** إخراج من الكادر (تقاعد / نقل / انفصال) */
+  onStatusChange?: (emp: any) => void;
 }) {
   const [columns, setColumns] = useState<SheetColumn[]>([]);
   const [lastImportAt, setLastImportAt] = useState<string | undefined>();
@@ -42,7 +83,6 @@ export default function StaffSheetTable({
   const [sensitiveDenied, setSensitiveDenied] = useState(true);
   const [formSubs, setFormSubs] = useState<any[]>([]);
   const [editing, setEditing] = useState<{ id: string; key: string } | null>(null);
-  const [draft, setDraft] = useState('');
   const [savingCell, setSavingCell] = useState(false);
   const [showColumns, setShowColumns] = useState(false);
   const [rowEditor, setRowEditor] = useState<{ member: any | null } | null>(null);
@@ -50,6 +90,7 @@ export default function StaffSheetTable({
   const [sortMode, setSortMode] = useState<'alpha' | 'file'>('alpha');
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState<Record<string, string>>({});
+  const [toneFilter, setToneFilter] = useState<RowTone | 'all' | 'permanent'>('all');
 
   useEffect(() => listenSheetSchema((cols, meta) => { setColumns(cols); setLastImportAt(meta.lastImportAt); }), []);
   useEffect(() => {
@@ -66,49 +107,85 @@ export default function StaffSheetTable({
   const canSeeSensitive = canEdit && !sensitiveDenied;
   const visibleCols = useMemo(() => columns.filter((c) => !c.sensitive || canSeeSensitive), [columns, canSeeSensitive]);
 
-  const formValuesFor = (emp: any): Record<string, any> | undefined => {
+  // فهرسة الإجابات مرة واحدة (بدل البحث في كل خلية)
+  const subsIndex = useMemo(() => {
+    const byId = new Map<string, any>(); const list: { n: string; s: any }[] = [];
+    formSubs.forEach((s) => {
+      if (s.employeeId) byId.set(String(s.employeeId), s);
+      if (s.employeeOfficialId) byId.set(String(s.employeeOfficialId), s);
+      const n = norm(s.employeeName || s.fullName); if (n) list.push({ n, s });
+    });
+    return { byId, list };
+  }, [formSubs]);
+  const formValuesFor = useCallback((emp: any): Record<string, any> | undefined => {
     if (!formSubs.length) return undefined;
+    const hit = subsIndex.byId.get(String(emp.id)) || subsIndex.byId.get(String(emp.uid)) || subsIndex.byId.get(String(emp.firestoreDocId));
+    if (hit) return hit.dynamicValues;
     const n = norm(emp.name); const p = norm(emp.previousName);
-    const sub = formSubs.find((s) =>
-      (s.employeeId && (s.employeeId === emp.id || s.employeeId === emp.uid || s.employeeId === emp.firestoreDocId)) ||
-      (s.employeeOfficialId && s.employeeOfficialId === emp.id) ||
-      (() => { const sn = norm(s.employeeName || s.fullName); return Boolean(sn && ((n && (sn === n || sn.startsWith(n) || n.startsWith(sn))) || (p && sn.startsWith(p)))); })()
-    );
-    return sub?.dynamicValues;
-  };
-  const sensFor = (emp: any) => sensitive[String(emp.id || emp.firestoreDocId || '')];
+    const m = subsIndex.list.find(({ n: sn }) => (n && (sn === n || sn.startsWith(n) || n.startsWith(sn))) || (p && sn.startsWith(p)));
+    return m?.s?.dynamicValues;
+  }, [formSubs.length, subsIndex]);
+  const sensFor = useCallback((emp: any) => sensitive[String(emp.id || emp.firestoreDocId || '')], [sensitive]);
 
-  // الترتيب أبجدي افتراضياً (أو بترتيب ملف SPSS) + فلترة لكل عمود
+  // تجهيز كل القيم مرة واحدة لكل تغيير بيانات (التصفح والتمرير لا يعيد الحساب)
+  const prepared: PreparedRow[] = useMemo(() => staff.map((emp, i) => {
+    const sv = sensFor(emp); const fv = formValuesFor(emp);
+    return {
+      id: String(emp.id || emp.firestoreDocId || i),
+      emp,
+      values: visibleCols.map((c) => readCell(emp, c, sv, fv)),
+      tone: toneOf ? toneOf(emp) : '',
+      notInFile: Boolean(lastImportAt && emp.sheetImportAt !== lastImportAt),
+    };
+  }), [staff, visibleCols, sensFor, formValuesFor, toneOf, lastImportAt]);
+
   const activeFilters = Object.entries(filters).filter(([, v]) => v.trim());
+  const nameIdx = visibleCols.findIndex((c) => c.bind === 'name');
   const rows = useMemo(() => {
-    let list = staff;
+    let list = prepared;
+    if (toneFilter !== 'all') list = list.filter((r) => (toneFilter === 'permanent' ? r.tone === '' : r.tone === toneFilter));
     if (activeFilters.length) {
-      list = list.filter((emp) => activeFilters.every(([key, q]) => {
-        const col = columns.find((c) => c.key === key);
-        if (!col) return true;
-        return norm(readCell(emp, col, sensFor(emp), formValuesFor(emp))).includes(norm(q));
-      }));
+      const fs = activeFilters.map(([key, q]) => [visibleCols.findIndex((c) => c.key === key), norm(q)] as const).filter(([i]) => i >= 0);
+      list = list.filter((r) => fs.every(([i, q]) => norm(r.values[i]).includes(q)));
     }
-    return sortMode === 'file'
-      ? sortBySheetOrder(list)
-      : [...list].sort((a, b) => String(a.name || '').trim().localeCompare(String(b.name || '').trim(), 'ar'));
+    if (sortMode === 'file') {
+      const order = new Map(sortBySheetOrder(list.map((r) => r.emp)).map((e, i) => [e, i]));
+      return [...list].sort((a, b) => (order.get(a.emp) ?? 0) - (order.get(b.emp) ?? 0));
+    }
+    return [...list].sort((a, b) => String(a.values[nameIdx] ?? a.emp.name ?? '').localeCompare(String(b.values[nameIdx] ?? b.emp.name ?? ''), 'ar'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staff, sortMode, filters, columns, sensitive, formSubs]);
+  }, [prepared, sortMode, filters, toneFilter, visibleCols, nameIdx]);
 
-  const startEdit = (emp: any, col: SheetColumn) => {
-    if (!canEdit) return;
-    setEditing({ id: String(emp.id || emp.firestoreDocId), key: col.key });
-    setDraft(readCell(emp, col, sensFor(emp), formValuesFor(emp)));
-  };
-  const commitEdit = async (emp: any, col: SheetColumn) => {
-    const before = readCell(emp, col, sensFor(emp));
-    const value = draft.trim();
+  const toneCounts = useMemo(() => {
+    const c: Record<string, number> = { deputed: 0, leave: 0, contract: 0, '': 0 };
+    prepared.forEach((r) => { c[r.tone] = (c[r.tone] || 0) + 1; });
+    return c;
+  }, [prepared]);
+
+  // قيم موجودة بكل عمود — تظهر كخيارات عند الكتابة
+  const distinctFor = useCallback((colIdx: number) => {
+    const set = new Set<string>();
+    prepared.forEach((r) => { const v = r.values[colIdx]; if (v) set.add(v); });
+    return Array.from(set).slice(0, 200);
+  }, [prepared]);
+
+  // مراجع ثابتة حتى لا يُعاد رسم كل الصفوف عند تعديل خلية واحدة
+  const latest = useRef({ onSaveRow, visibleCols, sensFor });
+  latest.current = { onSaveRow, visibleCols, sensFor };
+  const startEdit = useCallback((id: string, key: string) => { if (canEdit) setEditing({ id, key }); }, [canEdit]);
+  const cancelEdit = useCallback(() => setEditing(null), []);
+  const commitEdit = useCallback(async (emp: any, colIdx: number, value: string) => {
+    const col = latest.current.visibleCols[colIdx];
     setEditing(null);
-    if (value === before.trim()) return;
-    if (col.bind === 'name' && !value) return;
+    if (!col) return;
+    const before = readCell(emp, col, latest.current.sensFor(emp)).trim();
+    const v = value.trim();
+    if (v === before) return;
+    if (col.bind === 'name' && !v) return;
     setSavingCell(true);
-    try { await onSaveRow(emp, [{ col, value }]); } finally { setSavingCell(false); }
-  };
+    try { await latest.current.onSaveRow(emp, [{ col, value: v }]); } finally { setSavingCell(false); }
+  }, []);
+  const openRow = useCallback((emp: any) => setRowEditor({ member: emp }), []);
 
   const exportExcel = async () => {
     setExporting(true);
@@ -117,15 +194,17 @@ export default function StaffSheetTable({
         fileName: `جدول_ملاك_ومنتسبي_وعقود_القسم_${new Date().toISOString().split('T')[0]}`,
         title: 'قسم التنسيق والمتابعة المركزي - جدول ملاك ومنتسبي وعقود القسم',
         meta: `عدد المنتسبين: ${rows.length}`,
-        fields: [{ name: '__seq', label: 'ت' }, ...visibleCols.map((c) => ({ name: c.key, label: c.label }))],
-        rows: rows.map((emp, i) => {
-          const r: Record<string, any> = { __seq: i + 1 };
-          visibleCols.forEach((c) => { r[c.key] = readCell(emp, c, sensFor(emp), formValuesFor(emp)); });
-          return r;
+        fields: [{ name: '__seq', label: 'ت' }, ...visibleCols.map((c) => ({ name: c.key, label: c.label })), { name: '__tone', label: 'الحالة' }],
+        rows: rows.map((r, i) => {
+          const o: Record<string, any> = { __seq: i + 1, __tone: TONE_LABEL[r.tone] || 'ملاك' };
+          visibleCols.forEach((c, k) => { o[c.key] = r.values[k]; });
+          return o;
         }),
       });
     } finally { setExporting(false); }
   };
+
+  const editingCol = editing ? visibleCols.findIndex((c) => c.key === editing.key) : -1;
 
   return (
     <div className="space-y-3">
@@ -139,26 +218,37 @@ export default function StaffSheetTable({
         <button onClick={() => setShowFilters((v) => !v)} className={`h-9 px-4 rounded-xl text-xs font-black flex items-center gap-1.5 border ${showFilters || activeFilters.length ? 'bg-amber-500 text-white border-amber-500' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}>
           <Filter className="w-3.5 h-3.5" /> فلترة{activeFilters.length ? ` (${activeFilters.length})` : ''}
         </button>
-        {activeFilters.length > 0 && (
-          <button onClick={() => setFilters({})} className="h-9 px-3 rounded-xl text-xs font-black text-rose-600 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/40">مسح الفلاتر</button>
+        {(activeFilters.length > 0 || toneFilter !== 'all') && (
+          <button onClick={() => { setFilters({}); setToneFilter('all'); }} className="h-9 px-3 rounded-xl text-xs font-black text-rose-600 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/40">مسح الفلاتر</button>
         )}
         <select value={sortMode} onChange={(e) => setSortMode(e.target.value as 'alpha' | 'file')} className="h-9 px-3 rounded-xl text-xs font-black border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200">
           <option value="alpha">الترتيب: أبجدي</option>
           <option value="file">الترتيب: حسب ملف SPSS</option>
         </select>
-        <span className="text-xs font-black text-slate-500">{rows.length} اسم</span>
         <button onClick={exportExcel} disabled={exporting} className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60">
           {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} تصدير الجدول Excel
         </button>
         {savingCell && <span className="text-xs font-bold text-slate-500 flex items-center gap-1"><Loader2 className="w-3.5 h-3.5 animate-spin" /> جارِ الحفظ...</span>}
-        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-          {canEdit ? 'اضغط على أي خلية لتعديلها مباشرة. ' : ''}
-          {canEdit && sensitiveDenied ? 'الأعمدة الحساسة مخفية (تحتاج نشر قواعد Firestore الجديدة أو صلاحية تعديل الملاك).' : ''}
-          {!canEdit ? 'الأعمدة الشخصية الحساسة تظهر للمخولين بتعديل الملاك فقط.' : ''}
-        </span>
       </div>
 
-      <div ref={containerRef} className="overflow-auto max-h-[78vh] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40">
+      {/* دليل الألوان — والضغط عليه يفلتر */}
+      <div className="flex flex-wrap items-center gap-2 text-[11px] font-black" data-html2canvas-ignore="true">
+        <span className="text-slate-500">{rows.length} اسم ·</span>
+        {([
+          ['all', 'الكل', 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600', prepared.length],
+          ['permanent', 'ملاك مستمر', 'bg-white text-emerald-700 border-emerald-300 dark:bg-slate-900 dark:text-emerald-300 dark:border-emerald-700', toneCounts['']],
+          ['contract', 'عقود', TONE_BADGE.contract, toneCounts.contract],
+          ['deputed', 'منسبون', TONE_BADGE.deputed, toneCounts.deputed],
+          ['leave', 'مجازون', TONE_BADGE.leave, toneCounts.leave],
+        ] as const).map(([k, label, cls, n]) => (
+          <button key={k} onClick={() => setToneFilter(k as any)} className={`px-3 py-1 rounded-full border ${cls} ${toneFilter === k ? 'ring-2 ring-offset-1 ring-indigo-500 dark:ring-offset-slate-900' : ''}`}>
+            {label} ({n})
+          </button>
+        ))}
+        <span className="text-slate-400 font-bold">{canEdit ? 'اضغط على أي خلية لتعديلها مباشرة.' : ''}{canEdit && sensitiveDenied ? ' الأعمدة الحساسة مخفية.' : ''}</span>
+      </div>
+
+      <div ref={containerRef} className="overflow-auto max-h-[78vh] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40 overscroll-contain">
         <table className="min-w-max text-xs text-right" data-no-filter="true" style={{ zoom }}>
           <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800">
             <tr>
@@ -188,59 +278,25 @@ export default function StaffSheetTable({
             )}
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {rows.map((emp, i) => {
-              const id = String(emp.id || emp.firestoreDocId || i);
-              const notInFile = Boolean(lastImportAt && emp.sheetImportAt !== lastImportAt);
-              const fv = formValuesFor(emp);
-              const sv = sensFor(emp);
-              return (
-                <tr key={id} className={`hover:bg-slate-50 dark:hover:bg-slate-800/60 ${notInFile ? 'bg-amber-50/60 dark:bg-amber-950/20' : ''}`}>
-                  <td className="p-2 text-center text-slate-400 font-bold sticky right-0 z-10 bg-white dark:bg-[#0c1a13] w-10 min-w-[2.5rem]">{i + 1}</td>
-                  {visibleCols.map((c) => {
-                    const isEd = editing && editing.id === id && editing.key === c.key;
-                    const val = readCell(emp, c, sv, fv);
-                    return (
-                      <td
-                        key={c.key}
-                        onClick={() => !isEd && startEdit(emp, c)}
-                        className={`p-2 whitespace-nowrap font-bold ${canEdit ? 'cursor-text' : ''} ${c.bind === 'name' ? 'sticky right-10 z-10 bg-white dark:bg-[#0c1a13] text-slate-900 dark:text-white font-black' : 'text-slate-700 dark:text-slate-300'}`}
-                      >
-                        {isEd ? (
-                          <>
-                            <input
-                              autoFocus
-                              value={draft}
-                              list={c.bind === 'department' ? 'sheet-dept-options' : c.bind === 'employmentType' ? 'sheet-type-options' : undefined}
-                              onChange={(e) => setDraft(e.target.value)}
-                              onBlur={() => commitEdit(emp, c)}
-                              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEditing(null); }}
-                              className="w-full min-w-[140px] px-2 py-1 rounded-lg border border-indigo-400 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                            />
-                          </>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5">
-                            {val || <span className="text-slate-300 dark:text-slate-600">—</span>}
-                            {c.bind === 'name' && notInFile && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300 border border-amber-300 dark:border-amber-700">غير موجود بآخر ملف</span>}
-                          </span>
-                        )}
-                      </td>
-                    );
-                  })}
-                  {canEdit && (
-                    <td className="p-2 whitespace-nowrap text-center sticky left-0 z-10 bg-white dark:bg-[#0c1a13] shadow-[4px_0_6px_-4px_rgba(0,0,0,0.25)]">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button onClick={() => setRowEditor({ member: emp })} className="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black inline-flex items-center gap-1" title="تعديل كل حقول الاسم"><Pencil className="w-3.5 h-3.5" /> تعديل</button>
-                        <button onClick={() => onDeleteRow(emp)} className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black inline-flex items-center gap-1" title="حذف الاسم"><Trash2 className="w-3.5 h-3.5" /> حذف</button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
+            {rows.map((r, i) => (
+              <SheetRow
+                key={r.id}
+                row={r}
+                index={i}
+                cols={visibleCols}
+                canEdit={canEdit}
+                editingIdx={editing && editing.id === r.id ? editingCol : -1}
+                editOptions={editing && editing.id === r.id && editingCol >= 0 ? (fixedOptionsFor(visibleCols[editingCol]) || distinctFor(editingCol)) : undefined}
+                fixedOptions={editing && editing.id === r.id && editingCol >= 0 ? Boolean(fixedOptionsFor(visibleCols[editingCol])) : false}
+                onStartEdit={startEdit}
+                onCommit={commitEdit}
+                onCancel={cancelEdit}
+                onOpenRow={openRow}
+                onDelete={onDeleteRow}
+              />
+            ))}
           </tbody>
         </table>
-        <datalist id="sheet-dept-options">{DEPARTMENT_OPTIONS.map((d) => <option key={d} value={d} />)}</datalist>
-        <datalist id="sheet-type-options"><option value="ملاك" /><option value="عقد" /></datalist>
       </div>
 
       {showColumns && <ColumnManager columns={columns} onClose={() => setShowColumns(false)} />}
@@ -249,6 +305,10 @@ export default function StaffSheetTable({
           member={rowEditor.member}
           columns={visibleCols}
           read={(c) => (rowEditor.member ? readCell(rowEditor.member, c, sensFor(rowEditor.member), formValuesFor(rowEditor.member)) : '')}
+          optionsFor={(c) => fixedOptionsFor(c) || distinctFor(visibleCols.indexOf(c))}
+          isFixed={(c) => Boolean(fixedOptionsFor(c))}
+          onAdvanced={rowEditor.member && onAdvancedEdit ? () => { const m = rowEditor.member; setRowEditor(null); onAdvancedEdit(m); } : undefined}
+          onStatus={rowEditor.member && onStatusChange ? () => { const m = rowEditor.member; setRowEditor(null); onStatusChange(m); } : undefined}
           onClose={() => setRowEditor(null)}
           onSave={async (changes) => { await onSaveRow(rowEditor.member, changes); setRowEditor(null); }}
         />
@@ -256,6 +316,81 @@ export default function StaffSheetTable({
     </div>
   );
 }
+
+/** صف واحد — لا يُعاد رسمه إلا إذا تغيّرت بياناته أو بدأ تعديل إحدى خلاياه */
+const SheetRow = memo(function SheetRow({
+  row, index, cols, canEdit, editingIdx, editOptions, fixedOptions, onStartEdit, onCommit, onCancel, onOpenRow, onDelete,
+}: {
+  row: PreparedRow; index: number; cols: SheetColumn[]; canEdit: boolean; editingIdx: number;
+  editOptions?: string[]; fixedOptions: boolean;
+  onStartEdit: (id: string, key: string) => void; onCommit: (emp: any, colIdx: number, value: string) => void;
+  onCancel: () => void; onOpenRow: (emp: any) => void; onDelete: (emp: any) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  useEffect(() => { if (editingIdx >= 0) setDraft(row.values[editingIdx] || ''); }, [editingIdx, row.values]);
+  const bg = TONE_ROW[row.tone];
+  const listId = `sheet-opt-${row.id}`;
+  return (
+    <tr className={`${bg} ${row.notInFile ? 'opacity-80' : ''} hover:brightness-95 dark:hover:brightness-125`}>
+      <td className={`p-2 text-center text-slate-400 font-bold sticky right-0 z-10 w-10 min-w-[2.5rem] ${bg} ${TONE_BAR[row.tone]}`}>{index + 1}</td>
+      {cols.map((c, k) => {
+        const isEd = k === editingIdx;
+        const val = row.values[k];
+        const isName = c.bind === 'name';
+        return (
+          <td
+            key={c.key}
+            onClick={() => !isEd && canEdit && onStartEdit(row.id, c.key)}
+            className={`p-2 whitespace-nowrap font-bold ${canEdit ? 'cursor-text' : ''} ${isName ? `sticky right-10 z-10 ${bg} text-slate-900 dark:text-white font-black` : 'text-slate-700 dark:text-slate-300'}`}
+          >
+            {isEd ? (
+              fixedOptions ? (
+                <select
+                  autoFocus
+                  value={draft}
+                  onChange={(e) => { setDraft(e.target.value); onCommit(row.emp, k, e.target.value); }}
+                  onBlur={onCancel}
+                  onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}
+                  className="min-w-[160px] px-2 py-1 rounded-lg border border-indigo-400 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                >
+                  {!(editOptions || []).includes(draft) && <option value={draft}>{draft || '— اختر —'}</option>}
+                  {(editOptions || []).map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              ) : (
+                <>
+                  <input
+                    autoFocus
+                    value={draft}
+                    list={listId}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onBlur={() => onCommit(row.emp, k, draft)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') onCancel(); }}
+                    className="w-full min-w-[160px] px-2 py-1 rounded-lg border border-indigo-400 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                  <datalist id={listId}>{(editOptions || []).map((o) => <option key={o} value={o} />)}</datalist>
+                </>
+              )
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                {val || <span className="text-slate-300 dark:text-slate-600">—</span>}
+                {isName && row.tone && <span className={`text-[9px] px-1.5 py-0.5 rounded-full border ${TONE_BADGE[row.tone]}`}>{TONE_LABEL[row.tone]}</span>}
+                {isName && row.notInFile && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800">غير موجود بآخر ملف</span>}
+              </span>
+            )}
+          </td>
+        );
+      })}
+      {canEdit && (
+        <td className={`p-2 whitespace-nowrap text-center sticky left-0 z-10 ${bg} shadow-[4px_0_6px_-4px_rgba(0,0,0,0.25)]`}>
+          <div className="inline-flex items-center gap-1.5">
+            <button onClick={() => onOpenRow(row.emp)} className="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black inline-flex items-center gap-1" title="تعديل كل حقول الاسم وخياراته"><Pencil className="w-3.5 h-3.5" /> تعديل</button>
+            <button onClick={() => onDelete(row.emp)} className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black inline-flex items-center gap-1" title="حذف الاسم"><Trash2 className="w-3.5 h-3.5" /> حذف</button>
+          </div>
+        </td>
+      )}
+    </tr>
+  );
+});
 
 function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
   if (typeof document === 'undefined') return null;
@@ -282,7 +417,7 @@ function ColumnManager({ columns, onClose }: { columns: SheetColumn[]; onClose: 
   const move = (i: number, d: number) => setCols((p) => { const c = [...p]; const j = i + d; if (j < 0 || j >= c.length) return p; [c[i], c[j]] = [c[j], c[i]]; return c; });
   const save = async () => {
     setBusy(true); setErr('');
-    try { await saveSheetSchema(cols); onClose(); }
+    try { await saveSheetSchema(cols, undefined, { trackRemoved: true }); onClose(); }
     catch (e: any) { setErr(e?.code === 'permission-denied' ? 'لا تملك صلاحية تعديل الأعمدة.' : (e?.message || 'تعذر الحفظ')); }
     finally { setBusy(false); }
   };
@@ -323,8 +458,11 @@ function ColumnManager({ columns, onClose }: { columns: SheetColumn[]; onClose: 
   );
 }
 
-function RowEditor({ member, columns, read, onClose, onSave }: {
+
+function RowEditor({ member, columns, read, optionsFor, isFixed, onAdvanced, onStatus, onClose, onSave }: {
   member: any | null; columns: SheetColumn[]; read: (c: SheetColumn) => string;
+  optionsFor: (c: SheetColumn) => string[]; isFixed: (c: SheetColumn) => boolean;
+  onAdvanced?: () => void; onStatus?: () => void;
   onClose: () => void; onSave: (changes: SheetCellChange[]) => Promise<void>;
 }) {
   const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(columns.map((c) => [c.key, read(c)])));
@@ -346,18 +484,39 @@ function RowEditor({ member, columns, read, onClose, onSave }: {
         <button onClick={save} disabled={busy} className="h-10 px-5 rounded-xl bg-indigo-600 text-white text-sm font-black flex items-center gap-1.5 disabled:opacity-60">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} حفظ</button>
       </>
     }>
+      {(onAdvanced || onStatus) && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {onAdvanced && <button onClick={onAdvanced} className="h-9 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-black flex items-center gap-1.5"><Settings2 className="w-4 h-4" /> خيارات متقدمة: الحساب، الصلاحية، المنصب، الحالة (منسب/مجاز)، البصمة، الإجازات</button>}
+          {onStatus && <button onClick={onStatus} className="h-9 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black flex items-center gap-1.5"><UserX className="w-4 h-4" /> إخراج من الكادر (تقاعد / نقل / انفصال)</button>}
+        </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {columns.map((c) => (
-          <label key={c.key} className="block">
-            <span className="text-[11px] font-black text-slate-500 flex items-center gap-1">{c.sensitive && <Lock className="w-3 h-3 text-amber-500" />}{c.label}{c.bind === 'name' && ' *'}</span>
-            <input
-              value={vals[c.key] ?? ''}
-              list={c.bind === 'department' ? 'sheet-dept-options' : c.bind === 'employmentType' ? 'sheet-type-options' : undefined}
-              onChange={(e) => setVals((p) => ({ ...p, [c.key]: e.target.value }))}
-              className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-sm font-bold text-slate-900 dark:text-white"
-            />
-          </label>
-        ))}
+        {columns.map((c) => {
+          const opts = optionsFor(c);
+          const fixed = isFixed(c);
+          const v = vals[c.key] ?? '';
+          return (
+            <label key={c.key} className="block">
+              <span className="text-[11px] font-black text-slate-500 flex items-center gap-1">{c.sensitive && <Lock className="w-3 h-3 text-amber-500" />}{c.label}{c.bind === 'name' && ' *'}{c.bind && <span title="يعتمد عليه النظام">🔗</span>}</span>
+              {fixed ? (
+                <select value={v} onChange={(e) => setVals((p) => ({ ...p, [c.key]: e.target.value }))} className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-sm font-bold text-slate-900 dark:text-white">
+                  {!opts.includes(v) && <option value={v}>{v || '— اختر —'}</option>}
+                  {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              ) : (
+                <>
+                  <input
+                    value={v}
+                    list={`re-${c.key}`}
+                    onChange={(e) => setVals((p) => ({ ...p, [c.key]: e.target.value }))}
+                    className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-sm font-bold text-slate-900 dark:text-white"
+                  />
+                  {opts.length > 0 && <datalist id={`re-${c.key}`}>{opts.map((o) => <option key={o} value={o} />)}</datalist>}
+                </>
+              )}
+            </label>
+          );
+        })}
       </div>
     </Modal>
   );

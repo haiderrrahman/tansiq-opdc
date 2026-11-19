@@ -3,7 +3,7 @@
 import { collection, doc, getDoc, onSnapshot, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import {
-  DEFAULT_SHEET_COLUMNS, SENSITIVE_COLLECTION, SHEET_SCHEMA_DOC, columnFromHeader, normHeader, type SheetColumn,
+  DEFAULT_SHEET_COLUMNS, EXTRA_COLUMNS, SENSITIVE_COLLECTION, SHEET_SCHEMA_DOC, columnFromHeader, normHeader, type SheetColumn,
 } from '@/lib/staffSheet';
 
 const schemaRef = () => doc(db, SHEET_SCHEMA_DOC[0], SHEET_SCHEMA_DOC[1]);
@@ -25,12 +25,23 @@ export function listenSheetSchema(cb: (cols: SheetColumn[], meta: { lastImportAt
   return onSnapshot(schemaRef(), (snap) => {
     const data = snap.exists() ? snap.data() : null;
     const cols = cleanColumns(data?.columns);
-    cb(cols.length ? cols : DEFAULT_SHEET_COLUMNS, { lastImportAt: data?.lastImportAt, saved: cols.length > 0 });
+    // أعمدة النظام الجديدة (مثل الحالة الوظيفية) تُضاف للعرض إن لم تكن بالأعمدة المحفوظة ولم تُحذف عمداً
+    const removed = new Set<string>(Array.isArray(data?.removedKeys) ? data.removedKeys : []);
+    const withSys = cols.length
+      ? [...cols, ...EXTRA_COLUMNS.filter((x) => x.key.startsWith('sys_') && !removed.has(x.key) && !cols.some((c) => c.key === x.key))]
+      : DEFAULT_SHEET_COLUMNS;
+    cb(withSys, { lastImportAt: data?.lastImportAt, saved: cols.length > 0 });
   }, () => cb(DEFAULT_SHEET_COLUMNS, { saved: false }));
 }
 
-export async function saveSheetSchema(columns: SheetColumn[], extra?: Record<string, any>) {
-  await setDoc(schemaRef(), { columns: cleanColumns(columns), updatedAt: new Date().toISOString(), ...(extra || {}) }, { merge: true });
+export async function saveSheetSchema(columns: SheetColumn[], extra?: Record<string, any>, opts?: { trackRemoved?: boolean }) {
+  const payload: Record<string, any> = { columns: cleanColumns(columns), updatedAt: new Date().toISOString(), ...(extra || {}) };
+  if (opts?.trackRemoved) {
+    // أعمدة النظام المحذوفة عمداً من «إدارة الأعمدة» تُسجَّل حتى لا تعود تلقائياً
+    const keys = new Set(columns.map((c) => c.key));
+    payload.removedKeys = EXTRA_COLUMNS.filter((x) => x.key.startsWith('sys_') && !keys.has(x.key)).map((x) => x.key);
+  }
+  await setDoc(schemaRef(), payload, { merge: true });
 }
 
 /** إضافة أعمدة الملف غير الموجودة في الجدول (بنهاية الأعمدة) وتسجيل وقت آخر استيراد */

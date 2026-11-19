@@ -19,7 +19,7 @@ import {
   UserMinus, Building2, Calendar, LogOut, ShieldAlert, Loader2
 } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import StaffSheetTable, { type SheetCellChange } from '@/components/StaffSheetTable';
+import StaffSheetTable, { type SheetCellChange, type RowTone } from '@/components/StaffSheetTable';
 import { ensureSheetColumns, saveSensitiveBulk } from '@/lib/staffSheetStore';
 import SpssImportModal, { type SpssNewStaff, type SpssApplyResult } from '@/components/SpssImportModal';
 import { exportReportXlsx, type XlsxField } from '@/lib/xlsxReports';
@@ -722,7 +722,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   const applySpssToRoster = async (
     changes: { staff: any; patch: Record<string, any> }[],
     additions: SpssNewStaff[],
-    headers: string[] = []
+    headers: string[] = [],
+    removals: any[] = []
   ): Promise<SpssApplyResult> => {
     if (!effectiveCanEdit) throw new Error('عذراً، ليست لديك صلاحية تعديل جدول الملاك');
     const nowIso = new Date().toISOString();
@@ -784,13 +785,24 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       };
     });
 
+    // رفع الأسماء غير الموجودة بالملف من الجدول (علامة حذف على سجلها — الحساب يبقى ويمكن إرجاعها)
+    const removedIds = new Set<string>();
+    removals.filter((m) => m && isStaffInTotalCadre(m)).forEach((m) => {
+      const rid = String(m.id || m.firestoreDocId || '').trim();
+      if (!rid || records[rid]) return;
+      removedIds.add(rid);
+      records[rid] = { ...m, isDeleted: true, removedBySpssImport: nowIso, isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
+      remoteRecords[rid] = { name: m.name, officialId: m.officialId || rid, isDeleted: true, removedBySpssImport: nowIso };
+    });
+
     const keys = Object.keys(records);
     if (keys.length === 0) return { saved: 0, failed: 0 };
 
     // عرض فوري في الجدول
     setFirestoreUsers((prev) => {
-      const copy = [...prev];
+      const copy = prev.filter((u) => !removedIds.has(String(u.id)) && !removedIds.has(String(u.firestoreDocId)));
       keys.forEach((k) => {
+        if (removedIds.has(k)) return;
         const rec = { ...records[k], id: k, firestoreDocId: k };
         const idx = copy.findIndex((u) => u.id === k || u.firestoreDocId === k);
         if (idx >= 0) copy[idx] = { ...copy[idx], ...rec };
@@ -825,6 +837,11 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     }
     return res;
   };
+
+  // لون صف جدول الملاك: منسب / مجاز / عقد (نفس منطق بطاقات العدادات)
+  const sheetToneOf = React.useCallback((s: any): RowTone => (
+    isStaffDeputedOutside(s) ? 'deputed' : isStaffLongLeave(s) ? 'leave' : isStaffContract(s) ? 'contract' : ''
+  ), []);
 
   // حفظ تعديل خلايا جدول الملاك (أو إضافة اسم جديد): المربوطة لحقول النظام، العادية في sheet، الحساسة في المجموعة المحمية
   const saveSheetRow = async (member: any | null, changes: SheetCellChange[]) => {
@@ -1507,9 +1524,10 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       />
 
       {/* جدول الملاك المعتمد الرسمي (بأعمدة ملف SPSS) — الجدول الوحيد ومصدر بيانات النظام */}
-      <StaffSheetTable staff={filteredData} canEdit={effectiveCanEdit} onSaveRow={saveSheetRow} onDeleteRow={handleDelete} containerRef={tableContainerRef} zoom={tableZoom} />
+      <StaffSheetTable staff={filteredData} canEdit={effectiveCanEdit} onSaveRow={saveSheetRow} onDeleteRow={handleDelete} containerRef={tableContainerRef} zoom={tableZoom} toneOf={sheetToneOf} onAdvancedEdit={handleOpenModal} onStatusChange={handleOpenDeactivateModal} />
 
-      {/* ── جدول عرض أسماء وملاك ومنتسبي القسم ── */}
+      {/* الجدول القديم أُزيل من العرض (جدول الملاك أعلاه هو المعتمد) — لا يُرسم إطلاقاً لتسريع التصفح */}
+      {!fullView && (
       <div className={`overflow-hidden rounded-2xl ${fullView ? 'hidden' : ''} border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 shadow-sm`}>
         <div 
           className="overflow-x-auto transition-transform duration-150 origin-top-right"
@@ -1810,6 +1828,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
           </table>
         </div>
       </div>
+      )}
       
       {/* ── ملخص العدادات السفلية ── */}
       <div className="mt-6 flex flex-col sm:flex-row justify-between items-center gap-4 text-sm font-bold text-slate-500 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">

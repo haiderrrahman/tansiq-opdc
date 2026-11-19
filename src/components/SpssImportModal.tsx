@@ -273,7 +273,7 @@ export function buildComparison(table: Table, roster: any[]) {
 export default function SpssImportModal({ onClose, userName, roster = [], onApply }: {
   onClose: () => void; userName: string; roster?: any[];
   // تحديث جدول الملاك من الملف (يمرَّر فقط لمن يملك صلاحية تعديل الملاك)
-  onApply?: (changes: { staff: any; patch: Record<string, any> }[], additions: SpssNewStaff[], headers: string[]) => Promise<SpssApplyResult>;
+  onApply?: (changes: { staff: any; patch: Record<string, any> }[], additions: SpssNewStaff[], headers: string[], removals?: any[]) => Promise<SpssApplyResult>;
 }) {
   const [table, setTable] = useState<Table | null>(null);
   const [busy, setBusy] = useState('');
@@ -383,19 +383,26 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
 
   const applyToRoster = async () => {
     if (!comparison || !onApply) return;
-    const changes = comparison.matched.filter((m) => Object.keys(m.patch).length > 0).map((m) => ({ staff: m.staff, patch: m.patch }));
+    // استبدال كامل: كل أسماء الملف تُنقل بأسمائها كما هي بالملف، والأسماء الموجودة بالنظام وغير الموجودة بالملف تُرفع من الجدول
+    const changes = comparison.matched.map((m) => {
+      const patch: Record<string, any> = { ...m.patch };
+      const sysName = String(m.staff.name || '').trim();
+      if (m.name && m.name !== sysName) { patch.name = m.name; patch.previousName = sysName; }
+      return { staff: m.staff, patch };
+    });
     const additions = comparison.onlyFile;
-    if (changes.length === 0 && additions.length === 0) { setNotice('جدول الملاك مطابق للملف — لا يوجد ما يُحدَّث.'); return; }
-    const msg = `إضافة بيانات الملف لجدول ملاك ومنتسبي وعقود القسم:\n\n• تحديث ${changes.length} موظف (العنوان الوظيفي، التحصيل، الدرجة، نوع التعيين + بيانات الملف الوظيفي)\n• إضافة ${additions.length} موظف غير موجود بالنظام\n• الموظفون غير الموجودين بالملف (${comparison.onlySystem.length}) لن يُحذفوا\n\nهل تريد المتابعة؟`;
+    const removals = comparison.onlySystem;
+    const total = changes.length + additions.length;
+    const msg = `استبدال جدول الملاك بالملف بالكامل:\n\n• الجدول سيحتوي ${total} اسم فقط (كل أسماء الملف بنفس كتابتها)\n• تحديث ${changes.length} موظف موجود (يبقى مربوطاً بحسابه وبصمته وشعبته)\n• إضافة ${additions.length} اسم جديد\n• رفع ${removals.length} اسم موجود بالنظام وغير موجود بالملف من الجدول${removals.length ? ':\n   - ' + removals.slice(0, 15).map((x: any) => x.name).join('\n   - ') : ''}\n\n(حسابات دخول المرفوعين لا تُحذف، وتكدر ترجعهم بإضافتهم من جديد)\n\nهل تريد المتابعة؟`;
     if (!window.confirm(msg)) return;
     setBusy('جاري تحديث جدول الملاك...'); setError(''); setNotice('');
     try {
-      const res = await onApply(changes, additions, table?.header || []);
+      const res = await onApply(changes, additions, table?.header || [], removals);
       if (res.failed > 0) {
         setError(`تم حفظ ${res.saved} سجل، وتعذر حفظ ${res.failed} (تحقق من الاتصال والصلاحية ثم أعد المحاولة).`);
       } else {
         setApplied(true);
-        setNotice(`تمت إضافة بيانات الملف لجدول الملاك: تحديث ${changes.length} موظف وإضافة ${additions.length} موظف. تظهر بيانات كل موظف من زر «ملف» بجانب اسمه.`);
+        setNotice(`تم استبدال جدول الملاك بالملف: ${total} اسم (تحديث ${changes.length}، إضافة ${additions.length}، رفع ${removals.length}).`);
       }
     } catch (e: any) {
       setError(e?.code === 'permission-denied' ? 'لا تملك صلاحية تعديل جدول الملاك.' : (e?.message || 'تعذر التحديث'));
@@ -486,7 +493,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
                 <div className="text-sm font-black text-slate-800 dark:text-slate-100">مطابقة مع جدول الملاك في النظام</div>
                 <div className="flex flex-wrap gap-2">
                   {onApply && !applied && (
-                    <button onClick={applyToRoster} disabled={!!busy} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60"><RefreshCw className="w-3.5 h-3.5" /> إضافة الملف لجدول الملاك والعقود</button>
+                    <button onClick={applyToRoster} disabled={!!busy} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60"><RefreshCw className="w-3.5 h-3.5" /> استبدال جدول الملاك بالملف</button>
                   )}
                   <button onClick={exportComparison} className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> تنزيل تقرير المطابقة</button>
                 </div>

@@ -4,7 +4,7 @@
  *  - قيم الأعمدة العادية في سجل الموظف (sheet) بجدول الملاك، والقيم الحساسة في مجموعة محمية staff_sensitive
  *  - أعمدة مربوطة (bind) بحقول النظام الأساسية حتى تبقى الهيكلية والبصمة والموقف الصباحي والاستمارات تعتمد عليها
  */
-export type SheetBind = 'name' | 'jobTitle' | 'education' | 'grade' | 'department' | 'unit' | 'employmentType' | 'position' | 'fingerprintNumber';
+export type SheetBind = 'name' | 'jobTitle' | 'education' | 'grade' | 'department' | 'unit' | 'employmentType' | 'employmentStatus' | 'position' | 'fingerprintNumber';
 
 export type SheetColumn = {
   key: string;
@@ -76,6 +76,7 @@ export const columnFromHeader = (rawHeader: string): SheetColumn => {
 /** أعمدة يعتمد عليها النظام وغير موجودة بالملف + أعمدة مفيدة من استمارة شؤون الموظفين */
 export const EXTRA_COLUMNS: SheetColumn[] = [
   { key: 'sys_employmentType', label: 'نوع التعيين (ملاك / عقد)', bind: 'employmentType' },
+  { key: 'sys_status', label: 'الحالة الوظيفية (مستمر / مجاز / منسب)', bind: 'employmentStatus' },
   { key: 'sys_position', label: 'المنصب في النظام (الهيكلية والصلاحيات)', bind: 'position' },
   { key: 'sys_unit', label: 'الوحدة في النظام', bind: 'unit' },
   { key: 'sys_fingerprint', label: 'رقم البصمة', bind: 'fingerprintNumber' },
