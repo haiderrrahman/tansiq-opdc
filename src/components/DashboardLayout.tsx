@@ -121,6 +121,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const currentReport = searchParams.get('report') || '';
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const layoutReady = !(loading || authStatus === 'loading');
   // إخفاء القائمة الجانبية تلقائياً في الصفحات التي فيها جداول (لقراءة الجدول بالكامل)، وزر القائمة يعيدها كالمعتاد
   const sidebarUserToggledRef = useRef(false);
   const sidebarAutoCollapsedRef = useRef(false);
@@ -134,6 +135,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   // تسريع التنقل المسبق بين كافة الشعب والصفحات (Prefetching) عند خمول الشبكة
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    // عند فتح الصفحة مباشرة (أو التحديث) تظهر شاشة التحميل أولاً بدون <main>، فيُعاد التشغيل بعد جاهزية الواجهة
+    if (!layoutReady) return;
     sidebarUserToggledRef.current = false;
     const main = mainRef.current;
     if (!main) return;
@@ -158,12 +161,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         sidebarAutoCollapsedRef.current = false;
         setIsSidebarOpen(true);
       }
-    }, 600);
+    }, 1500);
     const obs = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(() => requestAnimationFrame(collapseIfTable), 60); });
     obs.observe(main, { childList: true, subtree: true });
     return () => { obs.disconnect(); clearTimeout(timer); clearTimeout(restoreTimer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, currentTab, currentReport]);
+  }, [pathname, currentTab, currentReport, layoutReady]);
 
   useEffect(() => {
     const commonRoutes = [

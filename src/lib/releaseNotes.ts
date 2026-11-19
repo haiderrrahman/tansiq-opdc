@@ -8,6 +8,14 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.22.5',
+    date: '2026-11-19',
+    title: 'إخفاء القائمة الجانبية تلقائياً عند فتح الصفحة مباشرة',
+    items: [
+      { type: 'fix', text: 'القائمة الجانبية تختفي تلقائياً في صفحات الجداول والمواقف حتى عند فتح الصفحة مباشرة أو تحديثها (كانت تختفي فقط عند التنقل من صفحة أخرى)' },
+    ],
+  },
+  {
     version: '3.22.4',
     date: '2026-11-19',
     title: 'جدول الملاك: الملاك أولاً وحساب الخدمة تلقائياً',
