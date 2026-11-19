@@ -223,7 +223,7 @@ export default function StaffSheetTable({
         )}
         <select value={sortMode} onChange={(e) => setSortMode(e.target.value as 'alpha' | 'file')} className="h-9 px-3 rounded-xl text-xs font-black border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200">
           <option value="alpha">الترتيب: أبجدي</option>
-          <option value="file">الترتيب: حسب ملف SPSS</option>
+          <option value="file">الترتيب: حسب ملف الملاك</option>
         </select>
         <button onClick={exportExcel} disabled={exporting} className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60">
           {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} تصدير الجدول Excel

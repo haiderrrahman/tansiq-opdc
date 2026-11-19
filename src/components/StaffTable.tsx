@@ -827,8 +827,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
     logActivity(
       profile || user,
-      'تحديث الملاك من ملف SPSS',
-      `تمت إضافة بيانات ملف SPSS لجدول الملاك والعقود: تحديث ${changes.length} موظف وإضافة ${additions.length} موظف`,
+      'تحديث الملاك من ملف الملاك',
+      `تم تحديث جدول الملاك والعقود من ملف الملاك: تحديث ${changes.length} موظف وإضافة ${additions.length} موظف`,
       { category: 'data_edit', updatedCount: changes.length, addedCount: additions.length }
     ).catch(() => {});
 
@@ -1473,10 +1473,10 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
               type="button"
               onClick={() => setShowSpssImport(true)}
               className="flex-1 lg:flex-initial px-4 py-3 bg-violet-600 hover:bg-violet-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-violet-500/20 flex items-center justify-center gap-2 transition-all"
-              title="إضافة بيانات ملف SPSS (.sav) أو Excel لجدول الملاك والعقود"
+              title="رفع ملف الملاك والعقود (Excel) وتحديث الجدول منه"
             >
               <Upload className="w-4 h-4" />
-              <span>إضافة ملف SPSS للجدول</span>
+              <span>رفع ملف الملاك</span>
             </button>
           )}
 
@@ -1486,7 +1486,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                 <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-white/10">
                   <div>
                     <div className="font-black text-slate-900 dark:text-white">الملف الوظيفي — {hrFileStaff.name}</div>
-                    <div className="text-xs font-bold text-slate-500">من ملف: {hrFileStaff.hrFileSource || 'SPSS'}{hrFileStaff.hrFileUpdatedAt ? ` · ${String(hrFileStaff.hrFileUpdatedAt).slice(0, 10)}` : ''}</div>
+                    <div className="text-xs font-bold text-slate-500">من ملف: {hrFileStaff.hrFileSource || 'ملف الملاك'}{hrFileStaff.hrFileUpdatedAt ? ` · ${String(hrFileStaff.hrFileUpdatedAt).slice(0, 10)}` : ''}</div>
                   </div>
                   <button onClick={() => setHrFileStaff(null)} className="w-9 h-9 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center" aria-label="إغلاق"><X className="w-5 h-5" /></button>
                 </div>
@@ -1614,7 +1614,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                               <button
                                 type="button"
                                 onClick={() => setHrFileStaff(staffMember)}
-                                title="بيانات الملف الوظيفي (من ملف SPSS)"
+                                title="بيانات الملف الوظيفي (من ملف الملاك)"
                                 className="no-print text-[10px] px-2 py-0.5 rounded-full font-black bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700 hover:bg-indigo-200"
                                 data-html2canvas-ignore="true"
                               >

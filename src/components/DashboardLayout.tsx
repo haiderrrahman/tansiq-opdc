@@ -121,6 +121,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const currentReport = searchParams.get('report') || '';
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  // إخفاء القائمة الجانبية تلقائياً في الصفحات التي فيها جداول (لقراءة الجدول بالكامل)، وزر القائمة يعيدها كالمعتاد
+  const sidebarUserToggledRef = useRef(false);
+  const sidebarAutoCollapsedRef = useRef(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -129,6 +132,39 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [dbUserData, setDbUserData] = useState<any>(() => profile || user || null); 
 
   // تسريع التنقل المسبق بين كافة الشعب والصفحات (Prefetching) عند خمول الشبكة
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    sidebarUserToggledRef.current = false;
+    const main = mainRef.current;
+    if (!main) return;
+    const hasDataTable = () => Array.from(main.querySelectorAll('table')).some((t) => {
+      const el = t as HTMLTableElement;
+      if (el.closest('[data-keep-sidebar]')) return false;
+      const cols = el.tHead?.rows?.[0]?.cells?.length || el.rows?.[0]?.cells?.length || 0;
+      return cols >= 5 && (el.tBodies?.[0]?.rows?.length || 0) > 0;
+    });
+    let timer: any = null;
+    const collapseIfTable = () => {
+      if (sidebarUserToggledRef.current || window.innerWidth < 1024) return;
+      if (hasDataTable()) {
+        sidebarAutoCollapsedRef.current = true;
+        setIsSidebarOpen(false);
+      }
+    };
+    collapseIfTable();
+    // صفحة بلا جداول بعد صفحة جداول: تعود القائمة كما كانت (بعد مهلة حتى تُحمَّل الجداول دون وميض)
+    const restoreTimer = setTimeout(() => {
+      if (!sidebarUserToggledRef.current && sidebarAutoCollapsedRef.current && !hasDataTable()) {
+        sidebarAutoCollapsedRef.current = false;
+        setIsSidebarOpen(true);
+      }
+    }, 1500);
+    const obs = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(collapseIfTable, 250); });
+    obs.observe(main, { childList: true, subtree: true });
+    return () => { obs.disconnect(); clearTimeout(timer); clearTimeout(restoreTimer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, currentTab, currentReport]);
+
   useEffect(() => {
     const commonRoutes = [
       '/',
@@ -2158,6 +2194,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  <button 
                     onClick={() => {
                        if (isLargeScreen) {
+                          sidebarUserToggledRef.current = true;
+                          sidebarAutoCollapsedRef.current = false;
                           setIsSidebarOpen(!isSidebarOpen);
                        } else {
                           setIsMobileMenuOpen(!isMobileMenuOpen);

@@ -626,7 +626,7 @@ function PerformanceContent() {
              </div>
              <div>
                  <h2 className={`text-2xl font-black transition-colors ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>وحدة الجودة وتقييم الأداء المؤسسي</h2>
-                 <p className={`text-sm font-bold mt-1 transition-colors ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-700'}`}>متابعة وتقييم أداء الشعب والوحدات، التحليل الإحصائي SPSS، مؤشرات الجودة وملاك القسم</p>
+                 <p className={`text-sm font-bold mt-1 transition-colors ${theme === 'dark' ? 'text-emerald-400' : 'text-emerald-700'}`}>متابعة وتقييم أداء الشعب والوحدات وملاك القسم</p>
              </div>
           </div>
         )}

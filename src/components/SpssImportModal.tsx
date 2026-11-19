@@ -304,7 +304,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
         } else if (/\.(xlsx|xls|csv)$/i.test(f.name)) {
           parts.push({ ...(await readExcelOrCsv(f)), name: f.name, source: 'excel' });
         } else {
-          throw new Error(`«${f.name}»: نوع الملف غير مدعوم — المدعوم: SPSS (.sav) أو Excel أو CSV`);
+          throw new Error(`«${f.name}»: نوع الملف غير مدعوم — المدعوم: Excel أو CSV أو .sav`);
         }
       }
       const header: string[] = [];
@@ -411,7 +411,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
 
   const exportComparison = async () => {
     if (!comparison) return;
-    const header = ['الحالة', 'الاسم', 'الحقل', 'في ملف SPSS', 'في النظام'];
+    const header = ['الحالة', 'الاسم', 'الحقل', 'في الملف', 'في النظام'];
     const rows: string[][] = [];
     comparison.matched.forEach((m) => {
       if (m.diffs.length === 0) rows.push(['مطابق', m.name, '', '', '']);
@@ -433,8 +433,8 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 dark:text-indigo-300 flex items-center justify-center"><Database className="w-5 h-5" /></div>
             <div>
-              <div className="font-black text-slate-900 dark:text-white">إضافة ملف SPSS / Excel لجدول الملاك والعقود</div>
-              <div className="text-xs font-bold text-slate-500">يُقرأ الملف داخل المتصفح (بلا فلاش ولا برنامج SPSS) وتُضاف بياناته لجدول الملاك فقط</div>
+              <div className="font-black text-slate-900 dark:text-white">رفع ملف الملاك والعقود</div>
+              <div className="text-xs font-bold text-slate-500">يُقرأ الملف داخل المتصفح (بلا فلاش) وتُضاف بياناته لجدول الملاك فقط</div>
             </div>
           </div>
           <button onClick={onClose} className="w-9 h-9 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center" aria-label="إغلاق"><X className="w-5 h-5" /></button>

@@ -95,7 +95,7 @@ export default function StaffFullFormTable({ staff, canSeeSensitive }: { staff: 
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
           {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-          الخلية تُملأ من إجابة الموظف في الاستمارة، ثم من ملف SPSS المضاف، ثم من جدول الملاك.
+          الخلية تُملأ من إجابة الموظف في الاستمارة، ثم من ملف الملاك المرفوع، ثم من جدول الملاك.
           {!canSeeSensitive && ' الحقول الشخصية مخفية.'}
         </div>
         <button onClick={exportExcel} disabled={exporting} className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60">
