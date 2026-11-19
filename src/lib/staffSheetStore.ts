@@ -3,7 +3,7 @@
 import { collection, doc, getDoc, onSnapshot, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import {
-  DEFAULT_SHEET_COLUMNS, EXTRA_COLUMNS, SENSITIVE_COLLECTION, SHEET_SCHEMA_DOC, columnFromHeader, normHeader, type SheetColumn,
+  DEFAULT_SHEET_COLUMNS, EXTRA_COLUMNS, calcKindOf, SENSITIVE_COLLECTION, SHEET_SCHEMA_DOC, columnFromHeader, normHeader, type SheetColumn,
 } from '@/lib/staffSheet';
 
 const schemaRef = () => doc(db, SHEET_SCHEMA_DOC[0], SHEET_SCHEMA_DOC[1]);
@@ -28,7 +28,7 @@ export function listenSheetSchema(cb: (cols: SheetColumn[], meta: { lastImportAt
     // أعمدة النظام الجديدة (مثل الحالة الوظيفية) تُضاف للعرض إن لم تكن بالأعمدة المحفوظة ولم تُحذف عمداً
     const removed = new Set<string>(Array.isArray(data?.removedKeys) ? data.removedKeys : []);
     const withSys = cols.length
-      ? [...cols, ...EXTRA_COLUMNS.filter((x) => x.key.startsWith('sys_') && !removed.has(x.key) && !cols.some((c) => c.key === x.key))]
+      ? [...cols, ...EXTRA_COLUMNS.filter((x) => x.key.startsWith('sys_') && !removed.has(x.key) && !cols.some((c) => c.key === x.key || (calcKindOf(x) && calcKindOf(c) === calcKindOf(x))))]
       : DEFAULT_SHEET_COLUMNS;
     cb(withSys, { lastImportAt: data?.lastImportAt, saved: cols.length > 0 });
   }, () => cb(DEFAULT_SHEET_COLUMNS, { saved: false }));

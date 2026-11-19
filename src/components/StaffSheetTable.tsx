@@ -13,7 +13,8 @@ import { Columns3, Filter, Plus, Trash2, ArrowUp, ArrowDown, X, Lock, Download, 
 import { db } from '@/lib/firebase';
 import { OFFICIAL_HR_DATA_FORM_ID } from '@/lib/officialHrForms';
 import { exportReportXlsx } from '@/lib/xlsxReports';
-import { readCell, sortBySheetOrder, type SheetColumn } from '@/lib/staffSheet';
+import { readCell, sortBySheetOrder, calcKindOf, type SheetColumn } from '@/lib/staffSheet';
+import { isStaffContract } from '@/lib/qualityRoster';
 import { listenSheetSchema, listenSensitive, saveSheetSchema } from '@/lib/staffSheetStore';
 
 export type SheetCellChange = { col: SheetColumn; value: string };
@@ -159,11 +160,13 @@ export default function StaffSheetTable({
       const fs = activeFilters.map(([key, q]) => [visibleCols.findIndex((c) => c.key === key), norm(q)] as const).filter(([i]) => i >= 0);
       list = list.filter((r) => fs.every(([i, q]) => norm(r.values[i]).includes(q)));
     }
+    // الملاك أولاً ثم العقود بالأسفل، والترتيب داخل كل مجموعة أبجدي أو حسب الملف
+    const grp = (r: PreparedRow) => (r.tone === 'contract' || isStaffContract(r.emp) ? 1 : 0);
     if (sortMode === 'file') {
       const order = new Map(sortBySheetOrder(list.map((r) => r.emp)).map((e, i) => [e, i]));
-      return [...list].sort((a, b) => (order.get(a.emp) ?? 0) - (order.get(b.emp) ?? 0));
+      return [...list].sort((a, b) => (grp(a) - grp(b)) || ((order.get(a.emp) ?? 0) - (order.get(b.emp) ?? 0)));
     }
-    return [...list].sort((a, b) => String(a.values[nameIdx] ?? a.emp.name ?? '').localeCompare(String(b.values[nameIdx] ?? b.emp.name ?? ''), 'ar'));
+    return [...list].sort((a, b) => (grp(a) - grp(b)) || String(a.values[nameIdx] ?? a.emp.name ?? '').localeCompare(String(b.values[nameIdx] ?? b.emp.name ?? ''), 'ar'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prepared, sortMode, filters, toneFilter, visibleCols, nameIdx]);
 
@@ -183,12 +186,17 @@ export default function StaffSheetTable({
   // مراجع ثابتة حتى لا يُعاد رسم كل الصفوف عند تعديل خلية واحدة
   const latest = useRef({ onSaveRow, visibleCols, sensFor });
   latest.current = { onSaveRow, visibleCols, sensFor };
-  const startEdit = useCallback((id: string, key: string) => { if (canEdit) setEditing({ id, key }); }, [canEdit]);
+  const startEdit = useCallback((id: string, key: string) => {
+    if (!canEdit) return;
+    const col = latest.current.visibleCols.find((c) => c.key === key);
+    if (col && calcKindOf(col)) return; // الخدمة الفعلية/الكاملة محسوبة تلقائياً
+    setEditing({ id, key });
+  }, [canEdit]);
   const cancelEdit = useCallback(() => setEditing(null), []);
   const commitEdit = useCallback(async (emp: any, colIdx: number, value: string) => {
     const col = latest.current.visibleCols[colIdx];
     setEditing(null);
-    if (!col) return;
+    if (!col || calcKindOf(col)) return;
     const before = readCell(emp, col, latest.current.sensFor(emp)).trim();
     const v = value.trim();
     if (v === before) return;
@@ -352,11 +360,13 @@ const SheetRow = memo(function SheetRow({
         const isEd = k === editingIdx;
         const val = row.values[k];
         const isName = c.bind === 'name';
+        const isCalc = Boolean(calcKindOf(c));
         return (
           <td
             key={c.key}
-            onClick={() => !isEd && canEdit && onStartEdit(row.id, c.key)}
-            className={`p-2 whitespace-nowrap font-bold ${canEdit ? 'cursor-text' : ''} ${isName ? `sticky right-10 z-10 ${bg} text-slate-900 dark:text-white font-black` : 'text-slate-700 dark:text-slate-300'}`}
+            onClick={() => !isEd && canEdit && !isCalc && onStartEdit(row.id, c.key)}
+            title={isCalc ? 'تُحسب تلقائياً من تاريخ التعيين' : undefined}
+            className={`p-2 whitespace-nowrap font-bold ${canEdit && !isCalc ? 'cursor-text' : ''} ${isName ? `sticky right-10 z-10 ${bg} text-slate-900 dark:text-white font-black` : isCalc ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-300'}`}
           >
             {isEd ? (
               fixedOptions ? (
@@ -502,7 +512,7 @@ function RowEditor({ member, columns, read, optionsFor, isFixed, onAdvanced, onS
   const save = async () => {
     const nameCol = columns.find((c) => c.bind === 'name');
     if (nameCol && !String(vals[nameCol.key] || '').trim()) { setErr('الاسم مطلوب'); return; }
-    const changes = columns.filter((c) => String(vals[c.key] ?? '').trim() !== read(c).trim()).map((c) => ({ col: c, value: String(vals[c.key] ?? '').trim() }));
+    const changes = columns.filter((c) => !calcKindOf(c) && String(vals[c.key] ?? '').trim() !== read(c).trim()).map((c) => ({ col: c, value: String(vals[c.key] ?? '').trim() }));
     if (!changes.length) { onClose(); return; }
     setBusy(true); setErr('');
     try { await onSave(changes); } catch (e: any) { setErr(e?.message || 'تعذر الحفظ'); } finally { setBusy(false); }
@@ -529,7 +539,9 @@ function RowEditor({ member, columns, read, optionsFor, isFixed, onAdvanced, onS
           return (
             <label key={c.key} className="block">
               <span className="text-[11px] font-black text-slate-500 flex items-center gap-1">{c.sensitive && <Lock className="w-3 h-3 text-amber-500" />}{c.label}{c.bind === 'name' && ' *'}{c.bind && <span title="يعتمد عليه النظام">🔗</span>}</span>
-              {fixed ? (
+              {calcKindOf(c) ? (
+                <div className="mt-1 w-full min-h-10 px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 text-sm font-bold text-emerald-800 dark:text-emerald-200" title="تُحسب تلقائياً من تاريخ التعيين">{v || '—'} <span className="text-[10px] opacity-70">(تلقائي)</span></div>
+              ) : fixed ? (
                 <select value={v} onChange={(e) => setVals((p) => ({ ...p, [c.key]: e.target.value }))} className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-sm font-bold text-slate-900 dark:text-white">
                   {!opts.includes(v) && <option value={v}>{v || '— اختر —'}</option>}
                   {opts.map((o) => <option key={o} value={o}>{o}</option>)}

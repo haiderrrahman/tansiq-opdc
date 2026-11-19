@@ -80,6 +80,8 @@ export const EXTRA_COLUMNS: SheetColumn[] = [
   { key: 'sys_position', label: 'المنصب في النظام (الهيكلية والصلاحيات)', bind: 'position' },
   { key: 'sys_unit', label: 'الوحدة في النظام', bind: 'unit' },
   { key: 'sys_fingerprint', label: 'رقم البصمة', bind: 'fingerprintNumber' },
+  { key: 'sys_actualService', label: 'الخدمة الفعلية' },
+  { key: 'sys_fullService', label: 'الخدمة الكاملة' },
   { key: 'f_children', label: 'عدد الأطفال المشمولين بمخصصات الأطفال', sensitive: true, formKey: 'childrenAllowanceCount' },
   { key: 'f_resGov', label: 'عنوان السكن: المحافظة', sensitive: true, formKey: 'residenceGov' },
   { key: 'f_resDistrict', label: 'عنوان السكن: القضاء', sensitive: true, formKey: 'residenceDistrict' },
@@ -91,8 +93,113 @@ export const EXTRA_COLUMNS: SheetColumn[] = [
 
 export const DEFAULT_SHEET_COLUMNS: SheetColumn[] = [...SPSS_HEADERS.map(columnFromHeader), ...EXTRA_COLUMNS];
 
+/* ───────── حساب الخدمة تلقائياً ───────── */
+export type CalcKind = 'actual' | 'full';
+/** عمود محسوب (غير قابل للتعديل): الخدمة الفعلية من تاريخ التعيين، والكاملة = الفعلية + المضافة */
+export function calcKindOf(col: SheetColumn): CalcKind | null {
+  if (col.key === 'sys_actualService') return 'actual';
+  if (col.key === 'sys_fullService') return 'full';
+  const l = normHeader(col.label);
+  if (l.includes('الخدمه الفعليه')) return 'actual';
+  if (l.includes('الخدمه الكامله')) return 'full';
+  return null;
+}
+
+/** قيمة عمود ملف الملاك من سجل الموظف (sheet ثم hrFile) */
+function fileValue(staff: any, header: string): string {
+  const v = staff?.sheet?.[columnKeyFromHeader(header)];
+  if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+  if (staff?.hrFile) {
+    const src = normHeader(header);
+    const hit = Object.entries(staff.hrFile).find(([k]) => normHeader(k) === src);
+    if (hit && hit[1] !== undefined && hit[1] !== null) return String(hit[1]).trim();
+  }
+  return '';
+}
+
+const toLatinDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+
+/** قراءة تاريخ بصيغ مختلفة: سنة/شهر/يوم أو يوم/شهر/سنة أو سنة فقط أو رقم تاريخ Excel */
+export function parseLooseDate(raw: any): Date | null {
+  if (raw === undefined || raw === null) return null;
+  if (raw instanceof Date) return isNaN(raw.getTime()) ? null : raw;
+  if (typeof raw === 'object' && typeof raw.toDate === 'function') { try { return raw.toDate(); } catch { return null; } }
+  const s = toLatinDigits(String(raw)).trim();
+  if (!s || s === '#NULL!') return null;
+  if (/^\d{5}(\.\d+)?$/.test(s)) { // رقم تاريخ Excel
+    const d = new Date(Math.round((Number(s) - 25569) * 86400000));
+    return isNaN(d.getTime()) ? null : d;
+  }
+  if (/^\d{4}$/.test(s)) { const y = Number(s); return y > 1940 && y < 2100 ? new Date(y, 0, 1) : null; }
+  const parts = s.split(/[\/\-.\sT]+/).filter(Boolean).slice(0, 3).map(Number);
+  if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  let [y, m, d] = parts;
+  if (String(parts[0]).length !== 4 && String(parts[2]).length === 4) { d = parts[0]; m = parts[1]; y = parts[2]; }
+  if (m > 12 && d <= 12) { const t = m; m = d; d = t; }
+  if (y < 1940 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const out = new Date(y, m - 1, d);
+  return isNaN(out.getTime()) ? null : out;
+}
+
+type Span = { y: number; m: number; d: number };
+function diffSpan(from: Date, to: Date): Span | null {
+  if (to < from) return null;
+  let y = to.getFullYear() - from.getFullYear();
+  let m = to.getMonth() - from.getMonth();
+  let d = to.getDate() - from.getDate();
+  if (d < 0) { m -= 1; d += new Date(to.getFullYear(), to.getMonth(), 0).getDate(); }
+  if (m < 0) { y -= 1; m += 12; }
+  return { y, m, d };
+}
+const num = (v: string) => { const n = Number(toLatinDigits(String(v || '')).replace(/[^\d.]/g, '')); return Number.isFinite(n) ? n : 0; };
+
+/** تاريخ التعيين: التاريخ الكامل من الملف، ثم حقل النظام، ثم سنة التعيين */
+export function hireDateOf(staff: any): Date | null {
+  return parseLooseDate(fileValue(staff, 'تاريخ_تعيين_الموظف'))
+    || parseLooseDate(staff?.hireDate) || parseLooseDate(staff?.appointmentDate) || parseLooseDate(staff?.joinDate)
+    || parseLooseDate(fileValue(staff, 'تاريخ_التعيين'));
+}
+
+/** الخدمة المضافة بالسنوات والأشهر والأيام (أعمدة عدد الخدمة) */
+export function addedServiceOf(staff: any): Span {
+  let y = num(fileValue(staff, 'عدد_الخدمة_سنة'));
+  let m = num(fileValue(staff, 'عدد_الخدمة_شهر'));
+  let d = num(fileValue(staff, 'عدد_الخدمة_يوم'));
+  if (y > 60) y = 0; // قيمة غير منطقية (مثل سنة تاريخ مكتوبة بالخطأ)
+  if (m > 11) { y += Math.floor(m / 12); m %= 12; }
+  if (d > 60) d = 0;
+  return { y, m, d };
+}
+
+export function formatSpan(sp: Span | null): string {
+  if (!sp) return '';
+  const w = Math.floor(sp.d / 7);
+  const d = sp.d % 7;
+  const parts: string[] = [];
+  if (sp.y) parts.push(`${sp.y} سنة`);
+  if (sp.m) parts.push(`${sp.m} شهر`);
+  if (w) parts.push(`${w} أسبوع`);
+  if (d) parts.push(`${d} يوم`);
+  return parts.length ? parts.join(' و ') : '0 يوم';
+}
+
+export function computeService(staff: any, kind: CalcKind, today: Date = new Date()): string {
+  const hire = hireDateOf(staff);
+  const actual = hire ? diffSpan(hire, today) : null;
+  if (kind === 'actual') return formatSpan(actual);
+  const add = addedServiceOf(staff);
+  if (!actual && !add.y && !add.m && !add.d) return '';
+  const base = actual || { y: 0, m: 0, d: 0 };
+  let d = base.d + add.d;
+  let m = base.m + add.m + Math.floor(d / 30); d %= 30;
+  const y = base.y + add.y + Math.floor(m / 12); m %= 12;
+  return formatSpan({ y, m, d });
+}
+
 /** القيمة المعروضة لخلية (المربوطة من سجل الموظف، الحساسة من المجموعة المحمية، والبقية من sheet) */
 export function readCell(staff: any, col: SheetColumn, sensitive?: Record<string, any>, formValues?: Record<string, any>): string {
+  const calc = calcKindOf(col);
+  if (calc) return computeService(staff, calc);
   let v: any = '';
   if (col.bind) v = staff?.[col.bind];
   else if (col.sensitive) v = sensitive?.[col.key];
