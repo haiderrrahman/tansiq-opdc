@@ -2,8 +2,9 @@
  * نطاق اللجان التحقيقية لكل حساب: أي فروع وهيئات تظهر له لجانها (المؤقتة والدائمية) وأين تُحفظ قضاياه.
  *
  * الترتيب:
- *  1) المبرمج/المسؤول/مدير القسم وكادر شعبة المتابعة اللوجستية (مالكة اللجان) ← كل اللجان (null).
+ *  1) المبرمج/المسؤول/مدير القسم وكادر شعبة المتابعة اللوجستية (مالكة اللجان) ← كل اللجان (null) دائماً.
  *  2) نطاق صريح يحدده المسؤول من صفحة الصلاحيات (committeeEntities) ← هو وحده الحاكم.
+ *  2ب) موظف داخلي له صلاحية وحدة اللجان ← كل اللجان.
  *     «ALL» = كل اللجان.
  *  3) حساب جهة خارجية (فرع/هيأة) ← جهاته المسجلة.
  *  4) موظف داخلي مكان عمله فرع توزيعي صريح (مثل «فرع واسط») ← ذلك الفرع.
@@ -43,6 +44,14 @@ function isLogisticsStaff(u: any): boolean {
   return /المتابعة اللوجستية|اللوجستي|logistics/i.test(s);
 }
 
+function hasCommitteesPermission(u: any): boolean {
+  const perms = u?.permissions || {};
+  return ['committees', 'u_investigative_committees', 'logistics_committees'].some((k) => {
+    const v = perms[k];
+    return Boolean(v && v !== 'none' && v !== false);
+  });
+}
+
 /** null = كل اللجان، وإلا قائمة الجهات المسموح بها */
 export function getCommitteeScope(user: any): string[] | null {
   if (!user) return null;
@@ -50,14 +59,20 @@ export function getCommitteeScope(user: any): string[] | null {
   const role = String(user.role || '').toLowerCase().trim();
   if (FULL_ROLES.includes(role)) return null;
 
+  // كادر شعبة المتابعة اللوجستية (مالكة وحدة اللجان): كل اللجان المؤقتة والدائمية والقضايا دائماً،
+  // وتعمل كل الفلاتر عليها (فرع/هيأة/مقر الشركة) حتى لو وُضع له نطاق جهات سابقاً
+  if (isLogisticsStaff(user)) return null;
+
   // 2) نطاق صريح من المسؤول
   const explicit = asList(user.committeeEntities);
   if (explicit.length) return explicit.includes(COMMITTEE_SCOPE_ALL) ? null : explicit;
 
-  if (isLogisticsStaff(user)) return null;
+  const external = isExternalEntityUser(user);
+  // موظف داخلي (غير حساب فرع/هيأة خارجي) مُنح صلاحية الدخول لوحدة اللجان في شعبة اللوجستية ← كل اللجان
+  if (!external && hasCommitteesPermission(user)) return null;
 
   // 3) جهة خارجية
-  if (isExternalEntityUser(user)) {
+  if (external) {
     const ents = getUserExternalEntities(user);
     if (ents.length) return ents;
     const one = getUserExternalEntity(user);
