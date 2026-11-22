@@ -132,7 +132,7 @@ export function makeBranchPermKey(entity: string, baseKey: string): string {
 }
 
 export function parseBranchPermKey(key: string): { entity: string; baseKey: string } | null {
-  const m = /^perm_br_(.+?)__(perm_[a-zA-Z0-9_]+)$/.exec(String(key || ''));
+  const m = /^perm_br_(.+?)__((?:perm_|custom_).+)$/.exec(String(key || ''));
   return m ? { entity: m[1].replace(/_/g, ' '), baseKey: m[2] } : null;
 }
 
