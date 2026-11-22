@@ -2520,11 +2520,16 @@ export default function CommitteesTab({
       : '';
     const enteredByEntRaw: string = enteredByRestricted && (c as any).enteredByEntity ? String((c as any).enteredByEntity) : lookupEnt;
     const enteredByEntNorm = enteredByEntRaw ? normalizeEntityString(enteredByEntRaw) : '';
+    // مقر عمل اللجنة المسجّل صراحةً (إعدادات اللجنة الدائمية ثم حقل مقر العمل): إذا كان فرعاً فهو الحاكم القطعي للانتماء
+    // قبل جهة المُدخِل — لجنة مقر عملها فرع النجف تبقى للنجف حتى لو أدخل قضاياها حساب فرع آخر
+    const explicitWpRaw = String(((cfg as any)?.entity && (cfg as any).entity !== '-') ? (cfg as any).entity : ((c as any).workplace || '')).trim();
+    const explicitBranchWp = explicitWpRaw && isRealBranchEntity(explicitWpRaw) && !/[,،;]/.test(explicitWpRaw) ? explicitWpRaw : '';
 
     // 1. خيار: مقر الشركة (كافة الهيئات والأقسام في بغداد)
     if (filter === 'hq_all' || filter === 'مقر الشركة (كافة الهيئات في بغداد)') {
       // قضية أو لجنة تخص فرعاً (لجنة فرع دائمية أو جهة رئيسها فرع) لا تظهر ضمن مقر الشركة
       if (parseBranchPermKey(String(permKey || ''))) return false;
+      if (explicitBranchWp) return false;
       // ما أدخله حساب فرع توزيعي يتبع فرعه لا مقر الشركة
       if (enteredByEntNorm && enteredByEntRaw.split(/[,،;\n]+/).some((x) => isRealBranchEntity(x.trim()))) return false;
       if (isCanonicalPerm) return true;
@@ -2543,6 +2548,10 @@ export default function CommitteesTab({
     if (regionalBranches) {
       // قاعدة حاسمة مطلقة: اللجان الدائمية المركزية الـ 16 لمقر الشركة لا تتبع الهيئات الإقليمية
       if (isCanonicalPerm) return false;
+      if (explicitBranchWp) {
+        const nb = normalizeEntityString(explicitBranchWp);
+        return regionalBranches.some((b) => { const n = normalizeEntityString(b); return nb.includes(n) || n.includes(nb); });
+      }
       if (normWp.includes(normalizeEntityString(filter))) return true;
       return regionalBranches.some((b) => {
         const normB = normalizeEntityString(b);
@@ -2564,6 +2573,14 @@ export default function CommitteesTab({
         .trim();
       const normKeyword = normalizeEntityString(filterKeyword);
       const normFilter = normalizeEntityString(cleanFilter);
+
+      // 0) لجنة دائمية خاصة بفرع (perm_br_<الفرع>) ثم مقر العمل الصريح للجنة: هما الحاكمان أولاً
+      const brKey0 = parseBranchPermKey(String(permKey || ''));
+      if (brKey0) return normalizeEntityString(brKey0.entity).includes(normKeyword);
+      if (explicitBranchWp) {
+        const nb = normalizeEntityString(explicitBranchWp);
+        return nb === normFilter || nb.includes(normKeyword);
+      }
 
       // أ) ما أدخله حساب فرع بنفسه يتبع ذلك الفرع حصراً (هو نفس ما يراه موظف الفرع عنده)،
       //    حتى لو كان رئيس اللجنة أو مقر عملها من فرع آخر. حساب يغطي عدة فروع: الفرع المذكور بموضوع القضية وإلا فرعه الأساسي (الأول)
@@ -2667,7 +2684,14 @@ export default function CommitteesTab({
             (user?.email && (c.createdBy === user.email || (c as any).userEmail === user.email)) ||
             (currentDataEntrantName && (c.createdByName === currentDataEntrantName || c.dataEntryName === currentDataEntrantName))
           );
-          return mine || userExternalEntities.some((e) => matchesEntityFilter(c, e));
+          if (userExternalEntities.some((e) => matchesEntityFilter(c, e))) return true;
+          // ما أدخله بنفسه يظهر له، إلا إذا كانت اللجنة تابعة صراحةً لفرع آخر (مقر عملها فرع غير فرعه)
+          if (!mine) return false;
+          const permK = resolveCanonicalPermanentKey(c) || (c as any).permanentKey;
+          const cfg: any = permK ? permanentConfigs[permK] : undefined;
+          const wpRaw = String((cfg?.entity && cfg.entity !== '-') ? cfg.entity : ((c as any).workplace || '')).trim();
+          const otherBranch = wpRaw && isRealBranchEntity(wpRaw) && !/[,،;]/.test(wpRaw) && !matchesUserEntity(wpRaw);
+          return !otherBranch;
         });
       }
       return allCommittees.filter((c) => isItemAccessibleToUser(c));
@@ -2679,7 +2703,7 @@ export default function CommitteesTab({
     }
 
     return allCommittees;
-  }, [allCommittees, isUserRestrictedToEntity, isItemAccessibleToUser, isDivisionView, scopeFilterMode, normDivisionScope, userExternalEntities, matchesEntityFilter, user?.uid, user?.email, currentDataEntrantName]);
+  }, [allCommittees, isUserRestrictedToEntity, isItemAccessibleToUser, isDivisionView, scopeFilterMode, normDivisionScope, userExternalEntities, matchesEntityFilter, user?.uid, user?.email, currentDataEntrantName, permanentConfigs, matchesUserEntity]);
 
   // قائمة الهيئات والأفرع الفريدة
   const uniqueEntities = useMemo(() => {
