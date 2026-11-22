@@ -1,6 +1,7 @@
-import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, AlignmentType, WidthType, BorderStyle, HeadingLevel, Header, Footer } from 'docx';
+import { loadDocx, loadJSZip } from '@/lib/lazyLibs';
+import type { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, AlignmentType, WidthType, BorderStyle, HeadingLevel, Header, Footer } from 'docx';
 import { saveAs } from 'file-saver';
-import JSZip from 'jszip';
+import type JSZip from 'jszip';
 import { DIVISION_HEADS, normalizeDepartmentName, getOfficialDivisionHead } from './departments';
 import { rtlDocxBlob } from '@/lib/exportRtl';
 
@@ -252,6 +253,8 @@ function escapeXml(unsafe: any): string {
  * توليد وتنزيل ملف Word (.docx) حقيقي مطابق 100% للنموذج المعتمد (مذكرة داخلية فارغة.docx)
  */
 export async function exportOfficialDocx(data: OfficialDocumentData, customFileName?: string) {
+  const JSZip = await loadJSZip();
+  const { AlignmentType, BorderStyle, Document, Footer, Header, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } = await loadDocx();
   const isInternal = data.docType === 'div_memo' || data.docType === 'div_study';
   const docTypeLabel = data.titleBadge || 'مخاطبة رسمية';
   const outNumber = data.outgoingNumber || '';

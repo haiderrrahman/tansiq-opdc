@@ -8,7 +8,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { CURRENT_VERSION } from '@/lib/releaseNotes';
+import { CURRENT_VERSION } from '@/lib/appVersion';
 
 const CURRENT = process.env.NEXT_PUBLIC_BUILD_ID || '';
 const CHECK_EVERY_MS = 3 * 60 * 1000;

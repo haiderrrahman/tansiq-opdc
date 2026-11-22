@@ -1,9 +1,26 @@
-import rawBaselineData from '@/data/branch_reports_baseline.json';
 import { db } from './firebase';
 import { doc, deleteDoc } from 'firebase/firestore';
 import type { BranchReportConfig } from './branchReports';
 
-const baselineMap: Record<string, any[]> = rawBaselineData as any;
+/* السجلات الأساسية المعتمدة (ملف كبير ~1 ميغابايت) لم تعد تُحمَّل مع كل صفحة:
+   تُحمَّل عند فتح عارض المواقف فقط، أو تُسجَّل مباشرة في صفحة تقارير الوقود عبر branchBaselineData */
+let baselineMap: Record<string, any[]> = {};
+let baselineLoaded = false;
+let baselineP: Promise<void> | null = null;
+export function registerBaselineData(data: any) {
+  baselineMap = (data || {}) as Record<string, any[]>;
+  baselineLoaded = true;
+}
+export const isBaselineLoaded = () => baselineLoaded;
+export function loadBaselineData(): Promise<void> {
+  if (baselineLoaded) return Promise.resolve();
+  if (!baselineP) {
+    baselineP = import('@/data/branch_reports_baseline.json')
+      .then((m: any) => registerBaselineData(m.default || m))
+      .catch(() => { baselineP = null; });
+  }
+  return baselineP;
+}
 
 /**
  * فحص ما إذا كان السجل ينتمي لشهر لم يضف بعد (شهر 10 وشهر 11 من عام 2026)

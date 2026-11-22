@@ -6,7 +6,8 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import React, {
   useState, useMemo, useRef, useCallback, useEffect
 } from 'react';
-import * as XLSX from 'xlsx';
+import type * as XLSX from 'xlsx';
+import { loadXLSX } from '@/lib/lazyLibs';
 import {
   Archive, Plus, Trash2, Edit, X, Printer,
   Search, FileText, ArrowDownToLine, ArrowUpFromLine,
@@ -172,6 +173,7 @@ function ExcelImportPanel({ onImport, onClose }: { onImport: (rows: any[]) => vo
     if (!f) return;
     setFileName(f.name);
     const buffer = await f.arrayBuffer();
+    const XLSX = await loadXLSX();
     const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true });
     const ws = wb.Sheets[wb.SheetNames[0]];
     const json = XLSX.utils.sheet_to_json(ws, { header: 1 }) as any[][];

@@ -13,7 +13,8 @@ import {
     Paperclip, FileText, Eye, Download, Award, CheckCircle2, Filter, Building2, ChevronDown, Check,
     AlertCircle, Printer, Search, Sparkles, FileSpreadsheet, Table2, UploadCloud
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import type * as XLSX from 'xlsx';
+import { loadXLSX } from '@/lib/lazyLibs';
 import BasicModal from './BasicModal';
 import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
@@ -667,6 +668,7 @@ export default function CentralEmployeeRecordManager({
         if (!file) return;
         try {
             const buf = await file.arrayBuffer();
+            const XLSX = await loadXLSX();
             const wb = XLSX.read(buf, { type: 'array' });
             const sheet = wb.Sheets[wb.SheetNames[0]];
             const matrix: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1 }) || [];

@@ -10,7 +10,8 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache, buildQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
-import * as XLSX from 'xlsx';
+import type * as XLSX from 'xlsx';
+import { loadXLSX } from '@/lib/lazyLibs';
 import { exportReportXlsx, exportBlankExcelTemplate, type XlsxField } from '@/lib/xlsxReports';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
@@ -463,6 +464,7 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
     reader.onload = async (evt) => {
       try {
         const bstr = evt.target?.result;
+        const XLSX = await loadXLSX();
         const wb = XLSX.read(bstr, { type: 'binary' });
         const wsname = wb.SheetNames[0];
         const ws = wb.Sheets[wsname];

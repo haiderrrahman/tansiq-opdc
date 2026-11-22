@@ -1,5 +1,5 @@
-import * as ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
+import type * as ExcelJS from 'exceljs';
+import { saveAs, loadExcelJS } from '@/lib/lazyLibs';
 import { rtlExcelJsWorkbook } from '@/lib/exportRtl';
 
 export type SmartFormFieldType = 'text' | 'date' | 'select' | 'number' | 'textarea';
@@ -466,6 +466,7 @@ export async function exportFormResponsesToExcel(params: {
   rows: Array<{ employeeName: string; department?: string; submitted: boolean; values: Record<string, any>; submittedAtText?: string }>;
 }): Promise<void> {
   const { recordTitle, orderNumber, fields, rows } = params;
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'نظام قسم التنسيق والمتابعة المركزي';
   workbook.created = new Date();

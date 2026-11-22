@@ -1,8 +1,9 @@
+import { loadJSZip } from '@/lib/lazyLibs';
 /**
  * اتجاه الكتابة من اليمين لليسار لكل ملف Word وExcel يُصدَّر من النظام.
  * نقطة واحدة تمرّ بها كل عمليات التصدير، حتى لا يخرج ملف بالاتجاه الخاطئ مهما كانت الصفحة.
  */
-import JSZip from 'jszip';
+import type JSZip from 'jszip';
 
 /* ─────────────── Excel (ExcelJS) ─────────────── */
 /** كل أوراق المصنف من اليمين لليسار، مع الحفاظ على تجميد الصفوف/الأعمدة إن وُجد */
@@ -55,6 +56,7 @@ export function rtlDocxXml(xml: string): string {
 
 /** يعيد ملف Word نفسه بعد جعل كل الفقرات والجداول من اليمين لليسار */
 export async function rtlDocxBlob(blob: Blob): Promise<Blob> {
+  const JSZip = await loadJSZip();
   try {
     const zip = await JSZip.loadAsync(await blob.arrayBuffer());
     const parts = Object.keys(zip.files).filter((n) => /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(n));

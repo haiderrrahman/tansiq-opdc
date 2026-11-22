@@ -12,7 +12,6 @@ function isChunkOrHtmlError(message: string) {
     text.includes("loading chunk") ||
     text.includes("failed to fetch rsc payload") ||
     text.includes("chunkloaderror") ||
-    text.includes("missing:") ||
     text.includes("internal assertion failed") ||
     text.includes("unexpected state")
   );

@@ -1,11 +1,20 @@
 /** @type {import('next').NextConfig} */
 const path = require('path');
+// رقم الإصدار يُقرأ من سجل التحديثات وقت البناء (حتى لا يُحمَّل سجل التحديثات كاملاً مع كل صفحة)
+const APP_VERSION = (() => {
+  try {
+    const src = require('fs').readFileSync(path.join(__dirname, 'src/lib/releaseNotes.ts'), 'utf8');
+    const m = src.match(/version:\s*'([^']+)'/);
+    return m ? m[1] : '';
+  } catch (_) { return ''; }
+})();
 const BUILD_ID = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || String(Date.now());
 
 const nextConfig = {
   reactStrictMode: false,
   env: {
     NEXT_PUBLIC_BUILD_ID: BUILD_ID,
+    NEXT_PUBLIC_APP_VERSION: APP_VERSION,
   },
   // كل استيراد لـ firebase/firestore يمرّ بغلاف يتتبّع عمليات الحفظ (للتنبيه الذكي عند البطء أو الفشل)
   webpack: (config, { dev }) => {

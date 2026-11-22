@@ -28,6 +28,7 @@ import {
   getDefaultReportMonth, getDefaultWeeklyPeriod, getDefaultWeeklyWeekNumber, getDefaultWeeklyMonth,
   type BranchReportConfig, type ReportField 
 } from '@/lib/branchReports';
+import '@/lib/branchBaselineData';
 import { getBaselineDocsForCollection, getPermanentStoredDocs, isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
 import { markCollectionServerLoaded, resetServerLoadedCollections } from '@/lib/reportRowDedupe';
 import { isSupervisoryRole } from '@/lib/departments';

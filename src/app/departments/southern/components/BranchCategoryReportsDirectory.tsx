@@ -4,6 +4,7 @@
 // MONTH_PROMPT_ENFORCED
 "use client";
 
+import { useBaselineVersion } from '@/lib/useBaselineVersion';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   FileText, Calendar, ChevronRight, ChevronLeft, Search, 
@@ -242,6 +243,7 @@ export default function BranchCategoryReportsDirectory({
   }, [recordedCategoryMonths, selectedMonth, isDailyCategory]);
 
   // الاشتراك اللحظي بمجموع السجلات لكل موقف للفترة المحددة مع التحميل الفوري من السجلات الأساسية والكاش الدائم
+  const baselineVer = useBaselineVersion();
   useEffect(() => {
     setLoadingCounts(true);
     const unsubs: (() => void)[] = [];
@@ -547,7 +549,7 @@ export default function BranchCategoryReportsDirectory({
       unsubs.forEach((u) => u());
       window.removeEventListener('opdc_report_saved', handleReportSaved);
     };
-  }, [REPORTS, normalizedPrefix, selectedMonth, selectedDate, isDailyCategory, isRestrictedBranch, cleanUserBranch]);
+  }, [REPORTS, normalizedPrefix, selectedMonth, selectedDate, isDailyCategory, isRestrictedBranch, cleanUserBranch, baselineVer]);
 
   // تغيير الشهر وحفظه
   const handleMonthChange = (newMonth: string) => {

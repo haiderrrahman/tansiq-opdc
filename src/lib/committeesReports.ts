@@ -1,8 +1,8 @@
-import * as ExcelJS from 'exceljs';
-import * as XLSX from 'xlsx';
-import { saveAs } from 'file-saver';
-import JSZip from 'jszip';
-import {
+import type * as ExcelJS from 'exceljs';
+import type * as XLSX from 'xlsx';
+import { loadDocx, loadExcelJS, loadXLSX, saveAs } from '@/lib/lazyLibs';
+import type JSZip from 'jszip';
+import type {
   Document,
   Packer,
   Paragraph,
@@ -837,6 +837,7 @@ export function populateCommitteeWorksheetGroupedByEntity(
  * 1. تقرير اللجان الشامل - تصدير إكسل لكافة الأعمدة الـ 15 المعتمدة معزولة ومرتبة حسب الجهات
  */
 export async function exportComprehensiveCommitteesXlsx(committees: CommitteeItem[], titleSuffix: string = '') {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const worksheet = workbook.addWorksheet('موقف اللجان حسب الجهات', {
     views: [{ rightToLeft: true }],
@@ -1042,6 +1043,7 @@ export function populateCommitteeWorksheet(
  * - 16 ورقة للجان التحقيقية الدائمية الـ 16 المعتمدة
  */
 export async function exportMultiSheetCommitteesXlsx(committees: CommitteeItem[], entityName?: string) {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const cleanEntity = entityName ? entityName.trim() : '';
 
@@ -1132,6 +1134,7 @@ export async function exportMultiSheetCommitteesXlsx(committees: CommitteeItem[]
  * تصدير بيانات التبويب الحالي المفتوح فقط إلى إكسل مرتبة ومعزولة حسب الجهات
  */
 export async function exportCurrentTabCommitteesXlsx(committees: CommitteeItem[], tabTitle: string) {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const safeSheetName = tabTitle.replace(/[\\\/\?\*\[\]\:]/g, '').slice(0, 31);
   const ws = workbook.addWorksheet(safeSheetName);
@@ -1152,6 +1155,7 @@ export async function exportSampleCommitteesXlsx(
   mode: 'investigative' | 'permanent' | 'filled' | 'blank',
   entityName?: string
 ) {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const cleanEntity = entityName ? entityName.trim() : '';
 
@@ -1234,6 +1238,7 @@ export async function exportFinancialAuditXlsx(committees: CommitteeItem[]) {
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
 
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const worksheet = workbook.addWorksheet('موقف اللجان - الرقابة المالية', {
     views: [{ rightToLeft: true }],
@@ -1442,6 +1447,7 @@ function getOpdcLogoUint8Array(): Uint8Array {
  * مطابق 100% للترويسة الرسمية ثلاثية الأعمدة، الشعار بالمنتصف، التوقيع المعتمد، ونسخة منه إلى
  */
 export async function exportOfficialAuditDocx(committees: CommitteeItem[]) {
+  const { AlignmentType, BorderStyle, Document, ImageRun, Packer, PageOrientation, Paragraph, Table, TableCell, TableRow, TextRun, VerticalAlign, WidthType } = await loadDocx();
   try {
     const currentMonth = new Date().getMonth() + 1;
     const currentYear = new Date().getFullYear();
@@ -3526,6 +3532,7 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
     buffer = input as ArrayBuffer;
   }
 
+  const XLSX = await loadXLSX();
   const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
   if (!wb.SheetNames || wb.SheetNames.length === 0) return [];
 

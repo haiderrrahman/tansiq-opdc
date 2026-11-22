@@ -1,4 +1,5 @@
-import JSZip from 'jszip';
+import { loadJSZip } from '@/lib/lazyLibs';
+import type JSZip from 'jszip';
 
 export interface ParsedDocxResult {
   paragraphs: string[];
@@ -40,6 +41,7 @@ export async function extractDocxXml(file: File | Blob): Promise<{
   paragraphs: string[];
   tables: string[][][];
 }> {
+  const JSZip = await loadJSZip();
   const zip = await JSZip.loadAsync(file);
   const docFile = zip.file('word/document.xml');
   if (!docFile) {

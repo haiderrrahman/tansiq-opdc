@@ -1,6 +1,6 @@
-import * as ExcelJS from 'exceljs';
-import * as XLSX from 'xlsx';
-import { saveAs } from 'file-saver';
+import type * as ExcelJS from 'exceljs';
+import type * as XLSX from 'xlsx';
+import { saveAs, loadExcelJS, loadXLSX } from '@/lib/lazyLibs';
 import { BranchReportConfig, normalizeMonthKey, buildHeaderIndexMap, coreHeader } from './branchReports';
 import { auth } from '@/lib/firebase';
 import { logActivity } from '@/lib/activityLog';
@@ -297,6 +297,7 @@ export async function exportReportXlsx(options: {
   totals?: { label: string; value: any }[] | any[];
   templateRows?: number;
 }) {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const sheetName = sanitizeXlsxFileName(options.sheetName || 'Report').slice(0, 31);
   const worksheet = workbook.addWorksheet(sheetName);
@@ -362,6 +363,7 @@ export async function exportAllEmptyReportsXlsx(divisionTitle: string, reports: 
   const currentMonthStr = String(currentMonth).padStart(2, '0');
   
   for (const report of reports) {
+    const ExcelJS = await loadExcelJS();
     const workbook = new ExcelJS.Workbook();
     const sheetName = sanitizeXlsxFileName(report.title).slice(0, 31);
     const worksheet = workbook.addWorksheet(sheetName);
@@ -531,6 +533,7 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
   // 1. First try with SheetJS XLSX (handles .xlsx, .xls, .csv seamlessly)
   try {
     const arrayBuffer = await getBuffer();
+    const XLSX = await loadXLSX();
     const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
     if (wb && wb.SheetNames && wb.SheetNames.length > 0) {
       let best: { header: string[]; rows: any[][]; detectedMonth: string | null; score: number; positional: boolean } | null = null;
@@ -574,6 +577,7 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
   if (!lower || lower.endsWith('.xlsx')) {
     try {
       const arrayBuffer = await getBuffer();
+      const ExcelJS = await loadExcelJS();
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(arrayBuffer);
       const worksheet = workbook.worksheets[0];
@@ -816,6 +820,7 @@ export interface OfficialMinisterParseResult {
  */
 export async function parseOfficialMinisterExcel(file: File): Promise<OfficialMinisterParseResult> {
   const buffer = await file.arrayBuffer();
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
   const ws = workbook.worksheets[0];
@@ -966,6 +971,7 @@ export async function exportOfficialMinisterXlsx(options: {
   };
   fileName?: string;
 }) {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const monthName = formatArabicMonthYear(options.month);
   const sheet = workbook.addWorksheet(monthName || 'الموقف الشهري', {

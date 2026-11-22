@@ -1,5 +1,6 @@
+import { loadXLSX } from '@/lib/lazyLibs';
 import { extractDocxXml } from './docxReports';
-import * as XLSX from 'xlsx';
+import type * as XLSX from 'xlsx';
 
 export interface HseMetricValue {
   company: string;
@@ -1086,6 +1087,7 @@ export async function parseAndMergeHseFile(
   } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
     // 4. دعم ملفات Excel (.xlsx / .xls)
     const buf = await file.arrayBuffer();
+    const XLSX = await loadXLSX();
     const wb = XLSX.read(buf, { type: 'array' });
     wb.SheetNames.forEach((sheetName: string) => {
       const sheet = wb.Sheets[sheetName];

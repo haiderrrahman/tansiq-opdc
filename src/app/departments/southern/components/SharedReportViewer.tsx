@@ -39,6 +39,7 @@ import { isSupervisoryRole, isExternalInquiryUser, isProgrammerRole, isTopDepart
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import TableControlToolbar from '@/components/TableControlToolbar';
+import { useBaselineVersion } from '@/lib/useBaselineVersion';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { canDo, hasExplicitActions } from '@/lib/permissionActions';
 
@@ -634,6 +635,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   }, [collectionName, metaDocId, selectedMonth]);
 
   // الاشتراك اللحظي بسجلات كافة المجموعات المحتملة لهذا الموقف وتوحيدها مع السجلات الأساسية والكاش الدائم
+  const baselineVer = useBaselineVersion();
   useEffect(() => {
     const candidateColNames = getCandidateCollectionNames(normalizedPrefix, report);
     const unsubs: (() => void)[] = [];
@@ -860,7 +862,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     });
 
     return () => unsubs.forEach((u) => u());
-  }, [normalizedPrefix, report]);
+  }, [normalizedPrefix, report, baselineVer]);
 
   // قائمة بالأشهر السابقة والمسجلة فعلياً في قاعدة البيانات لهذا الموقف مع إحصائيات القيود
   const monthsWithRecords = useMemo(() => {

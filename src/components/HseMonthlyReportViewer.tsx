@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
-import * as XLSX from 'xlsx';
+import type * as XLSX from 'xlsx';
+import { loadXLSX } from '@/lib/lazyLibs';
 import {
   HSE_METRICS_DEFINITIONS,
   PAGE_LABELS,
@@ -317,7 +318,8 @@ export default function HseMonthlyReportViewer({
   };
 
   // تصدير الموقف الكامل إلى ملف Excel متعدد الأوراق
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
+    const XLSX = await loadXLSX();
     const wb = XLSX.utils.book_new();
 
     // ورقة 1: الجداول الإحصائية (صفحات 1، 2، 3، 5)

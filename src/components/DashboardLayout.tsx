@@ -14,11 +14,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
 import { installGlobalQuotaSafeStorage, cleanupBloatedStorage, saveCompactNotifsHistory } from '@/lib/safeStorage';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
-import TheatricalMailAlert from '@/components/TheatricalMailAlert';
-import TheatricalCommitteesAlert from '@/components/TheatricalCommitteesAlert';
-import TheatricalProfileAlert from '@/components/TheatricalProfileAlert';
-import WorkdayGreeting from '@/components/WorkdayGreeting';
-import TheatricalMorningStatusAlert from '@/components/TheatricalMorningStatusAlert';
 import {
   hasTheatricalShownOnce,
   markTheatricalShownOnce,
@@ -32,17 +27,23 @@ import {
   makeReadChecker,
 } from '@/lib/notificationReadState';
 import { soundEffects } from '@/lib/soundEffects';
-import seedCommitteesRaw from '@/data/committees_2026_seed.json';
+// بيانات اللجان الأولية (ملف كبير) تُحمَّل فقط عند الحاجة وليس مع كل صفحة
+const loadSeedCommittees = (): Promise<any[]> => import('@/data/committees_2026_seed.json').then((m: any) => (m.default || m) as any[]).catch(() => []);
 import { compressAvatarFile } from '@/lib/imageCompression';
-import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard, getDivisionKeyFromWorkplace } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import dynamic from 'next/dynamic';
 import { isStandaloneMode } from '@/components/PwaInstaller';
-import MorningStatusModal from '@/components/MorningStatusModal';
 import DisplaySettings from '@/components/DisplaySettings';
 import HeaderClockVersion from '@/components/HeaderClockVersion';
 
+// التنبيهات والترحيب والعارض تُحمَّل بعد ظهور الصفحة (لا تؤخر الفتح الأول)
+const TheatricalMailAlert = dynamic(() => import('@/components/TheatricalMailAlert'), { ssr: false, loading: () => null });
+const TheatricalCommitteesAlert = dynamic(() => import('@/components/TheatricalCommitteesAlert'), { ssr: false, loading: () => null });
+const TheatricalProfileAlert = dynamic(() => import('@/components/TheatricalProfileAlert'), { ssr: false, loading: () => null });
+const WorkdayGreeting = dynamic(() => import('@/components/WorkdayGreeting'), { ssr: false, loading: () => null });
+const TheatricalMorningStatusAlert = dynamic(() => import('@/components/TheatricalMorningStatusAlert'), { ssr: false, loading: () => null });
+const DocumentZoomViewer = dynamic(() => import('@/components/DocumentZoomViewer'), { ssr: false, loading: () => null });
 const SuggestionsBox = dynamic(() => import('@/components/SuggestionsBox'), { ssr: false });
 const StaffChat = dynamic(() => import('@/components/StaffChat'), { ssr: false, loading: () => null });
 const openStaffChat = () => { try { window.dispatchEvent(new CustomEvent('open-staff-chat')); } catch { /* */ } };
@@ -122,6 +123,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const layoutReady = !(loading || authStatus === 'loading');
+  // «خمول الإقلاع»: الإشعارات والتنبيهات والاستماعات غير الأساسية تبدأ بعد ظهور الصفحة وبياناتها (فتح أول أسرع على كل الأجهزة)
+  const [bootIdle, setBootIdle] = useState(false);
+  useEffect(() => {
+    if (!layoutReady || bootIdle) return;
+    let done = false;
+    const go = () => { if (!done) { done = true; setBootIdle(true); } };
+    const t = window.setTimeout(go, 2500);
+    const ric = (window as any).requestIdleCallback;
+    const id = ric ? ric(() => window.setTimeout(go, 1200), { timeout: 3000 }) : null;
+    return () => { done = true; window.clearTimeout(t); if (id && (window as any).cancelIdleCallback) (window as any).cancelIdleCallback(id); };
+  }, [layoutReady, bootIdle]);
   // إخفاء القائمة الجانبية تلقائياً في الصفحات التي فيها جداول (لقراءة الجدول بالكامل)، وزر القائمة يعيدها كالمعتاد
   const sidebarUserToggledRef = useRef(false);
   const sidebarAutoCollapsedRef = useRef(false);
@@ -182,15 +194,26 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       '/departments/admin',
       '/employee-profile'
     ];
-    const timer = setTimeout(() => {
-      commonRoutes.forEach((route) => {
-        if (route !== pathname) {
+    // كان التحميل المسبق يبدأ بعد ثانية من كل فتح/تنقل ويحمّل كل الصفحات معاً فينافس الصفحة الحالية على الشبكة والمعالج.
+    // الآن: مرة واحدة لكل جلسة، بعد استقرار الصفحة، صفحة كل ثانيتين، ويُلغى على الشبكات البطيئة أو وضع توفير البيانات.
+    try {
+      const conn: any = (navigator as any).connection;
+      if (conn && (conn.saveData || /(^|-)2g|3g/.test(String(conn.effectiveType || '')))) return;
+      if (sessionStorage.getItem('opdc_prefetched') === '1') return;
+    } catch (_) {}
+    const timers: any[] = [];
+    const start = setTimeout(() => {
+      try { sessionStorage.setItem('opdc_prefetched', '1'); } catch (_) {}
+      commonRoutes.filter((r) => r !== pathname).forEach((route, i) => {
+        timers.push(setTimeout(() => {
+          if (document.visibilityState !== 'visible') return;
           try { router.prefetch(route); } catch (_) {}
-        }
+        }, i * 2000));
       });
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [router, pathname]); 
+    }, 12000);
+    return () => { clearTimeout(start); timers.forEach(clearTimeout); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); 
 
   // نبض لوحة المبرمج 3 نبضات عند الدخول إلى الصفحة أو عمل رفرش ثم تختفي النبضات تماماً
   const [isDevBadgePulsing, setIsDevBadgePulsing] = useState<boolean>(true);
@@ -438,6 +461,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // استماع لرسائل الدعم الفني والمبرمج لتحديث شارة الزر العائم والنبض التفاعلي
   useEffect(() => {
+    if (!bootIdle) return; // يبدأ بعد ظهور الصفحة
     if (!user?.uid) return;
     try {
       if (isProgrammer) {
@@ -463,7 +487,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         return () => unsub();
       }
     } catch (e) {}
-  }, [user, isProgrammer]);
+  }, [user, isProgrammer, bootIdle]);
 
   // صفحة المستخدمين والصلاحيات: لإدارة النظام ومدير القسم فقط (كانت تُفتح لأي موظف يكتب الرابط)
   useEffect(() => {
@@ -807,6 +831,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   }, [displayNotifs, readNotifs, toastNotif]);
 
   useEffect(() => {
+    if (!bootIdle) return; // يبدأ بعد ظهور الصفحة
     if (!user) return;
     try {
         const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'), limit(60));
@@ -1038,9 +1063,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           try { unsub(); } catch {}
         };
     } catch (e) {}
-  }, [user, dbUserData, profile, currentRole, isNotificationEnabledForKeys]);
+  }, [user, dbUserData, profile, currentRole, isNotificationEnabledForKeys, bootIdle]);
 
   useEffect(() => {
+    if (!bootIdle) return; // يبدأ بعد ظهور الصفحة
     if (!user) return;
     try {
         const qBroadcast = query(collection(db, 'admin_broadcasts'), orderBy('timestamp', 'desc'), limit(150));
@@ -1325,10 +1351,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             try { unsubBanLifts(); } catch {}
         };
     } catch (e) {}
-  }, [user, isNotificationEnabledForKeys]);
+  }, [user, isNotificationEnabledForKeys, bootIdle]);
 
   // استماع ومتابعة دورة الـ 10 أيام للجان قيد الإنجاز (حصراً لموظفي وحدة اللجان بشعبة اللوجستية عند تفعيل الإشعار لهم)
   useEffect(() => {
+    if (!bootIdle) return; // يبدأ بعد ظهور الصفحة
     if (!user) return;
     
     // استثناء مدير القسم والإدارة العليا نهائياً من إشعار اللجان الدوري
@@ -1355,14 +1382,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
     try {
       const q = query(collection(db, 'committees'));
-      const unsub = onSnapshot(q, (snap) => {
-        let items: any[] = [];
-        if (!snap.empty) {
-          items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        } else {
-          items = seedCommitteesRaw as any[];
-        }
-
+      const applyItems = (items: any[]) => {
         const incomplete = items.filter(c => {
           const s = String(c.status || c.statusRaw || '').trim();
           return !s.includes('منجز') && !s.includes('مكتمل') && !s.includes('ملغ');
@@ -1385,8 +1405,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         } else {
           setCommitteesNotifs([]);
         }
-      }, () => {
-        const incomplete = (seedCommitteesRaw as any[]).filter(c => {
+      };
+      const unsub = onSnapshot(q, (snap) => {
+        if (!snap.empty) applyItems(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        else loadSeedCommittees().then(applyItems);
+      }, () => loadSeedCommittees().then((seed) => {
+        const incomplete = seed.filter(c => {
           const s = String(c.status || '').trim();
           return !s.includes('منجز') && !s.includes('ملغ');
         });
@@ -1400,10 +1424,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             count: incomplete.length
           }]);
         }
-      });
+      }));
       return () => unsub();
     } catch (e) {}
-  }, [user, dbUserData, profile, currentRole, isNotificationEnabledForKeys]);
+  }, [user, dbUserData, profile, currentRole, isNotificationEnabledForKeys, bootIdle]);
 
   // ===== INBOX LOGIC =====
 
@@ -2528,11 +2552,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </nav>
         )}
       </div>
-      <TheatricalMailAlert />
-      <TheatricalCommitteesAlert />
-      <TheatricalProfileAlert />
-      <WorkdayGreeting />
-      <TheatricalMorningStatusAlert />
+      {bootIdle && (
+        <>
+          <TheatricalMailAlert />
+          <TheatricalCommitteesAlert />
+          <TheatricalProfileAlert />
+          <WorkdayGreeting />
+          <TheatricalMorningStatusAlert />
+        </>
+      )}
 
       <AnimatePresence>
          {toastNotif && (() => {

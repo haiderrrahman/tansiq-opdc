@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { normalizeDepartmentName, isSameDepartment, isExecutiveMarginRole } from '@/lib/departments';
-import seedCommitteesRaw from '@/data/committees_2026_seed.json';
+const loadSeedCommittees = (): Promise<any[]> => import('@/data/committees_2026_seed.json').then((m: any) => (m.default || m) as any[]).catch(() => []);
 import { CommitteeItem } from '@/lib/committeesReports';
 import {
   hasTheatricalShownOnce,
@@ -140,11 +140,11 @@ export default function TheatricalCommitteesAlert() {
           const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as CommitteeItem));
           setCommittees(list);
         } else {
-          setCommittees(seedCommitteesRaw as CommitteeItem[]);
+          loadSeedCommittees().then((seed) => setCommittees(seed as CommitteeItem[]));
         }
       },
       () => {
-        setCommittees(seedCommitteesRaw as CommitteeItem[]);
+        loadSeedCommittees().then((seed) => setCommittees(seed as CommitteeItem[]));
       }
     );
 

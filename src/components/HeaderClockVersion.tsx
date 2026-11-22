@@ -7,7 +7,8 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Sparkles, X, Wrench, TrendingUp } from 'lucide-react';
-import { RELEASES, CURRENT_VERSION } from '@/lib/releaseNotes';
+import { CURRENT_VERSION } from '@/lib/appVersion';
+import type { RELEASES as ReleasesT } from '@/lib/releaseNotes';
 
 const SEEN_KEY = 'opdc_seen_version';
 
@@ -33,6 +34,12 @@ function fmtNow(d: Date) {
 export default function HeaderClockVersion() {
   const [now, setNow] = useState<Date | null>(null);
   const [open, setOpen] = useState<null | 'whatsnew' | 'history'>(null);
+  // سجل التحديثات يُحمَّل فقط عند فتح النافذة
+  const [RELEASES, setReleases] = useState<typeof ReleasesT>([]);
+  useEffect(() => {
+    if (!open || RELEASES.length) return;
+    import('@/lib/releaseNotes').then((m) => setReleases(m.RELEASES)).catch(() => {});
+  }, [open, RELEASES.length]);
 
   useEffect(() => {
     setNow(new Date());
@@ -88,7 +95,7 @@ export default function HeaderClockVersion() {
                 <span className="w-10 h-10 rounded-xl bg-white/10 text-gold-300 flex items-center justify-center"><Sparkles className="w-6 h-6" aria-hidden /></span>
                 <div>
                   <h2 id="whatsnew-title" className="text-lg font-black">{open === 'whatsnew' ? `ما الجديد في الإصدار ${CURRENT_VERSION}` : 'سجل التحديثات'}</h2>
-                  <p className="text-sm text-petrol-100">{open === 'whatsnew' ? RELEASES[0].title : `الإصدار الحالي ${CURRENT_VERSION}`}</p>
+                  <p className="text-sm text-petrol-100">{open === 'whatsnew' ? (RELEASES[0]?.title || '') : `الإصدار الحالي ${CURRENT_VERSION}`}</p>
                 </div>
               </div>
               <button type="button" onClick={close} aria-label="إغلاق" className="h-10 w-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"><X className="w-5 h-5" aria-hidden /></button>

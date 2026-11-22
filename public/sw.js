@@ -1,5 +1,5 @@
-const CACHE_NAME = 'opdc-pwa-cache-v31';
-const DYNAMIC_CACHE = 'opdc-dynamic-v31';
+const CACHE_NAME = 'opdc-pwa-cache-v32';
+const DYNAMIC_CACHE = 'opdc-dynamic-v32';
 
 const ASSETS = [
   '/',
@@ -69,6 +69,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.match(event.request).then((cachedResponse) => {
         if (cachedResponse) {
+          // ملفات /_next/static ذات أرقام نسخ ثابتة لا تتغير أبداً: تُقدَّم من الكاش فوراً بدون إعادة تنزيلها بالخلفية
+          // (إعادة التنزيل كانت تستهلك الشبكة عند كل فتح وتبطئ تحميل البيانات)
+          if (url.pathname.startsWith('/_next/static/')) return cachedResponse;
           // استجابة فورية من الكاش وتحديث صامت في الخلفية
           fetch(event.request).then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200) {
