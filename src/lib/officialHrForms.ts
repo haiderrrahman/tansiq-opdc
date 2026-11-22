@@ -1,6 +1,7 @@
 import type * as ExcelJS from 'exceljs';
 import { saveAs, loadExcelJS } from '@/lib/lazyLibs';
 import { rtlExcelJsWorkbook } from '@/lib/exportRtl';
+import { columnKeyFromHeader, normHeader, parseLooseDate } from '@/lib/staffSheet';
 
 export type SmartFormFieldType = 'text' | 'date' | 'select' | 'number' | 'textarea';
 
@@ -366,6 +367,141 @@ const WORK_LOCATION_FIX: Record<string, { old: string[]; value: string }> = {
   workSubdistrict: { old: ['الكرادة / المنصور', 'الكرادة', 'المنصور'], value: 'الدورة' },
 };
 
+const formatIsoDate = (d: Date | null): string => {
+  if (!d) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+/** قراءة قيمة حقل من جدول الملاك (sheet ثم sensitive ثم hrFile) بحسب اسم العمود */
+function readFromStaffSheetSources(empData: any, headers: string[], extraKeys: string[] = []): string {
+  if (!empData) return '';
+  const sheet = empData.sheet || {};
+  const sens = empData.sensitive || {};
+  const hrFile = empData.hrFile || {};
+
+  for (const k of extraKeys) {
+    const v = sens[k] ?? sheet[k] ?? empData[k];
+    if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '#NULL!') {
+      return String(v).trim();
+    }
+  }
+  for (const h of headers) {
+    const ck = columnKeyFromHeader(h);
+    const v = sens[ck] ?? sheet[ck];
+    if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '#NULL!') {
+      return String(v).trim();
+    }
+    const nh = normHeader(h);
+    const hit = Object.entries(hrFile).find(([k]) => normHeader(k) === nh);
+    if (hit && hit[1] !== undefined && hit[1] !== null && String(hit[1]).trim() !== '' && String(hit[1]).trim() !== '#NULL!') {
+      return String(hit[1]).trim();
+    }
+  }
+  return '';
+}
+
+function normalizeMaritalOption(raw: string): string {
+  const s = raw.trim();
+  if (!s) return '';
+  if (s.includes('متزوج')) return 'متزوج / متزوجة';
+  if (s.includes('اعزب') || s.includes('أعزب') || s.includes('عزباء') || s.includes('باكر')) return 'أعزب / عزباء';
+  if (s.includes('مطلق')) return 'مطلق / مطلقة';
+  if (s.includes('ارمل') || s.includes('أرمل')) return 'أرمل / أرملة';
+  return s;
+}
+
+function normalizeGenderOption(raw: string): string {
+  const s = raw.trim();
+  if (!s) return '';
+  if (s.includes('ذكر')) return 'ذكر';
+  if (s.includes('انثى') || s.includes('أنثى') || s.includes('انثي')) return 'أنثى';
+  return s;
+}
+
+/** استخراج قيمة حقل استمارة من جدول الملاك (SPSS/Excel + البيانات الحساسة) */
+function extractFieldFromStaffSheet(f: SmartFormField, empData: any): string {
+  if (!empData) return '';
+  switch (f.key) {
+    case 'fullName4':
+    case 'fullName':
+      return readFromStaffSheetSources(empData, ['الاسم_الرباعي_واللقب'], ['name', 'fullName']);
+    case 'motherFullName3':
+      return readFromStaffSheetSources(empData, ['اسم_الام_الثلاثي']);
+    case 'gender':
+      return normalizeGenderOption(readFromStaffSheetSources(empData, ['الجنس']));
+    case 'birthDate': {
+      const y = readFromStaffSheetSources(empData, ['المواليد_سنة']).replace(/[^\d]/g, '');
+      const m = readFromStaffSheetSources(empData, ['المواليد_شهر']).replace(/[^\d]/g, '');
+      const d = readFromStaffSheetSources(empData, ['المواليد_يوم']).replace(/[^\d]/g, '');
+      if (y && y.length === 4) {
+        const mm = (m || '1').padStart(2, '0');
+        const dd = (d || '1').padStart(2, '0');
+        return `${y}-${mm}-${dd}`;
+      }
+      const rawDob = readFromStaffSheetSources(empData, ['تاريخ_التولد', 'المواليد'], ['birthDate']);
+      return formatIsoDate(parseLooseDate(rawDob)) || rawDob;
+    }
+    case 'unifiedCardNumber':
+      return readFromStaffSheetSources(empData, ['رقم_البطاقة_الموحدة'], ['nationalId']);
+    case 'maritalStatus':
+      return normalizeMaritalOption(readFromStaffSheetSources(empData, ['حالة_الاجتماعية', 'الحالة_الاجتماعية']));
+    case 'childrenAllowanceCount':
+      return readFromStaffSheetSources(empData, [], ['f_children']);
+    case 'directorateName':
+      return readFromStaffSheetSources(empData, ['الشركة']);
+    case 'departmentName':
+      return readFromStaffSheetSources(empData, ['القسم']);
+    case 'divisionName':
+      return readFromStaffSheetSources(empData, ['الشعبة'], ['department']);
+    case 'hireStartDate': {
+      const rawHire = readFromStaffSheetSources(empData, ['تاريخ_تعيين_الموظف', 'تاريخ_التعيين'], ['hireDate', 'appointmentDate']);
+      return formatIsoDate(parseLooseDate(rawHire)) || rawHire;
+    }
+    case 'currentGrade':
+      return readFromStaffSheetSources(empData, ['الدرجة_الوظيفية'], ['grade', 'jobGrade']);
+    case 'currentStage':
+      return readFromStaffSheetSources(empData, ['المرحلة_الوظيفية', 'المرحلة'], ['stage', 'jobStage']);
+    case 'currentJobTitle':
+      return readFromStaffSheetSources(empData, ['العنوان_الوظيفي'], ['jobTitle']);
+    case 'jobPosition':
+      return readFromStaffSheetSources(empData, ['المنصب', 'اسم_المسؤولية'], ['position']);
+    case 'unifiedJobNumber':
+      return readFromStaffSheetSources(empData, ['الرقم_الوظيفي_الموحد', 'رقم_الموظف']);
+    case 'appointmentDegree':
+      return readFromStaffSheetSources(empData, ['التحصيل_الدراسي'], ['education']);
+    case 'appointmentSpecialization':
+      return readFromStaffSheetSources(empData, ['الاختصاص_الدقيق', 'الاختصاص_العام']);
+    case 'inServiceDegree':
+      return readFromStaffSheetSources(empData, [], ['f_inServiceDegree']);
+    case 'residenceGov':
+      return readFromStaffSheetSources(empData, ['المحافظات'], ['f_resGov']);
+    case 'residenceDistrict':
+      return readFromStaffSheetSources(empData, [], ['f_resDistrict']);
+    case 'residenceSubdistrict':
+      return readFromStaffSheetSources(empData, [], ['f_resSub']);
+    case 'residenceAddress':
+      return readFromStaffSheetSources(empData, ['عنوان_السكن', 'محلة_زقاق_دار']);
+    case 'civilIdIssuePlace':
+      return readFromStaffSheetSources(empData, ['جهة_الاصدار']);
+    case 'phone':
+      return readFromStaffSheetSources(empData, ['رقم_الهاتف', 'الهاتف'], ['f_phone', 'phone', 'phoneNumber']);
+    case 'bloodType':
+      return readFromStaffSheetSources(empData, ['فصيلة_الدم'], ['f_blood']);
+    default: {
+      // مطابقة تلقائية لأي استمارة مخصصة تطلبها الإدارة اعتماداً على عنوان الحقل مقابل أعمدة جدول الملاك
+      const byLabel = readFromStaffSheetSources(empData, [f.label]);
+      if (byLabel) {
+        if (f.type === 'date') return formatIsoDate(parseLooseDate(byLabel)) || byLabel;
+        return byLabel;
+      }
+      return '';
+    }
+  }
+}
+
 export function prefillDynamicFormValues(
   fields: SmartFormField[],
   empData: any,
@@ -389,11 +525,16 @@ export function prefillDynamicFormValues(
     }
 
     let prefilled = '';
-    // بيانات ملف SPSS المضافة لجدول الملاك (بنفس مفاتيح الاستمارة) تُعبّئ الاستمارة تلقائياً
+    // 1. بيانات ملف SPSS المضافة لجدول الملاك (بنفس مفاتيح الاستمارة)
     const fromFile = empData?.hrForm?.[f.key];
     if (fromFile !== undefined && fromFile !== null && String(fromFile).trim() !== '') {
       prefilled = String(fromFile).trim();
     }
+    // 2. بيانات جدول الملاك في وحدة الجودة (sheet + sensitive + hrFile)
+    if (!prefilled && empData) {
+      prefilled = extractFieldFromStaffSheet(f, empData);
+    }
+    // 3. الحقول الأساسية المربوطة في ملف الموظف
     if (!prefilled && f.prefillFrom && empData) {
       const raw = empData[f.prefillFrom];
       if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
@@ -411,6 +552,21 @@ export function prefillDynamicFormValues(
   });
 
   return result;
+}
+
+/**
+ * استخراج الحقول المطلوبة التي ما تزال فارغة/ناقصة في الاستمارة (بعد التعبئة التلقائية من جدول الملاك)
+ */
+export function getMissingDynamicFormFields(
+  fields: SmartFormField[],
+  values: Record<string, any>
+): SmartFormField[] {
+  if (!Array.isArray(fields) || fields.length === 0) return [];
+  return fields.filter((f) => {
+    if (!f.required) return false;
+    const v = values?.[f.key];
+    return v === undefined || v === null || String(v).trim() === '';
+  });
 }
 
 /**

@@ -121,6 +121,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           try {
             localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
             localStorage.removeItem('opdc_custom_auth_override');
+            const reason = String(rawProfileData?.suspensionReason || '').trim();
+            sessionStorage.setItem('opdc_suspended_reason', reason || '__suspended__');
           } catch {}
           setUser(null);
           setProfile(null);
@@ -353,6 +355,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           try {
             localStorage.removeItem(`opdc_profile_${firebaseUser.uid}`);
             localStorage.removeItem('opdc_custom_auth_override');
+            const reason = String(data?.suspensionReason || '').trim();
+            sessionStorage.setItem('opdc_suspended_reason', reason || '__suspended__');
           } catch {}
           setUser(null); setProfile(null); setLoading(false); setAuthStatus('unauthorized');
           await signOut(auth);

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { auth, db } from '@/lib/firebase';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
@@ -25,6 +25,20 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    try {
+      const suspendedReason = sessionStorage.getItem('opdc_suspended_reason');
+      if (suspendedReason) {
+        sessionStorage.removeItem('opdc_suspended_reason');
+        setError(
+          suspendedReason !== '__suspended__'
+            ? `هذا الحساب موقوف حالياً من قبل إدارة النظام.\nسبب الإيقاف: ${suspendedReason}`
+            : 'هذا الحساب موقوف حالياً من قبل إدارة النظام. يرجى مراجعة مدير النظام.'
+        );
+      }
+    } catch {}
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -309,6 +323,7 @@ export default function LoginPage() {
         await signOut(auth).catch(() => null);
         const suspendedErr: any = new Error('Account suspended');
         suspendedErr.code = 'auth/user-disabled';
+        suspendedErr.suspensionReason = String(profileData?.suspensionReason || '').trim();
         throw suspendedErr;
       }
 
@@ -344,9 +359,30 @@ export default function LoginPage() {
     } catch (err: any) {
       console.error(err);
       const isDisabled = err?.code === 'auth/user-disabled' || String(err?.message || '').includes('user-disabled') || String(err?.message || '').includes('Account suspended');
+      let reason = String(err?.suspensionReason || '').trim();
+      if (isDisabled && !reason) {
+        try {
+          const candidates = Array.from(new Set([rawInputUser, dotUser, underscoreUser, officialAuthUser].filter(Boolean)));
+          for (const cid of candidates) {
+            const snap = await getDoc(doc(db, 'users_login', cid)).catch(() => null);
+            if (snap && snap.exists() && snap.data()?.suspensionReason) {
+              reason = String(snap.data()!.suspensionReason).trim();
+              break;
+            }
+          }
+          if (!reason && rawInputUser) {
+            const q = await getDocs(query(collection(db, 'users_login'), where('username', '==', rawInputUser), limit(2))).catch(() => null);
+            q?.docs.forEach((d) => {
+              if (!reason && d.data()?.suspensionReason) reason = String(d.data()!.suspensionReason).trim();
+            });
+          }
+        } catch {}
+      }
       setError(
         isDisabled
-          ? 'هذا الحساب موقوف حالياً من قبل إدارة النظام. يرجى مراجعة مدير النظام.'
+          ? (reason
+              ? `هذا الحساب موقوف حالياً من قبل إدارة النظام.\nسبب الإيقاف: ${reason}`
+              : 'هذا الحساب موقوف حالياً من قبل إدارة النظام. يرجى مراجعة مدير النظام.')
           : err?.code === 'auth/network-request-failed'
             ? 'تأكد من اتصالك بالإنترنت.'
             : 'اسم المستخدم أو كلمة المرور غير صحيحة.'
@@ -437,7 +473,7 @@ export default function LoginPage() {
             {error && (
               <div role="alert" className="flex items-start gap-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-300 dark:border-rose-800 p-4 text-base font-bold text-rose-800 dark:text-rose-200">
                 <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden />
-                <span>{error}</span>
+                <span className="whitespace-pre-line">{error}</span>
               </div>
             )}
 

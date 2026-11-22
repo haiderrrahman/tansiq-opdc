@@ -372,10 +372,14 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
     const effectiveIsActive = isRawDocNewer
       ? (rawDoc.isActive !== undefined ? (rawDoc.isActive !== false && rawDoc.accountSuspended !== true) : (savedCustom?.isActive !== undefined ? savedCustom.isActive !== false : true))
       : (savedCustom?.isActive !== undefined ? (savedCustom.isActive !== false && savedCustom.accountSuspended !== true) : (rawDoc.isActive !== false && rawDoc.accountSuspended !== true));
+    const effectiveSuspensionReason = effectiveIsActive
+      ? ''
+      : String((isRawDocNewer ? (rawDoc.suspensionReason ?? savedCustom?.suspensionReason) : (savedCustom?.suspensionReason ?? rawDoc.suspensionReason)) || '').trim();
     const sanitized = {
       ...sanitizedBase,
       isActive: effectiveIsActive,
       accountSuspended: !effectiveIsActive,
+      suspensionReason: effectiveSuspensionReason,
       permissions: effectivePerms,
       notifications: effectiveNotifs,
       permissionsCustomized: isCustom,
@@ -605,6 +609,7 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
           : cachedOverride?.webAccountActive !== undefined
             ? (cachedOverride.webAccountActive !== false)
             : (cachedOverride?.isActive !== false && official.isActive !== false),
+        suspensionReason: String(savedForOfficial?.suspensionReason || cachedOverride?.suspensionReason || '').trim(),
         permissions: permsObj,
         permissionsCustomized: isOfficialCustom,
         preservePermissions: isOfficialCustom,
@@ -1373,6 +1378,7 @@ function UsersContent() {
   const [formJobTitle, setFormJobTitle] = useState<string>('');
   const [formEducation, setFormEducation] = useState<string>('');
   const [formIsActive, setFormIsActive] = useState<boolean>(true);
+  const [formSuspensionReason, setFormSuspensionReason] = useState<string>('');
 
   // Tab 2 & 3: Permissions & Notifications
   const [userPermissions, setUserPermissions] = useState<Record<string, 'none' | 'view' | 'edit' | 'delete'>>({});
@@ -1520,6 +1526,7 @@ function UsersContent() {
         setFormJobTitle(sanitizedEditing.jobTitle || '');
         setFormEducation(sanitizedEditing.education || '');
         setFormIsActive(sanitizedEditing.isActive !== false);
+        setFormSuspensionReason(String((editingUser as any).suspensionReason || (sanitizedEditing as any).suspensionReason || '').trim());
 
         const isInternal = sanitizedEditing.accountType === 'internal' ||
           (!sanitizedEditing.accountType && !sanitizedEditing.isExternalEntity && !sanitizedEditing.externalEntity && isCoordinationDepartment(sanitizedEditing.department || sanitizedEditing.workplace));
@@ -1651,6 +1658,7 @@ function UsersContent() {
       setFormJobTitle('');
       setFormEducation('');
       setFormIsActive(true);
+      setFormSuspensionReason('');
 
       setAccountType('internal');
       const defaultDiv = OFFICIAL_COORDINATION_DIVISIONS[0];
@@ -2564,7 +2572,17 @@ function UsersContent() {
       const jobTitle = (formJobTitle !== undefined ? formJobTitle : ((fd.get('jobTitle') as string) || editingUser?.jobTitle || '')).trim();
       const education = (formEducation !== undefined ? formEducation : ((fd.get('education') as string) || editingUser?.education || '')).trim();
       const isActive = formIsActive !== undefined ? formIsActive : (fd.get('isActive') !== 'false');
+      const suspensionReason = isActive ? '' : String(formSuspensionReason || (fd.get('suspensionReason') as string) || '').trim();
       const workTraining = (fd.get('workTraining') as string) || editingUser?.workTraining || '';
+
+      if (!isActive && !suspensionReason) {
+        const err = 'يرجى ذكر سبب إيقاف الحساب قبل الحفظ';
+        setModalTab('login');
+        setModalError(err);
+        showToast(err, 'error');
+        setSaving(false);
+        return;
+      }
 
       if (!name) {
         const err = 'يرجى إدخال الاسم الكامل للمستخدم';
@@ -2803,6 +2821,7 @@ function UsersContent() {
         accountSuspended: !isActive,
         webAccountActive: isActive,
         accountStatus: isActive ? 'نشط' : 'موقوف',
+        suspensionReason,
         permissions: cleanPermissions as any,
         permissionActions: cleanActions,
         permissionsCustomized: true,
@@ -3131,6 +3150,7 @@ function UsersContent() {
                 uid: editingUser.uid || editingUser.id || username,
                 username,
                 isActive,
+                suspensionReason,
                 adminUpdatedAt: adminStampNow,
                 actorUid: user?.uid || user?.id || 'admin',
               })
@@ -3721,7 +3741,16 @@ function UsersContent() {
 
           const StatusPill = ({ u }: { u: any }) => u.isActive !== false
             ? <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-bold bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200"><span className="w-2 h-2 rounded-full bg-emerald-600" aria-hidden />نشط</span>
-            : <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-bold bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-200"><span className="w-2 h-2 rounded-full bg-rose-600" aria-hidden />موقوف</span>;
+            : (
+              <div className="inline-flex flex-col items-start gap-1">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-bold bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-200"><span className="w-2 h-2 rounded-full bg-rose-600" aria-hidden />موقوف</span>
+                {u.suspensionReason && (
+                  <span className="text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-lg px-2 py-0.5 max-w-[240px] leading-snug">
+                    السبب: {u.suspensionReason}
+                  </span>
+                )}
+              </div>
+            );
 
           const PermsButton = ({ u }: { u: any }) => {
             const pc = Object.keys(u.permissions || {}).length;
@@ -4223,6 +4252,26 @@ function UsersContent() {
                           </button>
                         </div>
                         <p className={UX.hint}>الحساب الموقوف لا يستطيع الدخول، وتبقى بياناته وصلاحياته محفوظة.</p>
+                        {!formIsActive && (
+                          <div className="mt-3 p-3.5 rounded-xl bg-rose-50/90 dark:bg-rose-950/40 border-2 border-rose-300 dark:border-rose-700/70 space-y-1.5">
+                            <label htmlFor="f-suspension-reason" className="block text-sm font-black text-rose-900 dark:text-rose-200">
+                              سبب إيقاف الحساب <span className="text-rose-600">*</span>
+                            </label>
+                            <textarea
+                              id="f-suspension-reason"
+                              name="suspensionReason"
+                              rows={2}
+                              required={!formIsActive}
+                              value={formSuspensionReason}
+                              onChange={(e) => setFormSuspensionReason(e.target.value)}
+                              placeholder="اكتب سبب إيقاف الحساب (مثال: منقول إلى دائرة أخرى، إجازة طويلة، بناءً على توجيه الإدارة...)"
+                              className="w-full rounded-xl border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 resize-none"
+                            />
+                            <p className="text-xs font-bold text-rose-700 dark:text-rose-300">
+                              سيظهر هذا السبب في قائمة الحسابات وعند محاولة صاحب الحساب تسجيل الدخول.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </section>

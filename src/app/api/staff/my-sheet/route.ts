@@ -1,0 +1,123 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { requireActiveUser, ApiAuthError } from '@/lib/apiAuth';
+import { getAdminDb } from '@/lib/firebaseAdmin';
+import { db as clientDb } from '@/lib/firebase';
+import { collection as clientCollection, getDocs as clientGetDocs } from 'firebase/firestore';
+import { isProgrammerRole } from '@/lib/departments';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const normName = (v: any) =>
+  String(v ?? '')
+    .replace(/[إأآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[ًٌٍَُِّْـ]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+export async function GET(req: NextRequest) {
+  try {
+    const actor = await requireActiveUser(req);
+    const url = new URL(req.url);
+    const requestedEmpId = String(url.searchParams.get('employeeId') || '').trim();
+    const isPrivileged =
+      actor.role === 'admin' ||
+      actor.role === 'department_manager' ||
+      isProgrammerRole(actor.profile);
+
+    let targetUid = actor.uid;
+    let targetProfile: Record<string, any> = actor.profile || {};
+
+    let adminDb: any = null;
+    try {
+      adminDb = getAdminDb();
+    } catch {}
+
+    if (requestedEmpId && requestedEmpId !== actor.uid && isPrivileged && adminDb) {
+      targetUid = requestedEmpId;
+      try {
+        const uSnap = await adminDb.collection('users_login').doc(requestedEmpId).get();
+        if (uSnap.exists) targetProfile = uSnap.data() || {};
+      } catch {}
+    }
+
+    const wantedIds = new Set(
+      [
+        targetUid,
+        targetProfile?.uid,
+        targetProfile?.id,
+        targetProfile?.officialId,
+        targetProfile?.username,
+      ]
+        .map((x) => String(x || '').trim())
+        .filter(Boolean)
+    );
+    const wantedName = normName(targetProfile?.name || targetProfile?.displayName || '');
+    const wantedUsername = String(targetProfile?.username || '').trim().toLowerCase();
+
+    let rows: any[] = [];
+    if (adminDb) {
+      try {
+        const snap = await adminDb.collection('performance_staff_directory').get();
+        rows = snap.docs.map((d: any) => ({ id: d.id, firestoreDocId: d.id, ...d.data() }));
+      } catch {}
+    }
+    if (rows.length === 0) {
+      try {
+        const snap = await clientGetDocs(clientCollection(clientDb, 'performance_staff_directory'));
+        rows = snap.docs.map((d: any) => ({ id: d.id, firestoreDocId: d.id, ...d.data() }));
+      } catch {}
+    }
+
+    const matchRow = (r: any) => {
+      if (!r || r.isDeleted === true) return false;
+      const rIds = [r.id, r.firestoreDocId, r.uid, r.userUid, r.officialId]
+        .map((x) => String(x || '').trim())
+        .filter(Boolean);
+      if (rIds.some((id) => wantedIds.has(id))) return true;
+      const rUser = String(r.username || '').trim().toLowerCase();
+      if (wantedUsername && rUser && rUser === wantedUsername) return true;
+      const rName = normName(r.name || r.fullName || '');
+      if (wantedName && rName && (rName === wantedName || rName.startsWith(wantedName) || wantedName.startsWith(rName))) {
+        return true;
+      }
+      return false;
+    };
+
+    const staffRow = rows.find(matchRow) || null;
+    let sensitive: Record<string, any> = {};
+
+    if (adminDb && staffRow) {
+      const sensCandidates = Array.from(
+        new Set(
+          [staffRow.id, staffRow.firestoreDocId, staffRow.officialId, targetUid]
+            .map((x) => String(x || '').trim())
+            .filter(Boolean)
+        )
+      );
+      for (const sid of sensCandidates) {
+        try {
+          const sSnap = await adminDb.collection('staff_sensitive').doc(sid).get();
+          if (sSnap.exists && sSnap.data()?.values) {
+            sensitive = { ...sensitive, ...(sSnap.data()!.values || {}) };
+            break;
+          }
+        } catch {}
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      staffRow,
+      sensitive,
+    });
+  } catch (err: any) {
+    if (err instanceof ApiAuthError) {
+      return NextResponse.json({ ok: false, error: err.message }, { status: err.status });
+    }
+    console.error('[GET /api/staff/my-sheet] error:', err);
+    return NextResponse.json({ ok: false, error: 'تعذر جلب بيانات جدول الملاك' }, { status: 500 });
+  }
+}

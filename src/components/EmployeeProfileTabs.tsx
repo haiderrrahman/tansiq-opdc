@@ -23,10 +23,14 @@ import { printOfficialLeaveForm, getArabicDayName, formatLeaveDateArabic } from 
 import { normalizeArabicText } from '@/lib/morningStatus';
 import {
     BUILTIN_OFFICIAL_FORMS,
+    OFFICIAL_HR_DATA_FIELDS,
+    OFFICIAL_HR_DATA_FORM_ID,
     SmartFormField,
     prefillDynamicFormValues,
+    getMissingDynamicFormFields,
     formatIraqDateDisplay,
 } from '@/lib/officialHrForms';
+import { columnKeyFromHeader, computeService, normHeader } from '@/lib/staffSheet';
 
 const compressImage = async (file: File): Promise<string> => {
     return compressAvatarFile(file);
@@ -93,6 +97,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const [photoLoading, setPhotoLoading] = useState(false);
 
     const [employeeUserData, setEmployeeUserData] = useState<any>(null);
+    const [staffSheetRow, setStaffSheetRow] = useState<any>(null);
+    const [staffSensitive, setStaffSensitive] = useState<Record<string, any>>({});
+    const [showStaffSheetCard, setShowStaffSheetCard] = useState<boolean>(true);
 
     useEffect(() => {
         if (!employeeId) return;
@@ -107,6 +114,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         );
         if (foundInCache) {
             setEmployeeUserData((prev: any) => ({ ...foundInCache, ...(prev || {}) }));
+            setStaffSheetRow((prev: any) => prev || foundInCache);
         } else {
             const foundInOfficial = STAFF_DATA.find((s: any) => 
                 s.id === employeeId || 
@@ -123,7 +131,24 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 setEmployeeUserData((prev: any) => ({ ...(prev || {}), ...snap.data() }));
             }
         });
-        return () => unsub();
+
+        // 3. جلب صف الموظف الكامل من جدول الملاك في وحدة الجودة (بما في ذلك بياناته الشخصية المحمية)
+        let alive = true;
+        fetch(`/api/staff/my-sheet?employeeId=${encodeURIComponent(employeeId)}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((res) => {
+                if (!alive || !res?.ok) return;
+                if (res.staffRow) {
+                    setStaffSheetRow(res.staffRow);
+                    setEmployeeUserData((prev: any) => ({ ...res.staffRow, ...(prev || {}), sheet: res.staffRow.sheet || prev?.sheet, hrFile: res.staffRow.hrFile || prev?.hrFile, hrForm: res.staffRow.hrForm || prev?.hrForm }));
+                }
+                if (res.sensitive && typeof res.sensitive === 'object') {
+                    setStaffSensitive(res.sensitive);
+                }
+            })
+            .catch(() => {});
+
+        return () => { alive = false; unsub(); };
     }, [employeeId, profile?.name, user?.displayName]);
 
     // حالات استمارات المعلومات وإرفاق صور الهوية الواردة من الإدارة
@@ -149,7 +174,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     });
 
     useEffect(() => {
-        if (activeTab !== 'forms' || !employeeId) return;
+        if ((activeTab !== 'forms' && activeTab !== 'home') || !employeeId) return;
         let primarySubs: Record<string, any> = {};
         let mirrorSubs: Record<string, any> = {};
         let hubSubs: Record<string, any> = {};
@@ -203,36 +228,72 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         return () => { unsub1(); unsub2(); unsub3(); };
     }, [activeTab, employeeId]);
 
+    const mergedStaffSource = useMemo(() => {
+        const empName = staffSheetRow?.name || employeeUserData?.name || profile?.name || user?.displayName || '';
+        return {
+            ...(employeeUserData || {}),
+            ...(staffSheetRow || {}),
+            name: empName,
+            department: normalizeDepartmentName(staffSheetRow?.department || employeeUserData?.department || profile?.department || user?.department || ''),
+            unit: staffSheetRow?.unit || employeeUserData?.unit || profile?.unit || '',
+            jobTitle: staffSheetRow?.jobTitle || employeeUserData?.jobTitle || profile?.jobTitle || '',
+            position: staffSheetRow?.position || employeeUserData?.position || profile?.position || '',
+            education: staffSheetRow?.education || employeeUserData?.education || profile?.education || '',
+            grade: staffSheetRow?.grade || employeeUserData?.grade || employeeUserData?.jobGrade || profile?.grade || '',
+            stage: staffSheetRow?.stage || employeeUserData?.stage || employeeUserData?.jobStage || profile?.stage || '',
+            phone: staffSensitive?.f_phone || staffSheetRow?.phone || employeeUserData?.phone || profile?.phone || '',
+            sheet: staffSheetRow?.sheet || employeeUserData?.sheet || {},
+            hrFile: staffSheetRow?.hrFile || employeeUserData?.hrFile || {},
+            hrForm: staffSheetRow?.hrForm || employeeUserData?.hrForm || {},
+            sensitive: staffSensitive || {},
+        };
+    }, [staffSheetRow, staffSensitive, employeeUserData, profile, user]);
+
+    const readSheetField = (headers: string[], extraKeys: string[] = []): string => {
+        const sheet = mergedStaffSource.sheet || {};
+        const sens = mergedStaffSource.sensitive || {};
+        const hrFile = mergedStaffSource.hrFile || {};
+        for (const k of extraKeys) {
+            const v = sens[k] ?? sheet[k] ?? (mergedStaffSource as any)[k];
+            if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '#NULL!') return String(v).trim();
+        }
+        for (const h of headers) {
+            const ck = columnKeyFromHeader(h);
+            const v = sens[ck] ?? sheet[ck];
+            if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '#NULL!') return String(v).trim();
+            const nh = normHeader(h);
+            const hit = Object.entries(hrFile).find(([k]) => normHeader(k) === nh);
+            if (hit && hit[1] !== undefined && hit[1] !== null && String(hit[1]).trim() !== '' && String(hit[1]).trim() !== '#NULL!') return String(hit[1]).trim();
+        }
+        return '';
+    };
+
+    const officialMissingFields = useMemo(() => {
+        if (isStaffContract(mergedStaffSource)) return [];
+        const existingSub = formSubmissions[OFFICIAL_HR_DATA_FORM_ID];
+        const prefilled = prefillDynamicFormValues(OFFICIAL_HR_DATA_FIELDS, mergedStaffSource, existingSub?.dynamicValues);
+        return getMissingDynamicFormFields(OFFICIAL_HR_DATA_FIELDS, prefilled);
+    }, [mergedStaffSource, formSubmissions]);
+
     const handleOpenFillForm = (record: any) => {
         const existing = formSubmissions[record.id] || {};
-        const empName = employeeUserData?.name || profile?.name || user?.displayName || '';
+        const empName = mergedStaffSource.name || '';
         if (Array.isArray(record?.customFields) && record.customFields.length > 0) {
-            const mergedEmpProfile = {
-                name: empName,
-                department: normalizeDepartmentName(employeeUserData?.department || profile?.department || user?.department || ''),
-                unit: employeeUserData?.unit || profile?.unit || '',
-                jobTitle: employeeUserData?.jobTitle || profile?.jobTitle || '',
-                position: employeeUserData?.position || profile?.position || '',
-                education: employeeUserData?.education || profile?.education || '',
-                grade: employeeUserData?.grade || employeeUserData?.jobGrade || profile?.grade || '',
-                stage: employeeUserData?.stage || employeeUserData?.jobStage || profile?.stage || '',
-                phone: employeeUserData?.phone || profile?.phone || '',
-            };
             setDynamicFormValues(
-                prefillDynamicFormValues(record.customFields as SmartFormField[], mergedEmpProfile, existing.dynamicValues)
+                prefillDynamicFormValues(record.customFields as SmartFormField[], mergedStaffSource, existing.dynamicValues)
             );
         } else {
             setDynamicFormValues({});
         }
         setFormInputs({
             fullName: existing.fullName || empName,
-            nationalId: existing.nationalId || '',
-            civilIdIssuePlace: existing.civilIdIssuePlace || '',
-            phone: existing.phone || profile?.phone || '',
+            nationalId: existing.nationalId || readSheetField(['رقم_البطاقة_الموحدة']),
+            civilIdIssuePlace: existing.civilIdIssuePlace || readSheetField(['جهة_الاصدار']),
+            phone: existing.phone || readSheetField(['رقم_الهاتف'], ['f_phone', 'phone']),
             emergencyContact: existing.emergencyContact || '',
-            residenceAddress: existing.residenceAddress || '',
+            residenceAddress: existing.residenceAddress || readSheetField(['عنوان_السكن', 'محلة_زقاق_دار']),
             residenceCardNumber: existing.residenceCardNumber || '',
-            bloodType: existing.bloodType || 'غير محدد',
+            bloodType: existing.bloodType || readSheetField(['فصيلة_الدم'], ['f_blood']) || 'غير محدد',
             notes: existing.notes || '',
             idFrontPhoto: existing.idFrontPhoto || '',
             idBackPhoto: existing.idBackPhoto || '',
@@ -1221,6 +1282,147 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             <ArrowRight className="w-4 h-4" /> العودة لقائمة الموظفين
                         </button>
                     )}
+
+                    {/* تنبيه النواقص اليومية في الاستمارات */}
+                    {officialMissingFields.length > 0 && (
+                        <div className="mb-5 p-4 sm:p-5 rounded-3xl bg-gradient-to-l from-amber-500/15 via-orange-500/10 to-rose-500/10 border-2 border-amber-400/50 dark:border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md">
+                            <div className="flex items-start gap-3">
+                                <div className="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+                                    <AlertCircle className="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                                        يوجد ({officialMissingFields.length}) حقل ناقص في بياناتك المطلوبة من الإدارة
+                                    </h4>
+                                    <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-1 leading-relaxed">
+                                        تمت تعبئة بياناتك المتوفرة تلقائياً من جدول الملاك، والمتبقي: <span className="text-amber-700 dark:text-amber-300">{officialMissingFields.slice(0, 5).map(f => f.label).join('، ')}{officialMissingFields.length > 5 ? ' ...' : ''}</span>
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => handleTabClick('forms')}
+                                className="px-5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-amber-500/20 shrink-0 transition-all"
+                            >
+                                إكمال البيانات الآن
+                            </button>
+                        </div>
+                    )}
+
+                    {/* بطاقة بيانات الموظف الموزعة تلقائياً حسب جدول الملاك في وحدة الجودة */}
+                    {mergedStaffSource.name && (() => {
+                        const dobParts = [
+                            readSheetField(['المواليد_يوم']),
+                            readSheetField(['المواليد_شهر']),
+                            readSheetField(['المواليد_سنة']),
+                        ].filter(Boolean);
+                        const dobStr = dobParts.length ? dobParts.join('/') : '';
+                        const actualService = computeService(mergedStaffSource, 'actual');
+                        const fullService = computeService(mergedStaffSource, 'full');
+                        const sections = [
+                            {
+                                title: 'هوية الموظف والمعلومات الشخصية',
+                                tone: 'border-cyan-500/30 bg-cyan-500/5',
+                                badge: 'text-cyan-700 dark:text-cyan-300',
+                                items: [
+                                    { label: 'الاسم الرباعي واللقب', val: readSheetField(['الاسم_الرباعي_واللقب'], ['name']) },
+                                    { label: 'اسم الأم الثلاثي', val: readSheetField(['اسم_الام_الثلاثي']) },
+                                    { label: 'الجنس', val: readSheetField(['الجنس']) },
+                                    { label: 'تاريخ التولد', val: dobStr },
+                                    { label: 'الحالة الاجتماعية', val: readSheetField(['حالة_الاجتماعية']) },
+                                    { label: 'رقم البطاقة الموحدة', val: readSheetField(['رقم_البطاقة_الموحدة']) },
+                                    { label: 'القومية / الديانة', val: [readSheetField(['القومية']), readSheetField(['الديانة'])].filter(Boolean).join(' / ') },
+                                    { label: 'رقم الهاتف / فصيلة الدم', val: [readSheetField(['رقم_الهاتف'], ['f_phone', 'phone']), readSheetField(['فصيلة_الدم'], ['f_blood'])].filter(Boolean).join(' • ') },
+                                ],
+                            },
+                            {
+                                title: 'البيانات الوظيفية والخدمة',
+                                tone: 'border-emerald-500/30 bg-emerald-500/5',
+                                badge: 'text-emerald-700 dark:text-emerald-300',
+                                items: [
+                                    { label: 'نوع التعيين / الحالة', val: [mergedStaffSource.employmentType || readSheetField(['صفة_الموظف']), mergedStaffSource.employmentStatus].filter(Boolean).join(' — ') },
+                                    { label: 'الرقم الوظيفي / رقم الموظف', val: readSheetField(['الرقم_الوظيفي_الموحد', 'رقم_الموظف']) },
+                                    { label: 'الدرجة الوظيفية', val: readSheetField(['الدرجة_الوظيفية'], ['grade']) },
+                                    { label: 'العنوان الوظيفي', val: readSheetField(['العنوان_الوظيفي'], ['jobTitle']) },
+                                    { label: 'الشعبة / الوحدة', val: [readSheetField(['الشعبة'], ['department']), readSheetField(['الوحدة'], ['unit'])].filter(Boolean).join(' / ') },
+                                    { label: 'المنصب / المسؤولية', val: readSheetField(['المنصب', 'اسم_المسؤولية'], ['position']) },
+                                    { label: 'تاريخ التعيين', val: readSheetField(['تاريخ_تعيين_الموظف', 'تاريخ_التعيين']) },
+                                    { label: 'الخدمة الفعلية / الكاملة', val: [actualService, fullService && fullService !== actualService ? `الكاملة: ${fullService}` : ''].filter(Boolean).join(' | ') },
+                                ],
+                            },
+                            {
+                                title: 'التحصيل الدراسي والاختصاص',
+                                tone: 'border-indigo-500/30 bg-indigo-500/5',
+                                badge: 'text-indigo-700 dark:text-indigo-300',
+                                items: [
+                                    { label: 'التحصيل الدراسي', val: readSheetField(['التحصيل_الدراسي'], ['education']) },
+                                    { label: 'الاختصاص العام', val: readSheetField(['الاختصاص_العام']) },
+                                    { label: 'الاختصاص الدقيق', val: readSheetField(['الاختصاص_الدقيق']) },
+                                    { label: 'الجامعة / المعهد', val: readSheetField(['اسم_الجامعة_المعهد', 'الجهة_المانحة_للشهادة']) },
+                                    { label: 'نوع الدراسة', val: readSheetField(['نوع_الدراسة']) },
+                                    { label: 'الشهادة أثناء الوظيفة', val: readSheetField([], ['f_inServiceDegree']) },
+                                ],
+                            },
+                            {
+                                title: 'السكن والبطاقة التموينية',
+                                tone: 'border-amber-500/30 bg-amber-500/5',
+                                badge: 'text-amber-700 dark:text-amber-300',
+                                items: [
+                                    { label: 'عنوان السكن', val: readSheetField(['عنوان_السكن']) },
+                                    { label: 'المحافظة / القضاء / الناحية', val: [readSheetField(['المحافظات'], ['f_resGov']), readSheetField([], ['f_resDistrict']), readSheetField([], ['f_resSub'])].filter(Boolean).join(' — ') },
+                                    { label: 'محلة / زقاق / دار', val: readSheetField(['محلة_زقاق_دار']) },
+                                    { label: 'رقم البطاقة التموينية', val: readSheetField(['رقم_البطاقة_تموينية']) },
+                                    { label: 'المركز التمويني', val: [readSheetField(['اسم_المركز_التمويني']), readSheetField(['رقم_المركز_التمويني'])].filter(Boolean).join(' — ') },
+                                    { label: 'جهة الإصدار', val: readSheetField(['جهة_الاصدار']) },
+                                ],
+                            },
+                        ];
+                        return (
+                            <div className="mb-6 rounded-3xl border border-slate-200 dark:border-slate-700/80 bg-white/90 dark:bg-slate-900/70 p-4 sm:p-5 shadow-sm">
+                                <div className="flex items-center justify-between gap-3 mb-3">
+                                    <div className="flex items-center gap-2.5">
+                                        <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                                            <FileSpreadsheet className="w-5 h-5" />
+                                        </div>
+                                        <div>
+                                            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                                                بياناتي حسب جدول الملاك (وحدة الجودة)
+                                            </h3>
+                                            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                                تتوزع تلقائياً في ملفك الشخصي وتُستخدم لتعبئة استمارات الإدارة تلقائياً
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowStaffSheetCard(v => !v)}
+                                        className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                                    >
+                                        {showStaffSheetCard ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}
+                                    </button>
+                                </div>
+                                {showStaffSheetCard && (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mt-3">
+                                        {sections.map((sec) => (
+                                            <div key={sec.title} className={`rounded-2xl border p-3.5 ${sec.tone}`}>
+                                                <h4 className={`text-xs font-black mb-2.5 ${sec.badge}`}>{sec.title}</h4>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                    {sec.items.map((it) => (
+                                                        <div key={it.label} className="bg-white/80 dark:bg-slate-950/60 rounded-xl px-2.5 py-1.5 border border-slate-200/70 dark:border-slate-800/80">
+                                                            <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{it.label}</div>
+                                                            <div className={`text-xs font-black mt-0.5 break-words ${it.val ? 'text-slate-900 dark:text-white' : 'text-amber-600 dark:text-amber-400'}`}>
+                                                                {it.val || 'غير مسجل (ناقص)'}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })()}
                     <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
                         {tabs.map(tab => (
                             <div key={tab.id} onClick={() => handleTabClick(tab.id)}>

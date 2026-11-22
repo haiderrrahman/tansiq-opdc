@@ -640,6 +640,7 @@ export async function POST(req: NextRequest) {
           accountSuspended: !body.isActive,
           webAccountActive: Boolean(body.isActive),
           accountStatus: body.isActive ? 'نشط' : 'موقوف',
+          suspensionReason: body.isActive ? '' : String(body.suspensionReason || '').trim(),
         } : {}),
         ...(newPass ? {
           requirePasswordReset: false,
@@ -836,6 +837,7 @@ export async function POST(req: NextRequest) {
         accountSuspended: !isActive,
         webAccountActive: isActive,
         accountStatus: isActive ? 'نشط' : 'موقوف',
+        suspensionReason: isActive ? '' : String(body.suspensionReason || '').trim(),
         updatedAt: new Date().toISOString(),
         _localUpdated: stampNow,
         adminUpdatedAt: stampNow,

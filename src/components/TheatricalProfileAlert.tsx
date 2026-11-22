@@ -2,8 +2,16 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, limit } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, limit, where, getDocs } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { isExternalEntityUser } from '@/lib/departments';
+import { isStaffContract } from '@/lib/qualityRoster';
+import {
+  BUILTIN_OFFICIAL_FORMS,
+  prefillDynamicFormValues,
+  getMissingDynamicFormFields,
+  type SmartFormField,
+} from '@/lib/officialHrForms';
 import { soundEffects } from '@/lib/soundEffects';
 import { 
   Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, 
@@ -21,7 +29,7 @@ import {
 
 interface ProfileAlertItem {
   id: string;
-  sourceCollection: 'employee_records' | 'central_employee_records' | 'department_staff_committees';
+  sourceCollection: 'employee_records' | 'central_employee_records' | 'department_staff_committees' | 'daily_profile_missing';
   type: string;
   title: string;
   details?: string;
@@ -324,6 +332,103 @@ export default function TheatricalProfileAlert() {
 
     return () => unsub();
   }, [user, currentUid, currentName, triggerAlert]);
+
+  // 4. إشعار يومي متكرر يطالب الموظف بإكمال بياناته الناقصة في الاستمارات (بعد التعبئة التلقائية من جدول الملاك) حتى تكتمل 100%
+  useEffect(() => {
+    if (!user || !currentUid) return;
+    if (isExternalEntityUser(effectiveUser)) return;
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const dailyId = `daily_profile_missing_${currentUid}_${todayIso}`;
+    if (isNotifRead(dailyId)) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const [sheetRes, subsSnap, centralFormsSnap, empFormsSnap] = await Promise.all([
+          fetch('/api/staff/my-sheet').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+          getDocs(query(collection(db, 'employee_form_submissions'), where('employeeId', '==', currentUid))).catch(() => null),
+          getDocs(query(collection(db, 'central_employee_records'), where('type', '==', 'forms'), limit(20))).catch(() => null),
+          getDocs(query(collection(db, 'employee_records'), where('employeeId', '==', currentUid), where('type', '==', 'forms'), limit(20))).catch(() => null),
+        ]);
+        if (cancelled) return;
+
+        const staffRow = sheetRes?.staffRow || null;
+        const sensitive = sheetRes?.sensitive || {};
+        const mergedEmp = {
+          ...(effectiveUser || {}),
+          ...(staffRow || {}),
+          sensitive,
+        };
+        const isContractEmp = isStaffContract(mergedEmp);
+
+        const subsMap: Record<string, any> = {};
+        subsSnap?.docs.forEach((d) => {
+          const data = d.data();
+          subsMap[data.recordId || d.id] = data;
+        });
+
+        const formsToCheck: any[] = [...BUILTIN_OFFICIAL_FORMS];
+        centralFormsSnap?.docs.forEach((d) => {
+          const item: any = { id: d.id, ...d.data() };
+          const targets = Array.isArray(item.targetEmployees) ? item.targetEmployees : [];
+          if (targets.length === 0 || targets.includes(currentUid) || (currentName && targets.includes(currentName))) {
+            if (!formsToCheck.some((f) => f.id === item.id)) formsToCheck.push(item);
+          }
+        });
+        empFormsSnap?.docs.forEach((d) => {
+          const item: any = { id: d.id, ...d.data() };
+          if (!formsToCheck.some((f) => f.id === item.id)) formsToCheck.push(item);
+        });
+
+        const missingSummaries: string[] = [];
+        let totalMissingFields = 0;
+
+        for (const formRec of formsToCheck) {
+          if ((formRec.permanentOnly || formRec.targetScope === 'permanent') && isContractEmp) continue;
+          const fields = Array.isArray(formRec.customFields) ? (formRec.customFields as SmartFormField[]) : [];
+          if (fields.length === 0) continue;
+          const sub = subsMap[formRec.id];
+          const prefilled = prefillDynamicFormValues(fields, mergedEmp, sub?.dynamicValues);
+          const missing = getMissingDynamicFormFields(fields, prefilled);
+          if (missing.length > 0) {
+            totalMissingFields += missing.length;
+            const sample = missing.slice(0, 5).map((m) => m.label).join('، ');
+            missingSummaries.push(
+              `• ${formRec.title}: متبقي (${missing.length}) حقل ناقص (${sample}${missing.length > 5 ? ' ...' : ''})`
+            );
+          }
+        }
+
+        if (totalMissingFields > 0 && !isNotifRead(dailyId) && !cancelled) {
+          const title = `تذكير يومي: لديك (${totalMissingFields}) معلومة ناقصة في ملفك الشخصي`;
+          const details =
+            `تمت تعبئة بياناتك المتوفرة تلقائياً من جدول الملاك، وما تزال هناك معلومات ناقصة يرجى إكمالها في تبويب الاستمارات بملفك الشخصي:\n` +
+            missingSummaries.join('\n') +
+            `\n\n(سيتكرر هذا التذكير يومياً لحين إكمال كافة المعلومات المطلوبة).`;
+
+          logTheatricalToBell({
+            id: dailyId,
+            title,
+            body: details,
+            type: 'profile_theatrical',
+            targetUrl: '/employee-profile?tab=forms',
+          });
+          setActiveAlert({
+            id: dailyId,
+            sourceCollection: 'daily_profile_missing',
+            type: 'forms',
+            title,
+            details,
+            addedBy: 'شعبة الإدارة / وحدة الجودة (تذكير يومي)',
+            timestamp: new Date(),
+          });
+        }
+      } catch {}
+    })();
+
+    return () => { cancelled = true; };
+  }, [user, currentUid, currentName, effectiveUser]);
 
   if (!activeAlert) return null;
 
