@@ -2518,6 +2518,32 @@ export default function CommitteesTab({
     return false;
   }, []);
 
+  // جهة كل حساب مُدخِل (فرع/هيأة) من حسابات النظام: القضايا القديمة أو المرفوعة بملف لا تحمل «جهة المُدخِل»،
+  // فكان فلتر الفرع يعتمد على مقر عمل اللجنة فقط ولا يُظهر ما أدخله الفرع نفسه (مثل لجنة مقرها فرع النجف أدخل قضاياها فرع كربلاء)
+  const [entrantEntityMap, setEntrantEntityMap] = useState<Record<string, string>>(() => {
+    try { return JSON.parse(sessionStorage.getItem('opdc_entrant_entities') || '{}') || {}; } catch { return {}; }
+  });
+  useEffect(() => {
+    if (isUserRestrictedToEntity) return;
+    let alive = true;
+    getDocs(collection(db, 'users_login'))
+      .then((snap) => {
+        const m: Record<string, string> = {};
+        snap.docs.forEach((d) => {
+          const u: any = { id: d.id, ...d.data() };
+          const sc = getCommitteeScope(u);
+          if (!sc || sc.length === 0) return;
+          const ent = sc.join('، ');
+          [d.id, u.uid, u.email, u.username, u.name].forEach((k) => { if (k) m[String(k).trim()] = ent; });
+        });
+        if (!alive) return;
+        setEntrantEntityMap(m);
+        try { sessionStorage.setItem('opdc_entrant_entities', JSON.stringify(m)); } catch { /* */ }
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [isUserRestrictedToEntity]);
+
   // دالة فحص مطابقة جهة اللجنة مع الفلتر المختار بدقة بناءً على:
   // 1) ما أدخلته الجهة نفسها
   // 2) تبعية رئيس اللجنة (رئيس اللجنة) حصراً — بدون الاعتماد على نص الموضوع أو كتاب الإحالة أو الأعضاء الآخرين
@@ -2535,12 +2561,21 @@ export default function CommitteesTab({
     const isPermItem = isPermanentCommitteeItem(c as any);
     const isCanonicalPerm = isCanonicalHQPermanentCommittee(c);
     const enteredByRestricted = Boolean((c as any).enteredByRestrictedEntity === true || (c as any).createdByExternalEntity === true);
-    const enteredByEntNorm = enteredByRestricted && (c as any).enteredByEntity ? normalizeEntityString((c as any).enteredByEntity) : '';
+    // جهة المُدخِل: المسجلة بالقضية، وإلا جهة حساب المُدخِل نفسه (لو كان حساب فرع/هيأة)
+    const lookupEnt = !(enteredByRestricted && (c as any).enteredByEntity)
+      ? [(c as any).createdBy, (c as any).userId, (c as any).userEmail, (c as any).createdByName, (c as any).dataEntryName]
+          .map((k: any) => (k ? entrantEntityMap[String(k).trim()] : ''))
+          .find(Boolean) || ''
+      : '';
+    const enteredByEntRaw: string = enteredByRestricted && (c as any).enteredByEntity ? String((c as any).enteredByEntity) : lookupEnt;
+    const enteredByEntNorm = enteredByEntRaw ? normalizeEntityString(enteredByEntRaw) : '';
 
     // 1. خيار: مقر الشركة (كافة الهيئات والأقسام في بغداد)
     if (filter === 'hq_all' || filter === 'مقر الشركة (كافة الهيئات في بغداد)') {
       // قضية أو لجنة تخص فرعاً (لجنة فرع دائمية أو جهة رئيسها فرع) لا تظهر ضمن مقر الشركة
       if (parseBranchPermKey(String(permKey || ''))) return false;
+      // ما أدخله حساب فرع توزيعي يتبع فرعه لا مقر الشركة
+      if (enteredByEntNorm && enteredByEntRaw.split(/[,،;\n]+/).some((x) => isRealBranchEntity(x.trim()))) return false;
       if (isCanonicalPerm) return true;
       if (headEntity && /^فرع\s/.test(headEntity.trim())) return false;
       if (isHQEntityName(wp)) return true;
@@ -2579,7 +2614,24 @@ export default function CommitteesTab({
       const normKeyword = normalizeEntityString(filterKeyword);
       const normFilter = normalizeEntityString(cleanFilter);
 
-      // أ) لجنة دائمية خاصة بهذا الفرع أو قيد أدخله الفرع نفسه
+      // أ) ما أدخله حساب فرع بنفسه يتبع ذلك الفرع حصراً (هو نفس ما يراه موظف الفرع عنده)،
+      //    حتى لو كان رئيس اللجنة أو مقر عملها من فرع آخر. حساب يغطي عدة فروع: الفرع المذكور بموضوع القضية وإلا فرعه الأساسي (الأول)
+      if (enteredByEntNorm) {
+        const rawEnt = enteredByEntRaw;
+        const parts = rawEnt.split(/[,،;\n]+|\s+و(?=\s*فرع)/).map((x) => x.trim()).filter((x) => isRealBranchEntity(x));
+        let owner = parts[0] || '';
+        if (parts.length > 1) {
+          const subj = [c.subject, (c as any).caseSubject, (c as any).title, (c as any).description, (c as any).notes].map((x: any) => String(x || '')).join(' ');
+          const bySubj = parts.find((pp) => { const k = pp.replace(/^فرع\s+/, '').split(' ')[0]; return k && subj.includes(k); });
+          if (bySubj) owner = bySubj;
+        }
+        if (owner) {
+          const normOwner = normalizeEntityString(owner);
+          return normOwner === normFilter || normOwner.includes(normKeyword);
+        }
+      }
+
+      // ب) لجنة دائمية خاصة بهذا الفرع
       const brKey = parseBranchPermKey(String(permKey || ''));
       if (brKey) {
         return normalizeEntityString(brKey.entity).includes(normKeyword);
@@ -2649,7 +2701,7 @@ export default function CommitteesTab({
     }
 
     return false;
-  }, [isPermanentCommitteeItem, isCanonicalHQPermanentCommittee, getCommitteeHeadEntity, permanentConfigs]);
+  }, [isPermanentCommitteeItem, isCanonicalHQPermanentCommittee, getCommitteeHeadEntity, permanentConfigs, entrantEntityMap]);
 
   // اللجان المقيدة بنطاق الجهة المعنية المختارة لتحديث كامل الصفحة والمخططات والتبويبات
   const entityScopedCommittees = useMemo(() => {
@@ -3059,7 +3111,8 @@ export default function CommitteesTab({
 
           if (isBranchFilter || isRegionalFilter) {
             // اللجان التحقيقية الدائمية الـ 16 لمقر الشركة لا تتبع فروع المحافظات، بينما تظهر اللجان الدائمية الخاصة بالفرع نفسه
-            if (CANONICAL_PERM_KEY_SET.has(perm.key)) return false;
+            // (إلا إذا أدخل الفرع نفسه قضايا فيها: تظهر بقضاياه فقط، مثل ما يراها موظف الفرع)
+            if (CANONICAL_PERM_KEY_SET.has(perm.key)) return perm.cases.length > 0;
             return perm.cases.length > 0 || matchesEntityFilter({ workplace: perm.entity, name: perm.title, permanentKey: perm.key }, entityFilter);
           }
           // إذا كان الفلتر هيأة أو قسماً مركزياً في بغداد
