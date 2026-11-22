@@ -2485,6 +2485,7 @@ export default function CommitteesTab({
           const u: any = { id: d.id, ...d.data() };
           const nm = String(u.name || u.displayName || '').trim();
           if (nm) [d.id, u.uid, u.email, u.username].forEach((k) => { if (k) names['n:' + String(k).trim()] = nm; });
+          if (nm) names['u:' + nm] = '1';
           const sc = getCommitteeScope(u);
           if (!sc || sc.length === 0) return;
           const ent = sc.join('، ');
@@ -2547,15 +2548,35 @@ export default function CommitteesTab({
     // قبل جهة المُدخِل — لجنة مقر عملها فرع النجف تبقى للنجف حتى لو أدخل قضاياها حساب فرع آخر
     const explicitWpRaw = String(((cfg as any)?.entity && (cfg as any).entity !== '-') ? (cfg as any).entity : ((c as any).workplace || '')).trim();
     const explicitBranchWp = explicitWpRaw && isRealBranchEntity(explicitWpRaw) && !/[,،;]/.test(explicitWpRaw) ? explicitWpRaw : '';
+    // ── القاعدة الحاكمة: جهة المُدخِل أولاً ──
+    // ما يدخله موظف فرع يتبع فرعه (يظهر له ولشعبة اللوجستية بفلتر فرعه)، وما يدخله كادر مقر الشركة/اللوجستية يتبع مقر الشركة
+    // ولا يظهر بفلاتر الفروع حتى لو كان موضوعه أو مقر عمله فرعاً (مثل لجان النزاهة التي تدخلها شعبة اللوجستية)
+    const entrantBranchParts = enteredByEntRaw.split(/[,،;\n]+|\s+و(?=\s*فرع)/).map((x) => x.trim()).filter((x) => isRealBranchEntity(x));
+    let entrantOwner = '';
+    if (entrantBranchParts.length === 1) entrantOwner = entrantBranchParts[0];
+    else if (entrantBranchParts.length > 1) {
+      // حساب يغطي عدة فروع: مقر عمل اللجنة إن كان أحدها، ثم جهة رئيس اللجنة، ثم الفرع المذكور بالموضوع، وإلا الأول
+      const pick = (v: string) => { const nv = normalizeEntityString(v); return nv ? entrantBranchParts.find((pp) => { const np = normalizeEntityString(pp.replace(/\s*(الأشرف|المقدسة|المقدسه)\s*$/, '')); return nv.includes(np) || np.includes(nv); }) : undefined; };
+      const subj = [c.subject, (c as any).caseSubject, (c as any).title, (c as any).description, (c as any).notes].map((x: any) => String(x || '')).join(' ');
+      entrantOwner = (explicitBranchWp && pick(explicitBranchWp)) || (headEntity && pick(headEntity))
+        || entrantBranchParts.find((pp) => { const k = pp.replace(/^فرع\s+/, '').split(' ')[0]; return k && subj.includes(k); })
+        || entrantBranchParts[0];
+    }
+    const idKeysE = [(c as any).createdBy, (c as any).userId, (c as any).userEmail].map((x: any) => String(x || '').trim()).filter(Boolean);
+    const namesE = [(c as any).createdByName, (c as any).dataEntryName].map((x: any) => String(x || '').trim()).filter(Boolean);
+    const knownEntrant = idKeysE.some((k) => entrantEntityMap['n:' + k]) || namesE.some((n) => entrantEntityMap['u:' + n]) || enteredByRestricted;
+    // قضايا اللجان الدائمية التي يدخلها كادر المقر/اللوجستية تتبع المقر. (اللجان المؤقتة المرفوعة من اللوجستية تبقى حسب مقر عملها/رئيسها)
+    const hqEntrant = !entrantOwner && knownEntrant && isPermItem;
 
     // 1. خيار: مقر الشركة (كافة الهيئات والأقسام في بغداد)
     if (filter === 'hq_all' || filter === 'مقر الشركة (كافة الهيئات في بغداد)') {
       // قضية أو لجنة تخص فرعاً (لجنة فرع دائمية أو جهة رئيسها فرع) لا تظهر ضمن مقر الشركة
       if (parseBranchPermKey(String(permKey || ''))) return false;
-      if (explicitBranchWp) return false;
-      // ما أدخله حساب فرع توزيعي يتبع فرعه لا مقر الشركة
-      if (enteredByEntNorm && enteredByEntRaw.split(/[,،;\n]+/).some((x) => isRealBranchEntity(x.trim()))) return false;
+      // ما أدخله حساب فرع توزيعي يتبع فرعه لا مقر الشركة، وما أدخله كادر المقر يتبع المقر
+      if (entrantOwner) return false;
+      if (hqEntrant) return true;
       if (isCanonicalPerm) return true;
+      if (explicitBranchWp) return false;
       if (headEntity && /^فرع\s/.test(headEntity.trim())) return false;
       if (isHQEntityName(wp)) return true;
       if (isPermItem && !headEntity) {
@@ -2571,6 +2592,11 @@ export default function CommitteesTab({
     if (regionalBranches) {
       // قاعدة حاسمة مطلقة: اللجان الدائمية المركزية الـ 16 لمقر الشركة لا تتبع الهيئات الإقليمية
       if (isCanonicalPerm) return false;
+      if (entrantOwner) {
+        const no = normalizeEntityString(entrantOwner);
+        return regionalBranches.some((b) => { const n = normalizeEntityString(b); return no.includes(n) || n.includes(no); });
+      }
+      if (hqEntrant) return false;
       if (explicitBranchWp) {
         const nb = normalizeEntityString(explicitBranchWp);
         return regionalBranches.some((b) => { const n = normalizeEntityString(b); return nb.includes(n) || n.includes(nb); });
@@ -2597,53 +2623,18 @@ export default function CommitteesTab({
       const normKeyword = normalizeEntityString(filterKeyword);
       const normFilter = normalizeEntityString(cleanFilter);
 
-      // 0) لجنة دائمية خاصة بفرع (perm_br_<الفرع>) ثم مقر العمل الصريح للجنة: هما الحاكمان أولاً
+      const hitBranch = (v: string) => { const n = normalizeEntityString(v); return Boolean(n) && !n.includes('عدا') && (n === normFilter || n.includes(normKeyword)); };
+      // 0) لجنة دائمية خاصة بفرع (perm_br_<الفرع>)
       const brKey0 = parseBranchPermKey(String(permKey || ''));
-      if (brKey0) return normalizeEntityString(brKey0.entity).includes(normKeyword);
-      if (explicitBranchWp) {
-        const nb = normalizeEntityString(explicitBranchWp);
-        return nb === normFilter || nb.includes(normKeyword);
-      }
-
-      // أ) ما أدخله حساب فرع بنفسه يتبع ذلك الفرع حصراً (هو نفس ما يراه موظف الفرع عنده)،
-      //    حتى لو كان رئيس اللجنة أو مقر عملها من فرع آخر. حساب يغطي عدة فروع: الفرع المذكور بموضوع القضية وإلا فرعه الأساسي (الأول)
-      if (enteredByEntNorm) {
-        const rawEnt = enteredByEntRaw;
-        const parts = rawEnt.split(/[,،;\n]+|\s+و(?=\s*فرع)/).map((x) => x.trim()).filter((x) => isRealBranchEntity(x));
-        let owner = parts[0] || '';
-        if (parts.length > 1) {
-          const subj = [c.subject, (c as any).caseSubject, (c as any).title, (c as any).description, (c as any).notes].map((x: any) => String(x || '')).join(' ');
-          const bySubj = parts.find((pp) => { const k = pp.replace(/^فرع\s+/, '').split(' ')[0]; return k && subj.includes(k); });
-          if (bySubj) owner = bySubj;
-        }
-        if (owner) {
-          const normOwner = normalizeEntityString(owner);
-          return normOwner === normFilter || normOwner.includes(normKeyword);
-        }
-      }
-
-      // ب) لجنة دائمية خاصة بهذا الفرع
-      const brKey = parseBranchPermKey(String(permKey || ''));
-      if (brKey) {
-        return normalizeEntityString(brKey.entity).includes(normKeyword);
-      }
-      // ب) تبعية رئيس اللجنة للفرع هي الحاكمة أولاً (ولا يُفحص الموضوع ولا كتاب الإحالة ولا الأعضاء الآخرون!)
-      // سابقاً كانت جهة المُدخل تُفحص قبلها، فحساب يغطي فرعين (كربلاء والمثنى) كان يُظهر قضايا كربلاء بفلتر المثنى
-      if (headEntity) {
-        const normHead = normalizeEntityString(headEntity);
-        if (normHead.includes('عدا')) return false;
-        return normHead === normFilter || normHead === normKeyword || normHead.includes(normKeyword);
-      }
-
-      // جهة المُدخل: تُقبل فقط إذا كانت جهة واحدة مطابقة (لا قائمة جهات)
-      if (enteredByEntNorm) {
-        // جهة المُدخِل المركّبة (حساب يغطي عدة فروع) تُحسم لفرع واحد (رئيس اللجنة ثم موضوع القضية)
-        const owner = /[,،;]/.test(enteredByEntNorm) ? normalizeEntityString(caseBranchOwner(c) || '') : enteredByEntNorm;
-        if (owner && (owner === normFilter || owner.includes(normKeyword))) return true;
-      }
-
-      // اللجان الدائمية المركزية الـ 16 لمقر الشركة لا تتبع فروع المحافظات
+      if (brKey0) return hitBranch(brKey0.entity);
+      // 1) جهة المُدخِل: موظف فرع ← فرعه حصراً
+      if (entrantOwner) return hitBranch(entrantOwner);
+      // 2) أدخله كادر مقر الشركة / شعبة اللوجستية ← لا يظهر بفلاتر الفروع
+      if (hqEntrant) return false;
+      // 3) بلا معلومات مُدخِل (بيانات قديمة): اللجان الدائمية المركزية لا تتبع الفروع، ثم مقر العمل الصريح ثم رئيس اللجنة
       if (isCanonicalPerm) return false;
+      if (explicitBranchWp) return hitBranch(explicitBranchWp);
+      if (headEntity) return hitBranch(headEntity);
 
       // احتياط فقط إذا لم يُحدد رئيس لجنة أو جهة عمله إطلاقاً
       if (!normWp.includes('عدا') && (normWp === normFilter || normWp === normKeyword)) {
@@ -2708,13 +2699,8 @@ export default function CommitteesTab({
             (currentDataEntrantName && (c.createdByName === currentDataEntrantName || c.dataEntryName === currentDataEntrantName))
           );
           if (userExternalEntities.some((e) => matchesEntityFilter(c, e))) return true;
-          // ما أدخله بنفسه يظهر له، إلا إذا كانت اللجنة تابعة صراحةً لفرع آخر (مقر عملها فرع غير فرعه)
-          if (!mine) return false;
-          const permK = resolveCanonicalPermanentKey(c) || (c as any).permanentKey;
-          const cfg: any = permK ? permanentConfigs[permK] : undefined;
-          const wpRaw = String((cfg?.entity && cfg.entity !== '-') ? cfg.entity : ((c as any).workplace || '')).trim();
-          const otherBranch = wpRaw && isRealBranchEntity(wpRaw) && !/[,،;]/.test(wpRaw) && !matchesUserEntity(wpRaw);
-          return !otherBranch;
+          // وكل ما أدخله بنفسه يظهر له دائماً
+          return mine;
         });
       }
       return allCommittees.filter((c) => isItemAccessibleToUser(c));
