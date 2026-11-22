@@ -189,33 +189,44 @@ export default function Home() {
 
   useEffect(() => {
     let isSubscribed = true;
-
-    // 1. Initial fetch from API
-    fetch('/api/staff/sync')
-      .then((res) => res.json())
-      .then((resData) => {
-        if (!isSubscribed) return;
-        if (resData.success && Array.isArray(resData.users) && resData.users.length > 0) {
-          writeStaffCache(resData.users);
-          setCachedStaff(resData.users);
-        }
-      })
-      .catch(() => {});
-
-    // 2. Real-time Firestore onSnapshot for staff
     let unsubStaff = () => {};
-    try {
-      unsubStaff = onSnapshot(collection(db, 'users_login'), (snap) => {
-        if (!isSubscribed) return;
-        const users = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        if (users.length > 0) {
-          writeStaffCache(users);
-          setCachedStaff(users);
-        }
-      }, (err) => {
-        console.warn('Firestore users_login listener note:', err?.message);
-      });
-    } catch {}
+    let gotSnapshot = false;
+    let lastSig = '';
+    // كتابة الكاش (تحويل JSON كبير + دمج + حساب الملاك) تتم في وقت فراغ المتصفح، ومرة واحدة لكل تغيير فعلي
+    const idle = (fn: () => void) => {
+      const ric = (window as any).requestIdleCallback;
+      if (ric) ric(fn, { timeout: 1500 }); else setTimeout(fn, 50);
+    };
+    const applyUsers = (users: any[]) => {
+      if (!isSubscribed || users.length === 0) return;
+      idle(() => { if (isSubscribed) writeStaffCache(users); });
+    };
+
+    // الصفحة تظهر فوراً من الكاش المحفوظ، وتحديث الملاك من الخادم يبدأ بعد استقرار الصفحة
+    // (كان يبدأ مع أول لحظة فيُبطئ التمرير: تنزيل كل حسابات المستخدمين مع صورهم ومعالجتها مرتين)
+    const start = window.setTimeout(() => {
+      if (!isSubscribed) return;
+      try {
+        unsubStaff = onSnapshot(collection(db, 'users_login'), (snap) => {
+          if (!isSubscribed) return;
+          gotSnapshot = true;
+          // تجاهل لقطات بلا تغيير فعلي (مثل تأكيد الخادم لنفس البيانات)
+          if (lastSig && snap.docChanges().length === 0) return;
+          lastSig = String(snap.size);
+          applyUsers(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        }, (err) => {
+          console.warn('Firestore users_login listener note:', err?.message);
+          // بديل عند تعذر القراءة المباشرة
+          fetch('/api/staff/sync')
+            .then((res) => res.json())
+            .then((resData) => {
+              if (!isSubscribed || gotSnapshot) return;
+              if (resData.success && Array.isArray(resData.users)) applyUsers(resData.users);
+            })
+            .catch(() => {});
+        });
+      } catch {}
+    }, 2500);
 
     const handleStaffUpdate = () => {
       setCachedStaff(readStaffCache());
@@ -224,6 +235,7 @@ export default function Home() {
 
     return () => {
       isSubscribed = false;
+      window.clearTimeout(start);
       try { unsubStaff(); } catch {}
       window.removeEventListener('opdc_staff_cache_updated', handleStaffUpdate);
     };
@@ -238,22 +250,7 @@ export default function Home() {
     }
   }, [user, profile, loading, router]);
 
-  useEffect(() => {
-    [
-      '/departments/logistics',
-      '/departments/southern',
-      '/departments/central',
-      '/departments/middle-euphrates',
-      '/departments/western',
-      '/departments/fuel-reports',
-      '/departments/private-transport',
-      '/departments/performance',
-      '/departments/admin',
-      '/employee-profile'
-    ].forEach((href) => {
-      try { router.prefetch(href); } catch {}
-    });
-  }, [router]);
+  // (أُلغي التحميل المسبق لكل الصفحات هنا: كان يتكرر مع كل فتح للرئيسية وينافسها؛ صار مرة واحدة بالجلسة من الإطار العام)
 
   // Load custom portal division titles / heads from Firestore & API
   useEffect(() => {

@@ -851,12 +851,15 @@ main pre { max-width: 100%; overflow-x: auto; }
 }
 
 /* 3) أثناء التمرير فقط: إيقاف الحركات المستمرة مؤقتاً وتأثيرات المرور بالفأرة (تعود فور التوقف) */
-html.is-scrolling *,
-html.is-scrolling *::before,
-html.is-scrolling *::after {
+/* ملاحظة أداء: محدد «*» هنا كان يجبر المتصفح على إعادة حساب أنماط كل عناصر الصفحة مع بداية ونهاية كل تمرير
+   (تقطيع واضح بأول التمرير على الأجهزة المتوسطة). صار يشمل العناصر المتحركة فقط، وأبناء main المباشرين (والباقي يرث) */
+html.is-scrolling .animate-pulse,
+html.is-scrolling .animate-bounce,
+html.is-scrolling .animate-ping,
+html.is-scrolling [class*="animate-["] {
   animation-play-state: paused !important;
 }
-html.is-scrolling-page main * {
+html.is-scrolling-page main > * {
   pointer-events: none !important;
 }
 
@@ -888,7 +891,9 @@ main {
 .opdc-smart-wrap {
   max-height: 78vh;
   overflow: auto !important;
-  overscroll-behavior: contain;
+  /* أفقياً محصور (لا رجوع للصفحة السابقة بالسحب)، وعمودياً عند نهاية الجدول يكمل تمرير الصفحة طبيعياً */
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 table.opdc-smart > thead > tr > th {

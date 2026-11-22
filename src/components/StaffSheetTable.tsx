@@ -285,7 +285,7 @@ export default function StaffSheetTable({
         <span className="text-slate-400 font-bold">{canEdit ? 'اضغط على أي خلية لتعديلها مباشرة.' : ''}{canEdit && sensitiveDenied ? ' الأعمدة الحساسة مخفية.' : ''}</span>
       </div>
 
-      <div ref={containerRef} className="overflow-auto max-h-[78vh] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40 overscroll-contain">
+      <div ref={containerRef} className="overflow-auto max-h-[78vh] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40 overscroll-x-contain">
         <table className="min-w-max text-xs text-right" data-no-filter="true" data-no-smart="true" style={{ zoom }}>
           <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800">
             <tr>

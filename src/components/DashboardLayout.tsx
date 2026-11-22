@@ -595,35 +595,26 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // منع تشكيل أو قفل عجلة الماوس بالصعود والنزول فوق الجداول وتمرير الشاشة بسلاسة
+  // عجلة الماوس فوق الترويسة أو الهوامش (خارج منطقة المحتوى) تمرّر المحتوى.
+  // داخل المحتوى يترك التمرير للمتصفح نفسه: المعالج السابق كان يضيف تمريراً ثانياً فوق التمرير الطبيعي
+  // ويقرأ أنماط كل العناصر مع كل حركة عجلة، فيصير التمرير متقطعاً وبطيئاً خصوصاً بأول فتح الصفحة.
   useEffect(() => {
+    let pending = 0;
+    let raf = 0;
     const handleGlobalWheel = (e: WheelEvent) => {
       const mainEl = mainRef.current;
-      if (!mainEl) return;
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
-        let node = e.target as HTMLElement | null;
-        let innerCanScrollY = false;
-        while (node && node !== mainEl && node !== document.body) {
-          const style = window.getComputedStyle(node);
-          const oY = style.overflowY;
-          if ((oY === 'auto' || oY === 'scroll') && node.scrollHeight > node.clientHeight + 4) {
-            const atTop = node.scrollTop <= 0 && e.deltaY < 0;
-            const atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 1 && e.deltaY > 0;
-            if (!atTop && !atBottom) {
-              innerCanScrollY = true;
-              break;
-            }
-          }
-          node = node.parentElement;
-        }
-        if (!innerCanScrollY) {
-          mainEl.scrollTop += e.deltaY;
-        }
-      }
+      if (!mainEl || e.ctrlKey) return;
+      const tgt = e.target as Node | null;
+      if (!tgt || mainEl.contains(tgt)) return;
+      // عناصر لها تمرير خاص بها (القائمة الجانبية، النوافذ المنبثقة) تبقى على تمريرها الطبيعي
+      const el = (tgt as HTMLElement).closest?.('aside, nav, [role="dialog"], .overflow-y-auto, .overflow-auto, .overflow-y-scroll');
+      if (el) return;
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || e.deltaY === 0) return;
+      pending += e.deltaY;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; mainEl.scrollTop += pending; pending = 0; });
     };
-
     window.addEventListener('wheel', handleGlobalWheel, { passive: true });
-    return () => window.removeEventListener('wheel', handleGlobalWheel);
+    return () => { window.removeEventListener('wheel', handleGlobalWheel); if (raf) cancelAnimationFrame(raf); };
   }, []);
 
   // مزامنة حالة "مقروء" مع حساب المستخدم في قاعدة البيانات (تبقى على كل الأجهزة وبعد مسح المتصفح)
