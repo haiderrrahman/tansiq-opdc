@@ -406,9 +406,16 @@ service cloud.firestore {
       allow create, update: if canEditStaffDirectory();
       allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditStaffDirectory();
     }
-    // البيانات الشخصية الحساسة لجدول الملاك (رقم البطاقة، اسم الأم، القومية، الديانة، السكن...): للمخولين بتعديل الملاك فقط
+    // البيانات الشخصية الحساسة لجدول الملاك (رقم البطاقة، اسم الأم، القومية، الديانة، السكن...): للمخولين بتعديل الملاك، وللموظف الفعّال قراءة ملفه الشخصي فقط
     match /staff_sensitive/{docId} {
-      allow read, write: if canEditStaffDirectory();
+      allow read: if canEditStaffDirectory() || (
+        isActiveUser() && (
+          docId == request.auth.uid ||
+          (hasProfile() && 'officialId' in myProfile().data && myProfile().data.officialId is string && myProfile().data.officialId.size() > 0 && docId == myProfile().data.officialId) ||
+          (hasProfile() && 'name' in myProfile().data && myProfile().data.name is string && myProfile().data.name.size() > 0 && resource != null && 'name' in resource.data && resource.data.name == myProfile().data.name)
+        )
+      );
+      allow write: if canEditStaffDirectory();
     }
 
     match /quality_roster_hub/{docId} {

@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { auth, db, storage } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, updateDoc, setDoc, limit } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, getDoc, getDocs, updateDoc, setDoc, limit } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -132,21 +132,90 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             }
         });
 
-        // 3. جلب صف الموظف الكامل من جدول الملاك في وحدة الجودة (بما في ذلك بياناته الشخصية المحمية)
+        // 3. جلب صف الموظف الكامل من جدول الملاك في وحدة الجودة (من الخادم + مباشرة من Firestore كاحتياط فوري)
         let alive = true;
-        fetch(`/api/staff/my-sheet?employeeId=${encodeURIComponent(employeeId)}`)
-            .then((r) => (r.ok ? r.json() : null))
-            .then((res) => {
-                if (!alive || !res?.ok) return;
-                if (res.staffRow) {
-                    setStaffSheetRow(res.staffRow);
-                    setEmployeeUserData((prev: any) => ({ ...res.staffRow, ...(prev || {}), sheet: res.staffRow.sheet || prev?.sheet, hrFile: res.staffRow.hrFile || prev?.hrFile, hrForm: res.staffRow.hrForm || prev?.hrForm }));
+        const normN = (v: any) => String(v ?? '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').trim();
+        const targetNameRaw = String(foundInCache?.name || profile?.name || user?.displayName || '').trim();
+        const targetNameNorm = normN(targetNameRaw);
+
+        const loadSensitiveDirect = async (rowHint?: any) => {
+            const cands = Array.from(new Set([
+                rowHint?.id,
+                rowHint?.firestoreDocId,
+                rowHint?.officialId,
+                foundInCache?.id,
+                foundInCache?.firestoreDocId,
+                foundInCache?.officialId,
+                profile?.officialId,
+                employeeId,
+            ].map((x) => String(x || '').trim()).filter(Boolean)));
+            const mergedSens: Record<string, any> = {};
+            for (const sid of cands) {
+                try {
+                    const sSnap = await getDoc(doc(db, 'staff_sensitive', sid));
+                    if (sSnap.exists() && sSnap.data()?.values) {
+                        Object.assign(mergedSens, sSnap.data()!.values || {});
+                        break;
+                    }
+                } catch {}
+            }
+            if (Object.keys(mergedSens).length === 0) {
+                const nm = String(rowHint?.name || targetNameRaw).trim();
+                if (nm) {
+                    try {
+                        const qSens = await getDocs(query(collection(db, 'staff_sensitive'), where('name', '==', nm), limit(2)));
+                        qSens.docs.forEach((d) => {
+                            if (d.data()?.values) Object.assign(mergedSens, d.data().values || {});
+                        });
+                    } catch {}
                 }
-                if (res.sensitive && typeof res.sensitive === 'object') {
-                    setStaffSensitive(res.sensitive);
+            }
+            if (alive && Object.keys(mergedSens).length > 0) {
+                setStaffSensitive((prev) => ({ ...prev, ...mergedSens }));
+            }
+        };
+
+        (async () => {
+            // أولاً: جلب مباشر من performance_staff_directory + staff_sensitive لضمان امتلاء كافة الحقول فوراً
+            let resolvedRow: any = foundInCache || null;
+            try {
+                const dirSnap = await getDocs(collection(db, 'performance_staff_directory'));
+                const wantedIds = new Set([employeeId, profile?.officialId, profile?.username, foundInCache?.id].map((x) => String(x || '').trim()).filter(Boolean));
+                const hitDoc = dirSnap.docs.find((d) => {
+                    const r: any = d.data();
+                    if (!r || r.isDeleted === true) return false;
+                    const ids = [d.id, r.id, r.firestoreDocId, r.uid, r.userUid, r.officialId].map((x) => String(x || '').trim()).filter(Boolean);
+                    if (ids.some((id) => wantedIds.has(id))) return true;
+                    const rn = normN(r.name || r.fullName || '');
+                    return Boolean(targetNameNorm && rn && (rn === targetNameNorm || rn.startsWith(targetNameNorm) || targetNameNorm.startsWith(rn)));
+                });
+                if (hitDoc) {
+                    resolvedRow = { id: hitDoc.id, firestoreDocId: hitDoc.id, ...hitDoc.data() };
+                    if (alive) {
+                        setStaffSheetRow(resolvedRow);
+                        setEmployeeUserData((prev: any) => ({ ...resolvedRow, ...(prev || {}), sheet: resolvedRow.sheet || prev?.sheet, hrFile: resolvedRow.hrFile || prev?.hrFile, hrForm: resolvedRow.hrForm || prev?.hrForm }));
+                    }
                 }
-            })
-            .catch(() => {});
+            } catch {}
+            await loadSensitiveDirect(resolvedRow);
+
+            // ثانياً: جلب إضافي من الخادم /api/staff/my-sheet إن توفرت بيانات إضافية
+            try {
+                const r = await fetch(`/api/staff/my-sheet?employeeId=${encodeURIComponent(employeeId)}`);
+                if (r.ok) {
+                    const res = await r.json();
+                    if (alive && res?.ok) {
+                        if (res.staffRow) {
+                            setStaffSheetRow((prev: any) => ({ ...(prev || {}), ...res.staffRow }));
+                            setEmployeeUserData((prev: any) => ({ ...res.staffRow, ...(prev || {}), sheet: res.staffRow.sheet || prev?.sheet, hrFile: res.staffRow.hrFile || prev?.hrFile, hrForm: res.staffRow.hrForm || prev?.hrForm }));
+                        }
+                        if (res.sensitive && typeof res.sensitive === 'object' && Object.keys(res.sensitive).length > 0) {
+                            setStaffSensitive((prev) => ({ ...prev, ...res.sensitive }));
+                        }
+                    }
+                }
+            } catch {}
+        })();
 
         return () => { alive = false; unsub(); };
     }, [employeeId, profile?.name, user?.displayName]);

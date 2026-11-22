@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, limit, where, getDocs } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, limit, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { isExternalEntityUser } from '@/lib/departments';
 import { isStaffContract } from '@/lib/qualityRoster';
@@ -353,8 +353,47 @@ export default function TheatricalProfileAlert() {
         ]);
         if (cancelled) return;
 
-        const staffRow = sheetRes?.staffRow || null;
-        const sensitive = sheetRes?.sensitive || {};
+        let staffRow = sheetRes?.staffRow || null;
+        let sensitive: Record<string, any> = { ...(sheetRes?.sensitive || {}) };
+
+        // احتياط مباشر من Firestore إذا لم يرجع الخادم صف الملاك أو الحقول الحساسة
+        const normN = (v: any) => String(v ?? '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').trim();
+        const normCurName = normN(currentName);
+        if (!staffRow) {
+          try {
+            const dirSnap = await getDocs(collection(db, 'performance_staff_directory'));
+            const wantedIds = new Set([currentUid, effectiveUser?.officialId, effectiveUser?.username].map((x) => String(x || '').trim()).filter(Boolean));
+            const hit = dirSnap.docs.find((d) => {
+              const r: any = d.data();
+              if (!r || r.isDeleted === true) return false;
+              const ids = [d.id, r.id, r.firestoreDocId, r.uid, r.userUid, r.officialId].map((x) => String(x || '').trim()).filter(Boolean);
+              if (ids.some((id) => wantedIds.has(id))) return true;
+              const rn = normN(r.name || r.fullName || '');
+              return Boolean(normCurName && rn && (rn === normCurName || rn.startsWith(normCurName) || normCurName.startsWith(rn)));
+            });
+            if (hit) staffRow = { id: hit.id, firestoreDocId: hit.id, ...hit.data() };
+          } catch {}
+        }
+        if (Object.keys(sensitive).length === 0) {
+          const sensCands = Array.from(new Set([staffRow?.id, staffRow?.firestoreDocId, staffRow?.officialId, effectiveUser?.officialId, currentUid].map((x) => String(x || '').trim()).filter(Boolean)));
+          for (const sid of sensCands) {
+            try {
+              const sSnap = await getDoc(doc(db, 'staff_sensitive', sid));
+              if (sSnap.exists() && sSnap.data()?.values) {
+                sensitive = { ...sensitive, ...(sSnap.data()!.values || {}) };
+                break;
+              }
+            } catch {}
+          }
+          if (Object.keys(sensitive).length === 0 && (staffRow?.name || currentName)) {
+            try {
+              const qSens = await getDocs(query(collection(db, 'staff_sensitive'), where('name', '==', String(staffRow?.name || currentName).trim()), limit(2)));
+              qSens.docs.forEach((d) => {
+                if (d.data()?.values) sensitive = { ...sensitive, ...(d.data().values || {}) };
+              });
+            } catch {}
+          }
+        }
         const mergedEmp = {
           ...(effectiveUser || {}),
           ...(staffRow || {}),

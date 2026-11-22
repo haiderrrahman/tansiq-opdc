@@ -92,7 +92,7 @@ export async function GET(req: NextRequest) {
     if (adminDb && staffRow) {
       const sensCandidates = Array.from(
         new Set(
-          [staffRow.id, staffRow.firestoreDocId, staffRow.officialId, targetUid]
+          [staffRow.id, staffRow.firestoreDocId, staffRow.officialId, targetProfile?.officialId, targetUid]
             .map((x) => String(x || '').trim())
             .filter(Boolean)
         )
@@ -103,6 +103,17 @@ export async function GET(req: NextRequest) {
           if (sSnap.exists && sSnap.data()?.values) {
             sensitive = { ...sensitive, ...(sSnap.data()!.values || {}) };
             break;
+          }
+        } catch {}
+      }
+      if (Object.keys(sensitive).length === 0 && (staffRow.name || wantedName)) {
+        try {
+          const exactName = String(staffRow.name || targetProfile?.name || '').trim();
+          if (exactName) {
+            const qSens = await adminDb.collection('staff_sensitive').where('name', '==', exactName).limit(2).get();
+            qSens.docs.forEach((d: any) => {
+              if (d.data()?.values) sensitive = { ...sensitive, ...(d.data().values || {}) };
+            });
           }
         } catch {}
       }
