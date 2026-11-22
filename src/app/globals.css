@@ -718,15 +718,16 @@ td,
 
 /* ── الواجهة الرئيسية: شبكة خطوط خفيفة داخل بطاقات الشعب (طابع مستقبلي هادئ) ── */
 .opdc-card-grid {
+  /* طبقة تلاشي بلون البطاقة بدل قناع الرسم (القناع ثقيل عند أول ظهور للبطاقة بالتمرير) */
   background-image:
+    linear-gradient(to bottom, rgba(255,255,255,0) 0%, #fff 55%),
     linear-gradient(to right, rgba(15, 118, 110, 0.06) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(15, 118, 110, 0.06) 1px, transparent 1px);
-  background-size: 22px 22px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 55%);
-  mask-image: linear-gradient(to bottom, #000 0%, transparent 55%);
+  background-size: 100% 100%, 22px 22px, 22px 22px;
 }
 .dark .opdc-card-grid {
   background-image:
+    linear-gradient(to bottom, rgba(10,24,18,0) 0%, #0a1812 55%),
     linear-gradient(to right, rgba(94, 234, 212, 0.06) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(94, 234, 212, 0.06) 1px, transparent 1px);
 }
@@ -849,6 +850,11 @@ main pre { max-width: 100%; overflow-x: auto; }
   -webkit-mask-image: radial-gradient(closest-side, #000 0%, rgba(0,0,0,0.55) 45%, transparent 100%);
   mask-image: radial-gradient(closest-side, #000 0%, rgba(0,0,0,0.55) 45%, transparent 100%);
 }
+/* الهالات الزخرفية الخلفية (عناصر مطلقة لا تُلمس): رسم القناع لها أول مرة أثناء التمرير يسبب تقطيعاً — تُخفى */
+.absolute.pointer-events-none[class*="blur-"]:not([class*="backdrop-blur"]),
+.pointer-events-none.absolute[class*=" blur-"]:not([class*="backdrop-blur"]) {
+  display: none !important;
+}
 
 /* 3) أثناء التمرير فقط: إيقاف الحركات المستمرة مؤقتاً وتأثيرات المرور بالفأرة (تعود فور التوقف) */
 /* ملاحظة أداء: محدد «*» هنا كان يجبر المتصفح على إعادة حساب أنماط كل عناصر الصفحة مع بداية ونهاية كل تمرير
@@ -863,11 +869,9 @@ html.is-scrolling-page main > * {
   pointer-events: none !important;
 }
 
-/* 4) البطاقات خارج الشاشة لا تُرسم حتى تقترب منها */
-.opdc-div-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 220px;
-}
+/* 4) البطاقات تُرسم كلها من البداية (كانت تُؤجَّل حتى تقترب بالتمرير، فيصير تقطيع بأول تمرير للأسفل والأعلى
+   لأن كل بطاقة تُرسم وتُحمَّل خطوطها لأول مرة أثناء الحركة، وحجمها التقديري يختلف عن الحقيقي فتقفز الصفحة) */
+.opdc-div-card { contain: layout paint; }
 
 /* 5) حاوية التمرير الرئيسية: تمرير ناعم باللمس وعدم سحب الصفحة كلها في الموبايل */
 main {
