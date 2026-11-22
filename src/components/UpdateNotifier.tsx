@@ -27,6 +27,7 @@ async function hardReload() {
 
 export default function UpdateNotifier() {
   const [available, setAvailable] = useState(false);
+  const [info, setInfo] = useState<{ version?: string; title?: string; items?: { type: string; text: string }[] } | null>(null);
   const busy = useRef(false);
 
   useEffect(() => {
@@ -37,8 +38,10 @@ export default function UpdateNotifier() {
       try {
         const res = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
-          const { v } = await res.json();
+          const data = await res.json();
+          const v = data?.v;
           if (v && v !== CURRENT) {
+            setInfo({ version: data.version, title: data.title, items: Array.isArray(data.items) ? data.items : [] });
             if (document.visibilityState === 'hidden') { hardReload(); return; }
             setAvailable(true);
           }
@@ -68,8 +71,18 @@ export default function UpdateNotifier() {
     >
       <RefreshCw className="w-6 h-6 text-gold-300 shrink-0" aria-hidden />
       <div className="flex-1 min-w-0">
-        <div className="text-base font-black">يتوفر تحديث جديد للنظام</div>
-        <div className="text-sm text-petrol-100">احفظ عملك ثم اضغط تحديث. ستظهر لك قائمة «ما الجديد» بعد التحديث. (نسختك الحالية v{CURRENT_VERSION})</div>
+        <div className="text-base font-black">
+          يتوفر تحديث جديد للنظام{info?.version ? ` (v${info.version})` : ''}
+        </div>
+        {info?.title ? (
+          <div className="text-sm text-gold-200 font-black mt-0.5">سبب التحديث: {info.title}</div>
+        ) : null}
+        {info?.items && info.items.length > 0 ? (
+          <ul className="mt-1 space-y-0.5 text-[12.5px] text-petrol-100 list-disc pr-4 max-h-28 overflow-y-auto">
+            {info.items.map((it, i) => <li key={i}>{it.text}</li>)}
+          </ul>
+        ) : null}
+        <div className="text-xs text-petrol-200 mt-1">احفظ عملك ثم اضغط «تحديث الآن». (نسختك الحالية v{CURRENT_VERSION})</div>
       </div>
       <button
         type="button"

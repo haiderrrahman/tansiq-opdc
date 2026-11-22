@@ -2480,20 +2480,43 @@ export default function CommitteesTab({
     getDocs(collection(db, 'users_login'))
       .then((snap) => {
         const m: Record<string, string> = {};
+        const names: Record<string, string> = {};
         snap.docs.forEach((d) => {
           const u: any = { id: d.id, ...d.data() };
+          const nm = String(u.name || u.displayName || '').trim();
+          if (nm) [d.id, u.uid, u.email, u.username].forEach((k) => { if (k) names['n:' + String(k).trim()] = nm; });
           const sc = getCommitteeScope(u);
           if (!sc || sc.length === 0) return;
           const ent = sc.join('، ');
           [d.id, u.uid, u.email, u.username, u.name].forEach((k) => { if (k) m[String(k).trim()] = ent; });
         });
         if (!alive) return;
+        Object.assign(m, names);
         setEntrantEntityMap(m);
         try { sessionStorage.setItem('opdc_entrant_entities', JSON.stringify(m)); } catch { /* */ }
       })
       .catch(() => {});
     return () => { alive = false; };
   }, []);
+
+  // مدخل البيانات لأي لجنة أو قضية: الاسم + جهته (فرع/هيأة) — يُعرض في كل الجداول والبطاقات
+  const looksLikeId = (v: string) => /^[A-Za-z0-9_-]{20,}$/.test(v) || v.includes('@');
+  const entrantInfoOf = useCallback((c: any): { name: string; entity: string } => {
+    if (!c) return { name: '', entity: '' };
+    const ids = [c.createdBy, c.userId, c.userEmail].map((x: any) => String(x || '').trim()).filter(Boolean);
+    let name = String(c.dataEntryName || c.createdByName || '').trim();
+    if (!name) name = ids.map((k) => entrantEntityMap['n:' + k]).find(Boolean) || '';
+    if (!name) { const cb = String(c.createdBy || '').trim(); if (cb && !looksLikeId(cb)) name = cb; }
+    if (!name) name = String(c.updatedByName || c.updatedBy || '').trim();
+    let entity = c.enteredByRestrictedEntity === true || c.createdByExternalEntity === true ? String(c.enteredByEntity || '').trim() : '';
+    if (!entity) entity = [...ids, String(c.createdByName || '').trim(), String(c.dataEntryName || '').trim()].map((k) => (k ? entrantEntityMap[k] : '')).find(Boolean) || '';
+    return { name, entity };
+  }, [entrantEntityMap]);
+  const entrantLabelOf = useCallback((c: any): string => {
+    const { name, entity } = entrantInfoOf(c);
+    if (!name && !entity) return '';
+    return entity ? `${name || 'حساب'} — ${entity}` : name;
+  }, [entrantInfoOf]);
 
   // دالة فحص مطابقة جهة اللجنة مع الفلتر المختار بدقة بناءً على:
   // 1) ما أدخلته الجهة نفسها
@@ -5084,6 +5107,8 @@ export default function CommitteesTab({
         entity: newCommitteeDoc.workplace || entity,
         updatedAt: new Date().toISOString(),
         updatedBy: currentDataEntrantName || user?.displayName || user?.email || '',
+        createdByName: currentDataEntrantName || user?.displayName || user?.email || '',
+        createdByEntity: isUserRestrictedToEntity ? userExternalEntity : '',
       };
       setPermanentConfigs((prev) => {
         const next = { ...prev, [newKey]: newConfigData };
@@ -7449,8 +7474,9 @@ export default function CommitteesTab({
                           <td className="p-3 text-center border-l border-slate-200/40 dark:border-slate-800/40 text-xs font-bold text-slate-700 dark:text-slate-300 min-w-[160px]">
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 shadow-xs">
                               <User className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
-                              <span className="truncate max-w-[130px]" title={c.dataEntryName || c.createdByName || c.createdBy || c.updatedByName || 'مدخل بيانات النظام'}>
-                                {c.dataEntryName || c.createdByName || c.createdBy || c.updatedByName || 'مدخل بيانات النظام'}
+                              <span className="max-w-[180px] text-right leading-snug" title={entrantLabelOf(c) || 'مدخل بيانات النظام'}>
+                                <span className="block truncate">{entrantInfoOf(c).name || 'مدخل بيانات النظام'}</span>
+                                {entrantInfoOf(c).entity && <span className="block truncate text-[10px] text-cyan-600 dark:text-cyan-300/80">{entrantInfoOf(c).entity}</span>}
                               </span>
                             </div>
                           </td>
@@ -7979,6 +8005,24 @@ export default function CommitteesTab({
                               <span className="text-slate-400">مقر العمل:</span>{' '}
                               <span className="font-bold text-cyan-300">{group.entity}</span>
                             </div>
+                            {(() => {
+                              // مدخل بيانات اللجنة: منشئ اللجنة (إعداداتها أو سجل إنشائها)، ثم مدخلو قضاياها
+                              const cfgE: any = permanentConfigs[group.key] || {};
+                              const founder = allCommittees.find((x: any) => (x.permanentKey === group.key || resolveCanonicalPermanentKey(x) === group.key) && String(x.notes || '').includes('لجنة تحقيقية دائمية مضافة'));
+                              const creator = cfgE.createdByName ? { name: String(cfgE.createdByName), entity: String(cfgE.createdByEntity || '') } : founder ? entrantInfoOf(founder) : cfgE.updatedBy ? { name: String(cfgE.updatedBy), entity: '' } : null;
+                              const caseEntrants = Array.from(new Set((group.cases || []).map((x: any) => entrantLabelOf(x)).filter(Boolean))).slice(0, 4);
+                              return (
+                                <div>
+                                  <span className="text-slate-400">مدخل البيانات:</span>{' '}
+                                  <span className="font-bold text-emerald-300">
+                                    {creator && creator.name ? (creator.entity ? `${creator.name} — ${creator.entity}` : creator.name) : caseEntrants.length ? caseEntrants.join('، ') : 'بيانات النظام الأساسية'}
+                                  </span>
+                                  {creator && creator.name && caseEntrants.length > 0 && (
+                                    <span className="text-slate-400"> · مدخلو القضايا: <span className="text-slate-200">{caseEntrants.join('، ')}</span></span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                             <div>
                               <span className="text-slate-400">أمر التشكيل:</span>{' '}
                               <span className="font-mono text-white">{group.orderNo} {group.orderDate !== '-' ? `في ${group.orderDate}` : ''}</span>
@@ -8162,8 +8206,8 @@ export default function CommitteesTab({
                                   </td>
                                   {/* اسم المُدخِل وجهته (حتى يُعرف من أدخل القضية) */}
                                   <td className="py-2.5 px-3 text-slate-300 text-[11px]">
-                                    <div className="font-bold text-slate-200">{(cItem as any).dataEntryName || (cItem as any).createdByName || '-'}</div>
-                                    {(cItem as any).enteredByEntity && <div className="text-[10px] text-cyan-300/80 mt-0.5">{String((cItem as any).enteredByEntity)}</div>}
+                                    <div className="font-bold text-slate-200">{entrantInfoOf(cItem).name || '-'}</div>
+                                    {entrantInfoOf(cItem).entity && <div className="text-[10px] text-cyan-300/80 mt-0.5">{entrantInfoOf(cItem).entity}</div>}
                                   </td>
                                   <td className="py-2.5 px-3 text-center">
                                     <div className="flex items-center justify-center gap-1.5">
@@ -8640,6 +8684,9 @@ export default function CommitteesTab({
                     <p className="text-xs text-cyan-600 dark:text-cyan-400 font-bold">
                       {selectedDetail.adminOrderNumberAndDate || 'أمر إداري'}
                     </p>
+                    {entrantLabelOf(selectedDetail) && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold mt-0.5">مدخل البيانات: {entrantLabelOf(selectedDetail)}</p>
+                    )}
                   </div>
                 </div>
                 <button
@@ -9961,6 +10008,9 @@ export default function CommitteesTab({
                     <p className="text-xs text-cyan-600 dark:text-cyan-400 font-bold">
                       {slideDrawerItem.adminOrderNumberAndDate || slideDrawerItem.adminOrderNumber || '-'}
                     </p>
+                    {entrantLabelOf(slideDrawerItem) && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold mt-0.5">مدخل البيانات: {entrantLabelOf(slideDrawerItem)}</p>
+                    )}
                   </div>
                 </div>
                 <button
