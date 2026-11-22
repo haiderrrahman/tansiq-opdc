@@ -2378,54 +2378,6 @@ export default function CommitteesTab({
   }, [currentWorkflowItem]);
 
   // البيانات المحصورة وفق الصلاحيات ونطاق الشعبة
-  const scopedCommittees: CommitteeItem[] = useMemo(() => {
-    // 1. إذا كان المستخدم مقيداً بجهة معينة (مثل موظف فرع خارجي)
-    if (isUserRestrictedToEntity) {
-      return allCommittees.filter((c) => isItemAccessibleToUser(c));
-    }
-
-    // 2. إذا كان المكون معروضاً داخل شعبة معينة ونمط الفلترة هو الشعبة
-    if (isDivisionView && scopeFilterMode === 'division') {
-      return allCommittees.filter((c) => isCommitteeInDivision(c, normDivisionScope));
-    }
-
-    return allCommittees;
-  }, [allCommittees, isUserRestrictedToEntity, isItemAccessibleToUser, isDivisionView, scopeFilterMode, normDivisionScope]);
-
-  // قائمة الهيئات والأفرع الفريدة
-  const uniqueEntities = useMemo(() => {
-    if (isUserRestrictedToEntity) {
-      if (userExternalEntities.length > 0) return userExternalEntities;
-      if (userExternalEntity) return [userExternalEntity];
-    }
-    const set = new Set<string>();
-    // إضافة فروع الشعبة المعنية في الصدارة
-    if (isDivisionView && divisionBranches.length > 0) {
-      divisionBranches.forEach((b) => {
-        set.add(b.startsWith('فرع') ? b : `فرع ${b}`);
-      });
-    }
-    scopedCommittees.forEach((c) => {
-      const wp = getSafeWorkplace(c);
-      if (wp && wp !== '-') {
-        set.add(wp);
-      }
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
-  }, [scopedCommittees, isUserRestrictedToEntity, userExternalEntities, userExternalEntity, isDivisionView, divisionBranches]);
-
-  // فهرسة القضايا واللجان المرتبطة بالأوامر الإدارية
-  const relatedCasesMap = useMemo(() => {
-    const map: Record<string, CommitteeItem[]> = {};
-    scopedCommittees.forEach((c) => {
-      const ordNo = String(c.adminOrderNumber || '').trim();
-      if (ordNo && ordNo !== '-') {
-        if (!map[ordNo]) map[ordNo] = [];
-        map[ordNo].push(c);
-      }
-    });
-    return map;
-  }, [scopedCommittees]);
 
   // قائمة الهيئات والأقسام التابعة لمقر الشركة في بغداد
   const HQ_CENTRAL_ENTITIES = [
@@ -2524,7 +2476,6 @@ export default function CommitteesTab({
     try { return JSON.parse(sessionStorage.getItem('opdc_entrant_entities') || '{}') || {}; } catch { return {}; }
   });
   useEffect(() => {
-    if (isUserRestrictedToEntity) return;
     let alive = true;
     getDocs(collection(db, 'users_login'))
       .then((snap) => {
@@ -2542,7 +2493,7 @@ export default function CommitteesTab({
       })
       .catch(() => {});
     return () => { alive = false; };
-  }, [isUserRestrictedToEntity]);
+  }, []);
 
   // دالة فحص مطابقة جهة اللجنة مع الفلتر المختار بدقة بناءً على:
   // 1) ما أدخلته الجهة نفسها
@@ -2702,6 +2653,68 @@ export default function CommitteesTab({
 
     return false;
   }, [isPermanentCommitteeItem, isCanonicalHQPermanentCommittee, getCommitteeHeadEntity, permanentConfigs, entrantEntityMap]);
+
+  const scopedCommittees: CommitteeItem[] = useMemo(() => {
+    // 1. إذا كان المستخدم مقيداً بجهة معينة (مثل موظف فرع خارجي)
+    if (isUserRestrictedToEntity) {
+      // حساب فرع/فروع توزيعية: يرى بالضبط ما يظهر بفلتر فرعه عند شعبة اللوجستية (نفس القاعدة لكلا الطرفين)
+      // + ما أدخله هو بنفسه دائماً
+      const branchOnly = userExternalEntities.length > 0 && userExternalEntities.every((e) => isRealBranchEntity(e));
+      if (branchOnly) {
+        return allCommittees.filter((c) => {
+          const mine = Boolean(
+            (user?.uid && (c.createdBy === user.uid || c.userId === user.uid)) ||
+            (user?.email && (c.createdBy === user.email || (c as any).userEmail === user.email)) ||
+            (currentDataEntrantName && (c.createdByName === currentDataEntrantName || c.dataEntryName === currentDataEntrantName))
+          );
+          return mine || userExternalEntities.some((e) => matchesEntityFilter(c, e));
+        });
+      }
+      return allCommittees.filter((c) => isItemAccessibleToUser(c));
+    }
+
+    // 2. إذا كان المكون معروضاً داخل شعبة معينة ونمط الفلترة هو الشعبة
+    if (isDivisionView && scopeFilterMode === 'division') {
+      return allCommittees.filter((c) => isCommitteeInDivision(c, normDivisionScope));
+    }
+
+    return allCommittees;
+  }, [allCommittees, isUserRestrictedToEntity, isItemAccessibleToUser, isDivisionView, scopeFilterMode, normDivisionScope, userExternalEntities, matchesEntityFilter, user?.uid, user?.email, currentDataEntrantName]);
+
+  // قائمة الهيئات والأفرع الفريدة
+  const uniqueEntities = useMemo(() => {
+    if (isUserRestrictedToEntity) {
+      if (userExternalEntities.length > 0) return userExternalEntities;
+      if (userExternalEntity) return [userExternalEntity];
+    }
+    const set = new Set<string>();
+    // إضافة فروع الشعبة المعنية في الصدارة
+    if (isDivisionView && divisionBranches.length > 0) {
+      divisionBranches.forEach((b) => {
+        set.add(b.startsWith('فرع') ? b : `فرع ${b}`);
+      });
+    }
+    scopedCommittees.forEach((c) => {
+      const wp = getSafeWorkplace(c);
+      if (wp && wp !== '-') {
+        set.add(wp);
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
+  }, [scopedCommittees, isUserRestrictedToEntity, userExternalEntities, userExternalEntity, isDivisionView, divisionBranches]);
+
+  // فهرسة القضايا واللجان المرتبطة بالأوامر الإدارية
+  const relatedCasesMap = useMemo(() => {
+    const map: Record<string, CommitteeItem[]> = {};
+    scopedCommittees.forEach((c) => {
+      const ordNo = String(c.adminOrderNumber || '').trim();
+      if (ordNo && ordNo !== '-') {
+        if (!map[ordNo]) map[ordNo] = [];
+        map[ordNo].push(c);
+      }
+    });
+    return map;
+  }, [scopedCommittees]);
 
   // اللجان المقيدة بنطاق الجهة المعنية المختارة لتحديث كامل الصفحة والمخططات والتبويبات
   const entityScopedCommittees = useMemo(() => {

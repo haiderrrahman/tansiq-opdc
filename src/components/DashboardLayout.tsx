@@ -129,9 +129,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     if (!layoutReady || bootIdle) return;
     let done = false;
     const go = () => { if (!done) { done = true; setBootIdle(true); } };
-    const t = window.setTimeout(go, 2500);
+    // بعد أول رسم للصفحة مباشرة (كان 2.5 ثانية فيتأخر ظهور الإشعارات وعدّادها)
+    const t = window.setTimeout(go, 900);
     const ric = (window as any).requestIdleCallback;
-    const id = ric ? ric(() => window.setTimeout(go, 1200), { timeout: 3000 }) : null;
+    const id = ric ? ric(go, { timeout: 900 }) : null;
     return () => { done = true; window.clearTimeout(t); if (id && (window as any).cancelIdleCallback) (window as any).cancelIdleCallback(id); };
   }, [layoutReady, bootIdle]);
   // إخفاء القائمة الجانبية تلقائياً في الصفحات التي فيها جداول (لقراءة الجدول بالكامل)، وزر القائمة يعيدها كالمعتاد

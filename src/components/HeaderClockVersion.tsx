@@ -47,11 +47,16 @@ export default function HeaderClockVersion() {
     const t = window.setInterval(() => setNow(new Date()), 15000);
     try {
       if (localStorage.getItem(SEEN_KEY) !== CURRENT_VERSION) {
-        window.setTimeout(() => setOpen('whatsnew'), 2500);
+        // تحميل سجل التحديثات مسبقاً ثم فتح «ما الجديد» فور جاهزيته (كان ينتظر 2.5 ثانية ثم يحمّل السجل)
+        import('@/lib/releaseNotes')
+          .then((m) => { setReleases(m.RELEASES); window.setTimeout(() => setOpen('whatsnew'), 600); })
+          .catch(() => {});
       }
     } catch { /* */ }
     return () => window.clearInterval(t);
   }, []);
+
+  const preload = () => { if (!RELEASES.length) import('@/lib/releaseNotes').then((m) => setReleases(m.RELEASES)).catch(() => {}); };
 
   const close = () => {
     try { localStorage.setItem(SEEN_KEY, CURRENT_VERSION); } catch { /* */ }
@@ -65,6 +70,8 @@ export default function HeaderClockVersion() {
     <>
       {/* الهاتف: سطران صغيران (الوقت، ثم التاريخ المختصر والإصدار). التابلت: سطر واحد. الحاسوب: التاريخ الكامل مع اليوم */}
       <button
+        onMouseEnter={preload}
+        onTouchStart={preload}
         type="button"
         onClick={() => setOpen('history')}
         title={f ? `${f.date} — ${f.time} — الإصدار ${CURRENT_VERSION} (اضغط لعرض سجل التحديثات)` : `الإصدار ${CURRENT_VERSION}`}

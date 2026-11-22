@@ -46,7 +46,7 @@ export default function UpdateNotifier() {
       } catch { /* بلا اتصال */ } finally { busy.current = false; }
     };
     const onVisible = () => { if (document.visibilityState === 'visible') check(); };
-    const t0 = window.setTimeout(check, 4000);
+    const t0 = window.setTimeout(check, 1200);
     const timer = window.setInterval(check, CHECK_EVERY_MS);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', check);

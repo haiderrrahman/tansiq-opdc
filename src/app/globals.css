@@ -932,3 +932,19 @@ table.opdc-smart > tbody td.opdc-stick-end { background-color: #ffffff; }
   .opdc-smart-wrap { max-height: none !important; overflow: visible !important; }
   table.opdc-smart th, table.opdc-smart td { position: static !important; box-shadow: none !important; background-image: none !important; }
 }
+
+/* ── القوائم المنسدلة (select): قائمة الخيارات تتبع الوضع الليلي/النهاري ──
+   كانت قائمة الخيارات تظهر بيضاء (نهاري) بالوضع الليلي، خصوصاً بعد اختيار خيار يجعل خلفية الحقل شفافة ملونة */
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+html.dark select option,
+html.dark select optgroup {
+  background-color: #0f1f18;
+  color: #e2e8f0;
+}
+html.dark select optgroup { color: #67e8f9; }
+html:not(.dark) select option,
+html:not(.dark) select optgroup {
+  background-color: #ffffff;
+  color: #0f172a;
+}
