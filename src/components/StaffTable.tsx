@@ -739,11 +739,15 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       if (!key) return;
       const { sensitiveValues, ...patch } = rawPatch as any;
       patch.sheetImportAt = nowIso;
+      patch.isDeleted = false;
+      patch.removedBySpssImport = '';
       if (sensitiveValues && Object.keys(sensitiveValues).length) sensitiveEntries[key] = { name: patch.name || staff.name, values: sensitiveValues };
-      records[key] = { ...staff, ...patch, isCadreMember: true, isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
-      // للسحابة: الحقول المتغيرة + هوية السجل فقط (دمج مع المستند الموجود)
+      records[key] = { ...staff, ...patch, isDeleted: false, removedBySpssImport: '', isCadreMember: true, isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
+      // للسحابة: الحقول المتغيرة + هوية السجل فقط (دمج مع المستند الموجود) مع مسح أي علامة حذف قديمة صراحةً
       remoteRecords[key] = {
         ...patch,
+        isDeleted: false,
+        removedBySpssImport: '',
         name: patch.name || staff.name,
         officialId: staff.officialId || staff.id || key,
         // الشعبة من الملف (إذا تغيّرت) وإلا شعبته الحالية — كانت تُرجَّع دائماً للقديمة فلا تُحفظ تغييرات الشعبة
@@ -779,6 +783,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         isCadreMember: true,
         addedViaRoster: true,
         addedViaSpss: true,
+        isDeleted: false,
+        removedBySpssImport: '',
         isTransferred: false,
         createdAt: nowIso,
         updatedAt: nowIso,

@@ -191,7 +191,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 ];
                 const hitDoc = allDocs.find((d) => {
                     const r: any = d.data();
-                    if (!r || r.isDeleted === true) return false;
+                    if (!r) return false;
+                    const impMs = r.sheetImportAt ? new Date(r.sheetImportAt).getTime() || 0 : 0;
+                    const remMs = r.removedBySpssImport ? new Date(r.removedBySpssImport).getTime() || 0 : 0;
+                    if (r.isDeleted === true && !(impMs > 0 && impMs > remMs)) return false;
                     const ids = [d.id, r.id, r.firestoreDocId, r.uid, r.userUid, r.officialId].map((x) => String(x || '').trim()).filter(Boolean);
                     if (ids.some((id) => wantedIds.has(id))) return true;
                     const rn = normN(r.name || r.fullName || '');

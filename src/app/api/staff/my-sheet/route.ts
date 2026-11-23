@@ -90,7 +90,10 @@ export async function GET(req: NextRequest) {
     }
 
     const matchRow = (r: any) => {
-      if (!r || r.isDeleted === true) return false;
+      if (!r) return false;
+      const impMs = r.sheetImportAt ? new Date(r.sheetImportAt).getTime() || 0 : 0;
+      const remMs = r.removedBySpssImport ? new Date(r.removedBySpssImport).getTime() || 0 : 0;
+      if (r.isDeleted === true && !(impMs > 0 && impMs > remMs)) return false;
       const rIds = [r.id, r.firestoreDocId, r.uid, r.userUid, r.officialId]
         .map((x) => String(x || '').trim())
         .filter(Boolean);

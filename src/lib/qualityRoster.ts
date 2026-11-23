@@ -281,6 +281,15 @@ export function writeStaffOverridesCache(overrides: Record<string, any>): void {
 const ROSTER_OWNED_FIELDS = ['name', 'previousName', 'jobTitle', 'education', 'grade', 'employmentType', 'hireDate', 'employeeNumber',
   'unifiedJobNumber', 'sheet', 'hrFile', 'hrForm', 'hrFileSource', 'hrFileUpdatedAt', 'sheetImportAt', 'sheetOrder', 'statusUntil'];
 
+/** هل السجل محذوف فعلاً؟ إذا وُجد استيراد ملف أحدث من تاريخ الرفع (removedBySpssImport) فعلامة الحذف القديمة ملغاة */
+export const isEffectivelyDeletedRosterDoc = (u: any): boolean => {
+  if (!u || u.isDeleted !== true) return false;
+  const imp = tsMillis(u.sheetImportAt);
+  const rem = tsMillis(u.removedBySpssImport);
+  if (imp > 0 && imp > rem) return false;
+  return true;
+};
+
 export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap?: any[] | Record<string, any>): any[] {
   const map = new Map<string, any>();
   const deletedSet = new Set(readDeletedStaffNames().map(staffNameKey));
@@ -290,23 +299,25 @@ export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap
     if (u.name === 'ميس هاشم كمر' || u.displayName === 'ميس هاشم كمر') return;
     const docId = String(u.id || u.firestoreDocId || u.officialId || u.username || u.name || '').trim();
     if (!docId) return;
-    const nKey = staffNameKey(u.name || u.displayName || '');
-    const isExplicitActive = (isOverride || u.isQualityRosterOverride || u.addedViaRoster || u.isCadreMember) && u.isDeleted !== true && u.isActive !== false;
-    if (u.isDeleted === true || (nKey && deletedSet.has(nKey) && !isExplicitActive)) {
+    const effDeleted = isEffectivelyDeletedRosterDoc(u);
+    const cleanedU = (!effDeleted && u.isDeleted === true) ? { ...u, isDeleted: false } : u;
+    const nKey = staffNameKey(cleanedU.name || cleanedU.displayName || '');
+    const isExplicitActive = (isOverride || cleanedU.isQualityRosterOverride || cleanedU.addedViaRoster || cleanedU.isCadreMember) && !effDeleted && cleanedU.isActive !== false;
+    if (effDeleted || (nKey && deletedSet.has(nKey) && !isExplicitActive)) {
       map.delete(docId);
       return;
     }
     const existing = map.get(docId);
     if (!existing) {
-      map.set(docId, { ...u, id: docId, ...(isOverride ? { isQualityRosterOverride: true } : {}) });
+      map.set(docId, { ...cleanedU, id: docId, ...(isOverride ? { isQualityRosterOverride: true } : {}) });
     } else {
       const existingTime = tsMillis(existing.updatedAt || existing.createdAt, existing);
-      const incomingTime = tsMillis(u.updatedAt || u.createdAt, u);
+      const incomingTime = tsMillis(cleanedU.updatedAt || cleanedU.createdAt, cleanedU);
       // الأحدث يغلب: تعديل الملاك القديم لا يلغي تعديلاً أحدث جرى على الحساب (والعكس)
       if (incomingTime >= existingTime || existingTime === 0) {
-        map.set(docId, { ...existing, ...u, id: docId, ...(isOverride || u.isQualityRosterOverride ? { isQualityRosterOverride: true } : {}) });
+        map.set(docId, { ...existing, ...cleanedU, id: docId, ...(isOverride || cleanedU.isQualityRosterOverride ? { isQualityRosterOverride: true } : {}) });
       } else {
-        map.set(docId, { ...u, ...existing, id: docId });
+        map.set(docId, { ...cleanedU, ...existing, id: docId });
       }
     }
   };
@@ -328,10 +339,10 @@ export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap
   const collect = (u: any) => {
     if (!u || typeof u !== 'object') return;
     const id = String(u.id || u.firestoreDocId || u.officialId || u.username || u.name || '').trim();
-    if (!id || u.isDeleted === true) return;
+    if (!id || isEffectivelyDeletedRosterDoc(u)) return;
     if (!(u.sheetImportAt || u.isCadreMember || u.addedViaRoster)) return;
     const prev = overrideById.get(id);
-    if (!prev || tsMillis(u.updatedAt || u.createdAt, u) >= tsMillis(prev.updatedAt || prev.createdAt, prev)) overrideById.set(id, u);
+    if (!prev || tsMillis(u.sheetImportAt) > tsMillis(prev.sheetImportAt) || tsMillis(u.updatedAt || u.createdAt, u) >= tsMillis(prev.updatedAt || prev.createdAt, prev)) overrideById.set(id, u);
   };
   (baseUsers || []).filter((u: any) => u?.isQualityRosterOverride).forEach(collect);
   Object.values(localOverrides).forEach(collect);

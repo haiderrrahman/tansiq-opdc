@@ -314,7 +314,11 @@ export async function GET(req: NextRequest) {
 
     const users = Array.from(usersMap.values()).filter(
       (u: any) => {
-        if (!u || u.isDeleted) return false;
+        if (!u) return false;
+        const impMs = u.sheetImportAt ? new Date(u.sheetImportAt).getTime() || 0 : 0;
+        const remMs = u.removedBySpssImport ? new Date(u.removedBySpssImport).getTime() || 0 : 0;
+        if (u.isDeleted === true && !(impMs > 0 && impMs > remMs)) return false;
+        if (u.isDeleted === true && impMs > 0 && impMs > remMs) u.isDeleted = false;
         const deptStr = String(u.department || u.workplace || '').trim();
         const isCoordDept = isCoordinationDepartment(deptStr);
         // استبعاد أي جهة خارجية أو فرع توزيعي قطعياً من كادر ملاك القسم
