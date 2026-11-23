@@ -664,6 +664,27 @@ service cloud.firestore {
       }
     }
 
+    // ─── جلسات السحب من السكنر (مؤقتة، رمز عشوائي غير قابل للتخمين، صلاحية 30 دقيقة) ───
+    // الموظف المسجّل ينشئ الجلسة؛ أداة السكنر على حاسوبه ترسل الصفحات المضغوطة إليها فقط ما دامت صالحة.
+    match /scan_sessions/{token} {
+      allow create: if isSignedIn() && token.matches('^[A-Za-z0-9]{24,64}$') &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['uid', 'createdAt', 'expiresAt']);
+      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow update: if false;
+      match /pages/{pageId} {
+        allow create: if exists(/databases/$(database)/documents/scan_sessions/$(token)) &&
+          get(/databases/$(database)/documents/scan_sessions/$(token)).data.expiresAt > request.time &&
+          request.resource.data.keys().hasOnly(['kind', 'state', 'msg', 'mime', 'data', 'w', 'h', 'createdAt']) &&
+          request.resource.data.kind in ['page', 'status'] &&
+          (!('data' in request.resource.data) || (request.resource.data.data is string && request.resource.data.data.size() < 1000000)) &&
+          (!('msg' in request.resource.data) || request.resource.data.msg.size() < 300);
+        allow read, delete: if isSignedIn() &&
+          get(/databases/$(database)/documents/scan_sessions/$(token)).data.uid == request.auth.uid;
+        allow update: if false;
+      }
+    }
+
     // ─── مجموعات الفروع (branch collections by prefix) ───────────────────────
     match /{colId}/{docId} {
       allow read: if isSignedIn();
