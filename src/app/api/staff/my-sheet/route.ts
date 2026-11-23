@@ -60,14 +60,32 @@ export async function GET(req: NextRequest) {
     let rows: any[] = [];
     if (adminDb) {
       try {
-        const snap = await adminDb.collection('performance_staff_directory').get();
-        rows = snap.docs.map((d: any) => ({ id: d.id, firestoreDocId: d.id, ...d.data() }));
+        const [hubSnap, dirSnap] = await Promise.all([
+          adminDb.collection('quality_roster_hub').get().catch(() => ({ docs: [] })),
+          adminDb.collection('performance_staff_directory').get().catch(() => ({ docs: [] })),
+        ]);
+        const byId = new Map<string, any>();
+        dirSnap.docs.forEach((d: any) => byId.set(d.id, { id: d.id, firestoreDocId: d.id, ...d.data() }));
+        hubSnap.docs.forEach((d: any) => {
+          const prev = byId.get(d.id) || {};
+          byId.set(d.id, { ...prev, id: d.id, firestoreDocId: d.id, ...d.data() });
+        });
+        rows = Array.from(byId.values());
       } catch {}
     }
     if (rows.length === 0) {
       try {
-        const snap = await clientGetDocs(clientCollection(clientDb, 'performance_staff_directory'));
-        rows = snap.docs.map((d: any) => ({ id: d.id, firestoreDocId: d.id, ...d.data() }));
+        const [hubSnap, dirSnap] = await Promise.all([
+          clientGetDocs(clientCollection(clientDb, 'quality_roster_hub')).catch(() => ({ docs: [] })),
+          clientGetDocs(clientCollection(clientDb, 'performance_staff_directory')).catch(() => ({ docs: [] })),
+        ]);
+        const byId = new Map<string, any>();
+        dirSnap.docs.forEach((d: any) => byId.set(d.id, { id: d.id, firestoreDocId: d.id, ...d.data() }));
+        hubSnap.docs.forEach((d: any) => {
+          const prev = byId.get(d.id) || {};
+          byId.set(d.id, { ...prev, id: d.id, firestoreDocId: d.id, ...d.data() });
+        });
+        rows = Array.from(byId.values());
       } catch {}
     }
 

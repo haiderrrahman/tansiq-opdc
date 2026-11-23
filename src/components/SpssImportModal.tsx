@@ -321,13 +321,14 @@ export function buildComparison(table: Table, roster: any[]) {
     add('العنوان الوظيفي', 'jobTitle', iTitle, st.jobTitle);
     add('التحصيل الدراسي', 'education', iEdu, st.education);
     add('الدرجة الوظيفية', 'grade', iGrade, st.grade);
-    // الاسم: يُحدَّث للاسم الرباعي واللقب من الملف (مع الحفاظ على كتابة النظام للأجزاء المتطابقة)
+    // الاسم: يُحدَّث مباشرة للاسم الرباعي واللقب الرسمي الوارد في الملف
     const sysName = String(st.name || '').trim();
-    const newName = mergedName(name, sysName);
-    if (sysName && newName && normAr(newName) !== normAr(sysName) && tokensOf(newName).length >= tokensOf(sysName).length) {
+    const cleanFileName = name.replace(/\s+/g, ' ').trim();
+    const newName = tokensOf(cleanFileName).length >= tokensOf(sysName).length ? cleanFileName : mergedName(cleanFileName, sysName);
+    if (newName && normAr(newName) !== normAr(sysName)) {
       diffs.push({ field: 'الاسم', file: newName, system: sysName });
       patch.name = newName;
-      patch.previousName = sysName;
+      if (sysName) patch.previousName = sysName;
     }
     const fileType = kindToType(cell(iKind));
     if (fileType && fileType !== systemType(st)) {

@@ -177,12 +177,19 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         };
 
         (async () => {
-            // أولاً: جلب مباشر من performance_staff_directory + staff_sensitive لضمان امتلاء كافة الحقول فوراً
+            // أولاً: جلب مباشر من quality_roster_hub + performance_staff_directory + staff_sensitive لضمان امتلاء كافة الحقول فوراً
             let resolvedRow: any = foundInCache || null;
             try {
-                const dirSnap = await getDocs(collection(db, 'performance_staff_directory'));
+                const [hubSnap, dirSnap] = await Promise.all([
+                    getDocs(collection(db, 'quality_roster_hub')).catch(() => null),
+                    getDocs(collection(db, 'performance_staff_directory')).catch(() => null),
+                ]);
                 const wantedIds = new Set([employeeId, profile?.officialId, profile?.username, foundInCache?.id].map((x) => String(x || '').trim()).filter(Boolean));
-                const hitDoc = dirSnap.docs.find((d) => {
+                const allDocs = [
+                    ...(hubSnap?.docs || []),
+                    ...(dirSnap?.docs || []),
+                ];
+                const hitDoc = allDocs.find((d) => {
                     const r: any = d.data();
                     if (!r || r.isDeleted === true) return false;
                     const ids = [d.id, r.id, r.firestoreDocId, r.uid, r.userUid, r.officialId].map((x) => String(x || '').trim()).filter(Boolean);

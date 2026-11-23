@@ -448,6 +448,8 @@ export async function saveStaffOverridesBulk(
   await Promise.all(chunks.map(async (chunk) => {
     const batch = writeBatch(db);
     chunk.forEach((docId) => batch.set(doc(db, 'quality_roster_hub', docId), remote[docId], { merge: true }));
+    const mirrorBatch = writeBatch(db);
+    chunk.forEach((docId) => mirrorBatch.set(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', docId), remote[docId], { merge: true }));
     try {
       await batch.commit();
       saved += chunk.length;
@@ -455,15 +457,12 @@ export async function saveStaffOverridesBulk(
       console.warn('saveStaffOverridesBulk batch failed:', err);
       failed += chunk.length;
     }
+    // تحديث المرآة فوراً بنفس الدفعة حتى لا تعيد البيانات القديمة عند أي تحديث لاحق
+    await mirrorBatch.commit().catch((err) => console.warn('saveStaffOverridesBulk mirror batch note:', err));
   }));
 
-  // المرآة الاحتياطية وملف التخزين تُحدَّث في الخلفية بدون انتظار (كانت تؤخر رسالة الإنجاز)
+  // ملف التخزين يُحدَّث في الخلفية بدون انتظار (حتى لا يؤخر رسالة الإنجاز)
   void (async () => {
-    await Promise.allSettled(chunks.map((chunk) => {
-      const b = writeBatch(db);
-      chunk.forEach((docId) => b.set(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', docId), remote[docId], { merge: true }));
-      return b.commit();
-    }));
   try {
     const fileRef = storageRef(storage, QUALITY_ROSTER_STORAGE_PATH);
     let currentObj: Record<string, any> = {};
@@ -717,13 +716,28 @@ export function listenQualityStaffRoster(
   } catch (_) {}
 
   // 4. الاستماع الحي لمركز مزامنة الملاك الفوري لوحدة الجودة (__quality_roster_hub__)
+  const isIncomingOverrideNewer = (incoming: any, prev: any): boolean => {
+    if (!prev) return true;
+    const inImp = tsMillis(incoming?.sheetImportAt);
+    const prImp = tsMillis(prev?.sheetImportAt);
+    if (inImp !== prImp && (inImp > 0 || prImp > 0)) {
+      if (inImp > prImp) return true;
+      if (prImp > inImp && tsMillis(incoming?.updatedAt, incoming) <= prImp + 5000) return false;
+    }
+    return tsMillis(incoming?.updatedAt, incoming) >= tsMillis(prev?.updatedAt, prev);
+  };
+
   let unsubHub: (() => void) | null = null;
   try {
     unsubHub = onSnapshot(collection(db, 'developer_chats', 'quality_roster_hub', 'messages'), (snap) => {
       if (isDisposed) return;
-      const nextOverrides: Record<string, any> = { ...readStaffOverridesCache() };
+      const nextOverrides: Record<string, any> = { ...readStaffOverridesCache(), ...hubOverrideDocs };
       snap.docs.forEach(d => {
-        nextOverrides[d.id] = { id: d.id, firestoreDocId: d.id, ...d.data(), isQualityRosterOverride: true };
+        const incoming: any = { id: d.id, firestoreDocId: d.id, ...d.data(), isQualityRosterOverride: true };
+        const prev = nextOverrides[d.id];
+        if (isIncomingOverrideNewer(incoming, prev)) {
+          nextOverrides[d.id] = incoming;
+        }
       });
       hubOverrideDocs = nextOverrides;
       writeStaffOverridesCache(nextOverrides);
@@ -737,11 +751,11 @@ export function listenQualityStaffRoster(
   try {
     unsubHubCol = onSnapshot(collection(db, 'quality_roster_hub'), (snap) => {
       if (isDisposed) return;
-      const nextOverrides: Record<string, any> = { ...hubOverrideDocs };
+      const nextOverrides: Record<string, any> = { ...readStaffOverridesCache(), ...hubOverrideDocs };
       snap.docs.forEach(d => {
         const incoming: any = { id: d.id, firestoreDocId: d.id, ...d.data(), isQualityRosterOverride: true };
         const prev = nextOverrides[d.id];
-        if (!prev || tsMillis(incoming.updatedAt, incoming) >= tsMillis(prev.updatedAt, prev)) {
+        if (isIncomingOverrideNewer(incoming, prev)) {
           nextOverrides[d.id] = incoming;
         }
       });
@@ -923,9 +937,12 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     // (دخول/صلاحيات) فكانت تُرجع الاسم الثلاثي والبيانات القديمة بعد استيراد الملف
     const rosterRecs = sorted.filter((r) => r && r.isQualityRosterOverride && (r.sheetImportAt || r.isCadreMember || r.addedViaRoster));
     if (rosterRecs.length) {
-      const auth = rosterRecs[0];
+      const sheetImportedRecs = rosterRecs
+        .filter((r) => Boolean(r.sheetImportAt))
+        .sort((a, b) => tsMillis(b.sheetImportAt) - tsMillis(a.sheetImportAt));
+      const auth = sheetImportedRecs[0] || rosterRecs[0];
       ['name', 'jobTitle', 'education', 'grade', 'employmentType', 'hireDate', 'employeeNumber', 'unifiedJobNumber',
-        'sheet', 'hrFile', 'hrForm', 'sheetOrder', 'previousName'].forEach((k) => {
+        'sheet', 'hrFile', 'hrForm', 'sheetImportAt', 'sheetOrder', 'previousName', 'hrFileSource', 'hrFileUpdatedAt'].forEach((k) => {
         const v = auth[k];
         if (v !== undefined && v !== null && v !== '') base[k] = v;
       });

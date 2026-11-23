@@ -212,6 +212,7 @@ export async function GET(req: NextRequest) {
     let usersDocs: any[] = [];
     let deletedDocs: any[] = [];
     let hubDocs: any[] = [];
+    let hubColDocs: any[] = [];
     let hubDeletedDocs: any[] = [];
 
     if (adminDb) {
@@ -222,6 +223,8 @@ export async function GET(req: NextRequest) {
         deletedDocs = deletedSnap.docs;
         const hSnap = await adminDb.collection('developer_chats').doc('quality_roster_hub').collection('messages').get().catch(() => ({ docs: [] }));
         hubDocs = hSnap.docs;
+        const hColSnap = await adminDb.collection('quality_roster_hub').get().catch(() => ({ docs: [] }));
+        hubColDocs = hColSnap.docs;
         const hDelSnap = await adminDb.collection('developer_chats').doc('quality_roster_deleted').collection('messages').get().catch(() => ({ docs: [] }));
         hubDeletedDocs = hDelSnap.docs;
       } catch (_) {}
@@ -239,6 +242,10 @@ export async function GET(req: NextRequest) {
       try {
         const hSnap = await clientGetDocs(clientCollection(clientDb, 'developer_chats', 'quality_roster_hub', 'messages'));
         hubDocs = hSnap.docs;
+      } catch (_) {}
+      try {
+        const hColSnap = await clientGetDocs(clientCollection(clientDb, 'quality_roster_hub'));
+        hubColDocs = hColSnap.docs;
       } catch (_) {}
       try {
         const hDelSnap = await clientGetDocs(clientCollection(clientDb, 'developer_chats', 'quality_roster_deleted', 'messages'));
@@ -272,29 +279,38 @@ export async function GET(req: NextRequest) {
       delete u.hashedPassword;
       usersMap.set(d.id, { id: d.id, ...u });
     });
-    hubDocs.forEach((d: any) => {
-      const u = { ...d.data() };
-      delete u.password;
-      delete u.hashedPassword;
-      const existing = usersMap.get(d.id) || {};
-      usersMap.set(d.id, { ...existing, ...u, id: d.id });
-    });
-    Object.entries(storageOverrides || {}).forEach(([docId, u]) => {
-      if (!u || typeof u !== 'object') return;
-      const clean = { ...u };
+    const stampOf = (x: any): number => {
+      if (!x) return 0;
+      if (typeof x.updatedAtMs === 'number' && x.updatedAtMs > 0) return x.updatedAtMs;
+      const t = x.sheetImportAt || x.updatedAt || x.createdAt;
+      if (!t) return 0;
+      if (typeof t.toMillis === 'function') return t.toMillis();
+      if (typeof t.seconds === 'number') return t.seconds * 1000;
+      const d = new Date(t).getTime();
+      return isNaN(d) ? 0 : d;
+    };
+    const mergeOverride = (docId: string, raw: any) => {
+      if (!raw || typeof raw !== 'object') return;
+      const clean = { ...raw };
       delete clean.password;
       delete clean.hashedPassword;
-      const existing = usersMap.get(docId) || {};
-      usersMap.set(docId, { ...existing, ...clean, id: docId });
-    });
-    Object.entries(memStore.overrides || {}).forEach(([docId, u]) => {
-      if (!u || typeof u !== 'object') return;
-      const clean = { ...u };
-      delete clean.password;
-      delete clean.hashedPassword;
-      const existing = usersMap.get(docId) || {};
-      usersMap.set(docId, { ...existing, ...clean, id: docId });
-    });
+      const existing = usersMap.get(docId);
+      if (!existing) {
+        usersMap.set(docId, { ...clean, id: docId, isQualityRosterOverride: true });
+        return;
+      }
+      const inImp = clean.sheetImportAt ? new Date(clean.sheetImportAt).getTime() || 0 : 0;
+      const exImp = existing.sheetImportAt ? new Date(existing.sheetImportAt).getTime() || 0 : 0;
+      if (inImp > exImp || (inImp === exImp && stampOf(clean) >= stampOf(existing))) {
+        usersMap.set(docId, { ...existing, ...clean, id: docId, isQualityRosterOverride: true });
+      } else {
+        usersMap.set(docId, { ...clean, ...existing, id: docId, isQualityRosterOverride: true });
+      }
+    };
+    hubDocs.forEach((d: any) => mergeOverride(d.id, d.data()));
+    hubColDocs.forEach((d: any) => mergeOverride(d.id, d.data()));
+    Object.entries(storageOverrides || {}).forEach(([docId, u]) => mergeOverride(docId, u));
+    Object.entries(memStore.overrides || {}).forEach(([docId, u]) => mergeOverride(docId, u));
 
     const users = Array.from(usersMap.values()).filter(
       (u: any) => {
