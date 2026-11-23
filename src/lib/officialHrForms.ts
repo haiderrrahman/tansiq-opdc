@@ -502,6 +502,31 @@ function extractFieldFromStaffSheet(f: SmartFormField, empData: any): string {
   }
 }
 
+const normNm = (v: any) => String(v ?? '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').trim();
+/** هل الحقل حقل اسم الموظف */
+export function isPersonNameField(f: { key?: string; label?: string; prefillFrom?: string }): boolean {
+  const k = String(f?.key || '');
+  if (['fullName4', 'fullName', 'name', 'employeeName', 'fullName3'].includes(k) || f?.prefillFrom === 'name') return true;
+  const l = normNm(f?.label);
+  return /^(الاسم|اسم الموظف|اسم المنتسب)( الرباعي| الثلاثي| الكامل| واللقب| الرباعي واللقب)*$/.test(l);
+}
+/**
+ * الاسم الأصح: اسم جدول الملاك (الرباعي واللقب) يغلب الاسم المحفوظ إذا كان المحفوظ ثلاثياً/ناقصاً منه
+ * (يبقى المحفوظ إذا كتبه الموظف بشكل مختلف تماماً أو أطول)
+ */
+export function preferRosterName(saved: any, roster: any): string {
+  const s = String(saved ?? '').replace(/\s+/g, ' ').trim();
+  const r = String(roster ?? '').replace(/\s+/g, ' ').trim();
+  if (!r) return s;
+  if (!s) return r;
+  const ns = normNm(s).replace(/عبد /g, 'عبد'); const nr = normNm(r).replace(/عبد /g, 'عبد');
+  if (ns === nr) return s;
+  const ws = ns.split(' '); const wr = nr.split(' ');
+  if (wr.length > ws.length && (nr.startsWith(ns + ' ') || (ws.length >= 2 && ws[0] === wr[0] && ws[1] === wr[1]))) return r;
+  return s;
+}
+
 export function prefillDynamicFormValues(
   fields: SmartFormField[],
   empData: any,
@@ -518,6 +543,12 @@ export function prefillDynamicFormValues(
     if (fixed) {
       if (savedVal !== undefined && savedVal !== null && fixed.old.includes(String(savedVal).trim())) savedVal = fixed.value;
       if (f.defaultValue !== undefined && fixed.old.includes(String(f.defaultValue).trim())) f = { ...f, defaultValue: fixed.value };
+    }
+    if (isPersonNameField(f) && empData) {
+      // اسم الموظف من جدول الملاك (الرباعي واللقب) يصحّح الاسم الثلاثي المحفوظ سابقاً
+      const rosterName = String(empData?.hrForm?.fullName4 || empData?.name || '').trim();
+      const best = preferRosterName(savedVal, rosterName);
+      if (best) { result[f.key] = best; return; }
     }
     if (savedVal !== undefined && savedVal !== null && String(savedVal).trim() !== '') {
       result[f.key] = String(savedVal);

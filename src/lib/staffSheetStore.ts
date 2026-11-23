@@ -27,9 +27,16 @@ export function listenSheetSchema(cb: (cols: SheetColumn[], meta: { lastImportAt
     const cols = cleanColumns(data?.columns);
     // أعمدة النظام الجديدة (مثل الحالة الوظيفية) تُضاف للعرض إن لم تكن بالأعمدة المحفوظة ولم تُحذف عمداً
     const removed = new Set<string>(Array.isArray(data?.removedKeys) ? data.removedKeys : []);
-    const withSys = cols.length
+    let withSys = cols.length
       ? [...cols, ...EXTRA_COLUMNS.filter((x) => x.key.startsWith('sys_') && !removed.has(x.key) && !cols.some((c) => c.key === x.key || (calcKindOf(x) && calcKindOf(c) === calcKindOf(x))))]
       : DEFAULT_SHEET_COLUMNS;
+    // عمود «لغاية تاريخ» يظهر مباشرة بجانب عمود الحالة الوظيفية (إن لم يُرتَّب يدوياً)
+    ['sys_statusUntil', 'sys_statusNote'].forEach((key, off) => {
+      if (!cols.length || cols.some((c) => c.key === key)) return;
+      const u = withSys.find((c) => c.key === key);
+      const si = withSys.findIndex((c) => c.key === 'sys_status');
+      if (u && si >= 0) { withSys = withSys.filter((c) => c !== u); withSys.splice(si + 1 + off, 0, u); }
+    });
     cb(withSys, { lastImportAt: data?.lastImportAt, saved: cols.length > 0, grouped: Boolean(data?.columnsGroupedV1) });
   }, () => cb(DEFAULT_SHEET_COLUMNS, { saved: false }));
 }

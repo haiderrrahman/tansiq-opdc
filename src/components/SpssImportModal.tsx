@@ -451,8 +451,11 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
   const [compareTab, setCompareTab] = useState<'diff' | 'file' | 'system'>('diff');
   const [applied, setApplied] = useState(false);
 
-  const applyToRoster = async () => {
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const applyToRoster = async (confirmed = false) => {
     if (!comparison || !onApply) return;
+    if (!confirmed) { setConfirmOpen(true); return; }
+    setConfirmOpen(false);
     // استبدال كامل: كل أسماء الملف تُنقل بأسمائها كما هي بالملف، والأسماء الموجودة بالنظام وغير الموجودة بالملف تُرفع من الجدول
     const changes = comparison.matched.map((m) => {
       const patch: Record<string, any> = { ...m.patch };
@@ -463,8 +466,6 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
     const additions = comparison.onlyFile;
     const removals = comparison.onlySystem;
     const total = changes.length + additions.length;
-    const msg = `استبدال جدول الملاك بالملف بالكامل:\n\n• الجدول سيحتوي ${total} اسم فقط (كل أسماء الملف بنفس كتابتها)\n• تحديث ${changes.length} موظف موجود (يبقى مربوطاً بحسابه وبصمته وشعبته)\n• إضافة ${additions.length} اسم جديد\n• رفع ${removals.length} اسم موجود بالنظام وغير موجود بالملف من الجدول${removals.length ? ':\n   - ' + removals.slice(0, 15).map((x: any) => x.name).join('\n   - ') : ''}\n\n(حسابات دخول المرفوعين لا تُحذف، وتكدر ترجعهم بإضافتهم من جديد)\n\nهل تريد المتابعة؟`;
-    if (!window.confirm(msg)) return;
     setBusy('جاري تحديث جدول الملاك...'); setError(''); setNotice('');
     try {
       const res = await onApply(changes, additions, table?.header || [], removals);
@@ -498,6 +499,48 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
   // تُعرض النافذة على مستوى الصفحة كاملة (لا داخل الجدول) حتى لا تُقص أو تختفي خلف القائمة الجانبية
   return createPortal(
     <div dir="rtl" className="fixed inset-0 z-[10050] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3" onClick={onClose}>
+      {confirmOpen && comparison && (() => {
+        const renames = comparison.matched.filter((m) => m.patch.name);
+        const typeCh = comparison.matched.filter((m) => m.diffs.some((d) => d.field === 'نوع التعيين'));
+        const divCh = comparison.matched.filter((m) => m.diffs.some((d) => d.field === 'الشعبة'));
+        const restored = comparison.matched.filter((m) => m.patch.isDeleted === false);
+        const unusual = renames.filter((m) => {
+          const a = normAr(m.staff.name).split(' ').slice(0, 2).join(' '); const b = normAr(m.patch.name).split(' ').slice(0, 2).join(' ');
+          const sysParts = normAr(m.staff.name).replace(/عبد /g, 'عبد').split(' ');
+          const newParts = normAr(m.patch.name).replace(/عبد /g, 'عبد').split(' ');
+          return a !== b || sysParts.some((p, i) => newParts[i] !== p);
+        });
+        const Box = ({ title, items, tone }: { title: string; items: string[]; tone: string }) => items.length ? (
+          <div className={`rounded-2xl border p-3 ${tone}`}>
+            <div className="text-xs font-black mb-1.5">{title} ({items.length})</div>
+            <div className="max-h-32 overflow-y-auto text-[12px] font-bold leading-6 space-y-0.5">{items.map((t, i) => <div key={i}>{t}</div>)}</div>
+          </div>
+        ) : null;
+        return (
+          <div className="fixed inset-0 z-[10060] bg-black/50 flex items-center justify-center p-3" onClick={(e) => { e.stopPropagation(); setConfirmOpen(false); }}>
+            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#0c1a13] border border-slate-200 dark:border-white/10 shadow-2xl p-5 space-y-3">
+              <div className="text-lg font-black text-slate-900 dark:text-white">مراجعة قبل تحديث جدول الملاك</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                {[['يُحدَّث', comparison.matched.length, 'text-emerald-600'], ['اسم جديد', comparison.onlyFile.length, 'text-indigo-600'], ['يُرفع من الجدول', comparison.onlySystem.length, 'text-rose-600'], ['الاسم يُكمَّل', renames.length, 'text-amber-600']].map(([l, n, c]) => (
+                  <div key={String(l)} className="rounded-2xl bg-slate-50 dark:bg-white/5 p-3"><div className={`text-2xl font-black ${c}`}>{n as number}</div><div className="text-[11px] font-black text-slate-500">{l}</div></div>
+                ))}
+              </div>
+              <Box title="⚠️ أسماء تختلف بأكثر من إكمال (راجعها)" tone="border-rose-300 bg-rose-50 dark:bg-rose-900/20 text-rose-800 dark:text-rose-200" items={unusual.map((m) => `${m.staff.name} ← ${m.patch.name}`)} />
+              <Box title="يُرفع من الجدول (غير موجود بالملف)" tone="border-rose-300 bg-rose-50 dark:bg-rose-900/20 text-rose-800 dark:text-rose-200" items={comparison.onlySystem.map((x: any) => x.name)} />
+              <Box title="أسماء جديدة تُضاف" tone="border-indigo-300 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-800 dark:text-indigo-200" items={comparison.onlyFile.map((x) => `${x.name}${x.kind ? ` (${x.kind})` : ''}`)} />
+              <Box title="يرجع للجدول (كان مرفوعاً)" tone="border-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-800 dark:text-emerald-200" items={restored.map((m) => m.name)} />
+              <Box title="تغيير الشعبة" tone="border-amber-300 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200" items={divCh.map((m) => `${m.name}: ${m.diffs.find((d) => d.field === 'الشعبة')?.system} ← ${m.diffs.find((d) => d.field === 'الشعبة')?.file}`)} />
+              <Box title="تغيير نوع التعيين" tone="border-amber-300 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200" items={typeCh.map((m) => `${m.name}: ${m.diffs.find((d) => d.field === 'نوع التعيين')?.system} ← ${m.diffs.find((d) => d.field === 'نوع التعيين')?.file}`)} />
+              <Box title="إكمال الاسم الثلاثي إلى الرباعي واللقب" tone="border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200" items={renames.filter((m) => !unusual.includes(m)).map((m) => `${m.staff.name} ← ${m.patch.name}`)} />
+              <p className="text-[11px] font-bold text-slate-500">حسابات الدخول والبصمة والصلاحيات تبقى مربوطة. المرفوعون من الجدول لا تُحذف حساباتهم ويمكن إرجاعهم.</p>
+              <div className="flex justify-end gap-2 pt-1">
+                <button onClick={() => setConfirmOpen(false)} className="h-10 px-5 rounded-xl border border-slate-200 dark:border-white/10 text-sm font-black">رجوع</button>
+                <button onClick={() => applyToRoster(true)} className="h-10 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black">تأكيد التحديث</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-6xl max-h-[92vh] overflow-hidden rounded-3xl bg-white dark:bg-[#0b1a12] border border-slate-200 dark:border-white/10 shadow-2xl flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-white/10">
           <div className="flex items-center gap-3">
@@ -563,7 +606,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
                 <div className="text-sm font-black text-slate-800 dark:text-slate-100">مطابقة مع جدول الملاك في النظام</div>
                 <div className="flex flex-wrap gap-2">
                   {onApply && !applied && (
-                    <button onClick={applyToRoster} disabled={!!busy} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60"><RefreshCw className="w-3.5 h-3.5" /> استبدال جدول الملاك بالملف</button>
+                    <button onClick={() => applyToRoster(false)} disabled={!!busy} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60"><RefreshCw className="w-3.5 h-3.5" /> استبدال جدول الملاك بالملف</button>
                   )}
                   <button onClick={exportComparison} className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> تنزيل تقرير المطابقة</button>
                 </div>

@@ -28,6 +28,7 @@ import {
     SmartFormField,
     prefillDynamicFormValues,
     getMissingDynamicFormFields,
+    preferRosterName,
     formatIraqDateDisplay,
 } from '@/lib/officialHrForms';
 import { columnKeyFromHeader, computeService, normHeader } from '@/lib/staffSheet';
@@ -337,12 +338,26 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         return '';
     };
 
-    const officialMissingFields = useMemo(() => {
-        if (isStaffContract(mergedStaffSource)) return [];
-        const existingSub = formSubmissions[OFFICIAL_HR_DATA_FORM_ID];
-        const prefilled = prefillDynamicFormValues(OFFICIAL_HR_DATA_FIELDS, mergedStaffSource, existingSub?.dynamicValues);
-        return getMissingDynamicFormFields(OFFICIAL_HR_DATA_FIELDS, prefilled);
-    }, [mergedStaffSource, formSubmissions]);
+    // النواقص لكل استمارة مطلوبة من الإدارة (بعد التعبئة التلقائية من جدول الملاك)
+    const missingByForm = useMemo(() => {
+        const out: Record<string, SmartFormField[]> = {};
+        const contract = isStaffContract(mergedStaffSource);
+        (records || []).forEach((rec: any) => {
+            if (contract && (rec.permanentOnly || rec.targetScope === 'permanent')) return;
+            const fields = Array.isArray(rec?.customFields) ? (rec.customFields as SmartFormField[]) : [];
+            if (!fields.length) return;
+            const prefilled = prefillDynamicFormValues(fields, mergedStaffSource, formSubmissions[rec.id]?.dynamicValues);
+            const miss = getMissingDynamicFormFields(fields, prefilled);
+            if (miss.length) out[rec.id] = miss;
+        });
+        if (!out[OFFICIAL_HR_DATA_FORM_ID] && !contract && !(records || []).some((r: any) => r.id === OFFICIAL_HR_DATA_FORM_ID)) {
+            const prefilled = prefillDynamicFormValues(OFFICIAL_HR_DATA_FIELDS, mergedStaffSource, formSubmissions[OFFICIAL_HR_DATA_FORM_ID]?.dynamicValues);
+            const miss = getMissingDynamicFormFields(OFFICIAL_HR_DATA_FIELDS, prefilled);
+            if (miss.length) out[OFFICIAL_HR_DATA_FORM_ID] = miss;
+        }
+        return out;
+    }, [records, mergedStaffSource, formSubmissions]);
+    const officialMissingFields = useMemo(() => Object.values(missingByForm).flat(), [missingByForm]);
 
     const handleOpenFillForm = (record: any) => {
         const existing = formSubmissions[record.id] || {};
@@ -355,7 +370,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             setDynamicFormValues({});
         }
         setFormInputs({
-            fullName: existing.fullName || empName,
+            fullName: preferRosterName(existing.fullName, empName),
             nationalId: existing.nationalId || readSheetField(['رقم_البطاقة_الموحدة']),
             civilIdIssuePlace: existing.civilIdIssuePlace || readSheetField(['جهة_الاصدار']),
             phone: existing.phone || readSheetField(['رقم_الهاتف'], ['f_phone', 'phone']),
@@ -1357,7 +1372,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                 </div>
                                 <div>
                                     <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                                        يوجد ({officialMissingFields.length}) حقل ناقص في بياناتك المطلوبة من الإدارة
+                                        يوجد ({officialMissingFields.length}) حقل ناقص في الاستمارات المطلوبة منك من الإدارة
                                     </h4>
                                     <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-1 leading-relaxed">
                                         تمت تعبئة بياناتك المتوفرة تلقائياً من جدول الملاك، والمتبقي: <span className="text-amber-700 dark:text-amber-300">{officialMissingFields.slice(0, 5).map(f => f.label).join('، ')}{officialMissingFields.length > 5 ? ' ...' : ''}</span>
@@ -1919,12 +1934,12 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                             {isSubmitted ? (
                                                                 <>
                                                                     <CheckCircle2 className="w-3.5 h-3.5" />
-                                                                    <span>تم إرسال المعلومات والمستمسكات بنجاح</span>
+                                                                    <span>تم إرسال المعلومات بنجاح</span>
                                                                 </>
                                                             ) : (
                                                                 <>
                                                                     <Clock className="w-3.5 h-3.5" />
-                                                                    <span>بانتظار تعبئة الاستمارة وإرفاق الصور</span>
+                                                                    <span>بانتظار تعبئة الاستمارة</span>
                                                                 </>
                                                             )}
                                                         </span>
@@ -1945,6 +1960,18 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 </button>
                                             )}
                                         </div>
+
+                                        {missingByForm[record.id]?.length ? (
+                                            <div className="mt-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-400/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                <div className="text-xs font-bold text-amber-800 dark:text-amber-300 leading-relaxed">
+                                                    تمت تعبئة المتوفر تلقائياً من جدول الملاك — متبقي ({missingByForm[record.id].length}) حقل:{' '}
+                                                    <span className="font-black">{missingByForm[record.id].slice(0, 6).map((f) => f.label).join('، ')}{missingByForm[record.id].length > 6 ? ' ...' : ''}</span>
+                                                </div>
+                                                <button type="button" onClick={() => handleOpenFillForm(record)} className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black shrink-0">
+                                                    إكمال الحقول الناقصة
+                                                </button>
+                                            </div>
+                                        ) : null}
 
                                         {/* نص التعليمات والمطلوب من الإدارة */}
                                         <div className="py-4">

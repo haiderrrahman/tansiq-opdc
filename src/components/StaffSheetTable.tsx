@@ -13,7 +13,7 @@ import { Columns3, Filter, Plus, Trash2, ArrowUp, ArrowDown, X, Lock, Download, 
 import { db } from '@/lib/firebase';
 import { OFFICIAL_HR_DATA_FORM_ID } from '@/lib/officialHrForms';
 import { exportReportXlsx } from '@/lib/xlsxReports';
-import { readCell, sortBySheetOrder, calcKindOf, groupColumnsByRelation, type SheetColumn } from '@/lib/staffSheet';
+import { readCell, sortBySheetOrder, calcKindOf, parseLooseDate, groupColumnsByRelation, type SheetColumn } from '@/lib/staffSheet';
 import { isStaffContract } from '@/lib/qualityRoster';
 import { listenSheetSchema, listenSensitive, saveSheetSchema } from '@/lib/staffSheetStore';
 
@@ -517,6 +517,12 @@ function ColumnManager({ columns, onClose }: { columns: SheetColumn[]; onClose: 
 }
 
 
+const toIsoDate = (v: string) => {
+  const d = parseLooseDate(v);
+  if (!d) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 function RowEditor({ member, columns, read, optionsFor, isFixed, onAdvanced, onStatus, onClose, onSave }: {
   member: any | null; columns: SheetColumn[]; read: (c: SheetColumn) => string;
   optionsFor: (c: SheetColumn) => string[]; isFixed: (c: SheetColumn) => boolean;
@@ -542,12 +548,7 @@ function RowEditor({ member, columns, read, optionsFor, isFixed, onAdvanced, onS
         <button onClick={save} disabled={busy} className="h-10 px-5 rounded-xl bg-indigo-600 text-white text-sm font-black flex items-center gap-1.5 disabled:opacity-60">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} حفظ</button>
       </>
     }>
-      {(onAdvanced || onStatus) && (
-        <div className="mb-4 flex flex-wrap gap-2">
-          {onAdvanced && <button onClick={onAdvanced} className="h-9 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-black flex items-center gap-1.5"><Settings2 className="w-4 h-4" /> خيارات متقدمة: الحساب، الصلاحية، المنصب، الحالة (منسب/مجاز)، البصمة، الإجازات</button>}
-          {onStatus && <button onClick={onStatus} className="h-9 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black flex items-center gap-1.5"><UserX className="w-4 h-4" /> إخراج من الكادر (تقاعد / نقل / انفصال)</button>}
-        </div>
-      )}
+      {/* الحالة الوظيفية مؤقتة: اختر «منسب» أو «مجاز» وحدد «لغاية تاريخ» فترجع «مستمر» تلقائياً بعده */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {columns.map((c) => {
           const opts = optionsFor(c);
@@ -558,6 +559,12 @@ function RowEditor({ member, columns, read, optionsFor, isFixed, onAdvanced, onS
               <span className="text-[11px] font-black text-slate-500 flex items-center gap-1">{c.sensitive && <Lock className="w-3 h-3 text-amber-500" />}{c.label}{c.bind === 'name' && ' *'}{c.bind && <span title="يعتمد عليه النظام">🔗</span>}</span>
               {calcKindOf(c) ? (
                 <div className="mt-1 w-full min-h-10 px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 text-sm font-bold text-emerald-800 dark:text-emerald-200" title="تُحسب تلقائياً من تاريخ التعيين">{v || '—'} <span className="text-[10px] opacity-70">(تلقائي)</span></div>
+              ) : c.bind === 'statusUntil' ? (
+                <div className="mt-1 flex items-center gap-2">
+                  <input type="date" value={toIsoDate(v)} onChange={(e) => setVals((p) => ({ ...p, [c.key]: e.target.value }))}
+                    className="flex-1 h-10 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-sm font-bold text-slate-900 dark:text-white" />
+                  {v && <button type="button" onClick={() => setVals((p) => ({ ...p, [c.key]: '' }))} className="h-10 px-3 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-black">بدون مدة</button>}
+                </div>
               ) : fixed ? (
                 <select value={v} onChange={(e) => setVals((p) => ({ ...p, [c.key]: e.target.value }))} className="mt-1 w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 text-sm font-bold text-slate-900 dark:text-white">
                   {!opts.includes(v) && <option value={v}>{v || '— اختر —'}</option>}

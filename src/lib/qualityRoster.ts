@@ -74,6 +74,7 @@ export function writeActiveStaffCount(count: number): void {
 }
 
 // مفتاح موحّد للاسم (بدون ألقاب وتشكيل وفروق الهمزات والتاء المربوطة) لمنع تكرار الأسماء
+import { parseLooseDate } from '@/lib/staffSheet';
 export const staffNameKey = (n: string) => normalizeArabic(cleanPersonName(n || ''));
 
 export const tsMillis = (t: any, u?: any): number => {
@@ -101,8 +102,20 @@ export const docScore = (u: any): number =>
   (u?.isQualityRosterOverride ? 8 : 0) + (u?.uid || u?.email ? 4 : 0) + (isStaffActive(u) ? 2 : 0) + (u?.username ? 1 : 0);
 
 // فحص ما إذا كان المنتسب منسباً (إلى خارج القسم أو من جهة أخرى)
+/** حالة مؤقتة (منسب/مجاز) انتهت مدتها: الموظف يرجع «مستمر» تلقائياً بعد تاريخ «لغاية» */
+export const isTemporaryStatusExpired = (s: any): boolean => {
+  if (!s || !s.statusUntil) return false;
+  const st = String(s.employmentStatus || '');
+  if (st && st !== 'منسب' && st !== 'مجاز') return false;
+  const d = parseLooseDate(s.statusUntil);
+  if (!d) return false;
+  const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59);
+  return Date.now() > end.getTime();
+};
+
 export const isStaffDeputedOutside = (s: any): boolean => {
   if (!s) return false;
+  if (isTemporaryStatusExpired(s)) return false;
   const pos = String(s.position || '');
   const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
   const status = String(s.employmentStatus || '');
@@ -112,6 +125,7 @@ export const isStaffDeputedOutside = (s: any): boolean => {
 // فحص ما إذا كان المنتسب مجازاً (إجازات طويلة، خمس سنوات، أمومة، مرضية)
 export const isStaffLongLeave = (s: any): boolean => {
   if (!s) return false;
+  if (isTemporaryStatusExpired(s)) return false;
   const pos = String(s.position || '');
   const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
   const status = String(s.employmentStatus || '');
@@ -263,6 +277,10 @@ export function writeStaffOverridesCache(overrides: Record<string, any>): void {
 /**
  * دمج سجلات الموظفين مع التعديلات اللحظية من وحدة الجودة
  */
+/** حقول يملكها جدول الملاك (لا تغلبها وثيقة حساب الدخول) */
+const ROSTER_OWNED_FIELDS = ['name', 'previousName', 'jobTitle', 'education', 'grade', 'employmentType', 'hireDate', 'employeeNumber',
+  'unifiedJobNumber', 'sheet', 'hrFile', 'hrForm', 'hrFileSource', 'hrFileUpdatedAt', 'sheetImportAt', 'sheetOrder', 'statusUntil'];
+
 export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap?: any[] | Record<string, any>): any[] {
   const map = new Map<string, any>();
   const deletedSet = new Set(readDeletedStaffNames().map(staffNameKey));
@@ -303,6 +321,32 @@ export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap
   } else if (overrideUsersOrMap && typeof overrideUsersOrMap === 'object') {
     Object.values(overrideUsersOrMap).forEach(u => addRecord(u, true));
   }
+
+  // بيانات جدول الملاك (الاسم الرباعي واللقب وتفاصيل ملف الملاك) تبقى من سجل الملاك نفسه حتى لو كانت وثيقة
+  // حساب الدخول بنفس المعرف أحدث (تتحدث مع كل دخول) — وإلا يرجع الاسم الثلاثي والبيانات القديمة بعد الاستيراد
+  const overrideById = new Map<string, any>();
+  const collect = (u: any) => {
+    if (!u || typeof u !== 'object') return;
+    const id = String(u.id || u.firestoreDocId || u.officialId || u.username || u.name || '').trim();
+    if (!id || u.isDeleted === true) return;
+    if (!(u.sheetImportAt || u.isCadreMember || u.addedViaRoster)) return;
+    const prev = overrideById.get(id);
+    if (!prev || tsMillis(u.updatedAt || u.createdAt, u) >= tsMillis(prev.updatedAt || prev.createdAt, prev)) overrideById.set(id, u);
+  };
+  (baseUsers || []).filter((u: any) => u?.isQualityRosterOverride).forEach(collect);
+  Object.values(localOverrides).forEach(collect);
+  if (Array.isArray(overrideUsersOrMap)) overrideUsersOrMap.forEach(collect);
+  else if (overrideUsersOrMap && typeof overrideUsersOrMap === 'object') Object.values(overrideUsersOrMap).forEach(collect);
+  overrideById.forEach((ovr, id) => {
+    const cur = map.get(id);
+    if (!cur) return;
+    const fixed = { ...cur };
+    ROSTER_OWNED_FIELDS.forEach((k) => {
+      const v = ovr[k];
+      if (v !== undefined && v !== null && v !== '') fixed[k] = v;
+    });
+    map.set(id, fixed);
+  });
 
   return Array.from(map.values());
 }
@@ -1129,7 +1173,10 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     finalUniqueList.push(item);
   }
 
-  return finalUniqueList;
+  // الحالات المؤقتة المنتهية (منسب/مجاز لغاية تاريخ) ترجع «مستمر» تلقائياً في كل النظام (الجدول، الموقف الصباحي، الهيكلية...)
+  return finalUniqueList.map((u: any) => (isTemporaryStatusExpired(u)
+    ? { ...u, employmentStatus: 'مستمر', statusExpiredFrom: u.employmentStatus, isActive: true }
+    : u));
 }
 
 /**
