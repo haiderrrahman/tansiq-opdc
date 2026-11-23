@@ -456,8 +456,8 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
     // استبدال كامل: كل أسماء الملف تُنقل بأسمائها كما هي بالملف، والأسماء الموجودة بالنظام وغير الموجودة بالملف تُرفع من الجدول
     const changes = comparison.matched.map((m) => {
       const patch: Record<string, any> = { ...m.patch };
-      const sysName = String(m.staff.name || '').trim();
-      if (m.name && m.name !== sysName) { patch.name = m.name; patch.previousName = sysName; }
+      // الاسم المدمج (رباعي ولقب بكتابة النظام الصحيحة) محسوب مسبقاً في المقارنة
+      if (!patch.name) delete patch.previousName;
       return { staff: m.staff, patch };
     });
     const additions = comparison.onlyFile;

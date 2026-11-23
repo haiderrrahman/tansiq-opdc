@@ -874,6 +874,28 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
       });
     }
     base.id = sorted[0].id || base.id;
+    // بيانات جدول الملاك (ومنها ما يأتي من ملف الملاك: الاسم الرباعي واللقب، العنوان، التحصيل، الدرجة...)
+    // يعتمد فيها آخر تعديل من جدول الملاك نفسه، لا وثيقة حساب الدخول — لأن وثائق الحساب تتحدث باستمرار
+    // (دخول/صلاحيات) فكانت تُرجع الاسم الثلاثي والبيانات القديمة بعد استيراد الملف
+    const rosterRecs = sorted.filter((r) => r && r.isQualityRosterOverride && (r.sheetImportAt || r.isCadreMember || r.addedViaRoster));
+    if (rosterRecs.length) {
+      const auth = rosterRecs[0];
+      ['name', 'jobTitle', 'education', 'grade', 'employmentType', 'hireDate', 'employeeNumber', 'unifiedJobNumber',
+        'sheet', 'hrFile', 'hrForm', 'sheetOrder', 'previousName'].forEach((k) => {
+        const v = auth[k];
+        if (v !== undefined && v !== null && v !== '') base[k] = v;
+      });
+    } else if (base.name) {
+      // الاسم الأطول الذي يكمّل الاسم الحالي (رباعي بدل ثلاثي) يغلب
+      const cur = normalizeArabic(cleanPersonName(base.name));
+      let best = base.name;
+      sorted.forEach((r) => {
+        const n = String(r?.name || '');
+        const c = normalizeArabic(cleanPersonName(n));
+        if (c && c.length > normalizeArabic(cleanPersonName(best)).length && c.startsWith(cur + ' ')) best = n;
+      });
+      base.name = best;
+    }
     return base;
   };
 
