@@ -1973,22 +1973,90 @@ export default function CommitteesTab({
     }
   }, [firestoreCommittees, isPermanentCommitteeItem, permanentConfigs]);
 
-  // دمج اللجان التحقيقية المؤقتة التي تتشابه في رقم وتاريخ الأمر الإداري
-  // بحيث لا ينفصل رئيس اللجنة عن الأعضاء في أسطر مستقلة وتندمج ضمن نفس السلايد مع الحفاظ التام على تعديلات المستخدم
+  // توحيد رقم وتاريخ الأمر الإداري واسم رئيس اللجنة للجان المؤقتة
+  // نفس رقم الأمر والتاريخ مع رؤساء لجان مختلفين لا يُعد تكراراً، بينما تطابق (رقم الأمر + التاريخ + اسم رئيس اللجنة) يُعد تكراراً وتُدمج معلوماته
+  const normalizeTempOrderNoKey = useCallback((item: Partial<CommitteeItem>): string => {
+    const rawNo = String(item.orderNumber || item.adminOrderNumber || '')
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/^أمر إداري\s*/, '')
+      .replace(/^امر اداري\s*/, '')
+      .replace(/^المرقم\s*/, '')
+      .trim();
+    if (!rawNo || rawNo === '-' || rawNo === 'بلا' || rawNo === 'لا يوجد') return '';
+    return rawNo.replace(/\s+/g, ' ');
+  }, []);
+
+  const normalizeTempOrderDateKey = useCallback((rawDate: any): string => {
+    const s = String(rawDate || '')
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .trim();
+    if (!s || s === '-' || s === 'بلا' || s === 'لا يوجد') return '';
+    const m = s.match(/^(\d{1,4})[/\-.](\d{1,2})[/\-.](\d{1,4})$/);
+    if (m) {
+      const [, a, b, c] = m;
+      if (a.length === 4) {
+        return `${a}-${b.padStart(2, '0')}-${c.padStart(2, '0')}`;
+      }
+      if (c.length === 4) {
+        return `${c}-${b.padStart(2, '0')}-${a.padStart(2, '0')}`;
+      }
+    }
+    return s.replace(/\s+/g, ' ');
+  }, []);
+
+  const getNormalizedTempHeadKey = useCallback((item: Partial<CommitteeItem>): string => {
+    const rawHeadName = String(item.headName || '').trim();
+    const isUsableHeadName = Boolean(
+      rawHeadName && rawHeadName !== '-' && rawHeadName !== 'بلا' && rawHeadName !== 'لا يوجد'
+    );
+    const source = isUsableHeadName
+      ? rawHeadName
+      : extractHeadMemberLine(item.headAndMembers || '');
+    if (!source) return '';
+
+    let cleaned = source
+      .split(/[\n\r]+/)[0]
+      .replace(/^\s*[\d٠-٩]+\s*[-–—.)]\s*/, '')
+      .split(/[\/|(\[]/)[0]
+      .replace(/(?:رئيس\s*(?:ال)?لجن[ةه]|ر\.?\s*اللجن[ةه]|رئيساً|رئيسا|رئيس\s*ومقرر|عضواً|عضوا|عضو|مقرراً|مقررا)/gi, ' ')
+      .trim();
+
+    // إزالة الألقاب والمسميات الوظيفية البادئة للاسم
+    const titlePrefixRe =
+      /^(?:السيد|السيدة|السيده|الأستاذ|الاستاذ|الدكتور|الدكتورة|الدكتوره|المهندس|المهندسة|المهندسه|المستشار|المشاور|الحقوقي|القانوني|رئيس\s+مهندسين|ر\.?\s*مهندسين|م\.?\s*أقدم|م\.?\s*اقدم|م\.|د\.|أ\.|ا\.)\s+/i;
+    let prev = '';
+    while (cleaned !== prev) {
+      prev = cleaned;
+      cleaned = cleaned.replace(titlePrefixRe, '').trim();
+    }
+
+    return cleaned
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[إأآا]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/ؤ/g, 'و')
+      .replace(/ئ/g, 'ي')
+      .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }, []);
+
+  // دمج اللجان التحقيقية المؤقتة فقط عند تطابق (رقم الأمر الإداري + التاريخ + اسم رئيس اللجنة)
+  // أما في حال اختلاف رئيس اللجنة ضمن نفس الأمر الإداري والتاريخ فتبقى كل لجنة مستقلة ولا تُعتبر تكراراً
   const mergeTemporaryItems = useCallback((items: CommitteeItem[]): CommitteeItem[] => {
     const grouped = new Map<string, CommitteeItem[]>();
     const orderKeys: string[] = [];
 
-    items.forEach((item) => {
-      const rawNo = String(item.orderNumber || item.adminOrderNumber || '').trim();
-      const cleanNo = rawNo
-        .replace(/^أمر إداري\s*/, '')
-        .replace(/^امر اداري\s*/, '')
-        .replace(/^المرقم\s*/, '')
-        .trim();
-      const dt = String(item.orderDate || item.adminOrderDate || '').trim();
-      const isRealOrderNo = Boolean(cleanNo && cleanNo !== '-' && cleanNo !== 'بلا' && cleanNo !== 'لا يوجد');
-      const key = isRealOrderNo ? `${cleanNo}___${dt}` : (item.id || `item_${item.seq || Math.random()}`);
+    items.forEach((item, idx) => {
+      const cleanNo = normalizeTempOrderNoKey(item);
+      const dtKey = normalizeTempOrderDateKey(item.orderDate || item.adminOrderDate || '');
+      const headKey = getNormalizedTempHeadKey(item);
+      const key =
+        cleanNo && headKey
+          ? `${cleanNo}___${dtKey}___${headKey}`
+          : (item.id || `item_${item.seq || idx}_${Math.random()}`);
       if (!grouped.has(key)) {
         grouped.set(key, []);
         orderKeys.push(key);
@@ -2095,6 +2163,16 @@ export default function CommitteesTab({
               };
             });
 
+        const pickBestText = (getter: (g: CommitteeItem) => string | undefined): string => {
+          const pVal = String(getter(primary) || '').trim();
+          if (pVal && pVal !== '-') return pVal;
+          for (const g of group) {
+            const v = String(getter(g) || '').trim();
+            if (v && v !== '-') return v;
+          }
+          return pVal;
+        };
+
         const mergedItem: CommitteeItem = {
           ...primary,
           subject: bestSubject,
@@ -2104,6 +2182,12 @@ export default function CommitteesTab({
           ourActions: finalActions,
           headResponse: finalResponses,
           responses: finalResponses,
+          legalRecommendations: pickBestText((g) => g.legalRecommendations),
+          dgApproval: pickBestText((g) => g.dgApproval),
+          orderIssued: pickBestText((g) => g.orderIssued),
+          completionReportDate: pickBestText((g) => g.completionReportDate),
+          delayReasons: pickBestText((g) => g.delayReasons),
+          workplace: pickBestText((g) => g.workplace),
           subCases,
           subCasesCount: subCases.length,
           notes: primary.updatedByName ? (primary.notes || '') : group.map((g) => g.notes).filter(Boolean).join(' | '),
@@ -2116,7 +2200,7 @@ export default function CommitteesTab({
     });
 
     return result;
-  }, []);
+  }, [normalizeTempOrderNoKey, normalizeTempOrderDateKey, getNormalizedTempHeadKey]);
 
   const allCommittees: CommitteeItem[] = useMemo(() => {
     const deletedSet = new Set<string>(deletedCommitteeIds.map((x) => String(x || '').trim()).filter(Boolean));
@@ -4664,43 +4748,68 @@ export default function CommitteesTab({
         return hit || null;
       };
 
-      // دمج أسطر الإكسل المرفوع التي تشترك في نفس رقم وتاريخ الأمر الإداري لمنع التكرار نهائياً وتضمين القضايا المشتقة في نفس السلايد
+      // دمج أسطر الإكسل المرفوع للجان المؤقتة فقط عند تطابق (رقم الأمر الإداري + التاريخ + اسم رئيس اللجنة)
+      // أما إذا اختلف رئيس اللجنة ضمن نفس الأمر الإداري والتاريخ فتبقى كل لجنة مستقلة ولا تُدمج
+      const mergeTempRowIntoMaster = (master: CommitteeItem, incoming: CommitteeItem) => {
+        if (incoming.headAndMembers) {
+          if (!master.headAndMembers) {
+            master.headAndMembers = incoming.headAndMembers;
+          } else if (!master.headAndMembers.includes(incoming.headAndMembers)) {
+            master.headAndMembers = `${master.headAndMembers}\n${incoming.headAndMembers}`;
+          }
+        }
+        const mergeLineField = (field: 'followupInquiries' | 'headResponse' | 'notes' | 'legalRecommendations' | 'dgApproval' | 'orderIssued') => {
+          const incVal = String(incoming[field] || '').trim();
+          if (!incVal) return;
+          const curVal = String(master[field] || '').trim();
+          if (!curVal) {
+            master[field] = incVal;
+          } else if (!curVal.includes(incVal)) {
+            master[field] = `${curVal}\n${incVal}`;
+          }
+        };
+        mergeLineField('followupInquiries');
+        mergeLineField('headResponse');
+        mergeLineField('notes');
+        mergeLineField('legalRecommendations');
+        mergeLineField('dgApproval');
+        mergeLineField('orderIssued');
+        if (!master.workplace && incoming.workplace) master.workplace = incoming.workplace;
+
+        if (incoming.subject && incoming.subject !== master.subject) {
+          master.subCases = master.subCases || [];
+          const exists = master.subCases.some((sc) => sc.subject === incoming.subject);
+          if (!exists) {
+            master.subCases.push({
+              id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+              caseNumber: incoming.orderNumber || master.orderNumber || '',
+              caseDate: incoming.orderDate || master.orderDate || '',
+              subject: incoming.subject,
+              status: incoming.status || 'مستمر',
+              entity: getSafeWorkplace(incoming) || master.workplace,
+              notes: incoming.notes || '',
+              followup: incoming.followupInquiries || '',
+              response: incoming.headResponse || '',
+              legalRecommendations: incoming.legalRecommendations || '',
+              dgApproval: incoming.dgApproval || '',
+            });
+          }
+        }
+      };
+
       const preGroupedItems: CommitteeItem[] = [];
       const itemGroupMap = new Map<string, CommitteeItem>();
 
       for (const rawItem of items) {
         const ordDigits = cleanDigits(rawItem.orderNumber || rawItem.adminOrderNumber || rawItem.adminOrderNumberAndDate);
-        const ordDt = String(rawItem.orderDate || rawItem.adminOrderDate || '').trim();
+        const ordDtKey = normalizeTempOrderDateKey(rawItem.orderDate || rawItem.adminOrderDate || '');
+        const headKey = getNormalizedTempHeadKey(rawItem);
         const isPerm = Boolean(rawItem.isPermanent || rawItem.permanentKey || (rawItem.sheetName && rawItem.sheetName !== 'ورقة1' && !rawItem.sheetName.includes('الاوامر')));
 
-        if (!isPerm && ordDigits && ordDigits.length >= 2) {
-          const groupKey = `${ordDigits}___${ordDt}`;
+        if (!isPerm && ordDigits && ordDigits.length >= 2 && headKey) {
+          const groupKey = `${ordDigits}___${ordDtKey}___${headKey}`;
           if (itemGroupMap.has(groupKey)) {
-            const master = itemGroupMap.get(groupKey)!;
-            // دمج أسماء الأعضاء إن كانت هناك أسماء جديدة
-            if (rawItem.headAndMembers && master.headAndMembers && !master.headAndMembers.includes(rawItem.headAndMembers)) {
-              master.headAndMembers = `${master.headAndMembers} / ${rawItem.headAndMembers}`;
-            }
-            // إضافة الموضوع كقضية مشتقة تابعة للأمر الإداري ضمن السلايد
-            if (rawItem.subject && rawItem.subject !== master.subject) {
-              master.subCases = master.subCases || [];
-              const exists = master.subCases.some((sc) => sc.subject === rawItem.subject);
-              if (!exists) {
-                master.subCases.push({
-                  id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-                  caseNumber: rawItem.orderNumber || master.orderNumber || '',
-                  caseDate: rawItem.orderDate || master.orderDate || '',
-                  subject: rawItem.subject,
-                  status: rawItem.status || 'مستمر',
-                  entity: getSafeWorkplace(rawItem) || master.workplace,
-                  notes: rawItem.notes || '',
-                  followup: rawItem.followupInquiries || '',
-                  response: rawItem.headResponse || '',
-                  legalRecommendations: rawItem.legalRecommendations || '',
-                  dgApproval: rawItem.dgApproval || '',
-                });
-              }
-            }
+            mergeTempRowIntoMaster(itemGroupMap.get(groupKey)!, rawItem);
             continue;
           } else {
             itemGroupMap.set(groupKey, rawItem);
@@ -4750,25 +4859,53 @@ export default function CommitteesTab({
       for (const item of preGroupedItems) {
         let matched: (typeof existingDocs)[0] | null = null;
         const impOrderDigits = cleanDigits(item.orderNumber || item.adminOrderNumber || item.adminOrderNumberAndDate);
+        const impOrderDtKey = normalizeTempOrderDateKey(item.orderDate || item.adminOrderDate || '');
+        const impHeadKey = getNormalizedTempHeadKey(item);
         const itemIsPerm = isPermItem(item);
 
         if (itemIsPerm) {
           matched = findPermMatch(item);
         } else if (impOrderDigits && impOrderDigits.length >= 2) {
-          const candidates = byOrderNum.get(impOrderDigits);
-          if (candidates && candidates.length > 0) matched = candidates[0];
+          const candidates = (byOrderNum.get(impOrderDigits) || []).filter((c) => !isPermItem(c.data));
+          if (candidates.length > 0) {
+            // في اللجان المؤقتة: نفس رقم الأمر والتاريخ مع اختلاف رئيس اللجنة لا يُعتبر تكراراً
+            // نطابق فقط عند تطابق رقم الأمر + التاريخ (إن وُجد) + اسم رئيس اللجنة
+            matched =
+              candidates.find((c) => {
+                const candDtKey = normalizeTempOrderDateKey(c.data.orderDate || c.data.adminOrderDate || '');
+                const dateMatches = !impOrderDtKey || !candDtKey || impOrderDtKey === candDtKey;
+                if (!dateMatches) return false;
+                const candHeadKey = getNormalizedTempHeadKey(c.data);
+                if (impHeadKey && candHeadKey) {
+                  return impHeadKey === candHeadKey;
+                }
+                return !impHeadKey && !candHeadKey;
+              }) || null;
+          }
         }
 
         if (!matched && !itemIsPerm && item.seq && Number(item.seq) > 0) {
           const candidate = bySeq.get(Number(item.seq));
-          if (candidate && !isPermItem(candidate.data)) matched = candidate;
+          if (candidate && !isPermItem(candidate.data)) {
+            const candHeadKey = getNormalizedTempHeadKey(candidate.data);
+            const candOrdDigits = cleanDigits(candidate.data.orderNumber || candidate.data.adminOrderNumber || candidate.data.adminOrderNumberAndDate);
+            const headConflict = Boolean(impHeadKey && candHeadKey && impHeadKey !== candHeadKey);
+            const orderConflict = Boolean(impOrderDigits && candOrdDigits && impOrderDigits !== candOrdDigits);
+            if (!headConflict && !orderConflict) {
+              matched = candidate;
+            }
+          }
         }
 
         if (!matched && !itemIsPerm && item.subject) {
           const impSubj = cleanText(item.subject);
           if (impSubj.length >= 8) {
-            const candidates = bySubject.get(impSubj);
-            if (candidates && candidates.length > 0) matched = candidates[0];
+            const candidates = (bySubject.get(impSubj) || []).filter((c) => !isPermItem(c.data));
+            matched =
+              candidates.find((c) => {
+                const candHeadKey = getNormalizedTempHeadKey(c.data);
+                return !impHeadKey || !candHeadKey || impHeadKey === candHeadKey;
+              }) || null;
           }
         }
 
@@ -4912,32 +5049,23 @@ export default function CommitteesTab({
             unchangedCount++;
           }
         } else {
-          // منع تكرار نفس الأمر الإداري والتاريخ ضمن السجلات الجديدة المضافة
+          // منع تكرار نفس (الأمر الإداري + التاريخ + اسم رئيس اللجنة) ضمن السجلات الجديدة المضافة للجان المؤقتة فقط
           const ordDigits = cleanDigits(item.orderNumber || item.adminOrderNumber || item.adminOrderNumberAndDate);
-          const ordDt = String(item.orderDate || item.adminOrderDate || '').trim();
-          const dupInToInsert = ordDigits && ordDigits.length >= 2
-            ? toInsert.find((ti) => cleanDigits(ti.orderNumber || ti.adminOrderNumber) === ordDigits && String(ti.orderDate || ti.adminOrderDate).trim() === ordDt)
-            : null;
+          const ordDtKey = normalizeTempOrderDateKey(item.orderDate || item.adminOrderDate || '');
+          const itemHeadKey = getNormalizedTempHeadKey(item);
+          const dupInToInsert =
+            !itemIsPerm && ordDigits && ordDigits.length >= 2 && itemHeadKey
+              ? toInsert.find(
+                  (ti) =>
+                    !isPermItem(ti) &&
+                    cleanDigits(ti.orderNumber || ti.adminOrderNumber) === ordDigits &&
+                    normalizeTempOrderDateKey(ti.orderDate || ti.adminOrderDate || '') === ordDtKey &&
+                    getNormalizedTempHeadKey(ti) === itemHeadKey
+                )
+              : null;
 
           if (dupInToInsert) {
-            if (item.subject && item.subject !== dupInToInsert.subject) {
-              dupInToInsert.subCases = dupInToInsert.subCases || [];
-              if (!dupInToInsert.subCases.some((sc) => sc.subject === item.subject)) {
-                dupInToInsert.subCases.push({
-                  id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-                  caseNumber: item.orderNumber || dupInToInsert.orderNumber || '',
-                  caseDate: item.orderDate || dupInToInsert.orderDate || '',
-                  subject: item.subject,
-                  status: item.status || 'مستمر',
-                  entity: getSafeWorkplace(item) || dupInToInsert.workplace,
-                  notes: item.notes || '',
-                  followup: item.followupInquiries || '',
-                  response: item.headResponse || '',
-                  legalRecommendations: item.legalRecommendations || '',
-                  dgApproval: item.dgApproval || '',
-                });
-              }
-            }
+            mergeTempRowIntoMaster(dupInToInsert, item);
           } else {
             const rawWp = getSafeWorkplace(item);
             const assignedWp = isUserRestrictedToEntity 
@@ -9410,21 +9538,88 @@ export default function CommitteesTab({
                     payload.sheetName = 'الأوامر الإدارية (ورقة1)';
                   }
 
+                    // في اللجان المؤقتة عند الإضافة اليدوية: إذا طابق (رقم الأمر الإداري + التاريخ + اسم رئيس اللجنة) لجنة مؤقتة قائمة،
+                    // يُعد تكراراً وتُدمج معلوماته مع اللجنة القائمة بدلاً من إنشاء سجل مكرر؛ أما إذا اختلف رئيس اللجنة فتُضاف كلجنة مستقلة
+                    let matchedTempDuplicate: CommitteeItem | null = null;
+                    if (!editingItem && !chosenAsPermanent) {
+                      const newOrdNo = normalizeTempOrderNoKey(payload);
+                      const newOrdDt = normalizeTempOrderDateKey(payload.orderDate || payload.adminOrderDate || '');
+                      const newHeadKey = getNormalizedTempHeadKey(payload);
+                      if (newOrdNo && newHeadKey) {
+                        matchedTempDuplicate =
+                          allCommittees.find((c) => {
+                            if (isPermanentCommitteeItem(c)) return false;
+                            if (normalizeTempOrderNoKey(c) !== newOrdNo) return false;
+                            const exDt = normalizeTempOrderDateKey(c.orderDate || c.adminOrderDate || '');
+                            if (newOrdDt && exDt && newOrdDt !== exDt) return false;
+                            return getNormalizedTempHeadKey(c) === newHeadKey;
+                          }) || null;
+                      }
+                    }
+
+                    if (matchedTempDuplicate) {
+                      const mergeUniqueLines = (a?: string, b?: string) => {
+                        const lines = [
+                          ...String(a || '').split('\n').map((s) => s.trim()).filter(Boolean),
+                          ...String(b || '').split('\n').map((s) => s.trim()).filter(Boolean),
+                        ];
+                        return Array.from(new Set(lines)).join('\n');
+                      };
+                      const existingSubs = Array.isArray(matchedTempDuplicate.subCases) ? [...matchedTempDuplicate.subCases] : [];
+                      const incomingSubj = String(payload.subject || '').trim();
+                      const existingSubj = String(matchedTempDuplicate.subject || '').trim();
+                      if (incomingSubj && existingSubj && incomingSubj !== existingSubj && !existingSubs.some((sc) => String(sc.subject || '').trim() === incomingSubj)) {
+                        existingSubs.push({
+                          id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+                          caseNumber: payload.orderNumber || matchedTempDuplicate.orderNumber || '',
+                          caseDate: payload.orderDate || matchedTempDuplicate.orderDate || '',
+                          subject: incomingSubj,
+                          status: payload.status || 'مستمرة',
+                          entity: payload.workplace || matchedTempDuplicate.workplace || '',
+                          headAndMembers: payload.headAndMembers || matchedTempDuplicate.headAndMembers || '',
+                          followup: payload.followupInquiries || '',
+                          response: payload.headResponse || '',
+                          legalRecommendations: payload.legalRecommendations || '',
+                          dgApproval: payload.dgApproval || '',
+                          notes: payload.notes || '',
+                        });
+                      }
+                      payload.seq = matchedTempDuplicate.seq || payload.seq;
+                      payload.name = matchedTempDuplicate.name || payload.name;
+                      payload.subject = existingSubj || incomingSubj;
+                      payload.headName = matchedTempDuplicate.headName && matchedTempDuplicate.headName !== '-' ? matchedTempDuplicate.headName : payload.headName;
+                      payload.headAndMembers = mergeUniqueLines(matchedTempDuplicate.headAndMembers, payload.headAndMembers);
+                      payload.followupInquiries = mergeUniqueLines(matchedTempDuplicate.followupInquiries || matchedTempDuplicate.ourActions, payload.followupInquiries);
+                      payload.ourActions = payload.followupInquiries;
+                      payload.headResponse = mergeUniqueLines(matchedTempDuplicate.headResponse || matchedTempDuplicate.responses, payload.headResponse);
+                      payload.responses = payload.headResponse;
+                      payload.legalRecommendations = mergeUniqueLines(matchedTempDuplicate.legalRecommendations, payload.legalRecommendations);
+                      payload.dgApproval = mergeUniqueLines(matchedTempDuplicate.dgApproval, payload.dgApproval);
+                      payload.orderIssued = mergeUniqueLines(matchedTempDuplicate.orderIssued, payload.orderIssued);
+                      payload.completionReportDate = payload.completionReportDate || matchedTempDuplicate.completionReportDate || '';
+                      payload.delayReasons = mergeUniqueLines(matchedTempDuplicate.delayReasons, payload.delayReasons);
+                      payload.notes = mergeUniqueLines(matchedTempDuplicate.notes, payload.notes);
+                      payload.workplace = payload.workplace || matchedTempDuplicate.workplace || '';
+                      payload.subCases = existingSubs;
+                      payload.subCasesCount = existingSubs.length;
+                    }
+
                   try {
-                    const docId = editingItem?.id || doc(collection(db, 'committees')).id;
-                    const oldFirestoreDocId = String((editingItem as any)?.firestoreDocId || '').trim();
-                    const rawSeedId = String((editingItem as any)?.seedId || editingItem?.id || docId).trim();
+                    const effectiveBaseItem = editingItem || matchedTempDuplicate;
+                    const docId = effectiveBaseItem?.id || doc(collection(db, 'committees')).id;
+                    const oldFirestoreDocId = String((effectiveBaseItem as any)?.firestoreDocId || '').trim();
+                    const rawSeedId = String((effectiveBaseItem as any)?.seedId || effectiveBaseItem?.id || docId).trim();
                     const seedId = chosenAsPermanent
                       ? (payload.permanentKey ? `comm_perm_${payload.permanentKey}_${docId}` : rawSeedId)
                       : (rawSeedId.startsWith('comm_perm_') ? docId : rawSeedId);
-                    const mergedGroupIds: string[] = Array.isArray((editingItem as any)?._mergedGroupIds)
-                      ? (editingItem as any)._mergedGroupIds
+                    const mergedGroupIds: string[] = Array.isArray((effectiveBaseItem as any)?._mergedGroupIds)
+                      ? (effectiveBaseItem as any)._mergedGroupIds
                       : [];
 
                     const isTransfer = Boolean(chosenAsPermanent && form.targetPermanentKey?.value && editingItem?.permanentKey && editingItem.permanentKey !== payload.permanentKey);
 
                     const fullItem: CommitteeItem = {
-                      ...(editingItem || {}),
+                      ...(effectiveBaseItem || {}),
                       ...payload,
                       id: docId,
                       seedId,
@@ -9551,6 +9746,8 @@ export default function CommitteesTab({
                           ? isTransfer
                             ? `تم نقل القضية وتحديث بياناتها بنجاح إلى (${payload.permanentTitle || 'اللجنة الدائمية المختارة'})`
                             : `تم حفظ وتحديث بيانات اللجنة ضمن (${targetTabName})`
+                          : matchedTempDuplicate
+                          ? `تم دمج معلومات اللجنة المكررة (نفس رقم وتاريخ الأمر الإداري واسم رئيس اللجنة) ضمن (${targetTabName})`
                           : `تمت إضافة اللجنة وحفظها ضمن (${targetTabName})`,
                         'success'
                       );

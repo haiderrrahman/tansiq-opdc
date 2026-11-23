@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { db } from '@/lib/firebase';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { listenQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
 import { Users, Search, X } from 'lucide-react';
 
 export default function EmployeeSelector({ 
@@ -17,9 +16,11 @@ export default function EmployeeSelector({
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    const q = query(collection(db, 'users_login'), where('isActive', '==', true));
-    const unsub = onSnapshot(q, (snap) => {
-      setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    const unsub = listenQualityStaffRoster((canonicalRoster) => {
+      const active = canonicalRoster
+        .filter((emp) => isStaffActive(emp))
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+      setEmployees(active);
     });
     return () => unsub();
   }, []);

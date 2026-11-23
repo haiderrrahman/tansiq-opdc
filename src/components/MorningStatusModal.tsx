@@ -21,6 +21,7 @@ import { globalShowAlert } from '@/components/UIProvider';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
+import { isNameMatch } from '@/lib/syncEngine';
 
 interface MorningStatusModalProps {
   isOpen: boolean;
@@ -88,9 +89,18 @@ export default function MorningStatusModal({
           defaultStaff.forEach(s => map.set(normalizeArabicText(s.employeeName), { ...s }));
           existing.records.forEach(r => {
             const norm = normalizeArabicText(r.employeeName);
-            const def = map.get(norm);
-            if (def) {
-              map.set(norm, {
+            let targetKey = map.has(norm) ? norm : '';
+            if (!targetKey) {
+              for (const [k, defVal] of Array.from(map.entries())) {
+                if ((r.employeeId && defVal.employeeId && r.employeeId === defVal.employeeId) || isNameMatch(r.employeeName, defVal.employeeName)) {
+                  targetKey = k;
+                  break;
+                }
+              }
+            }
+            const def = targetKey ? map.get(targetKey) : undefined;
+            if (def && targetKey) {
+              map.set(targetKey, {
                 ...def,
                 status: r.status,
                 notes: (r.notes !== undefined && r.notes !== null) ? r.notes : (def.notes || '')

@@ -14,6 +14,8 @@ import {
 import { isProgrammerRole } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
 import { pickProfileSource, candidateKeysFor, type ProfileSource } from '@/lib/profileResolver';
+import { readStaffCache, buildQualityStaffRoster } from '@/lib/qualityRoster';
+import { isNameMatch } from '@/lib/syncEngine';
 
 const AuthContext = createContext<any>(null);
 
@@ -177,9 +179,26 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           })
         };
         const sanitized = sanitizeUserRoleAndPermissions(rawResolved);
+        // مزامنة الاسم الرباعي واللقب من جدول الملاك في وحدة الجودة تلقائياً لحسابات القسم الداخلية
+        let syncedRosterName = sanitized.name || '';
+        if (!isExt) {
+          try {
+            const roster = buildQualityStaffRoster(readStaffCache());
+            const ids = new Set([firebaseUser.uid, sanitized.officialId, sanitized.username, cleanUsername].map((x) => String(x || '').trim()).filter(Boolean));
+            const hit = roster.find((r: any) =>
+              [r.id, r.firestoreDocId, r.uid, r.officialId, r.username].some((k) => k && ids.has(String(k).trim())) ||
+              (syncedRosterName && isNameMatch(r.name || '', syncedRosterName))
+            );
+            if (hit?.name && String(hit.name).trim()) {
+              syncedRosterName = String(hit.name).trim();
+            }
+          } catch {}
+        }
         const fullUser = {
           ...baseUser,
           ...sanitized,
+          name: syncedRosterName || sanitized.name || '',
+          displayName: syncedRosterName || sanitized.name || baseUser.displayName,
           uid: firebaseUser.uid,
           assignedBranch: effectiveBranch,
           isActive: sanitized.isActive !== false,
@@ -188,7 +207,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const safeCache = {
           uid: firebaseUser.uid,
           username: sanitized.username || cleanUsername,
-          name: sanitized.name || '',
+          name: syncedRosterName || sanitized.name || '',
           photoURL: sanitized.photoURL || '',
           department: sanitized.department || '',
           workplace: sanitized.workplace || sanitized.department || '',
@@ -406,8 +425,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           () => {}
         ));
 
+        const handleRosterSync = () => {
+          lastAppliedHash = '';
+          recompute();
+        };
+        if (typeof window !== 'undefined') {
+          window.addEventListener('opdc_staff_cache_updated', handleRosterSync);
+        }
+
         profileListenerUnsub = () => {
           unsubs.forEach(u => u());
+          if (typeof window !== 'undefined') {
+            window.removeEventListener('opdc_staff_cache_updated', handleRosterSync);
+          }
         };
       } catch (e: any) {
         if (!active) return;

@@ -758,11 +758,19 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         const newKey = staffNameKey(patch.name);
         if (newKey) unmarkStaffDeleted(newKey);
       }
-      const loginId = String(staff.firestoreDocId || staff.id || '').trim();
       // حساب الموظف يأخذ الحقول الوظيفية الأساسية فقط (بيانات الملف الكاملة تبقى في جدول الملاك)
       const basic: Record<string, any> = {};
       ['name', 'jobTitle', 'education', 'grade', 'employmentType', 'hireDate', 'employeeNumber'].forEach((k) => { if (patch[k]) basic[k] = patch[k]; });
-      if (loginId && Object.keys(basic).length && (staff.username || staff.uid || staff.authEmail)) loginPatches.push({ id: loginId, patch: basic });
+      if (Object.keys(basic).length) {
+        const candidateLoginIds = Array.from(new Set([
+          staff.uid,
+          staff.firestoreDocId,
+          staff.id,
+          staff.username,
+          staff.officialId,
+        ].map((x) => String(x || '').trim()).filter(Boolean)));
+        candidateLoginIds.forEach((cid) => loginPatches.push({ id: cid, patch: basic }));
+      }
     });
 
     additions.forEach((a, i) => {

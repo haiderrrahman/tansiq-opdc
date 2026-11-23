@@ -505,6 +505,24 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
 
   const baseDocs = Array.from(dedupedMap.values());
 
+  // مزامنة أسماء الموظفين الداخليين مع الأسماء الرسمية المعتمدة في جدول الملاك بوحدة الجودة
+  if (Array.isArray(staffCache) && staffCache.length > 0) {
+    baseDocs.forEach((u) => {
+      if (u.accountType === 'external' || u.isExternalEntity || u.externalEntity) return;
+      const uIds = new Set([u.id, u.uid, u.officialId, u.username].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean));
+      const rosterHit = staffCache.find((sc: any) => {
+        if (!sc || sc.isDeleted === true) return false;
+        const scIds = [sc.id, sc.firestoreDocId, sc.uid, sc.officialId, sc.username].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean);
+        if (scIds.some((id) => uIds.has(id))) return true;
+        return Boolean(u.name && sc.name && isNameMatch(sc.fullName || sc.name, u.name));
+      });
+      const canonicalName = String(rosterHit?.fullName || rosterHit?.name || '').trim();
+      if (canonicalName && canonicalName.length >= String(u.name || '').trim().length) {
+        u.name = canonicalName;
+      }
+    });
+  }
+
   const matchedIds = new Set<string>();
   const matchedNames = new Set<string>();
 

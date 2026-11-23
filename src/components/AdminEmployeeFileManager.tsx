@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { db } from '@/lib/firebase';
-import { collection, query, onSnapshot } from 'firebase/firestore';
+import { listenQualityStaffRoster } from '@/lib/qualityRoster';
 import EmployeeProfileTabs from './EmployeeProfileTabs';
 import { Users, Search, User } from 'lucide-react';
 
@@ -12,10 +11,11 @@ export default function AdminEmployeeFileManager() {
     const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
 
     useEffect(() => {
-        const q = query(collection(db, 'users_login'));
-        const unsub = onSnapshot(q, (snap) => {
-            const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            setEmployees(data);
+        const unsub = listenQualityStaffRoster((canonicalRoster) => {
+            const sorted = [...canonicalRoster].sort((a, b) =>
+                String(a.name || '').localeCompare(String(b.name || ''), 'ar')
+            );
+            setEmployees(sorted);
         });
         return () => unsub();
     }, []);
