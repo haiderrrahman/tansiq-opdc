@@ -8,6 +8,14 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.25.2',
+    date: '2026-11-23',
+    title: 'الاستمارة بالملف الشخصي بدون تصوير البطاقات',
+    items: [
+      { type: 'improve', text: 'أُزيل خيار تصوير البطاقة الموحدة (الوجه والظهر) وبطاقة السكن من استمارات الملف الشخصي، ولم يعد إرفاق صورة الهوية إلزامياً لإرسال الاستمارة' },
+    ],
+  },
+  {
     version: '3.25.1',
     date: '2026-11-23',
     title: 'جدول الملاك: قراءة ذكية لملف الإكسل',

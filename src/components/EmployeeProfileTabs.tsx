@@ -458,10 +458,6 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 globalShowAlert('يرجى ملء الحقول الإلزامية: الاسم، رقم الهوية/البطاقة، ورقم الهاتف', 'warning');
                 return;
             }
-            if (!formInputs.idFrontPhoto) {
-                globalShowAlert('يرجى إرفاق صورة وجه الهوية / البطاقة الوطنية (إلزامي)', 'warning');
-                return;
-            }
         }
 
         setSubmittingForm(true);
@@ -2028,7 +2024,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 </div>
                                                 )}
 
-                                                {/* معرض المستمسكات وصور الهوية المرفقة */}
+                                                {/* معرض المستمسكات (للاستمارات القديمة المرسلة مع صور فقط) */}
+                                                {(submission.idFrontPhoto || submission.idBackPhoto || submission.residenceCardPhoto) && (
                                                 <div>
                                                     <span className="text-xs font-black text-slate-700 dark:text-slate-300 block mb-2">
                                                         المستمسكات وصور الهوية المرفقة:
@@ -2104,13 +2101,14 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                         )}
                                                     </div>
                                                 </div>
+                                                )}
                                             </div>
                                         ) : (
                                             /* زر تعبئة الاستمارة عندما تكون بانتظار الملء */
                                             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                                                 <div className="flex items-center gap-2 text-xs font-bold text-amber-600 dark:text-amber-400">
                                                     <AlertCircle className="w-4 h-4" />
-                                                    <span>يرجى تعبئة الحقول المطلوبة وتصوير وجه وظهر الهوية وبطاقة السكن.</span>
+                                                    <span>يرجى تعبئة الحقول المطلوبة وإرسال الاستمارة.</span>
                                                 </div>
 
                                                 <button
@@ -2374,176 +2372,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                     </div>
                                     )}
 
-                                    {/* قسم إرفاق صور الهوية والمستمسكات */}
-                                    <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
-                                        <div className="flex items-center justify-between">
-                                            <h5 className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
-                                                <Camera className="w-4 h-4 text-emerald-500" />
-                                                <span>{isDynamicForm ? 'إرفاق صور المستمسكات (اختياري):' : 'إرفاق صور الهوية والمستمسكات الثبوتية:'}</span>
-                                            </h5>
-                                            <span className="text-[10px] font-bold text-slate-400">
-                                                يدعم التقاط الكاميرا أو رفع الصور وملفات PDF مع ضغط ذكي
-                                            </span>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                            {/* المرفق 1: وجه الهوية */}
-                                            <div className="p-3 rounded-2xl border border-dashed border-emerald-500/50 bg-emerald-500/5 flex flex-col justify-between gap-2.5">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-xs font-black text-slate-800 dark:text-white">
-                                                        وجه الهوية / البطاقة {!isDynamicForm && <span className="text-rose-500">*</span>}
-                                                    </span>
-                                                    {formInputs.idFrontPhoto && <Check className="w-4 h-4 text-emerald-500" />}
-                                                </div>
-
-                                                {formInputs.idFrontPhoto ? (
-                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800 flex items-center justify-center">
-                                                        {(formInputs.idFrontPhoto.startsWith('data:application/pdf') || formInputs.idFrontPhoto.toLowerCase().includes('.pdf')) ? (
-                                                            <div className="flex flex-col items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                                                                <FileText className="w-8 h-8" />
-                                                                <span className="text-[10px] font-black">تم إرفاق ملف PDF</span>
-                                                            </div>
-                                                        ) : (
-                                                            <img src={formInputs.idFrontPhoto} alt="وجه الهوية" className="w-full h-full object-cover" />
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setFormInputs({ ...formInputs, idFrontPhoto: '' })}
-                                                            className="absolute top-1 left-1 p-1 rounded-lg bg-rose-600 text-white text-xs hover:bg-rose-500"
-                                                            title="حذف الملف"
-                                                        >
-                                                            <X className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <label className="h-28 rounded-xl border border-dashed border-emerald-400/60 hover:border-emerald-500 bg-white/70 dark:bg-slate-800/70 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all hover:scale-[1.02]">
-                                                        {uploadingField === 'idFrontPhoto' ? (
-                                                            <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-                                                        ) : (
-                                                            <>
-                                                                <Camera className="w-6 h-6 text-emerald-500" />
-                                                                <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">التقاط / رفع الوجه</span>
-                                                            </>
-                                                        )}
-                                                        <input
-                                                            type="file"
-                                                            accept="image/*,application/pdf"
-                                                            className="hidden"
-                                                            onChange={(e) => {
-                                                                const file = e.target.files?.[0];
-                                                                e.target.value = '';
-                                                                if (file) handleFileUploadForForm('idFrontPhoto', file);
-                                                            }}
-                                                        />
-                                                    </label>
-                                                )}
-                                            </div>
-
-                                            {/* المرفق 2: ظهر الهوية */}
-                                            <div className="p-3 rounded-2xl border border-dashed border-emerald-500/50 bg-emerald-500/5 flex flex-col justify-between gap-2.5">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-xs font-black text-slate-800 dark:text-white">
-                                                        ظهر الهوية / البطاقة {!isDynamicForm && <span className="text-rose-500">*</span>}
-                                                    </span>
-                                                    {formInputs.idBackPhoto && <Check className="w-4 h-4 text-emerald-500" />}
-                                                </div>
-
-                                                {formInputs.idBackPhoto ? (
-                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800 flex items-center justify-center">
-                                                        {(formInputs.idBackPhoto.startsWith('data:application/pdf') || formInputs.idBackPhoto.toLowerCase().includes('.pdf')) ? (
-                                                            <div className="flex flex-col items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                                                                <FileText className="w-8 h-8" />
-                                                                <span className="text-[10px] font-black">تم إرفاق ملف PDF</span>
-                                                            </div>
-                                                        ) : (
-                                                            <img src={formInputs.idBackPhoto} alt="ظهر الهوية" className="w-full h-full object-cover" />
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setFormInputs({ ...formInputs, idBackPhoto: '' })}
-                                                            className="absolute top-1 left-1 p-1 rounded-lg bg-rose-600 text-white text-xs hover:bg-rose-500"
-                                                            title="حذف الملف"
-                                                        >
-                                                            <X className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <label className="h-28 rounded-xl border border-dashed border-emerald-400/60 hover:border-emerald-500 bg-white/70 dark:bg-slate-800/70 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all hover:scale-[1.02]">
-                                                        {uploadingField === 'idBackPhoto' ? (
-                                                            <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-                                                        ) : (
-                                                            <>
-                                                                <Camera className="w-6 h-6 text-emerald-500" />
-                                                                <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">التقاط / رفع الظهر</span>
-                                                            </>
-                                                        )}
-                                                        <input
-                                                            type="file"
-                                                            accept="image/*,application/pdf"
-                                                            className="hidden"
-                                                            onChange={(e) => {
-                                                                const file = e.target.files?.[0];
-                                                                e.target.value = '';
-                                                                if (file) handleFileUploadForForm('idBackPhoto', file);
-                                                            }}
-                                                        />
-                                                    </label>
-                                                )}
-                                            </div>
-
-                                            {/* المرفق 3: بطاقة السكن */}
-                                            <div className="p-3 rounded-2xl border border-dashed border-teal-500/50 bg-teal-500/5 flex flex-col justify-between gap-2.5">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-xs font-black text-slate-800 dark:text-white">
-                                                        بطاقة السكن / مستمسك
-                                                    </span>
-                                                    {formInputs.residenceCardPhoto && <Check className="w-4 h-4 text-teal-500" />}
-                                                </div>
-
-                                                {formInputs.residenceCardPhoto ? (
-                                                    <div className="relative rounded-xl overflow-hidden h-28 bg-slate-200 dark:bg-slate-800 flex items-center justify-center">
-                                                        {(formInputs.residenceCardPhoto.startsWith('data:application/pdf') || formInputs.residenceCardPhoto.toLowerCase().includes('.pdf')) ? (
-                                                            <div className="flex flex-col items-center gap-1 text-teal-600 dark:text-teal-400">
-                                                                <FileText className="w-8 h-8" />
-                                                                <span className="text-[10px] font-black">تم إرفاق ملف PDF</span>
-                                                            </div>
-                                                        ) : (
-                                                            <img src={formInputs.residenceCardPhoto} alt="بطاقة السكن" className="w-full h-full object-cover" />
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setFormInputs({ ...formInputs, residenceCardPhoto: '' })}
-                                                            className="absolute top-1 left-1 p-1 rounded-lg bg-rose-600 text-white text-xs hover:bg-rose-500"
-                                                            title="حذف الملف"
-                                                        >
-                                                            <X className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <label className="h-28 rounded-xl border border-dashed border-teal-400/60 hover:border-teal-500 bg-white/70 dark:bg-slate-800/70 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all hover:scale-[1.02]">
-                                                        {uploadingField === 'residenceCardPhoto' ? (
-                                                            <div className="w-5 h-5 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
-                                                        ) : (
-                                                            <>
-                                                                <UploadCloud className="w-6 h-6 text-teal-500" />
-                                                                <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">رفع بطاقة السكن</span>
-                                                            </>
-                                                        )}
-                                                        <input
-                                                            type="file"
-                                                            accept="image/*,application/pdf"
-                                                            className="hidden"
-                                                            onChange={(e) => {
-                                                                const file = e.target.files?.[0];
-                                                                e.target.value = '';
-                                                                if (file) handleFileUploadForForm('residenceCardPhoto', file);
-                                                            }}
-                                                        />
-                                                    </label>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
+                                    {/* أُزيل خيار تصوير البطاقة الموحدة (وجه وظهر) وبطاقة السكن من الاستمارة */}
 
                                     {/* أزرار الحفظ والإرسال */}
                                     <div
