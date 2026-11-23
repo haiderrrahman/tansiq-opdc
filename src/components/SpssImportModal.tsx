@@ -19,15 +19,29 @@ type Table = { header: string[]; rows: string[][]; fileName: string; source: 'sp
 const CHUNK_ROWS = 150;
 const COL = 'staff_import_files';
 
+const NAME_HEADER_RE = /^(الاسم|اسم الموظف|الاسم الكامل|الاسم الرباعي|الاسم الرباعي واللقب|الاسم الثلاثي|اسم المنتسب|الاسم واللقب)$/;
+const normHead = (h: any) => String(h ?? '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[_\s]+/g, ' ').trim();
+
+/** قراءة ذكية: تختار الورقة التي فيها عمود الاسم، وتكتشف صف العناوين حتى لو سبقته صفوف عنوان/ترويسة */
 async function readExcelOrCsv(file: File): Promise<{ header: string[]; rows: string[][] }> {
   const XLSX = await import('xlsx');
   const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
-  const ws = wb.Sheets[wb.SheetNames[0]];
-  const aoa: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
-  const clean = aoa.filter((r) => r.some((c) => String(c ?? '').trim() !== ''));
-  const header = (clean[0] || []).map((c: any) => String(c ?? '').trim());
-  const rows = clean.slice(1).map((r) => header.map((_, i) => String(r[i] ?? '').trim()));
-  return { header, rows };
+  let best: { header: string[]; rows: string[][] } | null = null;
+  for (const sn of wb.SheetNames) {
+    const aoa: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, defval: '' });
+    const clean = aoa.filter((r) => r.some((c) => String(c ?? '').trim() !== ''));
+    if (!clean.length) continue;
+    let hi = clean.slice(0, 15).findIndex((r) => r.some((c) => NAME_HEADER_RE.test(normHead(c)) || /الاسم الرباعي/.test(normHead(c))));
+    if (hi < 0) { if (!best) hi = 0; else continue; }
+    const header = (clean[hi] || []).map((c: any) => String(c ?? '').replace(/\s+/g, ' ').trim());
+    const rows = clean.slice(hi + 1).map((r) => header.map((_, i) => String(r[i] ?? '').trim()))
+      .filter((r) => r.some((c) => c && c !== '#NULL!'));
+    const cand = { header, rows };
+    const hasName = header.some((h) => NAME_HEADER_RE.test(normHead(h)) || /الاسم الرباعي/.test(normHead(h)));
+    if (hasName) { if (!best || rows.length > best.rows.length || !best.header.some((h) => NAME_HEADER_RE.test(normHead(h)))) best = cand; }
+    else if (!best) best = cand;
+  }
+  return best || { header: [], rows: [] };
 }
 
 async function downloadXlsx(t: { header: string[]; rows: string[][] }, name: string) {
@@ -107,7 +121,8 @@ export const mapDivision = (v: string) => {
 
 export function buildComparison(table: Table, roster: any[]) {
   const col = (names: string[]) => table.header.findIndex((h) => names.some((n) => normAr(h).replace(/[_\s]+/g, ' ') === normAr(n).replace(/[_\s]+/g, ' ')));
-  const iName = col(['الاسم_الرباعي_واللقب', 'الاسم الرباعي واللقب', 'الاسم']);
+  let iName = col(['الاسم_الرباعي_واللقب', 'الاسم الرباعي واللقب', 'الاسم الرباعي', 'الاسم الكامل', 'اسم الموظف', 'الاسم', 'اسم المنتسب', 'الاسم الثلاثي', 'الاسم واللقب']);
+  if (iName < 0) iName = table.header.findIndex((h) => /الاسم الرباعي|الاسم الكامل|اسم الموظف/.test(normAr(h).replace(/[_\s]+/g, ' ')));
   const iTitle = col(['العنوان_الوظيفي', 'العنوان الوظيفي']);
   const iEdu = col(['التحصيل_الدراسي', 'التحصيل الدراسي']);
   const iGrade = col(['الدرجة_الوظيفية', 'الدرجة الوظيفية']);
@@ -168,11 +183,12 @@ export function buildComparison(table: Table, roster: any[]) {
     flat.sensitiveValues = sensitiveValues;
     return flat;
   };
-  const active = roster.filter((s) => s && s.name && s.isDeleted !== true);
+  // المرشحون: كل الملاك بما فيهم المرفوعين سابقاً (إذا ورد اسمهم بالملف يرجعون بنفس سجلهم وحسابهم)
+  const pool = roster.filter((s) => s && s.name);
+  const active = pool.filter((s) => s.isDeleted !== true);
   const used = new Set<any>();
   const matched: MatchRow[] = [];
   const onlyFile: SpssNewStaff[] = [];
-  // مطابقة متسامحة مع فروق الكتابة (رحمان/رحمن، «عبد الله»/«عبدالله»، مسافة ناقصة...)
   const compact = (v: any, n: number) => nameKey(String(v ?? '').replace(/عبد\s+/g, 'عبد'), n).replace(/\s/g, '');
   const lev = (a: string, b: string) => {
     const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -181,41 +197,92 @@ export function buildComparison(table: Table, roster: any[]) {
       d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     return d[a.length][b.length];
   };
-  const findStaff = (fullName: string) => {
-    for (const n of [4, 3]) {
-      const k = nameKey(fullName, n);
-      const hit = active.find((s) => !used.has(s) && (nameKey(s.name, n) === k));
-      if (hit) return hit;
+  /** تقطيع الاسم لأجزاء: «عبد الكريم» و«ابو بكر» جزء واحد، بعد توحيد الهمزات والتاء المربوطة */
+  const tokensOf = (v: any): { raw: string; n: string }[] => {
+    const words = String(v ?? '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const out: { raw: string; n: string }[] = [];
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      const nw = normAr(w);
+      if ((nw === 'عبد' || nw === 'ابو' || nw === 'ام') && i + 1 < words.length) {
+        out.push({ raw: `${w} ${words[i + 1]}`, n: nw + normAr(words[i + 1]) });
+        i += 1;
+      } else out.push({ raw: w, n: nw.replace(/^(عبد|ابو)(?=\S{3,})/, '$1') });
     }
-    for (const n of [4, 3]) {
-      const k = compact(fullName, n);
-      const hit = active.find((s) => !used.has(s) && compact(s.name, n) === k);
-      if (hit) return hit;
-    }
-    // اسم مكتوب بلا مسافات أو أقصر (رشافاضل حريز ↔ رشا فاضل حريز، محمدعبدالله ↔ محمد)
-    const full = compact(fullName, 6);
-    const pref = active.filter((s) => {
-      if (used.has(s)) return false;
-      const o = compact(s.name, 6);
-      const shorter = o.length < full.length ? o : full;
-      return shorter.length >= 9 && (full.startsWith(o) || o.startsWith(full));
-    });
-    if (pref.length === 1) return pref[0];
-    const k3 = compact(fullName, 3);
-    let best: any = null; let bestD = 99;
-    active.forEach((s) => {
-      if (used.has(s)) return;
-      const d = lev(k3, compact(s.name, 3));
-      if (d < bestD) { bestD = d; best = s; }
-    });
-    return bestD <= 1 && k3.length >= 9 ? best : null;
+    return out;
   };
+  const tokEq = (a: string, b: string, tol: number) => a === b || (Math.min(a.length, b.length) >= 3 && lev(a, b) <= tol);
+  /** درجة تطابق اسم الملف مع اسم النظام: 0 لا تطابق، وكلما ارتفعت كان أدق */
+  const scoreOf = (fileName: string, sys: any): number => {
+    const F = tokensOf(fileName); const S = tokensOf(sys.name);
+    if (!F.length || !S.length) return 0;
+    const k = Math.min(F.length, S.length, 4);
+    // 1) نفس الأجزاء حرفياً (الاسم الثلاثي في النظام = بداية الرباعي في الملف)
+    if (k >= 2 && F.slice(0, k).every((t, i) => t.n === S[i].n)) return k >= 3 || S.length === 2 ? 100 + k : 60;
+    // 2) أسماء ملتصقة أو ناقصة مسافة (رشافاضل ↔ رشا فاضل)
+    const cf = compact(fileName, 8); const cs = compact(sys.name, 8);
+    const shorter = cs.length < cf.length ? cs : cf;
+    if (shorter.length >= 8 && (cf.startsWith(cs) || cs.startsWith(cf))) return 90;
+    // 3) خطأ إملائي بسيط بكل جزء (قيس ↔ قبس، غالي ↔ عاتي)
+    if (k >= 2 && F.slice(0, k).every((t, i) => tokEq(t.n, S[i].n, i >= 2 ? 2 : 1))) return 70 + k;
+    // 4) الاسم الأول والثاني متطابقان فقط (يُقبل لاحقاً إذا كان فريداً من الجهتين)
+    if (k >= 2 && F[0].n === S[0].n && F[1].n === S[1].n) return 30;
+    return 0;
+  };
+  const fileNames = table.rows.map((r) => cleanCell(r[iName]));
+  const firstTwo = (v: string) => tokensOf(v).slice(0, 2).map((t) => t.n).join(' ');
+  const findStaff = (fullName: string, minScore: number) => {
+    let best: any = null; let bestScore = 0; let tie = false;
+    const scan = (list: any[]) => list.forEach((st) => {
+      if (used.has(st)) return;
+      const sc = scoreOf(fullName, st);
+      if (sc > bestScore) { bestScore = sc; best = st; tie = false; } else if (sc && sc === bestScore) tie = true;
+    });
+    scan(active);
+    if (!best) scan(pool.filter((x) => x.isDeleted === true));
+    if (!best || tie || bestScore < minScore) return null;
+    if (bestScore === 30) {
+      // أول اسمين فقط: يُقبل إذا لم يشاركه أحد بالملف أو بالنظام
+      const ft = firstTwo(fullName);
+      if (fileNames.filter((n) => n && firstTwo(n) === ft).length !== 1) return null;
+      if (pool.filter((x) => !used.has(x) && firstTwo(x.name) === ft).length !== 1) return null;
+    }
+    return best;
+  };
+  /** الاسم الجديد: يكمّل اسم النظام بأجزاء الملف الإضافية مع الحفاظ على كتابة النظام للأجزاء المتطابقة،
+   *  وإذا اختلف جزء جوهرياً (اسم أب مختلف) يُعتمد اسم الملف الرسمي كاملاً */
+  const mergedName = (fileName: string, sysName: string): string => {
+    const F = tokensOf(fileName); const S = tokensOf(sysName);
+    if (!S.length) return fileName;
+    // محاذاة بعدد الحروف (تعالج الأسماء الملتصقة)
+    const target = S.map((t) => t.n).join('').length;
+    let acc = 0; let j = 0;
+    while (j < F.length && acc < target - 1) { acc += F[j].n.length; j += 1; }
+    const aligned = F.slice(0, j).map((t) => t.n).join('');
+    if (lev(aligned, S.map((t) => t.n).join('')) > Math.max(1, S.length - 1)) {
+      // جزء ملتصق بالملف (محمدعبدالله): يُفصل على كتابة النظام ثم يُكمَّل بالباقي
+      const cf = compact(fileName, 10); const cs = compact(sysName, 10);
+      if (cs.length >= 6 && cf.startsWith(cs) && cf.length > cs.length) {
+        let rest = cf.slice(cs.length);
+        const tail: string[] = [];
+        F.forEach((t) => { const tn = t.n.replace(/\s/g, ''); if (rest.endsWith(tn) && rest.length > tn.length) { tail.unshift(t.raw); rest = rest.slice(0, rest.length - tn.length); } });
+        return [String(sysName).replace(/\s+/g, ' ').trim(), rest, ...tail].filter(Boolean).join(' ');
+      }
+      return fileName.replace(/\s+/g, ' ').trim();
+    }
+    const extra = F.slice(j).map((t) => t.raw);
+    return [String(sysName).replace(/\s+/g, ' ').trim(), ...extra].join(' ').trim();
+  };
+  // جولتان: المطابقات الأكيدة أولاً لكل الصفوف، ثم التقريبية للصفوف الباقية (حتى لا تأخذ التقريبية اسماً يخص غيرها)
+  const rowMatch: (any | null)[] = table.rows.map(() => null);
+  table.rows.forEach((r, i) => { const n = cleanCell(r[iName]); if (!n) return; const st = findStaff(n, 90); if (st) { used.add(st); rowMatch[i] = st; } });
+  table.rows.forEach((r, i) => { if (rowMatch[i]) return; const n = cleanCell(r[iName]); if (!n) return; const st = findStaff(n, 30); if (st) { used.add(st); rowMatch[i] = st; } });
   const same = (a: string, b: string) => !a || !b || normAr(a).replace(/\s/g, '') === normAr(b).replace(/\s/g, '') ||
     normAr(a).includes(normAr(b)) || normAr(b).includes(normAr(a));
   table.rows.forEach((r, rowIndex) => {
     const name = cleanCell(r[iName]);
     if (!name) return;
-    const st = findStaff(name);
+    const st = rowMatch[rowIndex];
     const cell = (i: number) => (i >= 0 ? cleanCell(r[i]).replace(/\s+/g, ' ') : '');
     if (!st) {
       const kind = cell(iKind); const division = cell(iDiv);
@@ -231,10 +298,14 @@ export function buildComparison(table: Table, roster: any[]) {
       });
       return;
     }
-    used.add(st);
     const diffs: Diff[] = [];
     // بيانات الملف الوظيفي تُضاف لكل موظف مطابق حتى لو لم يختلف شيء في الحقول الأساسية
     const patch: Record<string, any> = { ...buildHr(r), sheetOrder: rowIndex + 1 };
+    if (st.isDeleted === true) {
+      diffs.push({ field: 'الحالة', file: 'موجود بالملف (يُرجَع للجدول)', system: 'مرفوع من الجدول' });
+      patch.isDeleted = false;
+      patch.restoredBySheetImport = new Date().toISOString();
+    }
     // الشعبة: تُنقل للنظام فقط إذا عُرفت الشعبة الرسمية المقابلة بدقة
     const fileDiv = mapDivisionStrict(cell(iDiv));
     if (fileDiv && fileDiv !== String(st.department || '').trim()) {
@@ -250,13 +321,12 @@ export function buildComparison(table: Table, roster: any[]) {
     add('العنوان الوظيفي', 'jobTitle', iTitle, st.jobTitle);
     add('التحصيل الدراسي', 'education', iEdu, st.education);
     add('الدرجة الوظيفية', 'grade', iGrade, st.grade);
-    // الاسم: الاسم الثلاثي في النظام يُحدَّث إلى الاسم الرباعي واللقب من الملف (إذا كان امتداداً له)
+    // الاسم: يُحدَّث للاسم الرباعي واللقب من الملف (مع الحفاظ على كتابة النظام للأجزاء المتطابقة)
     const sysName = String(st.name || '').trim();
-    const sysWords = normAr(sysName).split(' ').filter(Boolean);
-    const fileWords = normAr(name).split(' ').filter(Boolean);
-    if (sysName && fileWords.length > sysWords.length && (compact(name, 8).startsWith(compact(sysName, 8)) || lev(compact(name, sysWords.length), compact(sysName, sysWords.length)) <= 1)) {
-      diffs.push({ field: 'الاسم', file: name, system: sysName });
-      patch.name = name;
+    const newName = mergedName(name, sysName);
+    if (sysName && newName && normAr(newName) !== normAr(sysName) && tokensOf(newName).length >= tokensOf(sysName).length) {
+      diffs.push({ field: 'الاسم', file: newName, system: sysName });
+      patch.name = newName;
       patch.previousName = sysName;
     }
     const fileType = kindToType(cell(iKind));

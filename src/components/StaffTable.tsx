@@ -746,7 +746,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         ...patch,
         name: patch.name || staff.name,
         officialId: staff.officialId || staff.id || key,
-        department: staff.department || '',
+        // الشعبة من الملف (إذا تغيّرت) وإلا شعبته الحالية — كانت تُرجَّع دائماً للقديمة فلا تُحفظ تغييرات الشعبة
+        department: patch.department || staff.department || '',
         isCadreMember: true,
       };
       if (patch.name && staff.name && patch.name !== staff.name) {
