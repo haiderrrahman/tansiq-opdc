@@ -144,7 +144,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [supportUnreadCount, setSupportUnreadCount] = useState<number>(0);
   const [showSupportPrompt, setShowSupportPrompt] = useState<boolean>(false);
-  const [dbUserData, setDbUserData] = useState<any>(() => profile || user || null); 
+  const [dbUserData, setDbUserData] = useState<any>(() => profile || user || null);
+  const [rosterNameTick, setRosterNameTick] = useState<number>(0);
+
+  useEffect(() => {
+    const onRosterUpdated = () => setRosterNameTick((t) => t + 1);
+    window.addEventListener('opdc_staff_cache_updated', onRosterUpdated);
+    return () => window.removeEventListener('opdc_staff_cache_updated', onRosterUpdated);
+  }, []);
 
   // تسريع التنقل المسبق بين كافة الشعب والصفحات (Prefetching) عند خمول الشبكة
   useEffect(() => {
@@ -1540,14 +1547,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const staffTool = (tool: string) => isSupervisory || hasStaffToolPerm(effectiveUser, activeDivisionKey, tool);
   const staffToolAny = ['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].some((t) => staffTool(t));
 
-  const [rosterNameTick, setRosterNameTick] = useState(0);
-  useEffect(() => {
-    const onRosterUpdated = () => setRosterNameTick((t) => t + 1);
-    window.addEventListener('opdc_staff_cache_updated', onRosterUpdated);
-    return () => window.removeEventListener('opdc_staff_cache_updated', onRosterUpdated);
-  }, []);
-
-  const rosterCanonicalName = React.useMemo(() => {
+  const rosterCanonicalName = (() => {
     if (isExternalUser) return '';
     void rosterNameTick;
     try {
@@ -1571,7 +1571,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     } catch {
       return '';
     }
-  }, [isExternalUser, rosterNameTick, effectiveUser?.uid, effectiveUser?.id, effectiveUser?.officialId, effectiveUser?.username, effectiveUser?.name, cachedName, user?.uid, user?.displayName]);
+  })();
 
   const displayFullName = rosterCanonicalName || effectiveUser?.name || cachedName || user?.displayName || user?.name || 'مستخدم';
   const displayPhoto = effectiveUser?.photoURL || cachedPhoto || user?.photoURL || '';

@@ -216,6 +216,45 @@ export async function GET(req: NextRequest) {
     let hubDeletedDocs: any[] = [];
 
     if (adminDb) {
+      // إصلاح لمرة واحدة فقط: إرجاع الشعب الأصلية المعتمدة للـ 9 موظفين الذين تغيّرت شعبتهم بسبب عمود الشعبة القديم في ملف الإكسل (2026-11-23)
+      try {
+        const flagRef = adminDb.collection('system_settings').doc('roster_div_restore_20261124');
+        const flagSnap = await flagRef.get().catch(() => null);
+        if (!flagSnap || !flagSnap.exists) {
+          const RESTORE_DIVS: Record<string, string> = {
+            ahmed_riyadh: 'شعبة متابعة النقل الأهلي',
+            ahmed_sami: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
+            bushra_tahir: 'وحدة الجودة وتقييم الأداء المؤسسي',
+            hameed_obaid: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
+            jaafar_adil: 'شعبة متابعة النقل الأهلي',
+            khansaa_ghazi: 'شعبة الإدارة والحاسبة',
+            wisam_salih: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
+            yasser_mahdi: 'شعبة متابعة النقل الأهلي',
+            zainab_taha: 'شعبة متابعة النقل الأهلي',
+          };
+          const nowIso = new Date().toISOString();
+          const nowMs = Date.now();
+          const batch = adminDb.batch();
+          for (const [docId, dept] of Object.entries(RESTORE_DIVS)) {
+            const patch = {
+              department: dept,
+              workplace: dept,
+              isDeleted: false,
+              isActive: true,
+              updatedAt: nowIso,
+              updatedAtMs: nowMs,
+            };
+            batch.set(adminDb.collection('quality_roster_hub').doc(docId), patch, { merge: true });
+            batch.set(adminDb.collection('developer_chats').doc('quality_roster_hub').collection('messages').doc(docId), patch, { merge: true });
+            batch.set(adminDb.collection('users_login').doc(docId), { department: dept, workplace: dept }, { merge: true });
+          }
+          batch.set(flagRef, { done: true, restoredAt: nowIso, count: Object.keys(RESTORE_DIVS).length });
+          await batch.commit();
+        }
+      } catch (restoreErr) {
+        console.warn('One-time roster division restore notice:', restoreErr);
+      }
+
       try {
         const snap = await adminDb.collection('users_login').get();
         usersDocs = snap.docs;
