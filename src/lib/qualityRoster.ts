@@ -251,16 +251,47 @@ export const isStaffPermanent = (s: any): boolean => {
 };
 
 /**
+ * كاش ذاكرة لحظي لمنع إعادة JSON.parse و buildQualityStaffRoster عشرات المرات في كل رندر
+ */
+let _memOverridesVersion = 0;
+let _memOverridesRaw: string | null = null;
+let _memOverridesParsed: Record<string, any> = {};
+
+let _memStaffCacheVersion = 0;
+let _memStaffCacheRaw: string | null = null;
+let _memStaffCacheOverridesVer = -1;
+let _memStaffCacheParsed: any[] = [];
+
+let _memRosterInputRef: any[] | undefined = undefined;
+let _memRosterCacheVer = -1;
+let _memRosterOverridesVer = -1;
+let _memRosterResult: any[] | null = null;
+
+export function invalidateQualityRosterMemo(): void {
+  _memOverridesVersion++;
+  _memStaffCacheVersion++;
+  _memRosterResult = null;
+}
+
+/**
  * قراءة كاش التعديلات الفورية لجدول الملاك في وحدة الجودة
  */
 export function readStaffOverridesCache(): Record<string, any> {
   if (typeof window === 'undefined') return {};
   try {
     const raw = localStorage.getItem(STAFF_OVERRIDES_CACHE_KEY);
+    if (raw === _memOverridesRaw) return _memOverridesParsed;
+    _memOverridesRaw = raw;
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        _memOverridesParsed = parsed;
+        _memOverridesVersion++;
+        return parsed;
+      }
     }
+    _memOverridesParsed = {};
+    _memOverridesVersion++;
   } catch (_) {}
   return {};
 }
@@ -270,7 +301,12 @@ export function writeStaffOverridesCache(overrides: Record<string, any>): void {
   try {
     const current = readStaffOverridesCache();
     const merged = { ...current, ...overrides };
-    localStorage.setItem(STAFF_OVERRIDES_CACHE_KEY, JSON.stringify(merged));
+    const serialized = JSON.stringify(merged);
+    localStorage.setItem(STAFF_OVERRIDES_CACHE_KEY, serialized);
+    _memOverridesRaw = serialized;
+    _memOverridesParsed = merged;
+    _memOverridesVersion++;
+    _memRosterResult = null;
   } catch (_) {}
 }
 
@@ -363,18 +399,28 @@ export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap
 }
 
 /**
- * قراءة كاش الملاك الموحد من التخزين المحلي
+ * قراءة كاش الملاك الموحد من التخزين المحلي (مع كاش ذاكرة فوري لتسريع الواجهة)
  */
+let _legacyCachesCleaned = false;
 export function readStaffCache(): any[] {
   if (typeof window === 'undefined') return [];
   try {
-    localStorage.removeItem('opdc_staff_cache');
-    localStorage.removeItem('opdc_staff_cache_v2');
-    localStorage.removeItem('opdc_staff_cache_v3');
-    localStorage.removeItem('opdc_staff_cache_v4');
-    localStorage.removeItem('opdc_staff_cache_v5');
-    
+    if (!_legacyCachesCleaned) {
+      _legacyCachesCleaned = true;
+      localStorage.removeItem('opdc_staff_cache');
+      localStorage.removeItem('opdc_staff_cache_v2');
+      localStorage.removeItem('opdc_staff_cache_v3');
+      localStorage.removeItem('opdc_staff_cache_v4');
+      localStorage.removeItem('opdc_staff_cache_v5');
+    }
+
+    // تحديث نسخة overrides إن تغيّرت
+    readStaffOverridesCache();
     const cached = localStorage.getItem(STAFF_CACHE_KEY);
+    if (cached === _memStaffCacheRaw && _memStaffCacheOverridesVer === _memOverridesVersion) {
+      return _memStaffCacheParsed;
+    }
+
     let baseList: any[] = [];
     if (cached) {
       const parsed = JSON.parse(cached);
@@ -383,7 +429,12 @@ export function readStaffCache(): any[] {
         baseList = list.filter((u: any) => u && u.name !== 'ميس هاشم كمر');
       }
     }
-    return mergeQualityRosterOverrides(baseList);
+    const merged = mergeQualityRosterOverrides(baseList);
+    _memStaffCacheRaw = cached;
+    _memStaffCacheOverridesVer = _memOverridesVersion;
+    _memStaffCacheParsed = merged;
+    _memStaffCacheVersion++;
+    return merged;
   } catch (e) {}
   return [];
 }
@@ -403,7 +454,13 @@ export function writeStaffCache(users: any[], activeCount?: number, deletedStaff
       : mergeQualityRosterOverrides(existing, users);
 
     if (merged.length > 0) {
-      localStorage.setItem(STAFF_CACHE_KEY, JSON.stringify(merged));
+      const serialized = JSON.stringify(merged);
+      localStorage.setItem(STAFF_CACHE_KEY, serialized);
+      _memStaffCacheRaw = serialized;
+      _memStaffCacheOverridesVer = _memOverridesVersion;
+      _memStaffCacheParsed = merged;
+      _memStaffCacheVersion++;
+      _memRosterResult = null;
     }
     const effectiveCount = (typeof activeCount === 'number' && activeCount > 0)
       ? activeCount
@@ -904,6 +961,14 @@ export function isStaffInDivision(staffDepartment: string, targetDivisionId: str
  */
 export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   const cachedUsers = readStaffCache();
+  if (
+    _memRosterResult &&
+    _memRosterInputRef === firestoreUsers &&
+    _memRosterCacheVer === _memStaffCacheVersion &&
+    _memRosterOverridesVer === _memOverridesVersion
+  ) {
+    return _memRosterResult;
+  }
   // إذا كانت القائمة الممررة جزئية من كاش المتصفح (أقل من 50 سجل) نعتمد الكاش الكامل مع دمج أي تعديلات أحدث
   const baseRawUsers = (Array.isArray(firestoreUsers) && firestoreUsers.length >= 50)
     ? firestoreUsers
@@ -1217,9 +1282,14 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
   }
 
   // الحالات المؤقتة المنتهية (منسب/مجاز لغاية تاريخ) ترجع «مستمر» تلقائياً في كل النظام (الجدول، الموقف الصباحي، الهيكلية...)
-  return finalUniqueList.map((u: any) => (isTemporaryStatusExpired(u)
+  const built = finalUniqueList.map((u: any) => (isTemporaryStatusExpired(u)
     ? { ...u, employmentStatus: 'مستمر', statusExpiredFrom: u.employmentStatus, isActive: true }
     : u));
+  _memRosterInputRef = firestoreUsers;
+  _memRosterCacheVer = _memStaffCacheVersion;
+  _memRosterOverridesVer = _memOverridesVersion;
+  _memRosterResult = built;
+  return built;
 }
 
 /**

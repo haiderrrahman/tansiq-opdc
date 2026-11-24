@@ -17,6 +17,7 @@ import {
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { isCoordinationStaff, getExactCoordinationDivision, isProgrammerRole, isCoordinationDepartment, getRosterDivision } from '@/lib/departments';
+import { buildQualityStaffRoster, readStaffCache } from '@/lib/qualityRoster';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { playChatTone } from '@/lib/chatSound';
 import { X, Send, Search, Users, ArrowRight, ImagePlus, MessagesSquare, Building2, Loader2 } from 'lucide-react';
@@ -155,16 +156,39 @@ export default function StaffChat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allowed, uid, isAdmin, myGroupIds]);
 
-  // ── قائمة الزملاء (عند فتح الدردشة فقط) ──
+  // ── قائمة الزملاء (تحميل فوري 0ms من كاش جدول الملاك ثم تحديث خفيف بالخلفية) ──
   useEffect(() => {
     if (!open || !allowed || staff) return;
+    const cachedRoster = buildQualityStaffRoster(readStaffCache());
+    if (cachedRoster.length > 0) {
+      const quick: Staff[] = [];
+      const seen = new Set<string>();
+      cachedRoster.forEach((u: any) => {
+        const id = String(u.uid || u.firestoreDocId || u.id || '').trim();
+        if (!id || id === uid || u.isActive === false) return;
+        const name = String(u.name || u.displayName || u.username || '').trim();
+        if (!name) return;
+        const key = String(u.username || name).toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        quick.push({
+          uid: id,
+          name,
+          division: getExactCoordinationDivision(u.department, u.workplace, u.name, u.username) || String(u.department || ''),
+          jobTitle: u.jobTitle || '',
+          photo: u.photoURL || '',
+        });
+      });
+      if (quick.length > 0) {
+        setStaff(quick.sort((a, b) => a.name.localeCompare(b.name, 'ar')));
+      }
+    }
     const unsub = onSnapshot(collection(db, 'users_login'), (s) => {
       const byKey = new Map<string, Staff>();
       s.docs.forEach((d) => {
         const u: any = d.data();
         const id = String(u.uid || d.id);
         if (!id || id === uid || u.isActive === false) return;
-        // كادر القسم: من جدول الملاك الرسمي، أو حساب داخلي، أو غير موسوم كجهة خارجية صراحة
         const explicitExternal = u.accountType === 'external' || u.isExternalEntity === true;
         const isStaffMember = Boolean(getRosterDivision(u)) || u.accountType === 'internal' || isProgrammerRole(u) || (!explicitExternal && isCoordinationStaff(u));
         if (!isStaffMember || (explicitExternal && !getRosterDivision(u))) return;
@@ -181,7 +205,7 @@ export default function StaffChat() {
         });
       });
       setStaff(Array.from(byKey.values()).sort((a, b) => a.name.localeCompare(b.name, 'ar')));
-    }, (err) => { console.warn('staff list load failed', err); setStaff([]); });
+    }, (err) => { console.warn('staff list load failed', err); setStaff((prev) => prev || []); });
     return () => unsub();
   }, [open, allowed, staff, uid]);
 
@@ -283,19 +307,46 @@ export default function StaffChat() {
     } catch { /* */ }
   }, [open]);
 
-  // ── الإرسال ──
+  // ── الإرسال الفوري (تحديث تفاؤلي لحظي 0ms قبل اكتمال الشبكة لمنع أي تأخير في الدردشة) ──
   const send = async (payload: { text?: string; image?: string }) => {
-    if (!activeId || sending) return;
+    if (!activeId) return;
     const content = (payload.text || '').trim();
     if (!content && !payload.image) return;
-    setSending(true);
+
     const chatId = activeId;
     const existing = chats[chatId];
     const isGroup = chatId.startsWith('grp_');
     const nowMs = Date.now();
+    const msgRef = doc(collection(db, 'staff_chats', chatId, 'messages'));
+    const optimisticMsg: Msg = {
+      id: msgRef.id,
+      text: content || '',
+      ...(payload.image ? { image: payload.image } : {}),
+      senderId: uid,
+      senderName: myName,
+      at: nowMs,
+    };
+
+    // 1. إفراغ الحقل وإظهار الرسالة فوراً دون انتظار السيرفر
+    if (!payload.image) setText('');
+    setMessages((prev) => (prev.some((m) => m.id === optimisticMsg.id) ? prev : [...prev, optimisticMsg]));
+    seenRef.current[chatId] = nowMs;
+    setChats((prev) => ({
+      ...prev,
+      [chatId]: {
+        ...(prev[chatId] || { id: chatId, type: isGroup ? 'group' : 'dm' }),
+        lastMessage: content ? content.slice(0, 200) : '📷 صورة',
+        lastSenderId: uid,
+        lastSenderName: myName,
+        lastAtMs: nowMs,
+      },
+    }));
+    playChatTone('sent');
+    inputRef.current?.focus({ preventScroll: true });
+
+    // 2. الحفظ الفعلي بالخلفية
     try {
       const batch = writeBatch(db);
-      const msgRef = doc(collection(db, 'staff_chats', chatId, 'messages'));
       batch.set(msgRef, {
         text: content || '',
         ...(payload.image ? { image: payload.image } : {}),
@@ -322,16 +373,12 @@ export default function StaffChat() {
       }
       batch.set(doc(db, 'staff_chats', chatId), chatData, { merge: true });
       await batch.commit();
-      seenRef.current[chatId] = nowMs;
       markRead(chatId);
-      playChatTone('sent');
-      setText('');
     } catch (e) {
       console.warn('staff chat send failed', e);
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticMsg.id));
+      if (!payload.image) setText(content);
       try { (await import('@/components/UIProvider')).globalShowAlert('لم تُرسل الرسالة. تحقق من الإنترنت ثم أعد المحاولة.', 'error'); } catch { /* */ }
-    } finally {
-      setSending(false);
-      inputRef.current?.focus({ preventScroll: true });
     }
   };
 

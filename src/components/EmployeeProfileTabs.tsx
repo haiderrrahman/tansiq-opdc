@@ -17,7 +17,8 @@ import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression
 import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity, listenUnifiedActivityLogs, formatLogStamp } from '@/lib/activityLog';
-import { readStaffCache, buildQualityStaffRoster, isStaffContract } from '@/lib/qualityRoster';
+import { readStaffCache, buildQualityStaffRoster, listenQualityStaffRoster, isStaffContract } from '@/lib/qualityRoster';
+import { isNameMatch } from '@/lib/syncEngine';
 import { STAFF_DATA } from '@/lib/staffData';
 import { printOfficialLeaveForm, getArabicDayName, formatLeaveDateArabic } from '@/lib/officialDocumentTemplates';
 import { normalizeArabicText } from '@/lib/morningStatus';
@@ -99,37 +100,96 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
     const [employeeUserData, setEmployeeUserData] = useState<any>(null);
     const [staffSheetRow, setStaffSheetRow] = useState<any>(null);
+    const staffSheetRowRef = useRef<any>(null);
+    staffSheetRowRef.current = staffSheetRow;
     const [staffSensitive, setStaffSensitive] = useState<Record<string, any>>({});
     const [showStaffSheetCard, setShowStaffSheetCard] = useState<boolean>(true);
 
     useEffect(() => {
         if (!employeeId) return;
 
-        // 1. استرجاع فوري من كاش الملاك الموحد لضمان عرض العنوان والدرجة والشعبة دون تأخير
-        const cached = readStaffCache();
-        const foundInCache = cached.find((s: any) => 
-            s.id === employeeId || 
-            s.firestoreDocId === employeeId || 
-            s.username === employeeId ||
-            (s.name && (s.name === profile?.name || s.name === user?.displayName))
-        );
+        // جدول الملاك في وحدة الجودة هو المصدر الرسمي الحصري لاسم الموظف وبياناته الوظيفية (لا تغلبه وثيقة users_login)
+        const applyRosterPriority = (base: any, rosterRow: any) => {
+            if (!rosterRow) return base || {};
+            const out: any = { ...(base || {}), ...rosterRow };
+            // نحافظ فقط على الحقول التقنية للحساب من base (مثل photoURL/email/role/uid) إن لم تكن في جدول الملاك
+            if (base?.photoURL && !rosterRow.photoURL) out.photoURL = base.photoURL;
+            if (base?.email && !rosterRow.email) out.email = base.email;
+            if (base?.role && !rosterRow.role) out.role = base.role;
+            if (base?.uid && !rosterRow.uid) out.uid = base.uid;
+            if (base?.username && !rosterRow.username) out.username = base.username;
+            // الحقول الرسمية من جدول الملاك دائماً تغلب
+            const officialFields = ['name', 'department', 'unit', 'position', 'jobTitle', 'education', 'grade', 'employmentType', 'employmentStatus', 'fingerprintNumber', 'hireDate', 'employeeNumber', 'unifiedJobNumber'];
+            officialFields.forEach((k) => {
+                const v = rosterRow[k];
+                if (v !== undefined && v !== null && String(v).trim() !== '') out[k] = v;
+            });
+            out.sheet = rosterRow.sheet || base?.sheet;
+            out.hrFile = rosterRow.hrFile || base?.hrFile;
+            out.hrForm = rosterRow.hrForm || base?.hrForm;
+            return out;
+        };
+
+        const findInRoster = (rosterList: any[], nameHint?: string) => {
+            if (!Array.isArray(rosterList) || rosterList.length === 0) return null;
+            const wantedIds = new Set(
+                [employeeId, profile?.uid, profile?.officialId, profile?.username, user?.uid]
+                    .map((x) => String(x || '').trim().toLowerCase())
+                    .filter(Boolean)
+            );
+            const byId = rosterList.find((s: any) => {
+                if (!s || s.isDeleted === true) return false;
+                const sIds = [s.id, s.firestoreDocId, s.uid, s.userUid, s.officialId, s.username]
+                    .map((x) => String(x || '').trim().toLowerCase())
+                    .filter(Boolean);
+                return sIds.some((id) => wantedIds.has(id));
+            });
+            if (byId) return byId;
+            const candidateNames = [nameHint, profile?.name, user?.displayName]
+                .map((x) => String(x || '').trim())
+                .filter(Boolean);
+            if (candidateNames.length === 0) return null;
+            return rosterList.find((s: any) => {
+                if (!s || s.isDeleted === true || !s.name) return false;
+                return candidateNames.some((cn) => isNameMatch(s.name, cn));
+            }) || null;
+        };
+
+        // 1. استرجاع فوري من جدول الملاك الرسمي الموحّد (buildQualityStaffRoster)
+        const canonicalInitial = buildQualityStaffRoster(readStaffCache());
+        const foundInCache = findInRoster(canonicalInitial);
         if (foundInCache) {
-            setEmployeeUserData((prev: any) => ({ ...foundInCache, ...(prev || {}) }));
-            setStaffSheetRow((prev: any) => prev || foundInCache);
+            staffSheetRowRef.current = foundInCache;
+            setStaffSheetRow(foundInCache);
+            setEmployeeUserData((prev: any) => applyRosterPriority(prev, foundInCache));
         } else {
-            const foundInOfficial = STAFF_DATA.find((s: any) => 
-                s.id === employeeId || 
-                (s.name && (s.name === profile?.name || s.name === user?.displayName))
+            const foundInOfficial = STAFF_DATA.find((s: any) =>
+                s.id === employeeId ||
+                (s.name && (isNameMatch(s.name, profile?.name || '') || isNameMatch(s.name, user?.displayName || '')))
             );
             if (foundInOfficial) {
                 setEmployeeUserData((prev: any) => ({ ...foundInOfficial, ...(prev || {}) }));
             }
         }
 
-        // 2. مزامنة حية من Firestore users_login
+        // 1-ب. استماع لحظي حي لجدول الملاك في وحدة الجودة: أي تعديل على اسم الموظف أو بياناته ينعكس فوراً في ملفه الشخصي
+        const unsubRoster = listenQualityStaffRoster((canonicalRoster) => {
+            const liveHit = findInRoster(canonicalRoster, staffSheetRowRef.current?.name);
+            if (liveHit) {
+                staffSheetRowRef.current = liveHit;
+                setStaffSheetRow((prev: any) => applyRosterPriority(prev, liveHit));
+                setEmployeeUserData((prev: any) => applyRosterPriority(prev, liveHit));
+            }
+        });
+
+        // 2. مزامنة حية من Firestore users_login (بدون السماح لها بتجاوز الاسم أو البيانات الرسمية من جدول الملاك)
         const unsub = onSnapshot(doc(db, 'users_login', employeeId), (snap) => {
             if (snap.exists()) {
-                setEmployeeUserData((prev: any) => ({ ...(prev || {}), ...snap.data() }));
+                const loginData = snap.data();
+                setEmployeeUserData((prev: any) => {
+                    const merged = { ...(prev || {}), ...loginData };
+                    return staffSheetRowRef.current ? applyRosterPriority(merged, staffSheetRowRef.current) : merged;
+                });
             }
         });
 
@@ -203,8 +263,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 if (hitDoc) {
                     resolvedRow = { id: hitDoc.id, firestoreDocId: hitDoc.id, ...hitDoc.data() };
                     if (alive) {
-                        setStaffSheetRow(resolvedRow);
-                        setEmployeeUserData((prev: any) => ({ ...resolvedRow, ...(prev || {}), sheet: resolvedRow.sheet || prev?.sheet, hrFile: resolvedRow.hrFile || prev?.hrFile, hrForm: resolvedRow.hrForm || prev?.hrForm }));
+                        staffSheetRowRef.current = applyRosterPriority(staffSheetRowRef.current, resolvedRow);
+                        setStaffSheetRow(staffSheetRowRef.current);
+                        setEmployeeUserData((prev: any) => applyRosterPriority(prev, resolvedRow));
                     }
                 }
             } catch {}
@@ -217,8 +278,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     const res = await r.json();
                     if (alive && res?.ok) {
                         if (res.staffRow) {
-                            setStaffSheetRow((prev: any) => ({ ...(prev || {}), ...res.staffRow }));
-                            setEmployeeUserData((prev: any) => ({ ...res.staffRow, ...(prev || {}), sheet: res.staffRow.sheet || prev?.sheet, hrFile: res.staffRow.hrFile || prev?.hrFile, hrForm: res.staffRow.hrForm || prev?.hrForm }));
+                            staffSheetRowRef.current = applyRosterPriority(staffSheetRowRef.current, res.staffRow);
+                            setStaffSheetRow(staffSheetRowRef.current);
+                            setEmployeeUserData((prev: any) => applyRosterPriority(prev, res.staffRow));
                         }
                         if (res.sensitive && typeof res.sensitive === 'object' && Object.keys(res.sensitive).length > 0) {
                             setStaffSensitive((prev) => ({ ...prev, ...res.sensitive }));
@@ -228,7 +290,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             } catch {}
         })();
 
-        return () => { alive = false; unsub(); };
+        return () => { alive = false; unsub(); unsubRoster(); };
     }, [employeeId, profile?.name, user?.displayName]);
 
     // حالات استمارات المعلومات وإرفاق صور الهوية الواردة من الإدارة
@@ -676,7 +738,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         });
     };
 
-    const currentEmpName = (profile?.name || user?.displayName || user?.name || employeeUserData?.name || '').trim();
+    const currentEmpName = (staffSheetRow?.name || employeeUserData?.name || profile?.name || user?.displayName || user?.name || '').trim();
     const [employeeLogs, setEmployeeLogs] = useState<any[]>([]);
     const [logsLoading, setLogsLoading] = useState(false);
     const [logCategoryFilter, setLogCategoryFilter] = useState('all');

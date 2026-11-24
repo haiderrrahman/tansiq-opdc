@@ -412,10 +412,28 @@ export async function POST(req: NextRequest) {
     };
 
     if (action === 'create') {
-      const username = normalizeUsername(body.username);
+      const rawUsername = String(body.username || '').trim();
+      if (/[\u0600-\u06FF]/.test(rawUsername) || rawUsername.includes('_') || /[^a-zA-Z0-9.-]/.test(rawUsername)) {
+        return NextResponse.json(
+          { ok: false, success: false, message: 'اسم المستخدم يقبل أحرف إنجليزية وأرقام فقط (لا يقبل اللغة العربية ولا الرمز _).', error: 'اسم المستخدم يقبل أحرف إنجليزية وأرقام فقط (لا يقبل اللغة العربية ولا الرمز _).' },
+          { status: 400 }
+        );
+      }
+      const username = rawUsername.toLowerCase().replace(/[^a-z0-9.-]/g, '').trim();
       const password = String(body.password || '');
       if (!username) throw new Error('اسم المستخدم مطلوب.');
       if (password.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 رموز على الأقل.');
+
+      // إزالة اسم المستخدم الجديد من قائمة المحذوفين إن وُجد سابقاً لضمان بقائه وعدم اختفائه
+      if (adminDb) {
+        try {
+          const { FieldValue } = await import('firebase-admin/firestore');
+          await adminDb.collection('system_settings').doc('deleted_users').set({
+            [username]: FieldValue.delete(),
+            [`${username}@opdc.local`]: FieldValue.delete(),
+          }, { merge: true }).catch(() => {});
+        } catch (_) {}
+      }
 
       const email = `${username}@opdc.local`;
       let created: any = { uid: String(body.uid || username) };

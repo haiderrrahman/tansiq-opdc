@@ -306,10 +306,11 @@ export function buildComparison(table: Table, roster: any[]) {
       patch.isDeleted = false;
       patch.restoredBySheetImport = new Date().toISOString();
     }
-    // الشعبة: تُنقل للنظام فقط إذا عُرفت الشعبة الرسمية المقابلة بدقة
+    // حماية الشعبة المعتمدة في النظام: عند استيراد ملف الملاك يُحافظ على شعبة الموظف الحالية ولا تُستبدل إلا إذا كانت فارغة
     const fileDiv = mapDivisionStrict(cell(iDiv));
-    if (fileDiv && fileDiv !== String(st.department || '').trim()) {
-      diffs.push({ field: 'الشعبة', file: fileDiv, system: String(st.department || '—') });
+    const currentSysDiv = String(st.department || '').trim();
+    if (fileDiv && !currentSysDiv) {
+      diffs.push({ field: 'الشعبة', file: fileDiv, system: '—' });
       patch.department = fileDiv;
     }
     // الحقل الفارغ في النظام يُعبّأ من الملف أيضاً

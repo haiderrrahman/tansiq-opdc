@@ -31,7 +31,8 @@ import { soundEffects } from '@/lib/soundEffects';
 const loadSeedCommittees = (): Promise<any[]> => import('@/data/committees_2026_seed.json').then((m: any) => (m.default || m) as any[]).catch(() => []);
 import { compressAvatarFile } from '@/lib/imageCompression';
 import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard, getDivisionKeyFromWorkplace } from '@/lib/departments';
-import { sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
+import { sanitizeUserRoleAndPermissions, isNameMatch } from '@/lib/syncEngine';
+import { buildQualityStaffRoster, readStaffCache } from '@/lib/qualityRoster';
 import dynamic from 'next/dynamic';
 import { isStandaloneMode } from '@/components/PwaInstaller';
 import DisplaySettings from '@/components/DisplaySettings';
@@ -49,11 +50,11 @@ const StaffChat = dynamic(() => import('@/components/StaffChat'), { ssr: false, 
 const openStaffChat = () => { try { window.dispatchEvent(new CustomEvent('open-staff-chat')); } catch { /* */ } };
 const loadDeveloperSupportChat = () => import('@/components/DeveloperSupportChat');
 const DeveloperSupportChat = dynamic(loadDeveloperSupportChat, { ssr: false, loading: () => null });
-// تحميل الدردشة مسبقاً بهدوء بعد فتح الصفحة حتى تفتح فوراً عند الضغط عليها
+// تحميل الدردشة مسبقاً بهدوء بعد استقرار الصفحة (لا ينافس النقر على أيقونات الشعب عند الفتح)
 if (typeof window !== 'undefined') {
   const warmChat = () => { loadDeveloperSupportChat().catch(() => {}); import('@/components/SuggestionsBox').catch(() => {}); };
   const ric = (window as any).requestIdleCallback;
-  window.setTimeout(() => (ric ? ric(warmChat, { timeout: 5000 }) : warmChat()), 2000);
+  window.setTimeout(() => (ric ? ric(warmChat, { timeout: 6000 }) : warmChat()), 6000);
 }
 
 const getDeptRoute = (dept: string) => {
@@ -168,6 +169,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }
     };
     collapseIfTable();
+    const checkAfterRender = setTimeout(collapseIfTable, 350);
     // صفحة بلا جداول بعد صفحة جداول: تعود القائمة كما كانت (بعد مهلة حتى تُحمَّل الجداول دون وميض)
     const restoreTimer = setTimeout(() => {
       if (!sidebarUserToggledRef.current && sidebarAutoCollapsedRef.current && !hasDataTable()) {
@@ -175,9 +177,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         setIsSidebarOpen(true);
       }
     }, 1500);
-    const obs = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(() => requestAnimationFrame(collapseIfTable), 60); });
-    obs.observe(main, { childList: true, subtree: true });
-    return () => { obs.disconnect(); clearTimeout(timer); clearTimeout(restoreTimer); };
+    return () => { clearTimeout(checkAfterRender); clearTimeout(restoreTimer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, currentTab, currentReport, layoutReady]);
 
@@ -1540,7 +1540,40 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const staffTool = (tool: string) => isSupervisory || hasStaffToolPerm(effectiveUser, activeDivisionKey, tool);
   const staffToolAny = ['staff_mail', 'staff_evaluations', 'staff_activity_log', 'suggestions'].some((t) => staffTool(t));
 
-  const displayFullName = effectiveUser?.name || cachedName || user?.displayName || user?.name || 'مستخدم';
+  const [rosterNameTick, setRosterNameTick] = useState(0);
+  useEffect(() => {
+    const onRosterUpdated = () => setRosterNameTick((t) => t + 1);
+    window.addEventListener('opdc_staff_cache_updated', onRosterUpdated);
+    return () => window.removeEventListener('opdc_staff_cache_updated', onRosterUpdated);
+  }, []);
+
+  const rosterCanonicalName = React.useMemo(() => {
+    if (isExternalUser) return '';
+    void rosterNameTick;
+    try {
+      const roster = buildQualityStaffRoster(readStaffCache());
+      if (!roster.length) return '';
+      const ids = new Set(
+        [effectiveUser?.uid, effectiveUser?.id, effectiveUser?.officialId, effectiveUser?.username, user?.uid]
+          .map((x) => String(x || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const rawName = String(effectiveUser?.name || cachedName || user?.displayName || '').trim();
+      const match =
+        roster.find((s: any) => {
+          const sIds = [s.id, s.firestoreDocId, s.uid, s.officialId, s.username]
+            .map((x) => String(x || '').trim().toLowerCase())
+            .filter(Boolean);
+          return sIds.some((id) => ids.has(id));
+        }) ||
+        (rawName ? roster.find((s: any) => s?.name && isNameMatch(s.name, rawName)) : null);
+      return String(match?.name || '').trim();
+    } catch {
+      return '';
+    }
+  }, [isExternalUser, rosterNameTick, effectiveUser?.uid, effectiveUser?.id, effectiveUser?.officialId, effectiveUser?.username, effectiveUser?.name, cachedName, user?.uid, user?.displayName]);
+
+  const displayFullName = rosterCanonicalName || effectiveUser?.name || cachedName || user?.displayName || user?.name || 'مستخدم';
   const displayPhoto = effectiveUser?.photoURL || cachedPhoto || user?.photoURL || '';
 
   // دالة فحص الصلاحيات المحدثة لضمان عرض الأقسام بشكل صحيح
@@ -1582,7 +1615,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               setIsMobileMenuOpen(false);
             }
           }}
-          className={`fixed ${isLargeScreen ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] ${isLargeScreen ? '' : 'transition-all duration-150'} z-50 ${isLargeScreen ? 'z-20' : ''} h-full print:hidden bg-white/95 backdrop-blur-xl border-l border-slate-200/90 dark:bg-[#0c1a13]/95 dark:border-slate-800/90 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pr-[env(safe-area-inset-right,0px)]
+          className={`fixed ${isLargeScreen ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] ${isLargeScreen ? '' : 'transition-all duration-150'} z-50 ${isLargeScreen ? 'z-20' : ''} h-full print:hidden bg-white dark:bg-[#0c1a13] border-l border-slate-200/90 dark:border-slate-800/90 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pr-[env(safe-area-inset-right,0px)]
             ${isLargeScreen
               ? (!isHomePage && isSidebarOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
               : (isMobileMenuOpen ? "translate-x-0 w-72 max-w-[85vw] opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")

@@ -99,14 +99,13 @@ const DashboardCard = React.memo(function DashboardCard({
   return (
     <Link
       href={item.link}
-      prefetch={true}
+      prefetch={false}
       style={vars}
       aria-label={`${item.btnLabel || 'دخول'}: ${item.name}`}
-      className="opdc-div-card group relative flex flex-col h-full min-h-[210px] sm:min-h-[250px] rounded-[1.25rem] sm:rounded-[1.75rem] overflow-hidden border-2 border-slate-200 bg-white shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-1 hover:shadow-xl hover:border-[color:var(--acc)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[color:var(--acc)] active:scale-[0.99] dark:bg-[#0a1812] dark:border-slate-700/80 dark:hover:border-[color:var(--accd)]"
+      className="opdc-div-card group relative flex flex-col h-full min-h-[210px] sm:min-h-[250px] rounded-[1.25rem] sm:rounded-[1.75rem] overflow-hidden border-2 border-slate-200 bg-white shadow-sm transition-colors duration-150 hover:shadow-lg hover:border-[color:var(--acc)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[color:var(--acc)] active:scale-[0.99] dark:bg-[#0a1812] dark:border-slate-700/80 dark:hover:border-[color:var(--accd)]"
     >
-      {/* شريط لون الشعبة + توهج خلفي هادئ + شبكة خطوط خفيفة (طابع مستقبلي لا يشتت القراءة) */}
+      {/* شريط لون الشعبة (بدون blur-3xl الثقيل على المعالج الرسومي لضمان استجابة فورية للماوس والنقر) */}
       <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 sm:h-2 bg-[color:var(--acc)] dark:bg-[color:var(--accd)]" />
-      <span aria-hidden className="pointer-events-none absolute -top-20 -left-20 w-56 h-56 rounded-full opacity-[0.10] dark:opacity-[0.16] blur-3xl bg-[color:var(--acc)] dark:bg-[color:var(--accd)] transition-opacity duration-300 group-hover:opacity-25" />
       <span aria-hidden className="opdc-card-grid pointer-events-none absolute inset-0" />
 
       <div className="relative flex flex-col items-center text-center flex-1 px-2.5 pt-4 pb-3 sm:px-5 sm:pt-5 sm:pb-4">
@@ -202,31 +201,18 @@ export default function Home() {
       idle(() => { if (isSubscribed) writeStaffCache(users); });
     };
 
-    // الصفحة تظهر فوراً من الكاش المحفوظ، وتحديث الملاك من الخادم يبدأ بعد استقرار الصفحة
-    // (كان يبدأ مع أول لحظة فيُبطئ التمرير: تنزيل كل حسابات المستخدمين مع صورهم ومعالجتها مرتين)
+    // الصفحة تظهر فوراً من الكاش المحفوظ؛ إن كان الكاش فارغاً فقط نجلبه بهدوء بالخلفية دون فتح مستمع ثقيل لـ 141 مستنداً بالصور على الرئيسية
     const start = window.setTimeout(() => {
       if (!isSubscribed) return;
-      try {
-        unsubStaff = onSnapshot(collection(db, 'users_login'), (snap) => {
+      if (readStaffCache().length >= 50) return;
+      fetch('/api/staff/sync')
+        .then((res) => res.json())
+        .then((resData) => {
           if (!isSubscribed) return;
-          gotSnapshot = true;
-          // تجاهل لقطات بلا تغيير فعلي (مثل تأكيد الخادم لنفس البيانات)
-          if (lastSig && snap.docChanges().length === 0) return;
-          lastSig = String(snap.size);
-          applyUsers(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-        }, (err) => {
-          console.warn('Firestore users_login listener note:', err?.message);
-          // بديل عند تعذر القراءة المباشرة
-          fetch('/api/staff/sync')
-            .then((res) => res.json())
-            .then((resData) => {
-              if (!isSubscribed || gotSnapshot) return;
-              if (resData.success && Array.isArray(resData.users)) applyUsers(resData.users);
-            })
-            .catch(() => {});
-        });
-      } catch {}
-    }, 2500);
+          if (resData.success && Array.isArray(resData.users)) applyUsers(resData.users);
+        })
+        .catch(() => {});
+    }, 4000);
 
     const handleStaffUpdate = () => {
       setCachedStaff(readStaffCache());

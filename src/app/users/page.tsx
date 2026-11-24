@@ -1389,6 +1389,7 @@ function UsersContent() {
   // حفظ بيانات المستخدم الأساسية لمنع فقدانها عند التنقل بين التبويبات
   const [formName, setFormName] = useState<string>('');
   const [formUsername, setFormUsername] = useState<string>('');
+  const [usernameInputError, setUsernameInputError] = useState<string>('');
   const [formPhone, setFormPhone] = useState<string>('');
   const [formPassword, setFormPassword] = useState<string>('');
   const [formRole, setFormRole] = useState<string>('employee');
@@ -1527,6 +1528,7 @@ function UsersContent() {
   // تهيئة نموذج التعديل أو الإضافة
   useEffect(() => {
     setModalError(null);
+    setUsernameInputError('');
     setModalTab('basic');
     if (editingUser) {
       try {
@@ -2575,8 +2577,26 @@ function UsersContent() {
       const form = e.currentTarget;
       const fd = new FormData(form);
       const name = (formName || (fd.get('name') as string) || editingUser?.name || '').trim();
-      const rawUsername = formUsername || (fd.get('username') as string) || editingUser?.username || '';
-      const username = (rawUsername ? rawUsername.toLowerCase().trim().replace(/[^a-z0-9_.]/g, '') : '').trim();
+      const rawUsername = String(formUsername || (fd.get('username') as string) || editingUser?.username || '').trim();
+      const existingRawUsername = String(editingUser?.username || '').trim().toLowerCase();
+      const isUsernameUnchanged = Boolean(editingUser && existingRawUsername && rawUsername.toLowerCase() === existingRawUsername);
+
+      // عند إضافة مستخدم جديد أو تغيير اسم المستخدم: ممنوع اللغة العربية وممنوع الرمز (_)
+      // أما الحسابات الموجودة حالياً فيُحافظ على أسماء مستخدميها كما هي دون تغيير عند تعديل باقي البيانات
+      if (!isUsernameUnchanged) {
+        if (/[\u0600-\u06FF]/.test(rawUsername) || rawUsername.includes('_') || /[^a-zA-Z0-9.-]/.test(rawUsername)) {
+          const err = 'اسم المستخدم يقبل أحرف إنجليزية وأرقام فقط (لا يقبل اللغة العربية ولا الرمز _)';
+          setModalTab('login');
+          setUsernameInputError(err);
+          setModalError(err);
+          showToast(err, 'error');
+          setSaving(false);
+          return;
+        }
+      }
+      const username = isUsernameUnchanged
+        ? existingRawUsername
+        : rawUsername.toLowerCase().replace(/[^a-z0-9.-]/g, '').trim();
       const password = formPassword || (fd.get('password') as string) || '';
       const rawRoleInput = formRole || (fd.get('role') as string) || editingUser?.role || 'employee';
       const officialStaff = findOfficialStaffMember({ id: editingUser?.id, name, username });
@@ -2612,7 +2632,7 @@ function UsersContent() {
       }
 
       if (!username) {
-        const err = 'اسم المستخدم مطلوب (أحرف إنجليزية صغيرة وأرقام)';
+        const err = 'اسم المستخدم مطلوب (أحرف إنجليزية وأرقام فقط بدون لغة عربية وبدون الرمز _)';
         setModalTab('login');
         setModalError(err);
         showToast(err, 'error');
@@ -3316,12 +3336,14 @@ function UsersContent() {
           const finalDocId = targetUid || username;
           const nowIso = new Date().toISOString();
 
-          // حفظ آمن في users_login
+          // حفظ آمن ودائم في users_login (يبقى الحساب محفوظاً ولا يختفي إلا بالحذف الصريح من زر الحذف)
           try {
             await setDoc(doc(db, 'users_login', finalDocId), {
               ...userPayload,
               uid: finalDocId,
               email,
+              isDeleted: false,
+              createdManually: true,
               createdAt: serverTimestamp(),
               updatedAt: nowIso,
               _localUpdated: createStamp,
@@ -3329,7 +3351,7 @@ function UsersContent() {
               createdBy: user?.uid || 'admin'
             }, { merge: true });
             // استبدال الخرائط بالكامل حتى لا تبقى صلاحيات قديمة من حساب سابق بنفس المعرّف
-            await updateDoc(doc(db, 'users_login', finalDocId), { permissions: cleanPermissions as any, permissionActions: cleanActions, notifications: cleanNotifications });
+            await updateDoc(doc(db, 'users_login', finalDocId), { permissions: cleanPermissions as any, permissionActions: cleanActions, notifications: cleanNotifications, isDeleted: false });
           } catch (wErr) {
             console.warn('Direct users_login setDoc notice:', wErr);
           }
@@ -3340,13 +3362,15 @@ function UsersContent() {
                 ...userPayload,
                 uid: finalDocId,
                 email,
+                isDeleted: false,
+                createdManually: true,
                 createdAt: serverTimestamp(),
                 updatedAt: nowIso,
                 _localUpdated: createStamp,
                 adminUpdatedAt: createStamp,
                 createdBy: user?.uid || 'admin'
               }, { merge: true });
-              await updateDoc(doc(db, 'users_login', username), { permissions: cleanPermissions as any, permissionActions: cleanActions, notifications: cleanNotifications });
+              await updateDoc(doc(db, 'users_login', username), { permissions: cleanPermissions as any, permissionActions: cleanActions, notifications: cleanNotifications, isDeleted: false });
             } catch (_) { }
           }
 
@@ -4189,15 +4213,28 @@ function UsersContent() {
                           id="f-username"
                           name="username"
                           value={formUsername}
-                          onChange={(e) => setFormUsername(e.target.value.toLowerCase().trim())}
-                          placeholder="ahmed_ali"
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            const hasDisallowed = /[\u0600-\u06FF]/.test(raw) || raw.includes('_') || /[^a-zA-Z0-9.-]/.test(raw);
+                            if (hasDisallowed) {
+                              setUsernameInputError('ممنوع اللغة العربية والرمز (_) في اسم المستخدم — استخدم أحرف إنجليزية وأرقام فقط');
+                            } else {
+                              setUsernameInputError('');
+                            }
+                            const cleaned = raw.toLowerCase().replace(/[^a-z0-9.-]/g, '');
+                            setFormUsername(cleaned);
+                          }}
+                          placeholder="ahmed.ali"
                           autoComplete="off"
                           autoCapitalize="none"
                           spellCheck={false}
-                          className={`${UX.input} font-mono`}
+                          className={`${UX.input} font-mono ${usernameInputError ? 'border-rose-500 ring-1 ring-rose-500/40' : ''}`}
                           dir="ltr"
                         />
-                        <p className={UX.hint}>حروف إنجليزية صغيرة وأرقام. يدخل به الموظف: <span className="font-mono" dir="ltr">{formUsername || 'username'}</span></p>
+                        {usernameInputError && (
+                          <p className="mt-1 text-xs font-bold text-rose-600 dark:text-rose-400">{usernameInputError}</p>
+                        )}
+                        <p className={UX.hint}>أحرف إنجليزية وأرقام فقط (ممنوع اللغة العربية والرمز _). يدخل به الموظف: <span className="font-mono" dir="ltr">{formUsername || 'username'}</span></p>
                       </div>
                       <div>
                         <label htmlFor="f-password" className={UX.label}>
