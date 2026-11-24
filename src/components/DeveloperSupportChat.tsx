@@ -78,7 +78,7 @@ import {
 import { isProgrammerRole } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { STAFF_DATA } from '@/lib/staffData';
-import { readStaffCache } from '@/lib/qualityRoster';
+import { buildQualityStaffRoster, readStaffCache } from '@/lib/qualityRoster';
 import { 
   generateProgrammerQuickReplies, 
   SYSTEM_GUIDE_TOPICS, 
@@ -424,9 +424,9 @@ export function resolveEmployeeInfo(thread: any, fallbackUser?: any) {
   const name = thread?.employeeName || fallbackUser?.name || fallbackUser?.displayName || 'الموظف';
   const username = thread?.employeeUsername || fallbackUser?.username || '';
 
-  const roster = (readStaffCache() && readStaffCache()!.length > 0) ? readStaffCache()! : STAFF_DATA;
+  const roster = buildQualityStaffRoster(readStaffCache());
   const matched = roster.find(s => 
-    (name && s.name.trim() === name.trim()) ||
+    (name && String(s.name || '').trim() === String(name).trim()) ||
     (username && s.id === username)
   );
 
@@ -724,56 +724,59 @@ export default function DeveloperSupportChat({
     if (!isProgrammer) return [];
     const map = new Map<string, any>();
 
-    const roster = (readStaffCache() && readStaffCache()!.length > 0) ? readStaffCache()! : STAFF_DATA;
+    const roster = buildQualityStaffRoster(readStaffCache());
 
     // 1. إضافة جميع الحسابات المفعلة من users_login أولاً لضمان UID الحقيقي
     systemUsers.forEach(u => {
       const isProg = u.role === 'programmer' || isProgrammerRole(u.name) || isProgrammerRole(u.username);
       if (isProg) return;
 
+      const uNameTrim = String(u.name || '').trim();
       const matchedStaff = roster.find(s => 
-        (u.name && s.name.trim() === u.name.trim()) || 
+        (uNameTrim && String(s.name || '').trim() === uNameTrim) || 
         (u.username && s.id === u.username)
       );
 
       map.set(u.uid, {
         uid: u.uid,
         id: u.username || matchedStaff?.id || u.uid,
-        name: u.name || matchedStaff?.name || u.displayName || 'موظف',
-        department: u.department || matchedStaff?.department || 'قسم التنسيق والمتابعة المركزي',
-        unit: u.unit || matchedStaff?.unit || '',
+        name: String(matchedStaff?.name || u.name || u.displayName || u.username || 'موظف').trim(),
+        department: matchedStaff?.department || u.department || 'قسم التنسيق والمتابعة المركزي',
+        unit: matchedStaff?.unit || u.unit || '',
         role: u.role || matchedStaff?.role || 'employee',
-        jobTitle: u.jobTitle || matchedStaff?.jobTitle || '',
-        position: u.position || matchedStaff?.position || '',
+        jobTitle: matchedStaff?.jobTitle || u.jobTitle || '',
+        position: matchedStaff?.position || u.position || '',
         isRegisteredUser: true
       });
     });
 
     // 2. إضافة باقي كوادر القسم من سجل الملاك الذين لم يسجلوا بعد
     roster.forEach(s => {
-      const isProg = isProgrammerRole(s.name) || isProgrammerRole(s.id);
+      const sNameTrim = String(s.name || '').trim();
+      if (!sNameTrim) return;
+      const isProg = isProgrammerRole(sNameTrim) || isProgrammerRole(s.id);
       if (isProg) return;
 
       const exists = Array.from(map.values()).some(v => 
-        v.id === s.id || (s.name && v.name.trim() === s.name.trim())
+        v.id === s.id || String(v.name || '').trim() === sNameTrim
       );
 
       if (!exists) {
         map.set(s.id, {
           uid: s.id,
           id: s.id,
-          name: s.name,
-          department: s.department,
+          name: sNameTrim,
+          department: s.department || 'قسم التنسيق والمتابعة المركزي',
           unit: s.unit || '',
-          role: s.role,
-          jobTitle: s.jobTitle,
-          position: s.position,
+          role: s.role || 'employee',
+          jobTitle: s.jobTitle || '',
+          position: s.position || '',
           isRegisteredUser: false
         });
       }
     });
 
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    return Array.from(map.values()).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
   }, [isProgrammer, systemUsers]);
 
   // دالة اختيار محادثة الموظف وتصفير إشعار وبادج 'جديد' فوراً

@@ -180,7 +180,7 @@ export default function StaffChat() {
         });
       });
       if (quick.length > 0) {
-        setStaff(quick.sort((a, b) => a.name.localeCompare(b.name, 'ar')));
+        setStaff(quick.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar')));
       }
     }
     const unsub = onSnapshot(collection(db, 'users_login'), (s) => {
@@ -204,7 +204,7 @@ export default function StaffChat() {
           photo: u.photoURL || '',
         });
       });
-      setStaff(Array.from(byKey.values()).sort((a, b) => a.name.localeCompare(b.name, 'ar')));
+      setStaff(Array.from(byKey.values()).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar')));
     }, (err) => { console.warn('staff list load failed', err); setStaff((prev) => prev || []); });
     return () => unsub();
   }, [open, allowed, staff, uid]);

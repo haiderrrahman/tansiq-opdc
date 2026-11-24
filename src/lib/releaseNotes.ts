@@ -8,6 +8,14 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.25.13',
+    date: '2026-11-24',
+    title: 'إصلاح خطأ فتح نافذة محادثات الموظفين والدردشة (localeCompare)',
+    items: [
+      { type: 'fix', text: 'إصلاح خطأ تعذر تحميل الصفحة (Cannot read properties of undefined reading localeCompare) عند فتح نافذة محادثات الموظفين/الدعم باعتماد جدول الملاك الموحّد (buildQualityStaffRoster) وحماية الفرز من أي سجل ناقص الاسم' },
+    ],
+  },
+  {
     version: '3.25.12',
     date: '2026-11-24',
     title: 'عرض فوري لبيانات الملف الشخصي بدون وميض + استكمال حالة «منسب خارج القسم» في لوحة البصمة',
