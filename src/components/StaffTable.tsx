@@ -181,10 +181,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   const tableContainerRef = React.useRef<HTMLDivElement>(null);
   const [tableZoom, setTableZoom] = useState(1.0);
   const [firestoreUsers, setFirestoreUsers] = useState<any[]>(() => readStaffCache());
-  const [loading, setLoading] = useState<boolean>(() => {
-    const cachedList = readStaffCache();
-    return cachedList.length < 50;
-  });
+  // جدول الملاك يعرض فوراً من الكاش/البيانات الرسمية (0ms) ويتحدث حياً بالخلفية دون شاشة انتظار
+  const [loading, setLoading] = useState<boolean>(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('all');

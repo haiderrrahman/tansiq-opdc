@@ -13,7 +13,7 @@ import { Columns3, Filter, Plus, Trash2, ArrowUp, ArrowDown, X, Lock, Download, 
 import { db } from '@/lib/firebase';
 import { OFFICIAL_HR_DATA_FORM_ID } from '@/lib/officialHrForms';
 import { exportReportXlsx } from '@/lib/xlsxReports';
-import { readCell, sortBySheetOrder, calcKindOf, parseLooseDate, groupColumnsByRelation, type SheetColumn } from '@/lib/staffSheet';
+import { DEFAULT_SHEET_COLUMNS, readCell, sortBySheetOrder, calcKindOf, parseLooseDate, groupColumnsByRelation, type SheetColumn } from '@/lib/staffSheet';
 import { isStaffContract } from '@/lib/qualityRoster';
 import { listenSheetSchema, listenSensitive, saveSheetSchema } from '@/lib/staffSheetStore';
 
@@ -62,6 +62,22 @@ const TONE_BADGE: Record<string, string> = {
 
 type PreparedRow = { id: string; emp: any; values: string[]; tone: RowTone; notInFile: boolean };
 
+const SHEET_SCHEMA_CACHE_KEY = 'opdc_staff_sheet_schema_v1';
+function readCachedSheetSchema(): { cols: SheetColumn[]; lastImportAt?: string } {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(SHEET_SCHEMA_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed?.cols) && parsed.cols.length > 0) {
+          return { cols: parsed.cols, lastImportAt: parsed.lastImportAt };
+        }
+      }
+    } catch {}
+  }
+  return { cols: groupColumnsByRelation(DEFAULT_SHEET_COLUMNS) };
+}
+
 export default function StaffSheetTable({
   staff, canEdit, onSaveRow, onDeleteRow, containerRef, zoom = 1, toneOf, onAdvancedEdit, onStatusChange,
 }: {
@@ -78,8 +94,9 @@ export default function StaffSheetTable({
   /** إخراج من الكادر (تقاعد / نقل / انفصال) */
   onStatusChange?: (emp: any) => void;
 }) {
-  const [columns, setColumns] = useState<SheetColumn[]>([]);
-  const [lastImportAt, setLastImportAt] = useState<string | undefined>();
+  const initialSchema = useMemo(() => readCachedSheetSchema(), []);
+  const [columns, setColumns] = useState<SheetColumn[]>(() => initialSchema.cols);
+  const [lastImportAt, setLastImportAt] = useState<string | undefined>(() => initialSchema.lastImportAt);
   const [sensitive, setSensitive] = useState<Record<string, Record<string, any>>>({});
   const [sensitiveDenied, setSensitiveDenied] = useState(true);
   const [formSubs, setFormSubs] = useState<any[]>([]);
@@ -98,15 +115,19 @@ export default function StaffSheetTable({
   canEditRef.current = canEdit;
   useEffect(() => listenSheetSchema((cols, meta) => {
     // ترتيب الأعمدة حسب الارتباط بالعمل يُطبَّق مرة واحدة تلقائياً (من يملك صلاحية التعديل)، ويمكن تغييره بعدها من «إدارة الأعمدة»
+    let finalCols: SheetColumn[];
     if (!meta.grouped && canEditRef.current && !groupedOnceRef.current) {
       groupedOnceRef.current = true;
-      const g = groupColumnsByRelation(cols);
-      setColumns(g);
-      saveSheetSchema(g, { columnsGroupedV1: true }).catch(() => { groupedOnceRef.current = false; });
+      finalCols = groupColumnsByRelation(cols);
+      saveSheetSchema(finalCols, { columnsGroupedV1: true }).catch(() => { groupedOnceRef.current = false; });
     } else {
-      setColumns(meta.grouped ? cols : groupColumnsByRelation(cols));
+      finalCols = meta.grouped ? cols : groupColumnsByRelation(cols);
     }
+    setColumns(finalCols);
     setLastImportAt(meta.lastImportAt);
+    try {
+      localStorage.setItem(SHEET_SCHEMA_CACHE_KEY, JSON.stringify({ cols: finalCols, lastImportAt: meta.lastImportAt }));
+    } catch {}
   }), []);
   useEffect(() => {
     if (!canEdit) { setSensitiveDenied(true); return; }
