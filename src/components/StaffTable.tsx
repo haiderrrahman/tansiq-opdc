@@ -58,7 +58,9 @@ import {
   isStaffInTotalCadre,
   isStaffContract,
   isStaffPermanent,
+  isStaffDeputed,
   isStaffDeputedOutside,
+  isStaffDeputedInside,
   isStaffLongLeave,
   getStaffCadreStatus,
   isStaffActive,
@@ -506,16 +508,108 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     });
   };
 
-  // تأكيد تصنيف وإخراج المنتسب من الكادر الفعلي ومسحه بالكامل وإيقاف حسابه وصلاحياته
+  // تأكيد تصنيف حالة المنتسب:
+  // - التنسيب (خارج القسم أو إلى القسم) يُبقي المنتسب ظاهراً في جدول الملاك ولا يحذفه ولا يعطل حسابه
+  // - التقاعد والنقل والانفصال فقط تُخرج المنتسب من الكادر الفعلي
   const handleConfirmStatusChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!statusModalStaff) return;
     const staffTarget = { ...statusModalStaff };
     const formTarget = { ...statusForm };
+    const isDeputationStatus =
+      formTarget.employmentStatus === 'منسب خارج القسم' ||
+      formTarget.employmentStatus === 'منسب إلى القسم' ||
+      formTarget.employmentStatus === 'منسب';
 
     try {
-      // 1. مسح المنتسب من الكادر وحفظ شاهد الحذف محلياً فوراً
       const cleanKey = staffNameKey(staffTarget.name);
+
+      if (isDeputationStatus) {
+        const depType: 'out' | 'in' = formTarget.employmentStatus === 'منسب إلى القسم' ? 'in' : 'out';
+        const canonicalStatus = depType === 'in' ? 'منسب إلى القسم' : 'منسب خارج القسم';
+        const depEntity = String(formTarget.statusNotes || '').trim();
+        const nowIso = new Date().toISOString();
+        const nowMs = Date.now();
+        const targetDocId = String(staffTarget.firestoreDocId || staffTarget.id || staffTarget.officialId || cleanKey || `staff_${nowMs}`).trim();
+
+        // فك أي علامة حذف سابقة حتى لا يختفي المنسب من جدول الملاك أبداً
+        unmarkStaffDeleted(staffTarget.name);
+        if (cleanKey) {
+          setDeletedStaffNames((prev) => {
+            const next = prev.filter((k) => staffNameKey(k) !== cleanKey);
+            try { localStorage.setItem('opdc_deleted_staff_names', JSON.stringify(next)); } catch {}
+            return next;
+          });
+        }
+
+        const updatedRecord = {
+          ...staffTarget,
+          id: targetDocId,
+          firestoreDocId: targetDocId,
+          isActive: true,
+          isDeleted: false,
+          isTransferred: false,
+          isQualityRosterOverride: true,
+          isCadreMember: true,
+          employmentStatus: canonicalStatus,
+          deputationType: depType,
+          deputationEntity: depEntity,
+          statusOrderNumber: formTarget.statusOrderNumber || '',
+          statusDate: formTarget.statusDate || '',
+          statusNotes: depEntity,
+          position: depEntity
+            ? (depType === 'in' ? `منسب إلى القسم من: ${depEntity}` : `منسب خارج القسم إلى: ${depEntity}`)
+            : (staffTarget.position || canonicalStatus),
+          updatedAt: nowIso,
+          updatedAtMs: nowMs,
+        };
+
+        setFirestoreUsers((prev) => {
+          let found = false;
+          const next = prev.map((u) => {
+            const matches =
+              (staffTarget.firestoreDocId && (u.id === staffTarget.firestoreDocId || u.firestoreDocId === staffTarget.firestoreDocId)) ||
+              (staffTarget.id && u.id === staffTarget.id) ||
+              (staffTarget.name && isNameMatch(u.name || u.displayName || '', staffTarget.name));
+            if (matches) {
+              found = true;
+              return { ...u, ...updatedRecord };
+            }
+            return u;
+          });
+          if (!found) next.push(updatedRecord);
+          writeStaffCache(next);
+          return next;
+        });
+
+        setStatusModalStaff(null);
+        setSavingStatus(false);
+        globalShowAlert(
+          `تم تحديث حالة "${staffTarget.name}" إلى (${canonicalStatus}${depEntity ? ` — ${depType === 'in' ? 'من: ' : 'إلى: '}${depEntity}` : ''}) مع بقائه ظاهراً في جدول الملاك والموقف الصباحي.`,
+          'success'
+        );
+
+        (async () => {
+          try {
+            if (cleanKey) {
+              await deleteDoc(doc(db, 'deleted_staff_records', cleanKey)).catch(() => {});
+            }
+            await saveStaffOverrideToHubAndStorage(targetDocId, updatedRecord);
+            await syncStaffMemberChange(updatedRecord, staffTarget, profile || user);
+            await logActivity(
+              profile || user,
+              `تحديث حالة تنسيب منتسب (${canonicalStatus})`,
+              `تم تثبيت حالة (${staffTarget.name}) كـ (${canonicalStatus})${depEntity ? ` — ${depType === 'in' ? 'الجهة المنسب منها: ' : 'الجهة المنسب إليها: '}${depEntity}` : ''} مع بقائه في جدول الملاك`,
+              { employeeName: staffTarget.name, status: canonicalStatus, deputationEntity: depEntity, orderNumber: formTarget.statusOrderNumber }
+            ).catch(() => {});
+          } catch (bgErr) {
+            console.warn('Background deputation update warning:', bgErr);
+          }
+        })();
+        return;
+      }
+
+      // حالات الخروج الفعلي فقط (تقاعد / نقل / انفصال)
       if (cleanKey) {
         setDeletedStaffNames(prev => {
           const arr = Array.from(new Set([...prev, cleanKey]));
@@ -853,7 +947,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
   // لون صف جدول الملاك: منسب / مجاز / عقد (نفس منطق بطاقات العدادات)
   const sheetToneOf = React.useCallback((s: any): RowTone => (
-    isStaffDeputedOutside(s) ? 'deputed' : isStaffLongLeave(s) ? 'leave' : isStaffContract(s) ? 'contract' : ''
+    isStaffDeputed(s) ? 'deputed' : isStaffLongLeave(s) ? 'leave' : isStaffContract(s) ? 'contract' : ''
   ), []);
 
   // حفظ تعديل خلايا جدول الملاك (أو إضافة اسم جديد): المربوطة لحقول النظام، العادية في sheet، الحساسة في المجموعة المحمية
@@ -2390,7 +2484,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                 </div>
                 <div>
                   <h3 className="text-base font-black text-slate-900 dark:text-white">
-                    تصنيف خروج المنتسب من الكادر الفعلي
+                    تحديد حالة المنتسب (تنسيب / تقاعد / نقل / انفصال)
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">
                     المنتسب: <span className="text-indigo-600 dark:text-indigo-400">{statusModalStaff.name}</span>
@@ -2409,11 +2503,12 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
             <form onSubmit={handleConfirmStatusChange} className="space-y-4 pt-4">
               <div>
                 <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
-                  نوع وحالة الخروج من الكادر:
+                  اختر الحالة الوظيفية:
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {[
-                    { id: 'منسب', label: 'تنسيب خارج القسم', icon: Send, color: 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300' },
+                    { id: 'منسب خارج القسم', label: 'منسب خارج القسم', icon: Send, color: 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300' },
+                    { id: 'منسب إلى القسم', label: 'منسب إلى القسم', icon: Building2, color: 'border-teal-500 bg-teal-500/10 text-teal-700 dark:text-teal-300' },
                     { id: 'متقاعد', label: 'إحالة للتقاعد', icon: Building2, color: 'border-purple-500 bg-purple-500/10 text-purple-700 dark:text-purple-300' },
                     { id: 'منقول', label: 'نقل خارج القسم', icon: ArrowRightLeft, color: 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300' },
                     { id: 'منفصل', label: 'انفصال / استقالة', icon: LogOut, color: 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300' },
@@ -2438,7 +2533,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                    {statusForm.employmentStatus === 'منسب'
+                    {(statusForm.employmentStatus === 'منسب خارج القسم' || statusForm.employmentStatus === 'منسب إلى القسم' || statusForm.employmentStatus === 'منسب')
                       ? 'رقم أمر التنسيب'
                       : statusForm.employmentStatus === 'متقاعد'
                       ? 'رقم أمر التقاعد'
@@ -2454,7 +2549,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                    {statusForm.employmentStatus === 'منسب'
+                    {(statusForm.employmentStatus === 'منسب خارج القسم' || statusForm.employmentStatus === 'منسب إلى القسم' || statusForm.employmentStatus === 'منسب')
                       ? 'تاريخ أمر التنسيب'
                       : statusForm.employmentStatus === 'متقاعد'
                       ? 'تاريخ الإحالة'
@@ -2471,8 +2566,10 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
 
               <div>
                 <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                  {statusForm.employmentStatus === 'منسب' ? (
-                    <span className="text-blue-600 dark:text-blue-400 font-black">الجهة المنسب إليها (المعنية) *</span>
+                  {(statusForm.employmentStatus === 'منسب خارج القسم' || statusForm.employmentStatus === 'منسب') ? (
+                    <span className="text-blue-600 dark:text-blue-400 font-black">الجهة المنسب إليها (المكان الذي ذهب إليه) *</span>
+                  ) : statusForm.employmentStatus === 'منسب إلى القسم' ? (
+                    <span className="text-teal-600 dark:text-teal-400 font-black">الجهة المنسب منها (المكان الذي جاء منه من خارج القسم/الشركة) *</span>
                   ) : statusForm.employmentStatus === 'منقول' ? (
                     <span>الجهة المنقول إليها *</span>
                   ) : (
@@ -2484,29 +2581,46 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                   value={statusForm.statusNotes}
                   onChange={(e) => setStatusForm({ ...statusForm, statusNotes: e.target.value })}
                   placeholder={
-                    statusForm.employmentStatus === 'منسب'
-                      ? 'مثال: شركة نفط ميسان، هيأة توزيع بغداد، الأمانة العامة...'
+                    (statusForm.employmentStatus === 'منسب خارج القسم' || statusForm.employmentStatus === 'منسب')
+                      ? 'مثال: قسم التصاريح الأمنية، هيأة توزيع بغداد، شركة الخطوط...'
+                      : statusForm.employmentStatus === 'منسب إلى القسم'
+                      ? 'مثال: فرع بغداد، هيأة العمليات، شركة خطوط الأنابيب...'
                       : 'مثال: نُقل إلى هيأة العمليات / بلوغ السن القانوني للتقاعد...'
                   }
                   className={`w-full bg-slate-50 dark:bg-slate-800 border rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-white focus:outline-none ${
-                    statusForm.employmentStatus === 'منسب'
+                    statusForm.employmentStatus === 'منسب خارج القسم' || statusForm.employmentStatus === 'منسب'
                       ? 'border-blue-400 focus:border-blue-600'
+                      : statusForm.employmentStatus === 'منسب إلى القسم'
+                      ? 'border-teal-400 focus:border-teal-600'
                       : 'border-slate-200 dark:border-slate-700 focus:border-indigo-500'
                   }`}
                 />
               </div>
 
-              <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 rounded-xl text-xs text-amber-900 dark:text-amber-300 font-bold space-y-1">
-                <div className="flex items-center gap-1.5">
-                  <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span>تأثير الإجراء:</span>
+              {(statusForm.employmentStatus === 'منسب خارج القسم' || statusForm.employmentStatus === 'منسب إلى القسم' || statusForm.employmentStatus === 'منسب') ? (
+                <div className="p-3 bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/40 rounded-xl text-xs text-sky-900 dark:text-sky-200 font-bold space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-sky-500 shrink-0" />
+                    <span>تأثير التنسيب:</span>
+                  </div>
+                  <p className="text-[11px] text-sky-800 dark:text-sky-300 font-medium leading-relaxed">
+                    • يبقى المنتسب ظاهراً في جدول الملاك ولا يختفي أو يُحذف أبداً.<br/>
+                    • يُذكر مكان التنسيب بوضوح ({statusForm.employmentStatus === 'منسب إلى القسم' ? 'الجهة التي جاء منها' : 'الجهة التي ذهب إليها'}).<br/>
+                    • في الموقف الصباحي يظهر المنسب خارج القسم تلقائياً بحالة «منسب خارج القسم».
+                  </p>
                 </div>
-                <p className="text-[11px] text-amber-800 dark:text-amber-400 font-medium leading-relaxed">
-                  • سيتم استبعاد المنتسب من إجمالي الكادر الفعلي المستمر للقسم فوراً.<br/>
-                  • سيتم نقل السجل إلى أسفل الجدول مع حفظ بيانات الأمر والملاحظات.<br/>
-                  • سيتم إيقاف صلاحيات الحساب تلقائياً كإجراء أمني معتمد.
-                </p>
-              </div>
+              ) : (
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 rounded-xl text-xs text-amber-900 dark:text-amber-300 font-bold space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span>تأثير الإجراء:</span>
+                  </div>
+                  <p className="text-[11px] text-amber-800 dark:text-amber-400 font-medium leading-relaxed">
+                    • سيتم استبعاد المنتسب من إجمالي الكادر الفعلي المستمر للقسم فوراً.<br/>
+                    • سيتم إيقاف صلاحيات الحساب تلقائياً كإجراء أمني معتمد.
+                  </p>
+                </div>
+              )}
 
               <div className="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button
@@ -2522,7 +2636,13 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                   className="px-6 py-2 rounded-xl font-black bg-indigo-600 text-white hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-500/20 disabled:opacity-50 text-xs flex items-center gap-1.5"
                 >
                   <UserMinus className="w-4 h-4" />
-                  <span>{savingStatus ? 'جاري الحفظ...' : 'تأكيد وإخراج من الكادر الفعلي'}</span>
+                  <span>
+                    {savingStatus
+                      ? 'جاري الحفظ...'
+                      : (statusForm.employmentStatus === 'منسب خارج القسم' || statusForm.employmentStatus === 'منسب إلى القسم' || statusForm.employmentStatus === 'منسب')
+                      ? 'تأكيد وحفظ حالة التنسيب'
+                      : 'تأكيد وإخراج من الكادر الفعلي'}
+                  </span>
                 </button>
               </div>
             </form>

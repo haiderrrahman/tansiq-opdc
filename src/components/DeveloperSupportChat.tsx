@@ -2265,14 +2265,19 @@ export default function DeveloperSupportChat({
       setShowScrollBottomBtn(false);
       setTimeout(() => scrollToBottom('smooth'), 50);
 
-      // 2. حفظ الرسائل في localStorage فوراً لتفادي أي ضياع
+      // 2. حفظ الرسائل في localStorage بالخلفية (دون تجميد واجهة الإرسال)
       if (typeof window !== 'undefined') {
-        try {
-          const curCached = localStorage.getItem(`opdc_chat_cache_${targetThreadId}`);
-          const parsedCached = curCached ? JSON.parse(curCached) : [];
-          const mergedCached = mergeAndSortMessages(parsedCached, [cleanMsg]);
-          localStorage.setItem(`opdc_chat_cache_${targetThreadId}`, JSON.stringify(mergedCached.slice(-120)));
-        } catch {}
+        setTimeout(() => {
+          try {
+            const curCached = localStorage.getItem(`opdc_chat_cache_${targetThreadId}`);
+            const parsedCached = curCached ? JSON.parse(curCached) : [];
+            const liteMsg = cleanMsg?.attachment?.url && String(cleanMsg.attachment.url).length > 40000
+              ? { ...cleanMsg, attachment: { ...cleanMsg.attachment, url: '' } }
+              : cleanMsg;
+            const mergedCached = mergeAndSortMessages(parsedCached, [liteMsg]);
+            localStorage.setItem(`opdc_chat_cache_${targetThreadId}`, JSON.stringify(mergedCached.slice(-80)));
+          } catch {}
+        }, 0);
       }
 
       // 3. بث الرسالة فوراً عبر قناة المتصفح لنوافذ وتطبيقات النظام
@@ -2292,13 +2297,15 @@ export default function DeveloperSupportChat({
       setAttachmentImage(null);
       setAttachmentName('');
       setShowEmojiPicker(false);
+      // تحرير زر الإرسال فوراً (0ms) حتى يستطيع المستخدم إرسال الرسالة التالية بلا انتظار الشبكة
+      setIsSubmitting(false);
       setTimeout(() => {
         try {
           (document.querySelector('[data-chat-input]') as HTMLElement | null)?.focus({ preventScroll: true });
         } catch {}
       }, 10);
 
-      // 4. حفظ الرسالة مباشرة في Firestore عبر Client SDK بموثوقية 100%
+      // 4. حفظ الرسالة مباشرة في Firestore بالتوازي في الخلفية (دون انتظار متسلسل)
       const firestoreDocData: Record<string, any> = {
         lastMessage: textToSend || (attachmentType === 'audio' ? '🎙️ رسالة صوتية' : '📎 ملف مرفق'),
         lastSenderRole: isProgrammer ? 'programmer' : 'employee',
@@ -2330,45 +2337,52 @@ export default function DeveloperSupportChat({
         }
       }
 
-      try {
-        await setDoc(doc(db, 'developer_chats', targetThreadId), firestoreDocData, { merge: true });
-        await setDoc(doc(db, 'developer_chats', targetThreadId, 'messages', msgId), {
-          ...cleanMsg,
-          clientAt: nowMs,
-          createdAt: serverTimestamp()
-        }, { merge: true });
-      } catch (clientErr) {
-        console.error('Firestore client write error:', clientErr);
-      }
+      // تشغيل الحفظ بالخلفية بالتوازي؛ والاعتماد على /api/dev-chat كخطة احتياطية فقط عند تعذر الحفظ المباشر
+      (async () => {
+        let clientSaved = false;
+        try {
+          await Promise.all([
+            setDoc(doc(db, 'developer_chats', targetThreadId), firestoreDocData, { merge: true }),
+            setDoc(doc(db, 'developer_chats', targetThreadId, 'messages', msgId), {
+              ...cleanMsg,
+              clientAt: nowMs,
+              createdAt: serverTimestamp()
+            }, { merge: true }),
+          ]);
+          clientSaved = true;
+        } catch (clientErr) {
+          console.error('Firestore client write error:', clientErr);
+        }
 
-      // 5. حفظ إضافي عبر السيرفر كنسخة احتياطية
-      try {
-        await fetch('/api/dev-chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'send_message',
-            threadId: targetThreadId,
-            msgPayload: cleanMsg,
-            threadUpdate: {
-              employeeId: targetThreadId,
-              employeeName: empResolved.name || 'الموظف',
-              employeeWorkplace: empResolved.workplace || '',
-              employeeRole: empResolved.role || '',
-              lastMessage: textToSend || (attachmentType === 'audio' ? '🎙️ رسالة صوتية' : '📎 ملف مرفق'),
-              lastSenderRole: isProgrammer ? 'programmer' : 'employee',
-              updatedAt: new Date().toISOString(),
-              lastMessageAt: new Date().toISOString(),
-              ...(isProgrammer ? { unreadByEmployee: 1 } : { unreadByProgrammer: 1 })
-            }
-          })
-        });
-      } catch (apiErr) {
-        console.warn('API send_message network error:', apiErr);
-      }
+        if (!clientSaved) {
+          try {
+            await fetch('/api/dev-chat', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'send_message',
+                threadId: targetThreadId,
+                msgPayload: cleanMsg,
+                threadUpdate: {
+                  employeeId: targetThreadId,
+                  employeeName: empResolved.name || 'الموظف',
+                  employeeWorkplace: empResolved.workplace || '',
+                  employeeRole: empResolved.role || '',
+                  lastMessage: textToSend || (attachmentType === 'audio' ? '🎙️ رسالة صوتية' : '📎 ملف مرفق'),
+                  lastSenderRole: isProgrammer ? 'programmer' : 'employee',
+                  updatedAt: new Date().toISOString(),
+                  lastMessageAt: new Date().toISOString(),
+                  ...(isProgrammer ? { unreadByEmployee: 1 } : { unreadByProgrammer: 1 })
+                }
+              })
+            });
+          } catch (apiErr) {
+            console.warn('API send_message network error:', apiErr);
+          }
+        }
+      })();
     } catch (err: any) {
       console.error('Send message general error:', err);
-    } finally {
       setIsSubmitting(false);
     }
   };

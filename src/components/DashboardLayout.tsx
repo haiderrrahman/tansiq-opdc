@@ -8,7 +8,7 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info, MoreVertical, MessagesSquare } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
-import { doc, onSnapshot, updateDoc, setDoc, getDoc, writeBatch, collection, query, orderBy, where, limit } from 'firebase/firestore';
+import { doc, onSnapshot, updateDoc, setDoc, getDoc, deleteDoc, writeBatch, collection, query, orderBy, where, limit } from 'firebase/firestore';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
@@ -32,7 +32,7 @@ const loadSeedCommittees = (): Promise<any[]> => import('@/data/committees_2026_
 import { compressAvatarFile } from '@/lib/imageCompression';
 import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard, getDivisionKeyFromWorkplace } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions, isNameMatch } from '@/lib/syncEngine';
-import { buildQualityStaffRoster, readStaffCache, invalidateQualityRosterMemo } from '@/lib/qualityRoster';
+import { buildQualityStaffRoster, readStaffCache, invalidateQualityRosterMemo, unmarkStaffDeleted } from '@/lib/qualityRoster';
 import dynamic from 'next/dynamic';
 import { isStandaloneMode } from '@/components/PwaInstaller';
 import DisplaySettings from '@/components/DisplaySettings';
@@ -213,6 +213,55 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }
     })();
     return () => { cancelled = true; };
+  }, [user, profile, layoutReady]);
+
+  // إعادة إظهار بهاء قاسم سعيد كـ (منسب خارج القسم) بعد إزالة استبعاده التلقائي
+  useEffect(() => {
+    if (!user?.uid || !layoutReady) return;
+    const roleVal = String((profile || user)?.role || '').toLowerCase();
+    const isAdminOrProg = roleVal === 'admin' || roleVal === 'programmer' || isProgrammerRole(profile || user);
+    if (!isAdminOrProg) return;
+    const flagKey = 'opdc_bahaa_restore_20261124_v1';
+    try { if (localStorage.getItem(flagKey) === '1') return; } catch {}
+    (async () => {
+      try {
+        unmarkStaffDeleted('بهاء قاسم سعيد');
+        unmarkStaffDeleted('بهاء قاسم سعيد ناصر الربيعي');
+        unmarkStaffDeleted('bahaa_qasim');
+        const flagRef = doc(db, 'system_settings', 'roster_bahaa_restore_20261124');
+        const flagSnap = await getDoc(flagRef).catch(() => null);
+        if (flagSnap && flagSnap.exists()) {
+          try { localStorage.setItem(flagKey, '1'); } catch {}
+          return;
+        }
+        const nowIso = new Date().toISOString();
+        const nowMs = Date.now();
+        const delKeys = ['بهاء قاسم سعيد', 'بهاء قاسم سعيد ناصر الربيعي', 'بهاء قاسم', 'bahaa_qasim'];
+        await Promise.allSettled(delKeys.map((k) => deleteDoc(doc(db, 'deleted_staff_records', k))));
+        const patch = {
+          isDeleted: false,
+          isActive: true,
+          isTransferred: false,
+          isQualityRosterOverride: true,
+          isCadreMember: true,
+          employmentStatus: 'منسب خارج القسم',
+          deputationType: 'out',
+          updatedAt: nowIso,
+          updatedAtMs: nowMs,
+        };
+        await Promise.allSettled([
+          setDoc(doc(db, 'quality_roster_hub', 'bahaa_qasim'), patch, { merge: true }),
+          setDoc(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', 'bahaa_qasim'), patch, { merge: true }),
+          setDoc(flagRef, { done: true, restoredAt: nowIso }),
+        ]);
+        try {
+          localStorage.setItem(flagKey, '1');
+          localStorage.removeItem('opdc_staff_cache_v6');
+        } catch {}
+        invalidateQualityRosterMemo();
+        window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated'));
+      } catch {}
+    })();
   }, [user, profile, layoutReady]);
 
   // تسريع التنقل المسبق بين كافة الشعب والصفحات (Prefetching) عند خمول الشبكة

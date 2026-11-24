@@ -292,8 +292,7 @@ export default function DivisionMorningStatusSection({
 
       // مطابقة حالات الدوام والملاحظات السابقة للموظفين المستمرين فقط
       prev.forEach(r => {
-        if (r.employeeId === 'bahaa_qasim' ||
-            r.employeeId === 'salima_khidhir' ||
+        if (r.employeeId === 'salima_khidhir' ||
             r.employeeId === 'abduladhim_raheem' ||
             r.employeeId === 'anwar_subhi' ||
             r.employeeId === 'murtadha_niema' ||
@@ -384,8 +383,7 @@ export default function DivisionMorningStatusSection({
         
         // استعادة حالات الدوام والملاحظات اليومية المحفوظة مع مطابقة مرنة
         status.records.forEach(r => {
-          if (r.employeeId === 'bahaa_qasim' ||
-              r.employeeId === 'salima_khidhir' ||
+          if (r.employeeId === 'salima_khidhir' ||
               r.employeeId === 'abduladhim_raheem' ||
               r.employeeId === 'anwar_subhi' ||
               r.employeeId === 'murtadha_niema' ||
@@ -1691,6 +1689,7 @@ export default function DivisionMorningStatusSection({
                         { key: 'عجز طبي', label: 'عجز طبي', activeColor: 'bg-orange-600 text-white font-black shadow-sm' },
                         { key: 'مرضية', label: 'مرضية', activeColor: 'bg-purple-600 text-white font-black shadow-sm' },
                         { key: 'إيفاد', label: 'إيفاد', activeColor: 'bg-cyan-600 text-white font-black shadow-sm' },
+                        { key: 'منسب خارج القسم', label: 'منسب خارج القسم', activeColor: 'bg-sky-600 text-white font-black shadow-sm' },
                         { key: 'غياب', label: 'غياب', activeColor: 'bg-rose-600 text-white font-black shadow-sm' },
                       ].map(s => {
                         const isSelected = r.status === s.key;
@@ -1724,6 +1723,7 @@ export default function DivisionMorningStatusSection({
                         r.status === 'أمومة' ? 'رقم وتاريخ أمر إجازة الأمومة...' :
                         r.status === 'إجازة 5 سنوات' ? 'تفاصيل إجازة الخمس سنوات...' :
                         r.status === 'عجز طبي' ? 'قرار اللجنة الطبية / العجز الطبي...' :
+                        r.status === 'منسب خارج القسم' ? 'الجهة المنسب إليها (المكان الذي ذهب إليه)...' :
                         r.status === 'إيفاد' ? 'وجهة الإيفاد ورقم الأمر...' :
                         r.status === 'غياب' ? 'سبب الغياب / بدون إشعار...' :
                         'ملاحظات اختيارية...'
@@ -1958,6 +1958,7 @@ export default function DivisionMorningStatusSection({
                               r.status === 'أمومة' ? 'رقم وتاريخ أمر إجازة الأمومة...' :
                               r.status === 'إجازة 5 سنوات' ? 'تفاصيل إجازة الخمس سنوات...' :
                               r.status === 'عجز طبي' ? 'قرار اللجنة الطبية / العجز الطبي...' :
+                        r.status === 'منسب خارج القسم' ? 'الجهة المنسب إليها (المكان الذي ذهب إليه)...' :
                               r.status === 'إيفاد' ? 'وجهة الإيفاد ورقم الأمر...' :
                               r.status === 'غياب' ? 'سبب الغياب / بدون إشعار...' :
                               'ملاحظات اختيارية...'

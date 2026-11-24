@@ -90,8 +90,8 @@ export const tsMillis = (t: any, u?: any): number => {
 export const isStaffActive = (s: any): boolean => {
   if (!s) return false;
   if (s.isActive === false) return false;
-  const st = s.employmentStatus;
-  if (st === 'متقاعد' || st === 'منقول' || st === 'منسب' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') {
+  const st = String(s.employmentStatus || '').trim();
+  if (st === 'متقاعد' || st === 'منقول' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') {
     return false;
   }
   return true;
@@ -113,14 +113,28 @@ export const isTemporaryStatusExpired = (s: any): boolean => {
   return Date.now() > end.getTime();
 };
 
+export const isStaffDeputedInside = (s: any): boolean => {
+  if (!s) return false;
+  if (isTemporaryStatusExpired(s)) return false;
+  if (s.deputationType === 'in') return true;
+  const status = String(s.employmentStatus || '').trim();
+  if (status === 'منسب إلى القسم' || status === 'منسب الى القسم') return true;
+  const text = `${s.position || ''} ${s.statusNotes || ''} ${s.notes || ''}`;
+  return text.includes('منسب إلى القسم') || text.includes('منسب الى القسم') || text.includes('منسب من ');
+};
+
 export const isStaffDeputedOutside = (s: any): boolean => {
   if (!s) return false;
   if (isTemporaryStatusExpired(s)) return false;
+  if (isStaffDeputedInside(s)) return false;
+  if (s.deputationType === 'out') return true;
   const pos = String(s.position || '');
   const notes = String(s.statusNotes || '') + ' ' + String(s.notes || '');
-  const status = String(s.employmentStatus || '');
-  return status === 'منسب' || pos.includes('منسب') || notes.includes('منسب');
+  const status = String(s.employmentStatus || '').trim();
+  return status === 'منسب خارج القسم' || status === 'منسب' || pos.includes('منسب') || notes.includes('منسب');
 };
+
+export const isStaffDeputed = (s: any): boolean => isStaffDeputedOutside(s) || isStaffDeputedInside(s);
 
 // فحص ما إذا كان المنتسب مجازاً (إجازات طويلة، خمس سنوات، أمومة، مرضية)
 export const isStaffLongLeave = (s: any): boolean => {
@@ -190,7 +204,6 @@ export const isStaffInTotalCadre = (s: any): boolean => {
   const isRetired = status === 'متقاعد' || status === 'تقاعد' || pos.includes('تقاعد') || notes.includes('تقاعد');
   const isTransferred = status === 'منقول' || s.isTransferred === true || pos.includes('منقول') || notes.includes('منقول');
   const isExcludedByName = 
-    s.id === 'bahaa_qasim' ||
     s.id === 'salima_khidhir' ||
     s.id === 'abduladhim_raheem' ||
     s.id === 'anwar_subhi' ||
@@ -198,20 +211,20 @@ export const isStaffInTotalCadre = (s: any): boolean => {
     s.id === 'mohammed_khalid';
 
   if (isRetired || isTransferred || status === 'منفصل' || status === 'مستقيل' || status === 'مفصول' || status === 'إنهاء خدمة' || isExcludedByName) {
-    const isExplicitOverrideActive = s.isQualityRosterOverride && s.isActive === true && s.employmentStatus === 'مستمر' && s.isDeleted !== true && !isExcludedByName;
+    const isExplicitOverrideActive = s.isQualityRosterOverride && s.isActive !== false && (status === 'مستمر' || status === 'منسب' || status === 'منسب خارج القسم' || status === 'منسب إلى القسم' || status === 'منسب الى القسم' || status === 'مجاز') && s.isDeleted !== true && !isExcludedByName;
     if (!isExplicitOverrideActive) {
       return false;
     }
   }
 
-  // 2. إذا تم تحديد الحالة صراحة كـ "مستمر" أو وجد تعديل معتمد ينص على استمراره
+  // 2. إذا تم تحديد الحالة صراحة كـ "مستمر" أو منسب (خارج/داخل القسم) أو وجد تعديل معتمد
   const isExplicitlyContinuing = status === 'مستمر' || ((s.isQualityRosterOverride || s.addedViaRoster) && s.isActive !== false);
   if (isExplicitlyContinuing) {
     return true;
   }
 
-  // 3. المشمولون ضمن الكادر الكلي: المنسبون خارج القسم والمجازون إجازات طويلة
-  if (isStaffLongLeave(s) || isStaffDeputedOutside(s) || status === 'منسب') {
+  // 3. المشمولون ضمن الكادر الكلي: المنسبون (خارج القسم وإلى القسم) والمجازون إجازات طويلة
+  if (isStaffLongLeave(s) || isStaffDeputedOutside(s) || isStaffDeputedInside(s) || status === 'منسب' || status === 'منسب خارج القسم' || status === 'منسب إلى القسم' || status === 'منسب الى القسم') {
     return true;
   }
 
@@ -226,9 +239,11 @@ export const isStaffInTotalCadre = (s: any): boolean => {
 };
 
 // تحديد تصنيف المنتسب الرسمي في الكادر
-export const getStaffCadreStatus = (s: any): 'مستمر' | 'متقاعد' | 'منقول' | 'منسب' | 'منفصل' => {
-  const st = s?.employmentStatus;
-  if (st === 'منسب') return 'منسب';
+export const getStaffCadreStatus = (s: any): 'مستمر' | 'متقاعد' | 'منقول' | 'منسب' | 'منسب خارج القسم' | 'منسب إلى القسم' | 'منفصل' => {
+  const st = String(s?.employmentStatus || '').trim();
+  if (st === 'منسب خارج القسم') return 'منسب خارج القسم';
+  if (st === 'منسب إلى القسم' || st === 'منسب الى القسم') return 'منسب إلى القسم';
+  if (st === 'منسب') return s?.deputationType === 'in' ? 'منسب إلى القسم' : 'منسب خارج القسم';
   if (st === 'متقاعد') return 'متقاعد';
   if (st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') return 'منفصل';
   if (st === 'منقول') return 'منقول';
@@ -314,7 +329,7 @@ export function writeStaffOverridesCache(overrides: Record<string, any>): void {
  * دمج سجلات الموظفين مع التعديلات اللحظية من وحدة الجودة
  */
 /** حقول يملكها جدول الملاك (لا تغلبها وثيقة حساب الدخول) */
-const ROSTER_OWNED_FIELDS = ['name', 'previousName', 'department', 'unit', 'position', 'jobTitle', 'education', 'grade', 'employmentType', 'employmentStatus', 'hireDate', 'employeeNumber',
+const ROSTER_OWNED_FIELDS = ['name', 'previousName', 'department', 'unit', 'position', 'jobTitle', 'education', 'grade', 'employmentType', 'employmentStatus', 'deputationType', 'deputationEntity', 'statusNotes', 'hireDate', 'employeeNumber',
   'unifiedJobNumber', 'fingerprintNumber', 'sheet', 'hrFile', 'hrForm', 'hrFileSource', 'hrFileUpdatedAt', 'sheetImportAt', 'sheetOrder', 'statusUntil'];
 
 /** هل السجل محذوف فعلاً؟ إذا وُجد استيراد ملف أحدث من تاريخ الرفع (removedBySpssImport) فعلامة الحذف القديمة ملغاة */
@@ -1066,7 +1081,6 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
       official.employmentStatus === 'متقاعد' || 
       official.isTransferred === true || 
       official.isDeleted === true ||
-      official.id === 'bahaa_qasim' ||
       official.id === 'salima_khidhir' ||
       official.id === 'abduladhim_raheem' ||
       official.id === 'anwar_subhi' ||

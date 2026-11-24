@@ -28,7 +28,8 @@ export type MorningAttendanceStatus =
   | 'عجز طبي'
   | 'غياب'
   | 'إيفاد'
-  | 'واجب عمل';
+  | 'واجب عمل'
+  | 'منسب خارج القسم';
 
 export interface MorningStaffRecord {
   employeeId: string;
@@ -344,8 +345,15 @@ export function inferDefaultMorningStatusFromRoster(s: any): {
   // حالة مؤقتة انتهت مدتها (منسب/مجاز لغاية تاريخ): يرجع حضور تلقائياً
   if (s.statusExpiredFrom) return { status: 'حضور', notes: '' };
   const until = s.statusUntil ? ` لغاية ${String(s.statusUntil).replace(/-/g, '/')}` : '';
-  if (s.employmentStatus === 'منسب') {
-    return { status: 'واجب عمل', notes: `منسب${s.statusNotes ? ` - ${String(s.statusNotes).trim()}` : ''}${until}` };
+  const empSt = String(s.employmentStatus || '').trim();
+  const depEntity = String(s.deputationEntity || s.statusNotes || '').trim();
+  const isDepIn = empSt === 'منسب إلى القسم' || empSt === 'منسب الى القسم' || s.deputationType === 'in';
+  const isDepOut = empSt === 'منسب خارج القسم' || s.deputationType === 'out' || (empSt === 'منسب' && !isDepIn);
+  if (isDepOut) {
+    return { status: 'منسب خارج القسم', notes: `منسب خارج القسم${depEntity ? ` إلى: ${depEntity}` : ''}${until}` };
+  }
+  if (isDepIn) {
+    return { status: 'حضور', notes: `منسب إلى القسم${depEntity ? ` من: ${depEntity}` : ''}${until}` };
   }
   if (s.employmentStatus === 'مجاز' && until) {
     return { status: 'إجازة', notes: `مجاز${s.statusNotes ? ` - ${String(s.statusNotes).trim()}` : ''}${until}` };
@@ -442,7 +450,6 @@ export function getDefaultStaffForDepartment(
     if (st === 'منقول' || st === 'متقاعد' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') continue;
     const notesStr = String(s.statusNotes || '') + ' ' + String(s.notes || '') + ' ' + String(s.position || '');
     if (notesStr.includes('منقول خارج ملاك') || notesStr.includes('انفكاك') || notesStr.includes('تقاعد') ||
-        s.id === 'bahaa_qasim' ||
         s.id === 'salima_khidhir' ||
         s.id === 'abduladhim_raheem' ||
         s.id === 'anwar_subhi' ||

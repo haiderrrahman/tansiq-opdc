@@ -34,7 +34,7 @@ const EDUCATION_OPTIONS = ['دكتوراه', 'ماجستير', 'دبلوم عا�
 const fixedOptionsFor = (c: SheetColumn): string[] | undefined => {
   if (c.bind === 'department') return DEPARTMENT_OPTIONS;
   if (c.bind === 'employmentType') return ['ملاك', 'عقد'];
-  if (c.bind === 'employmentStatus') return ['مستمر', 'مجاز', 'منسب'];
+  if (c.bind === 'employmentStatus') return ['مستمر', 'مجاز', 'منسب خارج القسم', 'منسب إلى القسم'];
   if (c.bind === 'grade') return GRADE_OPTIONS;
   if (c.bind === 'education') return EDUCATION_OPTIONS;
   const src = c.source || '';
