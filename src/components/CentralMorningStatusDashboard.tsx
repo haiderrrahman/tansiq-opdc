@@ -27,6 +27,7 @@ import {
   canUserManageMorningStatus
 } from '@/lib/morningStatus';
 import { getActiveQualityStaffList, syncQualityRosterFromServer, writeStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
+import { isNameMatch } from '@/lib/syncEngine';
 import { getOfficialDivisionHead } from '@/lib/departments';
 // MorningStatusModal removed: CentralMorningStatusDashboard is strictly view-only for Fingerprint Unit monitoring
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
@@ -353,8 +354,10 @@ export default function CentralMorningStatusDashboard({
           const rec =
             (def.employeeId && recordMap.get(def.employeeId)) ||
             recordNameMap.get(norm) ||
+            st.records.find((r) => isNameMatch(r.employeeName || '', def.employeeName)) ||
             (def.employeeId && globalRecordById.get(def.employeeId)) ||
-            globalRecordByName.get(norm);
+            globalRecordByName.get(norm) ||
+            Array.from(globalRecordByName.values()).find((r) => isNameMatch(r.employeeName || '', def.employeeName));
 
           // إذا كان السجل المحفوظ "حضور" بينما جدول الملاك في وحدة الجودة يشير إلى أمومة/إجازة 5 سنوات/عجز طبي نعتمد حالة جدول الملاك ما لم يكتب ملاحظة مخصصة
           const effectiveStatus = (rec?.status && (rec.status !== 'حضور' || def.status === 'حضور'))

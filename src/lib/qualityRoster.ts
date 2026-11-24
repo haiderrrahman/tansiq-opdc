@@ -278,8 +278,8 @@ export function writeStaffOverridesCache(overrides: Record<string, any>): void {
  * دمج سجلات الموظفين مع التعديلات اللحظية من وحدة الجودة
  */
 /** حقول يملكها جدول الملاك (لا تغلبها وثيقة حساب الدخول) */
-const ROSTER_OWNED_FIELDS = ['name', 'previousName', 'jobTitle', 'education', 'grade', 'employmentType', 'hireDate', 'employeeNumber',
-  'unifiedJobNumber', 'sheet', 'hrFile', 'hrForm', 'hrFileSource', 'hrFileUpdatedAt', 'sheetImportAt', 'sheetOrder', 'statusUntil'];
+const ROSTER_OWNED_FIELDS = ['name', 'previousName', 'department', 'unit', 'position', 'jobTitle', 'education', 'grade', 'employmentType', 'employmentStatus', 'hireDate', 'employeeNumber',
+  'unifiedJobNumber', 'fingerprintNumber', 'sheet', 'hrFile', 'hrForm', 'hrFileSource', 'hrFileUpdatedAt', 'sheetImportAt', 'sheetOrder', 'statusUntil'];
 
 /** هل السجل محذوف فعلاً؟ إذا وُجد استيراد ملف أحدث من تاريخ الرفع (removedBySpssImport) فعلامة الحذف القديمة ملغاة */
 export const isEffectivelyDeletedRosterDoc = (u: any): boolean => {
@@ -946,17 +946,21 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     // بيانات جدول الملاك (ومنها ما يأتي من ملف الملاك: الاسم الرباعي واللقب، العنوان، التحصيل، الدرجة...)
     // يعتمد فيها آخر تعديل من جدول الملاك نفسه، لا وثيقة حساب الدخول — لأن وثائق الحساب تتحدث باستمرار
     // (دخول/صلاحيات) فكانت تُرجع الاسم الثلاثي والبيانات القديمة بعد استيراد الملف
-    const rosterRecs = sorted.filter((r) => r && r.isQualityRosterOverride && (r.sheetImportAt || r.isCadreMember || r.addedViaRoster));
+    const rosterRecs = sorted.filter((r) => r && r.isQualityRosterOverride && !isEffectivelyDeletedRosterDoc(r) && (r.sheetImportAt || r.isCadreMember || r.addedViaRoster));
     if (rosterRecs.length) {
       const sheetImportedRecs = rosterRecs
         .filter((r) => Boolean(r.sheetImportAt))
         .sort((a, b) => tsMillis(b.sheetImportAt) - tsMillis(a.sheetImportAt));
       const auth = sheetImportedRecs[0] || rosterRecs[0];
-      ['name', 'jobTitle', 'education', 'grade', 'employmentType', 'hireDate', 'employeeNumber', 'unifiedJobNumber',
+      ['name', 'department', 'unit', 'position', 'jobTitle', 'education', 'grade', 'employmentType', 'employmentStatus', 'hireDate', 'employeeNumber', 'unifiedJobNumber', 'fingerprintNumber',
         'sheet', 'hrFile', 'hrForm', 'sheetImportAt', 'sheetOrder', 'previousName', 'hrFileSource', 'hrFileUpdatedAt'].forEach((k) => {
         const v = auth[k];
         if (v !== undefined && v !== null && v !== '') base[k] = v;
       });
+      // سجل فعّال من جدول الملاك / آخر استيراد ملف: لا يرث علامة حذف قديمة أو حالة غير نشطة من مستند سابق
+      base.isDeleted = false;
+      base.isQualityRosterOverride = true;
+      if (base.isActive === false && auth.isActive !== false) base.isActive = true;
     } else if (base.name) {
       // الاسم الأطول الذي يكمّل الاسم الحالي (رباعي بدل ثلاثي) يغلب
       const cur = normalizeArabic(cleanPersonName(base.name));
@@ -1015,7 +1019,16 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
     });
 
     const matched = mergeRecordsGroup(matchingDocsForOfficial);
-    const isExplicitOverrideActive = matched?.isQualityRosterOverride && matched?.isActive === true && matched?.employmentStatus === 'مستمر' && matched?.isDeleted !== true;
+    const matchedStatus = String(matched?.employmentStatus || '').trim();
+    const isMatchedTerminated = ['متقاعد', 'تقاعد', 'منقول', 'منفصل', 'مستقيل', 'مفصول', 'إنهاء خدمة'].includes(matchedStatus);
+    const isExplicitOverrideActive = Boolean(
+      matched &&
+      (matched.isQualityRosterOverride || matched.sheetImportAt || matched.addedViaRoster) &&
+      !isEffectivelyDeletedRosterDoc(matched) &&
+      matched.isDeleted !== true &&
+      matched.isActive !== false &&
+      !isMatchedTerminated
+    );
 
     // استبعاد أي منتسب محذوف أو منقول أو متقاعد رسمياً من جدول الملاك
     if (officialKey && deletedNames.has(officialKey) && !isExplicitOverrideActive) continue;
@@ -1195,7 +1208,9 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
 
     const key = staffNameKey(item.name || item.displayName || '');
     const isTransferred = item.employmentStatus === 'منقول' || item.isTransferred === true;
-    const isOverrideOrAdded = (item.isQualityRosterOverride === true || item.addedViaRoster === true) && item.isActive !== false && item.employmentStatus === 'مستمر' && item.isDeleted !== true;
+    const itemSt = String(item.employmentStatus || '').trim();
+    const isTerminated = ['متقاعد', 'تقاعد', 'منقول', 'منفصل', 'مستقيل', 'مفصول', 'إنهاء خدمة'].includes(itemSt);
+    const isOverrideOrAdded = (item.isQualityRosterOverride === true || item.addedViaRoster === true || Boolean(item.sheetImportAt)) && item.isActive !== false && !isTerminated && item.isDeleted !== true;
     if (key && (finalSeen.has(key) || (deletedNames.has(key) && !isOverrideOrAdded))) continue;
     if (key) finalSeen.add(key);
     finalUniqueList.push(item);

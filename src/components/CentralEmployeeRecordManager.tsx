@@ -20,7 +20,7 @@ import { normalizeDepartmentName, OFFICIAL_DEPARTMENTS } from '@/lib/departments
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { STAFF_DATA } from '@/lib/staffData';
 import { logActivity } from '@/lib/activityLog';
-import { buildQualityStaffRoster, isStaffActive, isStaffPermanent, isStaffContract, readStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
+import { buildQualityStaffRoster, isStaffActive, isStaffInTotalCadre, isStaffPermanent, isStaffContract, readStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
 import { syncStaffMemberChange } from '@/lib/syncEngine';
 import { printOfficialLeaveForm, getArabicDayName } from '@/lib/officialDocumentTemplates';
 import {
@@ -299,7 +299,7 @@ export default function CentralEmployeeRecordManager({
         const loadFromCache = () => {
             const cached = readStaffCache();
             const canonicalCached = buildQualityStaffRoster(cached || []);
-            const activeCached = canonicalCached.filter(emp => isStaffActive(emp));
+            const activeCached = canonicalCached.filter(emp => isStaffInTotalCadre(emp));
             activeCached.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
             setEmployees(activeCached);
         };
@@ -312,7 +312,7 @@ export default function CentralEmployeeRecordManager({
 
         // Live subscribe to Quality Unit's StaffTable roster across all sync layers
         const unsubEmps = listenQualityStaffRoster((canonicalRoster) => {
-            const activeRoster = canonicalRoster.filter(emp => isStaffActive(emp));
+            const activeRoster = canonicalRoster.filter(emp => isStaffInTotalCadre(emp));
             activeRoster.sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.name || '').localeCompare(b.name || ''));
             setEmployees(activeRoster);
         });

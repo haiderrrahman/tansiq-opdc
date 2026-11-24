@@ -22,6 +22,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
 import { isNameMatch } from '@/lib/syncEngine';
+import { listenQualityStaffRoster, readStaffCache } from '@/lib/qualityRoster';
 
 interface MorningStatusModalProps {
   isOpen: boolean;
@@ -47,7 +48,17 @@ export default function MorningStatusModal({
   }, [departmentId, departmentName]);
 
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
-  const [records, setRecords] = useState<MorningStaffRecord[]>(() => getDefaultStaffForDepartment(departmentId || departmentName));
+  const [rosterUsers, setRosterUsers] = useState<any[]>(() => readStaffCache());
+  const [records, setRecords] = useState<MorningStaffRecord[]>(() => getDefaultStaffForDepartment(departmentId || departmentName, readStaffCache()));
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const unsub = listenQualityStaffRoster((canonical, mergedRaw) => {
+      const list = canonical.length > 0 ? canonical : mergedRaw;
+      if (list.length > 0) setRosterUsers(list);
+    });
+    return () => unsub();
+  }, [isOpen]);
   const [generalNotes, setGeneralNotes] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
@@ -84,7 +95,7 @@ export default function MorningStatusModal({
 
         if (existing && existing.records && existing.records.length > 0) {
           setExistingStatus(existing);
-          const defaultStaff = getDefaultStaffForDepartment(departmentName);
+          const defaultStaff = getDefaultStaffForDepartment(resolvedDeptId || departmentName, rosterUsers);
           const map = new Map<string, MorningStaffRecord>();
           defaultStaff.forEach(s => map.set(normalizeArabicText(s.employeeName), { ...s }));
           existing.records.forEach(r => {
@@ -117,7 +128,7 @@ export default function MorningStatusModal({
           setDataEntryName(existing.dataEntryBy || effectiveUser?.name || effectiveUser?.displayName || '');
         } else {
           setExistingStatus(null);
-          const defaultStaff = getDefaultStaffForDepartment(departmentName);
+          const defaultStaff = getDefaultStaffForDepartment(resolvedDeptId || departmentName, rosterUsers);
           setRecords(defaultStaff);
           setGeneralNotes('');
           setDataEntryName(effectiveUser?.name || effectiveUser?.displayName || '');
@@ -134,7 +145,7 @@ export default function MorningStatusModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, selectedDate, resolvedDeptId, departmentName, effectiveUser?.name, effectiveUser?.displayName]);
+  }, [isOpen, selectedDate, resolvedDeptId, departmentName, rosterUsers, effectiveUser?.name, effectiveUser?.displayName]);
 
   // قفل تمرير الصفحة عند فتح النافذة لمنع أي قفزات غير مرغوبة
   useEffect(() => {

@@ -518,6 +518,111 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // 5. حذف لجنة تحقيقية دائمية بالكامل مع كافة قضاياها وتعميم الحذف على جميع المستخدمين
+    if (action === 'delete_permanent_committee') {
+      const key = String(body.key || '').trim();
+      const rawCaseIds: string[] = Array.isArray(body.caseIds)
+        ? body.caseIds.map((x: any) => String(x || '').trim()).filter(Boolean)
+        : [];
+      const rawExtraDeleteKeys: string[] = Array.isArray(body.extraDeleteKeys)
+        ? body.extraDeleteKeys.map((x: any) => String(x || '').trim()).filter(Boolean)
+        : [];
+
+      if (!key) {
+        return NextResponse.json({ success: false, error: 'معرف اللجنة الدائمية key مطلوب.' }, { status: 400 });
+      }
+
+      const caseIdSet = new Set<string>(rawCaseIds);
+      const deletedKeysToRecord = new Set<string>([...rawCaseIds, ...rawExtraDeleteKeys]);
+
+      if (adminDb) {
+        try {
+          // 1. حذف إعداد اللجنة الدائمية من permanent_committee_configs ومن system_settings
+          await adminDb.collection('permanent_committee_configs').doc(key).delete().catch(() => {});
+          await adminDb.collection('system_settings').doc(`perm_config_${key}`).delete().catch(() => {});
+
+          // 2. حذف كافة القضايا التابعة لهذه اللجنة الدائمية من committees
+          const allSnap = await adminDb.collection('committees').get().catch(() => ({ docs: [] }));
+          let batch = adminDb.batch();
+          let count = 0;
+          for (const d of allSnap.docs) {
+            const data = d.data() || {};
+            const internalId = String(data.id || '').trim();
+            const internalSeedId = String(data.seedId || '').trim();
+            const dPermKey = String(data.permanentKey || '').trim();
+            const dCanonKey = resolveCanonicalPermanentKey(data) || '';
+            const dSeq = data.seq !== undefined && data.seq !== null ? String(data.seq).trim() : '';
+
+            const belongsToPerm =
+              dPermKey === key ||
+              dCanonKey === key ||
+              caseIdSet.has(d.id) ||
+              (internalId && caseIdSet.has(internalId)) ||
+              (internalSeedId && caseIdSet.has(internalSeedId));
+
+            if (belongsToPerm) {
+              deletedKeysToRecord.add(d.id);
+              if (internalId) deletedKeysToRecord.add(internalId);
+              if (internalSeedId) deletedKeysToRecord.add(internalSeedId);
+              if (dSeq) deletedKeysToRecord.add(`perm_${key}_${dSeq}`);
+              batch.delete(d.ref);
+              count++;
+              if (count % 400 === 0) {
+                await batch.commit();
+                batch = adminDb.batch();
+              }
+            }
+          }
+          if (count % 400 !== 0) {
+            await batch.commit();
+          }
+
+          // 3. تسجيل مفتاح اللجنة الدائمية وكافة معرفات قضاياها في system_settings/deleted_committees لتعميم الحذف على الجميع
+          const keysArr = Array.from(deletedKeysToRecord).filter(Boolean);
+          const delUpdate: Record<string, any> = {
+            deletedPermanentKeys: FieldValue.arrayUnion(key),
+            updatedAt: new Date().toISOString(),
+          };
+          if (keysArr.length > 0) {
+            delUpdate.ids = FieldValue.arrayUnion(...keysArr);
+          }
+          await adminDb.collection('system_settings').doc('deleted_committees').set(delUpdate, { merge: true }).catch(() => {});
+
+          if (body.logActivity) {
+            await adminDb.collection('activity_logs').add({
+              ...body.logActivity,
+              timestamp: FieldValue.serverTimestamp(),
+            }).catch(() => {});
+          }
+        } catch (adminDelPermErr) {
+          console.warn('adminDb delete_permanent_committee warning:', adminDelPermErr);
+        }
+      }
+
+      try {
+        await clientDeleteDoc(clientDoc(clientDb, 'permanent_committee_configs', key)).catch(() => {});
+        await clientDeleteDoc(clientDoc(clientDb, 'system_settings', `perm_config_${key}`)).catch(() => {});
+        for (const cid of Array.from(caseIdSet)) {
+          await clientDeleteDoc(clientDoc(clientDb, 'committees', cid)).catch(() => {});
+        }
+        const existingDelSnap = await clientGetDoc(clientDoc(clientDb, 'system_settings', 'deleted_committees')).catch(() => null);
+        const existingData = existingDelSnap && existingDelSnap.exists() ? (existingDelSnap.data() || {}) : {};
+        const existingIds: string[] = Array.isArray(existingData.ids) ? existingData.ids : [];
+        const existingPermKeys: string[] = Array.isArray(existingData.deletedPermanentKeys) ? existingData.deletedPermanentKeys : [];
+        await clientSetDoc(clientDoc(clientDb, 'system_settings', 'deleted_committees'), {
+          ids: Array.from(new Set([...existingIds, ...Array.from(deletedKeysToRecord).filter(Boolean)])),
+          deletedPermanentKeys: Array.from(new Set([...existingPermKeys, key])),
+          updatedAt: new Date().toISOString(),
+        }, { merge: true }).catch(() => {});
+      } catch (_) {}
+
+      return NextResponse.json({
+        success: true,
+        deletedKey: key,
+        deletedIds: Array.from(deletedKeysToRecord),
+      });
+    }
+
     return NextResponse.json({ success: false, error: 'إجراء غير معروف.' }, { status: 400 });
   } catch (err: any) {
     console.error('API /api/committees/save error:', err);
@@ -535,6 +640,7 @@ export async function GET(req: NextRequest) {
     let committeesDocs: any[] = [];
     let configsDocs: any[] = [];
     let deletedIds: string[] = [];
+    let deletedPermanentKeys: string[] = [];
 
     const sanitizeDoc = (data: any, dId: string) => {
       const canonicalId = data.id || dId;
@@ -563,8 +669,10 @@ export async function GET(req: NextRequest) {
         const cfgSnap = await adminDb.collection('permanent_committee_configs').get().catch(() => ({ docs: [] }));
         configsDocs = cfgSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
         const delSnap = await adminDb.collection('system_settings').doc('deleted_committees').get().catch(() => null);
-        if (delSnap && delSnap.exists && Array.isArray(delSnap.data()?.ids)) {
-          deletedIds = delSnap.data().ids;
+        if (delSnap && delSnap.exists) {
+          const delData = delSnap.data() || {};
+          if (Array.isArray(delData.ids)) deletedIds = delData.ids;
+          if (Array.isArray(delData.deletedPermanentKeys)) deletedPermanentKeys = delData.deletedPermanentKeys;
         }
       } catch (_) {}
     }
@@ -580,20 +688,39 @@ export async function GET(req: NextRequest) {
       } catch (_) {}
       try {
         const delSnap = await clientGetDoc(clientDoc(clientDb, 'system_settings', 'deleted_committees'));
-        if (delSnap && delSnap.exists() && Array.isArray(delSnap.data()?.ids)) {
-          deletedIds = delSnap.data()!.ids;
+        if (delSnap && delSnap.exists()) {
+          const delData = delSnap.data() || {};
+          if (Array.isArray(delData.ids)) deletedIds = delData.ids;
+          if (Array.isArray(delData.deletedPermanentKeys)) deletedPermanentKeys = delData.deletedPermanentKeys;
         }
       } catch (_) {}
     }
 
-    return NextResponse.json({
-      success: true,
-      committees: committeesDocs,
-      configs: configsDocs,
-      deletedIds,
+    const delIdSet = new Set(deletedIds.map((x) => String(x || '').trim()).filter(Boolean));
+    const delPermSet = new Set(deletedPermanentKeys.map((x) => String(x || '').trim()).filter(Boolean));
+
+    const activeCommittees = committeesDocs.filter((c) => {
+      if (!c || c.isDeleted === true) return false;
+      if (c.id && delIdSet.has(String(c.id).trim())) return false;
+      if (c.seedId && delIdSet.has(String(c.seedId).trim())) return false;
+      if (c.firestoreDocId && delIdSet.has(String(c.firestoreDocId).trim())) return false;
+      if (c.permanentKey && delPermSet.has(String(c.permanentKey).trim())) return false;
+      return true;
     });
+    const activeConfigs = configsDocs.filter((cfg) => cfg && !delPermSet.has(String(cfg.id || cfg.key || '').trim()));
+
+    return NextResponse.json(
+      {
+        success: true,
+        committees: activeCommittees,
+        configs: activeConfigs,
+        deletedIds,
+        deletedPermanentKeys,
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err: any) {
     console.error('GET /api/committees/save error:', err);
-    return NextResponse.json({ success: true, committees: [], configs: [], deletedIds: [] });
+    return NextResponse.json({ success: true, committees: [], configs: [], deletedIds: [], deletedPermanentKeys: [] });
   }
 }

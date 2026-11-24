@@ -138,12 +138,13 @@ export function getStaffForDepartment(deptName: string): any[] {
     const norm = normalizeDepartmentName(deptName);
     if (typeof window !== 'undefined') {
         try {
-            const cached = localStorage.getItem('opdc_staff_cache_v4');
+            const cached = localStorage.getItem('opdc_staff_cache_v6') || localStorage.getItem('opdc_staff_cache_v4');
             if (cached) {
                 const parsed = JSON.parse(cached);
                 const list = Array.isArray(parsed) ? parsed : parsed?.users;
-                if (Array.isArray(list) && list.length >= 70) {
+                if (Array.isArray(list) && list.length > 0) {
                     const filtered = list.filter(s => {
+                        if (!s || s.isDeleted === true) return false;
                         const sDept = normalizeDepartmentName(s.department || '');
                         const st = s.employmentStatus;
                         const isActive = s.isActive !== false && st !== 'متقاعد' && st !== 'منقول' && st !== 'منفصل' && st !== 'مستقيل' && st !== 'مفصول' && st !== 'إنهاء خدمة';

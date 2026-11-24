@@ -175,6 +175,7 @@ import CommitteesChartsModule from './CommitteesChartsModule';
 const seedCommittees: CommitteeItem[] = seedCommitteesRaw as CommitteeItem[];
 export const STORAGE_CACHE_KEY = 'opdc_committees_v2026';
 export const DELETED_COMMITTEES_STORAGE_KEY = 'opdc_deleted_committees_v2';
+export const DELETED_PERM_KEYS_STORAGE_KEY = 'opdc_deleted_perm_committees_v1';
 const DELETED_RESET_STORAGE_KEY = 'opdc_deleted_committees_reset_v1';
 
 const getDocTimestampMs = (c: any): number => {
@@ -824,6 +825,18 @@ export default function CommitteesTab({
         if (cachedDel) {
           const parsedDel = JSON.parse(cachedDel);
           if (Array.isArray(parsedDel)) return parsedDel;
+        }
+      } catch (e) {}
+    }
+    return [];
+  });
+  const [deletedPermanentKeys, setDeletedPermanentKeys] = useState<string[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cachedPermDel = localStorage.getItem(DELETED_PERM_KEYS_STORAGE_KEY);
+        if (cachedPermDel) {
+          const parsedPermDel = JSON.parse(cachedPermDel);
+          if (Array.isArray(parsedPermDel)) return parsedPermDel;
         }
       } catch (e) {}
     }
@@ -1684,13 +1697,11 @@ export default function CommitteesTab({
         snapshot.docs.forEach((docSnap) => {
           configs[docSnap.id] = docSnap.data();
         });
-        setPermanentConfigs((prev) => {
-          const merged = { ...prev, ...configs };
-          try {
-            localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(merged));
-          } catch {}
-          return merged;
-        });
+        // استبدال فوري بنسخة Firestore الحية حتى تختفي أي لجنة دائمية تم حذفها فوراً عند جميع المستخدمين
+        setPermanentConfigs(configs);
+        try {
+          localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(configs));
+        } catch {}
       },
       (err) => {
         console.warn('Firestore snapshot error for permanent_committee_configs:', err);
@@ -1701,35 +1712,85 @@ export default function CommitteesTab({
       doc(db, 'system_settings', 'deleted_committees'),
       (docSnap) => {
         if (docSnap.exists()) {
-          const data = docSnap.data();
-          if (Array.isArray(data?.ids)) {
-            const serverIds: string[] = data.ids.map((x: any) => String(x || '').trim()).filter(Boolean);
-            const serverReset = String(data.resetAt || '');
-            let localReset = '';
-            try { localReset = localStorage.getItem(DELETED_RESET_STORAGE_KEY) || ''; } catch {}
-            const resetChanged = serverReset !== localReset;
-            setDeletedCommitteeIds((prev) => {
-              // عند تصفير القائمة من الإدارة تُعتمد قائمة الخادم كما هي، وإلا تُدمج
-              const merged = resetChanged ? serverIds : Array.from(new Set([...prev, ...serverIds]));
-              try {
-                localStorage.setItem(DELETED_COMMITTEES_STORAGE_KEY, JSON.stringify(merged));
-                localStorage.setItem(DELETED_RESET_STORAGE_KEY, serverReset);
-              } catch {}
-              // معالجة: عمليات حذف قديمة ضاعت من الخادم (كانت القائمة تُستبدل) وبقيت محفوظة على جهاز اللوجستية فقط،
-              // فتبقى اللجنة ظاهرة عند الفرع. تُرفع مرة واحدة بالإضافة الذرية حتى تختفي في كل مكان.
-              if (!resetChanged && canEditCommsRef.current && !deletedHealDoneRef.current) {
-                const serverSet = new Set(serverIds);
-                const missing = prev.filter((x) => x && !serverSet.has(x));
-                deletedHealDoneRef.current = true;
-                if (missing.length > 0) {
-                  updateDoc(doc(db, 'system_settings', 'deleted_committees'), {
+          const data = docSnap.data() || {};
+          const serverReset = String(data.resetAt || '');
+          let localReset = '';
+          try { localReset = localStorage.getItem(DELETED_RESET_STORAGE_KEY) || ''; } catch {}
+          const resetChanged = serverReset !== localReset;
+
+          const serverIds: string[] = Array.isArray(data.ids)
+            ? data.ids.map((x: any) => String(x || '').trim()).filter(Boolean)
+            : [];
+          const serverPermKeys: string[] = Array.isArray(data.deletedPermanentKeys)
+            ? data.deletedPermanentKeys.map((x: any) => String(x || '').trim()).filter(Boolean)
+            : [];
+
+          setDeletedCommitteeIds((prev) => {
+            const merged = resetChanged ? serverIds : Array.from(new Set([...prev, ...serverIds]));
+            try {
+              localStorage.setItem(DELETED_COMMITTEES_STORAGE_KEY, JSON.stringify(merged));
+              localStorage.setItem(DELETED_RESET_STORAGE_KEY, serverReset);
+            } catch {}
+            if (!resetChanged && canEditCommsRef.current && !deletedHealDoneRef.current) {
+              const serverSet = new Set(serverIds);
+              const missing = prev.filter((x) => x && !serverSet.has(x));
+              deletedHealDoneRef.current = true;
+              if (missing.length > 0) {
+                setDoc(
+                  doc(db, 'system_settings', 'deleted_committees'),
+                  {
                     ids: arrayUnion(...missing.slice(0, 500)),
                     updatedAt: new Date().toISOString(),
-                  }).catch(() => {});
-                }
+                  },
+                  { merge: true }
+                ).catch(() => {});
               }
-              return merged;
+            }
+            return merged;
+          });
+
+          setDeletedPermanentKeys((prev) => {
+            const mergedPerm = resetChanged ? serverPermKeys : Array.from(new Set([...prev, ...serverPermKeys]));
+            try {
+              localStorage.setItem(DELETED_PERM_KEYS_STORAGE_KEY, JSON.stringify(mergedPerm));
+            } catch {}
+            return mergedPerm;
+          });
+
+          // تنظيف فوري للكاش المحلي عند كل المستخدمين فور وصول إشعار الحذف من الخادم
+          if (serverIds.length > 0 || serverPermKeys.length > 0) {
+            const delSet = new Set(serverIds);
+            const delPermSet = new Set(serverPermKeys);
+            setFirestoreCommittees((prev) => {
+              const filtered = prev.filter((p) => {
+                if (!p) return false;
+                if (isCommitteeMarkedDeleted(p, delSet)) return false;
+                const pk = String(p.permanentKey || resolveCanonicalPermanentKey(p) || '').trim();
+                if (pk && delPermSet.has(pk)) return false;
+                return true;
+              });
+              if (filtered.length !== prev.length) {
+                try { localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(filtered)); } catch {}
+              }
+              return filtered;
             });
+            if (serverPermKeys.length > 0) {
+              setPermanentConfigs((prev) => {
+                const next = { ...prev };
+                let changed = false;
+                serverPermKeys.forEach((pk) => {
+                  if (pk in next) {
+                    delete next[pk];
+                    changed = true;
+                  }
+                });
+                if (changed) {
+                  try { localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(next)); } catch {}
+                }
+                return changed ? next : prev;
+              });
+              setSelectedPermanentKey((prevKey) => (delPermSet.has(prevKey) ? 'all' : prevKey));
+            }
           }
         }
       },
@@ -1737,26 +1798,49 @@ export default function CommitteesTab({
     );
 
     // جلب احتياطي من السيرفر لضمان تحميل اللجان الدائمية وتعديلاتها حتى في حال قيود الصلاحيات
-    fetch('/api/committees/save')
+    fetch('/api/committees/save', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (data && data.success) {
-          if (Array.isArray(data.deletedIds) && data.deletedIds.length > 0) {
+          const srvDelIds: string[] = Array.isArray(data.deletedIds)
+            ? data.deletedIds.map((x: any) => String(x || '').trim()).filter(Boolean)
+            : [];
+          const srvDelPerms: string[] = Array.isArray(data.deletedPermanentKeys)
+            ? data.deletedPermanentKeys.map((x: any) => String(x || '').trim()).filter(Boolean)
+            : [];
+          const srvDelIdSet = new Set(srvDelIds);
+          const srvDelPermSet = new Set(srvDelPerms);
+
+          if (srvDelIds.length > 0) {
             setDeletedCommitteeIds((prev) => {
-              const merged = Array.from(new Set([...prev, ...data.deletedIds.map((x: any) => String(x || '').trim()).filter(Boolean)]));
+              const merged = Array.from(new Set([...prev, ...srvDelIds]));
               try {
                 localStorage.setItem(DELETED_COMMITTEES_STORAGE_KEY, JSON.stringify(merged));
               } catch {}
               return merged;
             });
           }
-          if (Array.isArray(data.configs) && data.configs.length > 0) {
+          if (srvDelPerms.length > 0) {
+            setDeletedPermanentKeys((prev) => {
+              const merged = Array.from(new Set([...prev, ...srvDelPerms]));
+              try {
+                localStorage.setItem(DELETED_PERM_KEYS_STORAGE_KEY, JSON.stringify(merged));
+              } catch {}
+              return merged;
+            });
+          }
+          if (Array.isArray(data.configs)) {
             const serverConfigs: Record<string, any> = {};
             data.configs.forEach((cfg: any) => {
-              if (cfg && cfg.id) serverConfigs[cfg.id] = cfg;
+              const cid = String(cfg?.id || cfg?.key || '').trim();
+              if (cid && !srvDelPermSet.has(cid)) serverConfigs[cid] = cfg;
             });
             setPermanentConfigs((prev) => {
-              const merged = { ...prev, ...serverConfigs };
+              const cleanedPrev: Record<string, any> = {};
+              Object.entries(prev || {}).forEach(([k, v]) => {
+                if (!srvDelPermSet.has(k)) cleanedPrev[k] = v;
+              });
+              const merged = { ...cleanedPrev, ...serverConfigs };
               try {
                 localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(merged));
               } catch {}
@@ -1767,12 +1851,18 @@ export default function CommitteesTab({
             setFirestoreCommittees((prev) => {
               const prevMap = new Map<string, CommitteeItem>();
               (prev || []).forEach((p) => {
-                if (p && p.id) prevMap.set(p.id, p);
+                if (!p || !p.id) return;
+                if (isCommitteeMarkedDeleted(p, srvDelIdSet)) return;
+                const pk = String(p.permanentKey || resolveCanonicalPermanentKey(p) || '').trim();
+                if (pk && srvDelPermSet.has(pk)) return;
+                prevMap.set(p.id, p);
               });
               data.committees.forEach((c: any) => {
                 if (!c || c.isDeleted === true) return;
                 const cid = String(c.id || c.firestoreDocId || '').trim();
-                if (!cid) return;
+                if (!cid || srvDelIdSet.has(cid)) return;
+                const pk = String(c.permanentKey || resolveCanonicalPermanentKey(c) || '').trim();
+                if (pk && srvDelPermSet.has(pk)) return;
                 const syncedFollowup = c.followupInquiries ?? c.ourActions ?? '';
                 const syncedResponse = c.headResponse ?? c.responses ?? '';
                 const normalizedIncoming: CommitteeItem = {
@@ -2204,10 +2294,16 @@ export default function CommitteesTab({
 
   const allCommittees: CommitteeItem[] = useMemo(() => {
     const deletedSet = new Set<string>(deletedCommitteeIds.map((x) => String(x || '').trim()).filter(Boolean));
+    const deletedPermSet = new Set<string>(deletedPermanentKeys.map((x) => String(x || '').trim()).filter(Boolean));
+    const isInDeletedPerm = (c: Partial<CommitteeItem> | null | undefined): boolean => {
+      if (!c || deletedPermSet.size === 0) return false;
+      const pk = String(c.permanentKey || resolveCanonicalPermanentKey(c) || '').trim();
+      return Boolean(pk && deletedPermSet.has(pk));
+    };
 
-    // تصفية سجلات Firestore من أي سجل محذوف
+    // تصفية سجلات Firestore من أي سجل محذوف أو تابع للجنة دائمية محذوفة
     const activeFirestoreCommittees = (firestoreCommittees || []).filter(
-      (c) => c && !isCommitteeMarkedDeleted(c, deletedSet)
+      (c) => c && !isCommitteeMarkedDeleted(c, deletedSet) && !isInDeletedPerm(c)
     );
 
     // 1. فهرسة سجلات Firestore بمعرفاتها الدقيقة فقط (دون فهرسة عامة بالتسلسل تمنع التداخل بين اللجان)
@@ -2363,7 +2459,7 @@ export default function CommitteesTab({
     // 2. تحديث بذور اللجان المعتمدة (غير المحذوفة) بتعديلات المستخدم في Firestore فوراً وبلا تأخير
     const updatedSeed: CommitteeItem[] = [];
     seedCommittees.forEach((sc) => {
-      if (isCommitteeMarkedDeleted(sc, deletedSet)) return;
+      if (isCommitteeMarkedDeleted(sc, deletedSet) || isInDeletedPerm(sc)) return;
 
       const sName = (sc.sheetName || '').trim();
       const scSeq = typeof sc.seq === 'number' ? sc.seq : parseInt(String(sc.seq), 10);
@@ -2449,7 +2545,7 @@ export default function CommitteesTab({
       }
       return c;
     });
-  }, [firestoreCommittees, deletedCommitteeIds, isPermanentCommitteeItem, mergeTemporaryItems]);
+  }, [firestoreCommittees, deletedCommitteeIds, deletedPermanentKeys, isPermanentCommitteeItem, mergeTemporaryItems]);
 
   // اللجنة المحددة لعرض مخطط ومسار تقدم العمل (قطار المراحل الستة)
   const currentWorkflowItem = useMemo(() => {
@@ -2989,12 +3085,15 @@ export default function CommitteesTab({
       delayedCount: number;
     }>();
 
+    const deletedPermSet = new Set<string>(deletedPermanentKeys.map((x) => String(x || '').trim()).filter(Boolean));
+
     // 1. تهيئة اللجان الـ 16 الدائمية المعتمدة رسمياً في بغداد ومقر الشركة
     // حصرياً لشعبة المتابعة اللوجستية (أو عند تصفح السجل المركزي غير المقيد؛ أما الجهات الخارجية فتُبنى تبويباتها من اللجان التابعة لرئيس لجنتهم أو التي أدخلوها فقط)
     const shouldSeedBaghdadPerms = !isUserRestrictedToEntity && (!isDivisionView || normDivisionScope === 'logistics');
 
     if (shouldSeedBaghdadPerms) {
       PERM_COMMITTEE_DEFINITIONS.forEach((def) => {
+        if (deletedPermSet.has(def.key)) return;
         const cfg = permanentConfigs[def.key];
         map.set(def.key, {
           key: def.key,
@@ -3027,6 +3126,7 @@ export default function CommitteesTab({
 
     Object.entries(permanentConfigs).forEach(([k, cfg]) => {
       if (!cfg || !cfg.title) return;
+      if (deletedPermSet.has(k)) return;
       if (map.has(k)) return;
       // إعدادات محفوظة لمفتاح «لجنة فرع» أُنشئ خطأً لجهة ليست فرعاً حقيقياً: لا تُعرض كلجنة مستقلة
       const brCfg = parseBranchPermKey(k);
@@ -3134,6 +3234,7 @@ export default function CommitteesTab({
       }
 
       if (matchedKey) {
+        if (deletedPermSet.has(matchedKey)) return;
         const cfg = permanentConfigs[matchedKey];
         if (!map.has(matchedKey)) {
           const isolatedBranch = crossBranchOrigCfg ? caseBranch : '';
@@ -3382,7 +3483,7 @@ export default function CommitteesTab({
     }
 
     return filteredList;
-  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity, isDivisionView, normDivisionScope, divisionBranches, userExternalEntity, deletedCommitteeIds, entityFilter, matchesEntityFilter, entityBucket, getEntrantBranchInfo, sameRealBranch]);
+  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity, isDivisionView, normDivisionScope, divisionBranches, userExternalEntity, deletedCommitteeIds, deletedPermanentKeys, entityFilter, matchesEntityFilter, entityBucket, getEntrantBranchInfo, sameRealBranch]);
 
   // إيجاد القضايا المشتقة التابعة للجنة (سواء مخزنة بـ subCases أو مشتقة عبر الأمر)
   const getSubCasesForCommittee = (item: CommitteeItem) => {
@@ -3842,8 +3943,8 @@ export default function CommitteesTab({
 
   // حذف قضية مشتقة من اللجنة
   const handleDeleteSubCase = async (committee: CommitteeItem, subCaseId: string) => {
-    if (!canEditComms) {
-      globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط). يرجى مراجعة مسؤول النظام لمنحك صلاحية الإضافة والتعديل.', 'error');
+    if (!canDeleteComms) {
+      globalShowAlert('عذراً، لا تملك صلاحية الحذف على وحدة اللجان التحقيقية. يرجى مراجعة مسؤول النظام.', 'error');
       return;
     }
     globalShowConfirm('هل أنت متأكد من حذف هذه القضية المشتقة من ملف اللجنة؟', async () => {
@@ -3917,8 +4018,8 @@ export default function CommitteesTab({
       permanentKey?: string;
     }
   ) => {
-    if (!canEditComms) {
-      globalShowAlert('عذراً، صلاحيتك على وحدة اللجان التحقيقية هي (عرض فقط). يرجى مراجعة مسؤول النظام لمنحك صلاحية الإضافة والتعديل.', 'error');
+    if (!canDeleteComms) {
+      globalShowAlert('عذراً، لا تملك صلاحية الحذف على وحدة اللجان التحقيقية. يرجى مراجعة مسؤول النظام.', 'error');
       return;
     }
     const docId = String(targetItem.id || '').trim();
@@ -3983,7 +4084,7 @@ export default function CommitteesTab({
       new Set([docId, firestoreDocId, seedId, ...mergedDocIds].filter(Boolean))
     );
 
-    await Promise.allSettled([
+    const results = await Promise.allSettled([
       ...docIdsToRemoveFromCollection.map((idToDel) => deleteDoc(doc(db, 'committees', idToDel))),
       // إضافة ذرية للقائمة: لا تُستبدل القائمة أبداً (كان الاستبدال يُضيّع عمليات الحذف السابقة فتعود اللجان عند الفروع)
       setDoc(
@@ -4015,6 +4116,9 @@ export default function CommitteesTab({
           seq: targetItem.seq,
           subject: targetItem.subject || '',
         }),
+      }).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
       }),
       logActivity(
         dbUser || user,
@@ -4027,12 +4131,17 @@ export default function CommitteesTab({
         }
       ),
     ]);
+
+    const anySucceeded = results.some((r) => r.status === 'fulfilled');
+    if (!anySucceeded) {
+      globalShowAlert('تعذر تأكيد الحذف على الخادم، يرجى المحاولة مجدداً.', 'error');
+    }
   };
 
   // حذف قضية من سجل اللجان التحقيقية الدائمية مع التأكيد وتسجيل الحركة في سجل العمليات
   const handleDeletePermanentCase = async (caseItem: CommitteeItem, group: { key: string; title: string }) => {
-    if (!canEditComms) {
-      return globalShowAlert('عذراً، صلاحية حذف القضايا محصورة بموظفي الشعبة اللوجستية المخوّلين.', 'error');
+    if (!canDeleteComms) {
+      return globalShowAlert('عذراً، صلاحية حذف القضايا محصورة بالمخولين بالحذف فقط.', 'error');
     }
 
     if (isUserRestrictedToEntity && !isItemAccessibleToUser(caseItem)) {
@@ -4044,11 +4153,11 @@ export default function CommitteesTab({
     const refNumText = ref.num && ref.num !== '-' ? `(كتاب الإحالة: ${ref.num})` : '';
 
     globalShowConfirm(
-      `هل أنت متأكد من حذف هذه القضية التحقيقية نهائياً من سجل اللجنة؟\n\n📌 القضية: ${caseTitle}\n${refNumText}\nاللجنة: ${group.title}\n\n⚠️ سيتم حذفها وسحبها من النظام وسجل العمليات.`,
+      `هل أنت متأكد من حذف هذه القضية التحقيقية نهائياً من سجل اللجنة؟\n\n📌 القضية: ${caseTitle}\n${refNumText}\nاللجنة: ${group.title}\n\n⚠️ سيتم حذفها نهائياً عند جميع المستخدمين وتوثيق الإجراء في سجل العمليات.`,
       async () => {
         try {
           await executeDeleteCommitteeItem(caseItem, {
-            toastText: 'تم حذف القضية التحقيقية وسحبها من سجل اللجنة فوراً',
+            toastText: 'تم حذف القضية التحقيقية نهائياً عند جميع المستخدمين',
             activityType: 'حذف قضية في لجنة دائمية',
             activityDesc: `تم حذف القضية: ${caseTitle} ${refNumText} من ${group.title}`,
             permanentKey: group.key,
@@ -4056,6 +4165,141 @@ export default function CommitteesTab({
         } catch (error: any) {
           console.error('Error deleting permanent case:', error);
           globalShowAlert(`حدث خطأ أثناء حذف القضية: ${error?.message || ''}`, 'error');
+        }
+      }
+    );
+  };
+
+  // حذف لجنة تحقيقية دائمية بالكامل (مع جميع قضاياها) وتعميم الحذف فوراً على جميع المستخدمين
+  const handleDeletePermanentCommittee = async (group: {
+    key: string;
+    title: string;
+    orderNo: string;
+    entity: string;
+    cases: CommitteeItem[];
+  }) => {
+    if (!canDeleteComms) {
+      return globalShowAlert('عذراً، صلاحية حذف اللجان الدائمية محصورة بالمخولين بالحذف فقط.', 'error');
+    }
+
+    if (isUserRestrictedToEntity) {
+      const brFromKey = parseBranchPermKey(group.key);
+      const targetEnt = brFromKey?.entity || group.entity || '';
+      const canTouchEntity =
+        (targetEnt && !isHqEntity(targetEnt) && matchesUserEntity(targetEnt)) ||
+        (group.cases.length > 0 && group.cases.every((cs) => isItemAccessibleToUser(cs)));
+      if (!canTouchEntity) {
+        return globalShowAlert('عذراً، لا يمكنك حذف لجنة دائمية لا تتبع لهيأتك أو فرعك.', 'error');
+      }
+    }
+
+    const casesCount = group.cases?.length || 0;
+    globalShowConfirm(
+      `هل أنت متأكد من حذف اللجنة الدائمية "${group.title}" نهائياً من النظام؟\n\n📌 أمر التشكيل: ${group.orderNo || '-'} | مقر العمل: ${group.entity || '-'}\n📂 عدد القضايا المرتبطة بها: ${casesCount}\n\n⚠️ سيتم حذف اللجنة وكافة قضاياها نهائياً عند جميع المستخدمين ولن تظهر مرة أخرى.`,
+      async () => {
+        try {
+          const permKey = String(group.key || '').trim();
+          if (!permKey) return;
+
+          const caseDocIds = Array.from(
+            new Set(
+              (group.cases || [])
+                .flatMap((cs) => [cs.id, (cs as any).firestoreDocId, (cs as any).seedId])
+                .map((x) => String(x || '').trim())
+                .filter(Boolean)
+            )
+          );
+          const extraDeleteKeys = Array.from(
+            new Set(
+              (group.cases || [])
+                .map((cs) => (cs.seq !== undefined && cs.seq !== null ? `perm_${permKey}_${cs.seq}` : ''))
+                .filter(Boolean)
+            )
+          );
+          const allDeleteKeys = Array.from(new Set([...caseDocIds, ...extraDeleteKeys]));
+          const allDeleteSet = new Set<string>(allDeleteKeys);
+
+          // 1. إزالة فورية من الواجهة والكاش المحلي
+          setDeletedPermanentKeys((prev) => {
+            const merged = Array.from(new Set([...prev, permKey]));
+            try { localStorage.setItem(DELETED_PERM_KEYS_STORAGE_KEY, JSON.stringify(merged)); } catch {}
+            return merged;
+          });
+          if (allDeleteKeys.length > 0) {
+            setDeletedCommitteeIds((prev) => {
+              const merged = Array.from(new Set([...prev, ...allDeleteKeys]));
+              try { localStorage.setItem(DELETED_COMMITTEES_STORAGE_KEY, JSON.stringify(merged)); } catch {}
+              return merged;
+            });
+          }
+          setPermanentConfigs((prev) => {
+            const next = { ...prev };
+            delete next[permKey];
+            try { localStorage.setItem('opdc_permanent_configs_v1', JSON.stringify(next)); } catch {}
+            return next;
+          });
+          setFirestoreCommittees((prev) => {
+            const filtered = prev.filter((p) => {
+              if (!p) return false;
+              if (isCommitteeMarkedDeleted(p, allDeleteSet)) return false;
+              const pk = String(p.permanentKey || resolveCanonicalPermanentKey(p) || '').trim();
+              if (pk === permKey) return false;
+              return true;
+            });
+            try { localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(filtered)); } catch {}
+            return filtered;
+          });
+          setSelectedPermanentKey((prev) => (prev === permKey ? 'all' : prev));
+          setTrainCommittee((prev) => (prev && (prev.permanentKey === permKey || isCommitteeMarkedDeleted(prev, allDeleteSet)) ? null : prev));
+          setSelectedDetail((prev) => (prev && (prev.permanentKey === permKey || isCommitteeMarkedDeleted(prev, allDeleteSet)) ? null : prev));
+
+          showToast(`تم حذف اللجنة الدائمية "${group.title}" نهائياً عند جميع المستخدمين`, 'success');
+
+          // 2. الحذف الفعلي على Firestore والخادم لتعميمه فورياً على الجميع
+          const delSettingsPayload: Record<string, any> = {
+            deletedPermanentKeys: arrayUnion(permKey),
+            updatedAt: new Date().toISOString(),
+          };
+          if (allDeleteKeys.length > 0) {
+            delSettingsPayload.ids = arrayUnion(...allDeleteKeys.slice(0, 500));
+          }
+
+          await Promise.allSettled([
+            deleteDoc(doc(db, 'permanent_committee_configs', permKey)),
+            deleteDoc(doc(db, 'system_settings', `perm_config_${permKey}`)),
+            ...caseDocIds.map((cid) => deleteDoc(doc(db, 'committees', cid))),
+            setDoc(doc(db, 'system_settings', 'deleted_committees'), delSettingsPayload, { merge: true }),
+            fetch('/api/committees/save', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'delete_permanent_committee',
+                key: permKey,
+                caseIds: caseDocIds,
+                extraDeleteKeys,
+                logActivity: {
+                  action: 'حذف لجنة دائمية',
+                  module: 'اللجان التحقيقية',
+                  performedBy: currentDataEntrantName || user?.displayName || user?.email || '',
+                  details: `تم حذف اللجنة الدائمية (${group.title}) مع (${casesCount}) قضية نهائياً عند جميع المستخدمين`,
+                  permanentKey: permKey,
+                  workplace: group.entity || '',
+                },
+              }),
+            }).then((r) => {
+              if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              return r.json();
+            }),
+            logActivity(
+              dbUser || user,
+              'حذف لجنة دائمية',
+              `تم حذف اللجنة الدائمية (${group.title}) برقم أمر (${group.orderNo || '-'}) مع (${casesCount}) قضية نهائياً من النظام`,
+              { permanentKey: permKey, workplace: group.entity || '' }
+            ),
+          ]);
+        } catch (error: any) {
+          console.error('Error deleting permanent committee:', error);
+          globalShowAlert(`حدث خطأ أثناء حذف اللجنة الدائمية: ${error?.message || ''}`, 'error');
         }
       }
     );
@@ -8322,6 +8566,18 @@ export default function CommitteesTab({
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>+ إضافة قضية</span>
+                            </button>
+                          )}
+
+                          {canDeleteComms && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePermanentCommittee(group)}
+                              className="px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-black flex items-center gap-1.5 transition-all active:scale-95"
+                              title="حذف هذه اللجنة الدائمية وكافة قضاياها نهائياً عند جميع المستخدمين"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>حذف اللجنة</span>
                             </button>
                           )}
 

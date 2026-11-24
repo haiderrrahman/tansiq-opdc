@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { listenQualityStaffRoster, isStaffActive } from '@/lib/qualityRoster';
+import { listenQualityStaffRoster, isStaffInTotalCadre } from '@/lib/qualityRoster';
 import { Users, Search, X } from 'lucide-react';
 
 export default function EmployeeSelector({ 
@@ -18,7 +18,7 @@ export default function EmployeeSelector({
   useEffect(() => {
     const unsub = listenQualityStaffRoster((canonicalRoster) => {
       const active = canonicalRoster
-        .filter((emp) => isStaffActive(emp))
+        .filter((emp) => isStaffInTotalCadre(emp))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
       setEmployees(active);
     });
