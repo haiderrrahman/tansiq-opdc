@@ -8,7 +8,7 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info, MoreVertical, MessagesSquare } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
-import { doc, onSnapshot, updateDoc, collection, query, orderBy, where, limit } from 'firebase/firestore';
+import { doc, onSnapshot, updateDoc, setDoc, getDoc, writeBatch, collection, query, orderBy, where, limit } from 'firebase/firestore';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
@@ -32,7 +32,7 @@ const loadSeedCommittees = (): Promise<any[]> => import('@/data/committees_2026_
 import { compressAvatarFile } from '@/lib/imageCompression';
 import { isSupervisoryRole, isExecutiveMarginRole, isProgrammerRole, isTopDepartmentLeadership, isDivisionSupervisory, getEntityNoun, isSameDepartment, isExternalInquiryUser, getUserExternalEntity, isCoordinationStaff, getExternalUserCards, canExternalUserAccessPath, type ExternalPortalCard, getDivisionKeyFromWorkplace } from '@/lib/departments';
 import { sanitizeUserRoleAndPermissions, isNameMatch } from '@/lib/syncEngine';
-import { buildQualityStaffRoster, readStaffCache } from '@/lib/qualityRoster';
+import { buildQualityStaffRoster, readStaffCache, invalidateQualityRosterMemo } from '@/lib/qualityRoster';
 import dynamic from 'next/dynamic';
 import { isStandaloneMode } from '@/components/PwaInstaller';
 import DisplaySettings from '@/components/DisplaySettings';
@@ -152,6 +152,68 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     window.addEventListener('opdc_staff_cache_updated', onRosterUpdated);
     return () => window.removeEventListener('opdc_staff_cache_updated', onRosterUpdated);
   }, []);
+
+  // إصلاح لمرة واحدة فقط (ينفّذه حساب الأدمن/المبرمج تلقائياً عند الفتح):
+  // إرجاع الشعب الأصلية للـ 9 موظفين الذين تغيّرت شعبتهم بسبب عمود الشعبة القديم في ملف الإكسل (2026-11-23)
+  useEffect(() => {
+    if (!user?.uid || !layoutReady) return;
+    const roleVal = String((profile || user)?.role || '').toLowerCase();
+    const isAdminOrProg = roleVal === 'admin' || roleVal === 'programmer' || isProgrammerRole(profile || user);
+    if (!isAdminOrProg) return;
+    const localFlagKey = 'opdc_div_restore_20261124_done';
+    try { if (localStorage.getItem(localFlagKey) === '1') return; } catch {}
+    let cancelled = false;
+    (async () => {
+      try {
+        const flagRef = doc(db, 'system_settings', 'roster_div_restore_20261124');
+        const flagSnap = await getDoc(flagRef).catch(() => null);
+        if (cancelled) return;
+        if (flagSnap && flagSnap.exists()) {
+          try { localStorage.setItem(localFlagKey, '1'); } catch {}
+          return;
+        }
+        const RESTORE_DIVS: Record<string, string> = {
+          ahmed_riyadh: 'شعبة متابعة النقل الأهلي',
+          ahmed_sami: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
+          bushra_tahir: 'وحدة الجودة وتقييم الأداء المؤسسي',
+          hameed_obaid: 'شعبة متابعة المنطقة الجنوبية وفرع واسط',
+          jaafar_adil: 'شعبة متابعة النقل الأهلي',
+          khansaa_ghazi: 'شعبة الإدارة والحاسبة',
+          wisam_salih: 'شعبة متابعة المنطقة الغربية وفرعي كركوك وديالى',
+          yasser_mahdi: 'شعبة متابعة النقل الأهلي',
+          zainab_taha: 'شعبة متابعة النقل الأهلي',
+        };
+        const nowIso = new Date().toISOString();
+        const nowMs = Date.now();
+        const batch = writeBatch(db);
+        Object.entries(RESTORE_DIVS).forEach(([docId, dept]) => {
+          const patch = {
+            department: dept,
+            workplace: dept,
+            isDeleted: false,
+            isActive: true,
+            updatedAt: nowIso,
+            updatedAtMs: nowMs,
+          };
+          batch.set(doc(db, 'quality_roster_hub', docId), patch, { merge: true });
+          batch.set(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', docId), patch, { merge: true });
+          batch.set(doc(db, 'users_login', docId), { department: dept, workplace: dept }, { merge: true });
+        });
+        batch.set(flagRef, { done: true, restoredAt: nowIso, count: Object.keys(RESTORE_DIVS).length });
+        await batch.commit();
+        try {
+          localStorage.setItem(localFlagKey, '1');
+          localStorage.removeItem('opdc_staff_cache_v6');
+          localStorage.removeItem('opdc_staff_overrides_v6');
+        } catch {}
+        invalidateQualityRosterMemo();
+        window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated'));
+      } catch (e) {
+        console.warn('Division restore notice:', e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user, profile, layoutReady]);
 
   // تسريع التنقل المسبق بين كافة الشعب والصفحات (Prefetching) عند خمول الشبكة
   useEffect(() => {
