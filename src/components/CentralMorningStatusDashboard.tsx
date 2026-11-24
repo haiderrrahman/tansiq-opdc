@@ -401,7 +401,7 @@ export default function CentralMorningStatusDashboard({
       } else {
         // الشعبة لم ترسل الموقف بعد: ندرج كادرها المعتمد من جدول الملاك في وحدة الجودة بكامل تفاصيله
         defaultStaff.forEach((def) => {
-          const hasFixedRosterLeave = def.status === 'أمومة' || def.status === 'إجازة 5 سنوات' || def.status === 'عجز طبي';
+          const hasFixedRosterLeave = def.status === 'أمومة' || def.status === 'إجازة 5 سنوات' || def.status === 'عجز طبي' || def.status === 'منسب خارج القسم';
           list.push({
             employeeId: def.employeeId,
             employeeName: def.employeeName,
@@ -491,6 +491,7 @@ export default function CentralMorningStatusDashboard({
           absence++;
           break;
         case 'إيفاد':
+        case 'منسب خارج القسم':
           missions++;
           break;
         case 'بانتظار الإرسال':

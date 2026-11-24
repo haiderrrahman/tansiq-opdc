@@ -552,6 +552,7 @@ export default function MorningStatusModal({
                             <option value="أمومة">🌸 أمومة</option>
                             <option value="إجازة 5 سنوات">📅 إجازة 5 سنوات</option>
                             <option value="عجز طبي">🩺 عجز طبي</option>
+                            <option value="منسب خارج القسم">📤 منسب خارج القسم</option>
                             <option value="زمنية">🔵 زمنية</option>
                             <option value="استراحة">🌿 استراحة</option>
                             <option value="مرضية">🟣 إجازة مرضية</option>

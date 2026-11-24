@@ -102,7 +102,18 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const [staffSheetRow, setStaffSheetRow] = useState<any>(null);
     const staffSheetRowRef = useRef<any>(null);
     staffSheetRowRef.current = staffSheetRow;
-    const [staffSensitive, setStaffSensitive] = useState<Record<string, any>>({});
+    const [staffSensitive, setStaffSensitive] = useState<Record<string, any>>(() => {
+        if (typeof window !== 'undefined' && employeeId) {
+            try {
+                const cached = localStorage.getItem(`opdc_staff_sensitive_${employeeId}`);
+                if (cached) {
+                    const parsed = JSON.parse(cached);
+                    if (parsed && typeof parsed === 'object') return parsed;
+                }
+            } catch {}
+        }
+        return {};
+    });
     const [showStaffSheetCard, setShowStaffSheetCard] = useState<boolean>(true);
 
     useEffect(() => {
@@ -232,7 +243,11 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 }
             }
             if (alive && Object.keys(mergedSens).length > 0) {
-                setStaffSensitive((prev) => ({ ...prev, ...mergedSens }));
+                setStaffSensitive((prev) => {
+                    const next = { ...prev, ...mergedSens };
+                    try { localStorage.setItem(`opdc_staff_sensitive_${employeeId}`, JSON.stringify(next)); } catch {}
+                    return next;
+                });
             }
         };
 
@@ -283,7 +298,11 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             setEmployeeUserData((prev: any) => applyRosterPriority(prev, res.staffRow));
                         }
                         if (res.sensitive && typeof res.sensitive === 'object' && Object.keys(res.sensitive).length > 0) {
-                            setStaffSensitive((prev) => ({ ...prev, ...res.sensitive }));
+                            setStaffSensitive((prev) => {
+                                const next = { ...prev, ...res.sensitive };
+                                try { localStorage.setItem(`opdc_staff_sensitive_${employeeId}`, JSON.stringify(next)); } catch {}
+                                return next;
+                            });
                         }
                     }
                 }
