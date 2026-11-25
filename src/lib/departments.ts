@@ -1748,10 +1748,35 @@ const DIVISION_PERM_PREFIX: Record<string, string> = { south: 'southern', middle
 /** شعبة المتابعة التي تتبعها الجهة الخارجية (من اسم الفرع/الهيأة)، والافتراضي شعبة المتابعة المركزية */
 export function getExternalReportsDivision(user: any): { divisionKey: string; route: string; label: string } {
     const entity = String(getUserExternalEntity(user) || user?.externalEntity || user?.assignedBranch || user?.workplace || '');
-    const clean = entity.replace(/^فرع\s+/, '').trim();
-    const matched = clean && Object.values(DIVISION_PROVINCES).some((provs: any) => (provs || []).some((p: string) => p.includes(clean) || clean.includes(p)));
-    if (matched) return getDivisionForBranch(entity);
+    const norm = (x: string) => String(x || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^فرع\s+/, '').replace(/\s+/g, ' ').trim();
+    const clean = norm(entity);
+    const routeMap: Record<string, string> = { south: '/departments/southern', central: '/departments/central', middle: '/departments/middle-euphrates', western: '/departments/western' };
+    if (clean) {
+        for (const [div, provs] of Object.entries(DIVISION_PROVINCES)) {
+            if ((provs || []).some((p: string) => { const np = norm(p); return np.includes(clean) || clean.includes(np) || np.replace(/^ال/, '') === clean.replace(/^ال/, ''); })) {
+                return { divisionKey: div, route: routeMap[div] || '/departments/central', label: DIVISION_LABELS[div] || `شعبة ${div}` };
+            }
+        }
+    }
     return { divisionKey: 'central', route: '/departments/central', label: DIVISION_LABELS['central'] || 'شعبة المتابعة المركزية' };
+}
+
+const DEPOTS_TAB: Record<string, string> = { south: 'u_depots_south', middle: 'u_depots_middle', western: 'u_depots_west', central: 'u_depots_private_trans' };
+
+/** التبويب الذي يُعرض فيه الموقف داخل صفحة الشعبة حسب تصنيفه */
+export function getReportTabForDivision(category: string, divisionKey: string): string {
+    if (category === 'depots') return DEPOTS_TAB[divisionKey] || 'positions';
+    if (category === 'electricity') return 'u_elec_stations';
+    if (category === 'tech_middle') return 'u_tech_middle';
+    if (category === 'stations' && divisionKey === 'central') return 'positions';
+    if (['admin', 'products', 'factories', 'stations'].includes(category)) return category;
+    return 'positions';
+}
+
+/** مفتاح الصلاحية الذي تتحقق منه صفحة الشعبة لذلك التبويب */
+function divisionTabPermKey(tab: string, pre: string): string {
+    if (['admin', 'products', 'factories', 'stations', 'positions'].includes(tab)) return `${pre}_${tab}`;
+    return tab; // u_depots_* / u_elec_stations / u_tech_middle
 }
 
 /**
@@ -1767,11 +1792,24 @@ export function expandExternalPermissions<T extends Record<string, any>>(user: T
     ['minister', 'deputy', 'generators', 'committees'].forEach((k) => { if (ak === k) add(k); });
     if (isGrantedPerm(perms.middle_positions)) add('middle_euphrates_positions', perms.middle_positions);
     const reports = getExternalGrantedBranchReports(user);
+    const divKey = getExternalReportsDivision(user).divisionKey;
+    const pre = DIVISION_PERM_PREFIX[divKey] || 'central';
     if (reports.length > 0 || isGrantedPerm(perms.branch_all) || ak === 'branch_all') {
         const writeLvl = reports.map((k) => perms[k]).find((v) => isWriteLevel(v));
-        const pre = DIVISION_PERM_PREFIX[getExternalReportsDivision(user).divisionKey] || 'central';
         add(`${pre}_positions`, writeLvl || (isGrantedPerm(perms.branch_all) ? perms.branch_all : 'view'));
+        // تبويب تصنيف كل موقف ممنوح (الإدارة/المنتجات/المعامل/المحطات/المستودعات...) بنفس مستوى صلاحية الموقف
+        reports.forEach((k) => {
+            const rep: any = BRANCH_REPORTS.find((r) => r.key === k);
+            if (rep) add(divisionTabPermKey(getReportTabForDivision(rep.category, divKey), pre), perms[k] || 'view');
+        });
     }
+    // من يملك «المواقف» العامة لشعبة أو «كافة مواقف الفرع» يرى كل تصنيفاتها
+    Object.values(DIVISION_PERM_PREFIX).forEach((p2) => {
+        const base = perms[`${p2}_positions`];
+        if (isGrantedPerm(base) && (reports.length === 0 || p2 !== pre)) {
+            ['admin', 'products', 'factories', 'stations'].forEach((c) => add(`${p2}_${c}`, base));
+        }
+    });
     Object.values(DIVISION_PERM_PREFIX).forEach((pre) => {
         if (isGrantedPerm(perms[`${pre}_positions`]) || (pre === 'western' && isGrantedPerm(perms.western_hse))) add(`${pre}_follow_up`, 'view');
     });
@@ -1976,7 +2014,7 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         title: `مواقف وسجلات المتابعة المركزية (${entityName})`,
         category: "شعبة المتابعة المركزية وبغداد",
         desc: `المواقف المركزية، المحطات، ومستودعات التوزيع التابعة لمقر الشركة وهيأة توزيع بغداد.`,
-        href: "/departments/central",
+        href: "/departments/central?tab=positions",
         iconType: "central",
         gradient: "from-purple-500/10 via-indigo-500/10 to-blue-500/10 hover:from-purple-500/20 hover:via-indigo-500/20 hover:to-blue-500/20",
         borderGlow: "border-purple-400/40 hover:border-purple-500 shadow-xl hover:shadow-purple-500/20",
@@ -1992,7 +2030,7 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         title: `مواقف وسجلات المنطقة الجنوبية (${entityName})`,
         category: "شعبة متابعة الجنوبية وواسط",
         desc: `المواقف الميدانية وحركة المنتجات والمحطات لفروع البصرة، ميسان، ذي قار، وواسط.`,
-        href: "/departments/southern",
+        href: "/departments/southern?tab=positions",
         iconType: "southern",
         gradient: "from-emerald-500/10 via-teal-500/10 to-blue-500/10 hover:from-emerald-500/20 hover:via-teal-500/20 hover:to-blue-500/20",
         borderGlow: "border-emerald-400/40 hover:border-emerald-500 shadow-xl hover:shadow-emerald-500/20",
@@ -2008,7 +2046,7 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         title: `مواقف وسجلات الفرات الأوسط (${entityName})`,
         category: "شعبة متابعة الفرات الأوسط",
         desc: `المواقف اليومية والسجلات لفروع كربلاء المقدسة، النجف الأشرف، بابل، والديوانية.`,
-        href: "/departments/middle-euphrates",
+        href: "/departments/middle-euphrates?tab=positions",
         iconType: "middle",
         gradient: "from-teal-500/10 via-cyan-500/10 to-blue-500/10 hover:from-teal-500/20 hover:via-cyan-500/20 hover:to-blue-500/20",
         borderGlow: "border-teal-400/40 hover:border-teal-500 shadow-xl hover:shadow-teal-500/20",
@@ -2024,7 +2062,7 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         title: `مواقف وسجلات المنطقة الغربية (${entityName})`,
         category: "شعبة متابعة المنطقة الغربية",
         desc: `المواقف والسجلات الميدانية لفروع الأنبار، نينوى، صلاح الدين، كركوك، وديالى.`,
-        href: "/departments/western",
+        href: "/departments/western?tab=positions",
         iconType: "western",
         gradient: "from-orange-500/10 via-amber-500/10 to-yellow-500/10 hover:from-orange-500/20 hover:via-amber-500/20 hover:to-yellow-500/20",
         borderGlow: "border-orange-400/40 hover:border-orange-500 shadow-xl hover:shadow-orange-500/20",
@@ -2035,29 +2073,44 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
       });
     }
 
-    // مواقف الشعب المفصّلة الممنوحة للجهة (موقف واحد أو أكثر من قائمة المواقف) — تظهر بشعبة الجهة
+    // مواقف الشعب المفصّلة الممنوحة للجهة: بطاقة مستقلة لكل موقف تفتحه مباشرة (موقف واحد أو عدة مواقف)
     {
       const grantedReports = getExternalGrantedBranchReports(user);
-      if (grantedReports.length > 0 || hasP('branch_all') || reportKey === 'branch_all') {
-        const div = getExternalReportsDivision(user);
-        if (!cards.some((c) => c.href.startsWith(div.route))) {
-          cards.push({
-            id: "branch_reports_positions",
-            title: grantedReports.length === 1
-              ? `${(BRANCH_REPORTS.find((r) => r.key === grantedReports[0])?.title || 'المواقف').split('(')[0].trim()} (${entityName})`
-              : `مواقف (${entityName})${grantedReports.length > 1 ? ` — ${grantedReports.length} مواقف` : ''}`,
-            category: div.label,
-            desc: `إدخال وتحديث المواقف الممنوحة لـ (${entityName}) فقط.`,
-            href: `${div.route}?tab=positions`,
-            iconType: div.divisionKey === 'south' ? 'southern' : div.divisionKey === 'middle' ? 'middle' : div.divisionKey === 'western' ? 'western' : 'central',
-            gradient: "from-blue-500/10 via-indigo-500/10 to-teal-500/10 hover:from-blue-500/20 hover:via-indigo-500/20 hover:to-teal-500/20",
-            borderGlow: "border-blue-400/40 hover:border-blue-500 shadow-xl hover:shadow-blue-500/20",
-            iconBg: "bg-blue-600 text-white shadow-blue-600/30",
-            badgeStyle: "bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30",
-            btnLabel: `دخول للمواقف`,
-            btnClass: "bg-blue-600 hover:bg-blue-500 shadow-blue-600/30"
-          });
-        }
+      const div = getExternalReportsDivision(user);
+      grantedReports.forEach((rk) => {
+        const rep: any = BRANCH_REPORTS.find((r) => r.key === rk);
+        if (!rep) return;
+        const tab = getReportTabForDivision(rep.category, div.divisionKey);
+        cards.push({
+          id: `report_${rk}`,
+          title: `${String(rep.title || rk)} (${entityName})`,
+          category: div.label,
+          desc: `إدخال وتحديث ومتابعة هذا الموقف الخاص بـ (${entityName}).`,
+          href: `${div.route}?tab=${tab}&report=${rk}`,
+          iconType: div.divisionKey === 'south' ? 'southern' : div.divisionKey === 'middle' ? 'middle' : div.divisionKey === 'western' ? 'western' : 'central',
+          gradient: "from-blue-500/10 via-indigo-500/10 to-teal-500/10 hover:from-blue-500/20 hover:via-indigo-500/20 hover:to-teal-500/20",
+          borderGlow: "border-blue-400/40 hover:border-blue-500 shadow-xl hover:shadow-blue-500/20",
+          iconBg: "bg-blue-600 text-white shadow-blue-600/30",
+          badgeStyle: "bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30",
+          btnLabel: `دخول للموقف`,
+          btnClass: "bg-blue-600 hover:bg-blue-500 shadow-blue-600/30"
+        });
+      });
+      if (grantedReports.length === 0 && (hasP('branch_all') || reportKey === 'branch_all') && !cards.some((c) => c.href.startsWith(div.route))) {
+        cards.push({
+          id: "branch_reports_positions",
+          title: `كافة مواقف (${entityName})`,
+          category: div.label,
+          desc: `إدخال وتحديث كافة مواقف (${entityName}).`,
+          href: `${div.route}?tab=positions`,
+          iconType: div.divisionKey === 'south' ? 'southern' : div.divisionKey === 'middle' ? 'middle' : div.divisionKey === 'western' ? 'western' : 'central',
+          gradient: "from-blue-500/10 via-indigo-500/10 to-teal-500/10 hover:from-blue-500/20 hover:via-indigo-500/20 hover:to-teal-500/20",
+          borderGlow: "border-blue-400/40 hover:border-blue-500 shadow-xl hover:shadow-blue-500/20",
+          iconBg: "bg-blue-600 text-white shadow-blue-600/30",
+          badgeStyle: "bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30",
+          btnLabel: `دخول للمواقف`,
+          btnClass: "bg-blue-600 hover:bg-blue-500 shadow-blue-600/30"
+        });
       }
     }
 

@@ -200,7 +200,7 @@ function CentralContent() {
 
       if (activeTab === 'inquiries' && !hasInquiries && hasPositions) {
         router.replace('/departments/central?tab=positions');
-      } else if (activeTab !== 'inquiries' && activeTab !== 'positions' && !['admin', 'products', 'factories', 'stations'].includes(activeTab)) {
+      } else if (activeTab !== 'inquiries' && activeTab !== 'positions' && !['admin', 'products', 'factories', 'stations'].includes(activeTab) && !(['u_elec_stations', 'u_depots_private_trans'].includes(activeTab) && canViewTab(activeTab))) {
         if (hasInquiries) {
           router.replace('/departments/central?tab=inquiries');
         } else if (hasPositions) {
@@ -242,6 +242,8 @@ function CentralContent() {
       if (!hasInquiries && hasPositions) {
         unauthorizedTab = true;
       }
+    } else if (['u_elec_stations', 'u_depots_private_trans'].includes(activeTab)) {
+      if (!canViewTab(activeTab)) unauthorizedTab = true;
     } else if (['positions', 'admin', 'products', 'factories', 'stations', 'committees'].includes(activeTab)) {
       const hasPositions = canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations') || canViewTab('committees');
       if (!hasPositions && activeTab !== 'committees') {

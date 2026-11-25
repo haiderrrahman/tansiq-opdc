@@ -4,6 +4,7 @@ import { COMMITTEE_SCOPE_OPTIONS } from '@/lib/committeeScope';
 import { enrichErrorMessage } from '@/lib/smartErrors';
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { createPortal } from 'react-dom';
+import { describeFirestoreError } from '@/lib/qualityRoster';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -101,7 +102,7 @@ import {
   getExactCoordinationDivision, isProgrammerRole
 } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
-import { BRANCH_REPORTS } from '@/lib/branchReports';
+import { BRANCH_REPORTS, DIVISION_LABELS } from '@/lib/branchReports';
 import { logActivity, listenUnifiedActivityLogs, formatLogStamp, registerActivityActorDirectory } from '@/lib/activityLog';
 import ExposedPasswordsCleaner from '@/components/ExposedPasswordsCleaner';
 import {
@@ -1296,6 +1297,28 @@ const DETAILED_REPORTS_LIST = [
       desc: `موقف ${REPORT_PERIOD_LABELS[r.period] || ''} — أزرار هذا الموقف (إضافة/تعديل/استيراد/تصدير...) وإشعار تحديثه لهذا الحساب.`.replace('  ', ' '),
       icon: <FileText className="w-5 h-5 text-indigo-500" />,
     })),
+];
+
+// مهلة لعمليات الحفظ: عند نفاد حصة Firestore يعيد SDK المحاولة بصمت فيبقى «جاري الحفظ» بلا نهاية
+function withSaveTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'deadline-exceeded' })), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+// تقسيم المواقف في تبويب «المواقف»: البطاقات العامة ثم مواقف كل شعبة تحت اسمها
+const REPORT_PERM_GROUPS: { id: string; label: string; note?: string; items: typeof DETAILED_REPORTS_LIST }[] = [
+  { id: 'base', label: 'البطاقات العامة (اللجان، الاستعلامات، تقارير الوزير والوكيل، المولدات، الوقود، الحوضيات، النقل الأهلي، مواقف الشعب)', items: BASE_REPORTS_LIST as any },
+  ...(['central', 'south', 'middle', 'western'] as const).map((d) => ({
+    id: d,
+    label: `مواقف ${DIVISION_LABELS[d] || d}`,
+    note: 'الموقف المشترك بين الشعب صلاحيته واحدة — تفعيله هنا يفعّله في كل الشعب التي يظهر فيها',
+    items: DETAILED_REPORTS_LIST.filter((r) => {
+      const br: any = (BRANCH_REPORTS as any[]).find((b) => b.key === r.key);
+      return br && !BASE_REPORTS_LIST.some((b) => b.key === r.key) && (!br.allowedDivisions || br.allowedDivisions.includes(d));
+    }),
+  })),
 ];
 
 function CreditCardIcon(props: any) {
@@ -2976,19 +2999,12 @@ function UsersContent() {
 
         // استعلام حي للبحث عن أي مستندات متطابقة باسم المستخدم في Firestore
         try {
-          const qUser = query(collection(db, 'users_login'), where('username', '==', username));
-          const qSnap = await getDocs(qUser);
-          qSnap.forEach((d: any) => candidateDocIds.add(d.id));
-
-          if (username.toLowerCase() !== username) {
-            const qUserLower = query(collection(db, 'users_login'), where('username', '==', username.toLowerCase()));
-            const qSnapLower = await getDocs(qUserLower);
-            qSnapLower.forEach((d: any) => candidateDocIds.add(d.id));
-          }
-
-          const qEmail = query(collection(db, 'users_login'), where('email', '==', `${username.toLowerCase()}@opdc.local`));
-          const qEmailSnap = await getDocs(qEmail);
-          qEmailSnap.forEach((d: any) => candidateDocIds.add(d.id));
+          // الاستعلامات الثلاثة بالتوازي بدل التتابع (كانت تضيف ثوانيَ لكل حفظ)
+          const qs = [query(collection(db, 'users_login'), where('username', '==', username))];
+          if (username.toLowerCase() !== username) qs.push(query(collection(db, 'users_login'), where('username', '==', username.toLowerCase())));
+          qs.push(query(collection(db, 'users_login'), where('email', '==', `${username.toLowerCase()}@opdc.local`)));
+          const snaps = await withSaveTimeout(Promise.all(qs.map((q) => getDocs(q).catch(() => null))), 15000);
+          snaps.forEach((sn: any) => sn?.forEach?.((d: any) => candidateDocIds.add(d.id)));
         } catch (qErr) {
           console.warn('Query users_login matching docs notice:', qErr);
         }
@@ -3033,7 +3049,8 @@ function UsersContent() {
           if (cleanN) keysPayload[cleanN] = deleteField();
           const normN = normalizeArabic(cleanN);
           if (normN) keysPayload[normN] = deleteField();
-          await setDoc(sysPermsRef, keysPayload, { merge: true });
+          // تنظيف النسخ القديمة بالخلفية — لا ينتظره الحفظ (المصدر الفعلي للصلاحيات وثائق users_login أدناه)
+          void setDoc(sysPermsRef, keysPayload, { merge: true }).catch((e) => console.warn('custom_user_perms cleanup:', e));
         } catch (sysErr) {
           console.warn('System settings custom perms save notice:', sysErr);
         }
@@ -3044,7 +3061,7 @@ function UsersContent() {
         const existingTargets = new Set<string>();
         await Promise.all(Array.from(candidateDocIds).filter(Boolean).map(async (docId) => {
           try {
-            const snap = await getDoc(doc(db, 'users_login', docId));
+            const snap = await withSaveTimeout(getDoc(doc(db, 'users_login', docId)), 15000);
             if (snap.exists()) existingTargets.add(docId);
             if (snap.exists() || docId === username) writeTargets.push(docId);
           } catch (_) { }
@@ -3056,18 +3073,18 @@ function UsersContent() {
           try {
             // updateDoc يستبدل permissions/notifications بالكامل (setDoc+merge كان يدمجها ويُبقي الصلاحيات القديمة)
             if (existingTargets.has(docId)) {
-              await updateDoc(doc(db, 'users_login', docId), cleanDirectPayload);
+              await withSaveTimeout(updateDoc(doc(db, 'users_login', docId), cleanDirectPayload), 25000);
             } else {
-              await setDoc(doc(db, 'users_login', docId), cleanDirectPayload);
+              await withSaveTimeout(setDoc(doc(db, 'users_login', docId), cleanDirectPayload), 25000);
             }
           } catch (e: any) {
             failedTargets.push(docId);
-            lastWriteError = `${e?.code || ''} ${e?.message || ''}`.trim();
+            lastWriteError = describeFirestoreError(e);
             console.error('[users] save failed for users_login/' + docId, e);
           }
         }));
         if (failedTargets.length > 0 && failedTargets.length === writeTargets.length) {
-          throw new Error(`تعذر حفظ التعديلات في قاعدة البيانات (${lastWriteError || 'سبب غير معروف'}) — حساب الأدمن: ${fbUser.email || fbUser.uid}`);
+          throw new Error(`تعذر حفظ التعديلات: ${lastWriteError || 'سبب غير معروف'}`);
         }
 
         // تغيير بيانات الدخول (اسم المستخدم/كلمة المرور) بشكل فعلي يمكن الدخول به
@@ -4566,8 +4583,21 @@ function UsersContent() {
                       className={UX.input + ' pr-10'}
                     />
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {DETAILED_REPORTS_LIST.filter(rep => !reportPermSearch.trim() || `${rep.title} ${rep.category}`.includes(reportPermSearch.trim())).map(rep => {
+                  {REPORT_PERM_GROUPS.map((grp) => {
+                    const q = reportPermSearch.trim();
+                    const items = grp.items.filter(rep => !q || `${rep.title} ${rep.category}`.includes(q));
+                    if (!items.length) return null;
+                    const grantedCount = items.filter((r) => (userPermissions[r.key] && userPermissions[r.key] !== 'none') || assignedReportKey === r.key).length;
+                    return (
+                  <details key={grp.id} open={grp.id === 'base' || grantedCount > 0 || Boolean(q)} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 p-3 sm:p-4">
+                    <summary className="cursor-pointer select-none flex flex-wrap items-center gap-2 text-base font-black text-slate-900 dark:text-white">
+                      <span>{grp.label}</span>
+                      <span className="text-xs font-black px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">{items.length} موقف</span>
+                      {grantedCount > 0 && <span className="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">ممنوح {grantedCount}</span>}
+                    </summary>
+                    {grp.note && <p className="mt-2 text-xs font-bold text-slate-500 dark:text-slate-400">{grp.note}</p>}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mt-3">
+                    {items.map(rep => {
                       const curLevel = userPermissions[rep.key] || (assignedReportKey === rep.key ? reportAccessLevel : 'none');
                       const hasAccess = curLevel !== 'none';
                       const notifActive = Boolean(userNotifications[rep.key]);
@@ -4663,6 +4693,9 @@ function UsersContent() {
                       );
                     })}
                   </div>
+                  </details>
+                    );
+                  })}
                 </div>
 
               </div>
