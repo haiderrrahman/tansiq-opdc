@@ -21,7 +21,7 @@ import {
   getStaffAdministrativeRank,
   getStaffDisplayUnit
 } from '@/lib/morningStatus';
-import { syncQualityRosterFromServer, writeStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
+import { throttledRosterServerSync, writeStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
 import { isNameMatch } from '@/lib/syncEngine';
 import { getOfficialDivisionHead, resolveDynamicDivisionHead, getDivisionHeadTitle } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
@@ -189,11 +189,7 @@ export default function DivisionMorningStatusSection({
     // 2. جلب مباشر من مسار الخادم الموحد (/api/staff/sync) لضمان التطابق 100% مع جدول الملاك في وحدة الجودة
     const loadFromServer = async () => {
       try {
-        let token = '';
-        if (auth.currentUser) {
-          token = await auth.currentUser.getIdToken().catch(() => '');
-        }
-        const serverUsers = await syncQualityRosterFromServer(token);
+        const serverUsers = await throttledRosterServerSync();
         if (isMounted && serverUsers && serverUsers.length > 0) {
           setFirestoreUsers(serverUsers);
         }

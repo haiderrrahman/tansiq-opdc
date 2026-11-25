@@ -3,7 +3,7 @@
 import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useEffect, useState, useMemo } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, onSnapshot } from 'firebase/firestore';
+import { loadCommitteesForNotif } from '@/lib/committeesNotifFeed';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { soundEffects } from '@/lib/soundEffects';
 import {
@@ -132,23 +132,18 @@ export default function TheatricalCommitteesAlert() {
   useEffect(() => {
     if (!isAuthorized) return;
 
-    const q = query(collection(db, 'committees'));
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        if (!snap.empty) {
-          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as CommitteeItem));
-          setCommittees(list);
-        } else {
-          loadSeedCommittees().then((seed) => setCommittees(seed as CommitteeItem[]));
-        }
-      },
-      () => {
-        loadSeedCommittees().then((seed) => setCommittees(seed as CommitteeItem[]));
-      }
-    );
+    let cancelled = false;
+    loadCommitteesForNotif()
+      .then((items) => {
+        if (cancelled) return;
+        if (items.length) setCommittees(items as CommitteeItem[]);
+        else loadSeedCommittees().then((seed) => { if (!cancelled) setCommittees(seed as CommitteeItem[]); });
+      })
+      .catch(() => {
+        loadSeedCommittees().then((seed) => { if (!cancelled) setCommittees(seed as CommitteeItem[]); });
+      });
 
-    return () => unsub();
+    return () => { cancelled = true; };
   }, [isAuthorized]);
 
   // تصفية اللجان قيد الإنجاز والغير مكتملة

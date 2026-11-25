@@ -8,6 +8,7 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info, MoreVertical, MessagesSquare } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
+import { loadCommitteesForNotif } from '@/lib/committeesNotifFeed';
 import { doc, onSnapshot, updateDoc, setDoc, getDoc, deleteDoc, writeBatch, collection, query, orderBy, where, limit } from 'firebase/firestore';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
@@ -1491,7 +1492,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      const q = query(collection(db, 'committees'));
       const applyItems = (items: any[]) => {
         const incomplete = items.filter(c => {
           const s = String(c.status || c.statusRaw || '').trim();
@@ -1516,10 +1516,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           setCommitteesNotifs([]);
         }
       };
-      const unsub = onSnapshot(q, (snap) => {
-        if (!snap.empty) applyItems(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      let cancelled = false;
+      loadCommitteesForNotif().then((items) => {
+        if (cancelled) return;
+        if (items.length) applyItems(items);
         else loadSeedCommittees().then(applyItems);
-      }, () => loadSeedCommittees().then((seed) => {
+      }).catch(() => loadSeedCommittees().then((seed) => {
+        if (cancelled) return;
         const incomplete = seed.filter(c => {
           const s = String(c.status || '').trim();
           return !s.includes('منجز') && !s.includes('ملغ');
@@ -1535,7 +1538,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           }]);
         }
       }));
-      return () => unsub();
+      return () => { cancelled = true; };
     } catch (e) {}
   }, [user, dbUserData, profile, currentRole, isNotificationEnabledForKeys, bootIdle]);
 

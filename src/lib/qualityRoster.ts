@@ -495,6 +495,28 @@ export function writeStaffCache(users: any[], activeCount?: number, deletedStaff
  * كتابة مجمّعة في Firestore + تحديث واحد لملف التخزين بدل قراءة وكتابة الملف لكل موظف (كانت تتسابق وتضيع تعديلات).
  * ترجع عدد السجلات التي وصلت لقاعدة البيانات فعلاً.
  */
+export let lastRosterSaveError = '';
+
+function commitWithTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'deadline-exceeded' })), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+export function describeFirestoreError(err: any): string {
+  const code = String(err?.code || '').replace('firestore/', '');
+  const msg = String(err?.message || '');
+  if (code === 'resource-exhausted' || /quota|RESOURCE_EXHAUSTED/i.test(msg)) {
+    return 'نفدت الحصة اليومية لقاعدة البيانات (Firestore Quota) — لن تُحفظ التعديلات حتى تتجدد الحصة أو تتم ترقية الخطة';
+  }
+  if (code === 'permission-denied') return 'ليست لديك صلاحية الحفظ في قاعدة البيانات';
+  if (code === 'deadline-exceeded' || code === 'unavailable') {
+    return 'لم يؤكد الخادم الحفظ خلال المهلة — قد تكون الحصة اليومية نفدت أو الاتصال ضعيف';
+  }
+  return 'تعذر الحفظ في قاعدة البيانات — تحقق من الاتصال والصلاحية';
+}
+
 export async function saveStaffOverridesBulk(
   records: Record<string, Record<string, any>>,
   options?: { remoteRecords?: Record<string, Record<string, any>> }
@@ -534,15 +556,19 @@ export async function saveStaffOverridesBulk(
     chunk.forEach((docId) => batch.set(doc(db, 'quality_roster_hub', docId), remote[docId], { merge: true }));
     const mirrorBatch = writeBatch(db);
     chunk.forEach((docId) => mirrorBatch.set(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', docId), remote[docId], { merge: true }));
+    let ok = false;
     try {
-      await batch.commit();
+      // عند نفاد حصة Firestore يعيد SDK المحاولة بصمت إلى ما لا نهاية — نحدد مهلة حتى يظهر الفشل للمستخدم
+      await commitWithTimeout(batch.commit(), 45000);
       saved += chunk.length;
+      ok = true;
     } catch (err) {
       console.warn('saveStaffOverridesBulk batch failed:', err);
       failed += chunk.length;
+      lastRosterSaveError = describeFirestoreError(err);
     }
-    // تحديث المرآة فوراً بنفس الدفعة حتى لا تعيد البيانات القديمة عند أي تحديث لاحق
-    await mirrorBatch.commit().catch((err) => console.warn('saveStaffOverridesBulk mirror batch note:', err));
+    // تحديث المرآة فقط عند نجاح الحفظ الأساسي (يوفر نصف عمليات الكتابة عند الفشل)
+    if (ok) await mirrorBatch.commit().catch((err) => console.warn('saveStaffOverridesBulk mirror batch note:', err));
   }));
 
   // ملف التخزين يُحدَّث في الخلفية بدون انتظار (حتى لا يؤخر رسالة الإنجاز)
@@ -746,6 +772,28 @@ export async function syncQualityRosterFromServer(authToken?: string): Promise<a
   return readStaffCache();
 }
 
+const ROSTER_SYNC_KEY = 'opdc_roster_server_sync_at';
+const ROSTER_SYNC_MAX_AGE_MS = 10 * 60 * 1000;
+let rosterSyncInflight: Promise<any[]> | null = null;
+
+/** نسخة مقيدة من المزامنة: تمنع الجلب الكامل المتكرر عند كل فتح صفحة */
+export function throttledRosterServerSync(force = false): Promise<any[]> {
+  if (typeof window === 'undefined') return Promise.resolve([]);
+  if (rosterSyncInflight) return rosterSyncInflight;
+  let last = 0;
+  try { last = Number(sessionStorage.getItem(ROSTER_SYNC_KEY) || 0) || 0; } catch {}
+  if (!force && Date.now() - last < ROSTER_SYNC_MAX_AGE_MS && readStaffCache().length > 0) {
+    return Promise.resolve(readStaffCache());
+  }
+  rosterSyncInflight = syncQualityRosterFromServer()
+    .then((r) => {
+      try { sessionStorage.setItem(ROSTER_SYNC_KEY, String(Date.now())); } catch {}
+      return r;
+    })
+    .finally(() => { rosterSyncInflight = null; });
+  return rosterSyncInflight;
+}
+
 /**
  * اشتراك لحظي مباشر (Real-Time Listener) لجدول ملاك وحدة الجودة
  * يربط وحدة البصمة والموقف الصباحي وكافة واجهات النظام بجدول الملاك في وحدة الجودة لحظياً 100%
@@ -773,8 +821,9 @@ export function listenQualityStaffRoster(
   // 1. بث فوري أولي
   emit();
 
-  // 2. جلب مباشر من الخادم وStorage
-  syncQualityRosterFromServer().then((serverUsers) => {
+  // 2. جلب مباشر من الخادم وStorage — مرة واحدة كل 10 دقائق كحد أقصى لكل متصفح
+  // (المستمعات اللحظية أدناه تغطي التحديثات؛ تكرار الجلب الكامل عند كل تنقل كان يستنزف حصة القراءة)
+  throttledRosterServerSync().then((serverUsers) => {
     if (isDisposed) return;
     if (Array.isArray(serverUsers) && serverUsers.length > 0) {
       usersLoginDocs = serverUsers;
@@ -889,7 +938,6 @@ export function listenQualityStaffRoster(
       bc.onmessage = () => {
         if (isDisposed) return;
         hubOverrideDocs = readStaffOverridesCache();
-        syncQualityRosterFromServer().catch(() => {});
         emit();
       };
     }

@@ -87,7 +87,7 @@ const HR_EXCLUDED_SET = new Set(HR_EXCLUDED.map(hrKey));
 export const HR_LABEL = (h: string) => String(h || '').replace(/_/g, ' ').trim();
 
 export type SpssNewStaff = { name: string; kind: string; division: string; record: Record<string, any> };
-export type SpssApplyResult = { saved: number; failed: number };
+export type SpssApplyResult = { saved: number; failed: number; reason?: string };
 
 // صفة الموظف في الملف («ملاك دائم» / «عقد 315») ← نوع التعيين في النظام
 const kindToType = (v: string) => (/عقد|عقود|اجر|أجر/.test(v) ? 'عقد' : /ملاك|دائم/.test(v) ? 'ملاك' : '');
@@ -472,7 +472,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
     try {
       const res = await onApply(changes, additions, table?.header || [], removals);
       if (res.failed > 0) {
-        setError(`تم حفظ ${res.saved} سجل، وتعذر حفظ ${res.failed} (تحقق من الاتصال والصلاحية ثم أعد المحاولة).`);
+        setError(`تم حفظ ${res.saved} سجل، وتعذر حفظ ${res.failed}. ${(res as any).reason || 'تحقق من الاتصال والصلاحية ثم أعد المحاولة.'}`);
       } else {
         setApplied(true);
         setNotice(`تم استبدال جدول الملاك بالملف: ${total} اسم (تحديث ${changes.length}، إضافة ${additions.length}، رفع ${removals.length}).`);

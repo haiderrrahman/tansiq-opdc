@@ -74,7 +74,8 @@ import {
   mergeQualityRosterOverrides,
   unmarkStaffDeleted,
   writeStaffOverridesCache,
-  saveStaffOverridesBulk
+  saveStaffOverridesBulk,
+  lastRosterSaveError
 } from '@/lib/qualityRoster';
 
 
@@ -942,7 +943,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { bulk: true } }));
     }
-    return res;
+    return res.failed ? { ...res, reason: lastRosterSaveError } : res;
   };
 
   // لون صف جدول الملاك: منسب / مجاز / عقد (نفس منطق بطاقات العدادات)
@@ -1000,7 +1001,7 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     });
 
     const res = await saveStaffOverridesBulk({ [id]: full }, { remoteRecords: { [id]: remote } });
-    if (res.failed) throw new Error('تعذر الحفظ في قاعدة البيانات — تحقق من الاتصال والصلاحية');
+    if (res.failed) throw new Error(lastRosterSaveError || 'تعذر الحفظ في قاعدة البيانات — تحقق من الاتصال والصلاحية');
     if (Object.keys(sensPatch).length) await saveSensitiveBulk({ [id]: { name: newName, values: sensPatch } });
 
     // حساب الموظف يتبع الحقول الأساسية (الاسم، العنوان، الشعبة، البصمة...) في الخلفية
