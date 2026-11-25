@@ -3,8 +3,6 @@ import { getAuth } from 'firebase/auth';
 import { 
   getFirestore, 
   initializeFirestore, 
-  persistentLocalCache, 
-  persistentMultipleTabManager, 
   memoryLocalCache 
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
@@ -49,11 +47,9 @@ const initDB = () => {
     return initializeFirestore(app, {
       ignoreUndefinedProperties: true,
       experimentalAutoDetectLongPolling: true,
-      // كاش دائم مشترك بين التبويبات: عند التحديث تُجلب التغييرات فقط بدل إعادة تنزيل كل الوثائق
-      localCache: (() => {
-        try { return persistentLocalCache({ tabManager: persistentMultipleTabManager() }); }
-        catch { return memoryLocalCache(); }
-      })()
+      // كاش الذاكرة (كما قبل 3.26.0): الكاش الدائم متعدد التبويبات يسبب في Firebase 10
+      // خطأ «INTERNAL ASSERTION FAILED: Unexpected state» ويُفشل حفظ الموقف الصباحي
+      localCache: memoryLocalCache()
     });
   } catch (error) {
     try {

@@ -8,6 +8,14 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.2',
+    date: '2026-11-25',
+    title: 'إصلاح عاجل: خطأ حفظ الموقف الصباحي (INTERNAL ASSERTION FAILED)',
+    items: [
+      { type: 'fix', text: 'إلغاء الكاش الدائم متعدد التبويبات الذي أُضيف في 3.26.0 لأنه يسبب خطأ داخلي في قاعدة البيانات يمنع حفظ الموقف الصباحي وغيره، والرجوع لطريقة الكاش السابقة المستقرة' },
+    ],
+  },
+  {
     version: '3.26.1',
     date: '2026-11-25',
     title: 'سد ثغرة منح صلاحية المدير + تقليل القراءات + ظهور سبب فشل الحفظ',
