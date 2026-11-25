@@ -2,8 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // حساب حقيقي فقط: الدخول المجهول (صفحة محادثة الحوضيات العامة) لا يُعدّ دخولاً للنظام
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function myProfile() {
@@ -34,12 +35,13 @@ service cloud.firestore {
 
     function isAdmin() {
       return isActiveUser() && (
-        (request.auth.token.email != null && request.auth.token.email.matches('.*haider.*')) ||
+        // هوية المبرمج بالبريد/اسم المستخدم الثابت حصراً (لا بالاسم ولا بتطابق جزئي — كان أي حساب فيه haider مسؤولاً)
+        // البريد يُنشأ من الإدارة فقط ولا يغيّره الموظف — يبقى كما كان حتى لا يفقد المبرمج صلاحيته
+        (request.auth.token.get('email', '') is string && request.auth.token.get('email', '').matches('.*haider.*')) ||
         (hasProfile() && (
-          myProfile().data.role == 'admin' || 
+          myProfile().data.role == 'admin' ||
           myProfile().data.isProgrammer == true ||
-          (myProfile().data.name != null && myProfile().data.name.matches('.*حيدر رحمن.*')) ||
-          (myProfile().data.username != null && myProfile().data.username.matches('.*haider.*'))
+          (myProfile().data.get('username', '') in ['admin', 'programmer', 'haider', 'haider_rahman', 'haider.rahman'])
         ))
       );
     }
@@ -240,10 +242,37 @@ service cloud.firestore {
     }
 
     // ─── المستخدمين ───────────────────────────────────────────────────────────
+    function isAccountManager() {
+      return isAdmin() || isDepartmentManager();
+    }
+    function adminUsernames() {
+      return ['admin', 'programmer', 'haider', 'haider_rahman', 'haider.rahman'];
+    }
+    // هل تمنح الكتابة صلاحية المبرمج/المدير العام لحساب لم يكن يملكها؟ (هذا فقط ما يُمنع — باقي العمل كما هو)
+    function grantsTopRole() {
+      let d = request.resource.data;
+      let old = resource == null ? {} : resource.data;
+      return (d.get('role', '') in ['admin', 'programmer', 'developer'] && d.get('role', '') != old.get('role', '')) ||
+        (d.get('isProgrammer', false) == true && old.get('isProgrammer', false) != true) ||
+        (d.get('isAdmin', false) == true && old.get('isAdmin', false) != true) ||
+        (d.get('username', '') in adminUsernames() && d.get('username', '') != old.get('username', ''));
+    }
+    // نسخ وثيقة اسم المستخدم (التي أنشأتها الإدارة) إلى وثيقة UID عند أول دخول: مسموح إذا طابقت الصلاحيات العليا المصدر
+    function sameTopRoleAsUsernameDoc() {
+      let path = /databases/$(database)/documents/users_login/$(staffUsername());
+      let d = request.resource.data;
+      return exists(path) &&
+        d.get('role', '') == get(path).data.get('role', '') &&
+        d.get('isProgrammer', false) == get(path).data.get('isProgrammer', false) &&
+        d.get('isAdmin', false) == get(path).data.get('isAdmin', false) &&
+        d.get('username', '') == get(path).data.get('username', '');
+    }
+
     match /users_login/{userId} {
       allow read:   if isSignedIn() || true;
-      allow create: if isSignedIn();
-      allow update: if isSignedIn();
+      allow create, update: if isAccountManager() ||
+        (isSignedIn() && !grantsTopRole()) ||
+        (isSignedIn() && userId == request.auth.uid && sameTopRoleAsUsernameDoc());
       allow delete: if isAdmin() || isSignedIn();
     }
 
@@ -398,7 +427,7 @@ service cloud.firestore {
     }
     match /department_staff_committees/{docId} {
       allow read:  if isActiveUser();
-      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss') || canEditPerm('performance_staff_directory') || (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*'));
+      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss') || canEditPerm('performance_staff_directory') || (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) || (hasProfile() && myProfile().data.get('username', '').matches('.*(ohoud|ohood).*'));
     }
     // ─── جدول ملاك ومنتسبي القسم ومراكز مزامنة الجودة والإدارة ─────────────
     match /performance_staff_directory/{docId} {
@@ -435,7 +464,8 @@ service cloud.firestore {
     }
     match /system_settings/{docId} {
       allow read:  if isSignedIn() || true;
-      allow write: if isSignedIn();
+      // صلاحيات المستخدمين المركزية: يعدّلها المسؤولون فقط (من تُفتح لهم صفحة المستخدمين) — باقي الإعدادات كما كانت
+      allow write: if isSignedIn() && (docId != 'custom_user_perms' || isAccountManager() || isManager());
     }
     match /performance_org_chart/{docId} {
       allow read:  if isSignedIn();
