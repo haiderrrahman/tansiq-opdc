@@ -1,4 +1,5 @@
 "use client";
+import { expandExternalPermissions } from '@/lib/departments';
 
 import { isWriteLevel } from '@/lib/permissionActions';
 import React, { Suspense, useEffect, useMemo, useState, useCallback } from 'react';
@@ -120,7 +121,7 @@ function FuelReportsContent() {
   const currentTab = searchParams.get('tab') || (activeReportKey ? 'iraq_master' : 'home');
   const activeReport = BRANCH_REPORTS.find((r) => r.key === activeReportKey) || null;
 
-  const effectiveUser = profile || user || {};
+  const effectiveUser = expandExternalPermissions(profile || user || {});
   const isLeadership = 
     isSupervisoryRole(effectiveUser?.role) ||
     ['admin', 'programmer', 'department_manager', 'dept_manager', 'director', 'manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role);

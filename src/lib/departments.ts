@@ -1732,6 +1732,55 @@ export function getSupervisingDivision(entityOrBranchName?: string): Supervising
 /**
  * استخراج البطاقات المتاحة للمستخدم الخارجي بناءً على الصلاحيات الممنوحة له (استعلامات، مواقف، تقارير، الخ)
  */
+const isGrantedPerm = (v: any) => Boolean(v && v !== 'none' && v !== false);
+
+/** مفاتيح المواقف المفصّلة (من قائمة مواقف الشعب) الممنوحة للحساب — قد تكون موقفاً واحداً أو عدة مواقف */
+export function getExternalGrantedBranchReports(user: any): string[] {
+    const perms = (user?.permissions && typeof user.permissions === 'object') ? user.permissions : {};
+    const keys = BRANCH_REPORTS.map((r) => r.key).filter((k) => isGrantedPerm(perms[k]));
+    const ak = String(user?.assignedReportKey || '');
+    if (ak && BRANCH_REPORTS.some((r) => r.key === ak) && !keys.includes(ak)) keys.push(ak);
+    return keys;
+}
+
+const DIVISION_PERM_PREFIX: Record<string, string> = { south: 'southern', middle: 'middle_euphrates', western: 'western', central: 'central' };
+
+/** شعبة المتابعة التي تتبعها الجهة الخارجية (من اسم الفرع/الهيأة)، والافتراضي شعبة المتابعة المركزية */
+export function getExternalReportsDivision(user: any): { divisionKey: string; route: string; label: string } {
+    const entity = String(getUserExternalEntity(user) || user?.externalEntity || user?.assignedBranch || user?.workplace || '');
+    const clean = entity.replace(/^فرع\s+/, '').trim();
+    const matched = clean && Object.values(DIVISION_PROVINCES).some((provs: any) => (provs || []).some((p: string) => p.includes(clean) || clean.includes(p)));
+    if (matched) return getDivisionForBranch(entity);
+    return { divisionKey: 'central', route: '/departments/central', label: DIVISION_LABELS['central'] || 'شعبة المتابعة المركزية' };
+}
+
+/**
+ * صلاحيات العرض المشتقة للجهة الخارجية (في الذاكرة فقط — لا تُحفظ):
+ * من يُمنح موقفاً/مواقف يحتاج فتح صفحة الشعبة وتبويب المواقف فيها، ومن يُمنح تقارير الوقود يحتاج صلاحية صفحتها.
+ * الحسابات الداخلية لا تتأثر.
+ */
+export function expandExternalPermissions<T extends Record<string, any>>(user: T): T {
+    if (!user || !isExternalEntityUser(user)) return user;
+    const perms: Record<string, any> = { ...((user.permissions && typeof user.permissions === 'object') ? user.permissions : {}) };
+    const add = (k: string, v: any = 'view') => { if (!isGrantedPerm(perms[k])) perms[k] = v; };
+    const ak = String(user.assignedReportKey || '');
+    ['minister', 'deputy', 'generators', 'committees'].forEach((k) => { if (ak === k) add(k); });
+    if (isGrantedPerm(perms.middle_positions)) add('middle_euphrates_positions', perms.middle_positions);
+    const reports = getExternalGrantedBranchReports(user);
+    if (reports.length > 0 || isGrantedPerm(perms.branch_all) || ak === 'branch_all') {
+        const writeLvl = reports.map((k) => perms[k]).find((v) => isWriteLevel(v));
+        const pre = DIVISION_PERM_PREFIX[getExternalReportsDivision(user).divisionKey] || 'central';
+        add(`${pre}_positions`, writeLvl || (isGrantedPerm(perms.branch_all) ? perms.branch_all : 'view'));
+    }
+    Object.values(DIVISION_PERM_PREFIX).forEach((pre) => {
+        if (isGrantedPerm(perms[`${pre}_positions`]) || (pre === 'western' && isGrantedPerm(perms.western_hse))) add(`${pre}_follow_up`, 'view');
+    });
+    if (isGrantedPerm(perms.fuel_reports) || isGrantedPerm(perms.fuel_transport) || isGrantedPerm(perms.fuel_positions) || ak === 'fuel_reports') {
+        add('national_center_reports', 'view');
+    }
+    return { ...user, permissions: perms };
+}
+
 export function getExternalUserCards(user: any): ExternalPortalCard[] {
     if (!user) return [];
     const perms = (user.permissions && typeof user.permissions === 'object') ? user.permissions : {};
@@ -1789,7 +1838,7 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         title: `تقارير السيد الوزير (${entityName})`,
         category: "التقارير الوزارية",
         desc: `إدخال وتحديث ومتابعة الموقف المرفوع لمكتب السيد الوزير الخاص بـ (${entityName}).`,
-        href: "/departments/logistics?tab=reports&view=minister",
+        href: "/departments/logistics?tab=minister",
         iconType: "committees",
         gradient: "from-blue-500/10 via-indigo-500/10 to-sky-500/10 hover:from-blue-500/20 hover:via-indigo-500/20 hover:to-sky-500/20",
         borderGlow: "border-blue-400/40 hover:border-blue-500 shadow-xl hover:shadow-blue-500/20",
@@ -1807,7 +1856,7 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         title: `تقارير السيد وكيل الوزارة (${entityName})`,
         category: "التقارير الوزارية",
         desc: `إدخال وتحديث ومتابعة الموقف المرفوع لمكتب السيد الوكيل الخاص بـ (${entityName}).`,
-        href: "/departments/logistics?tab=reports&view=deputy",
+        href: "/departments/logistics?tab=deputy",
         iconType: "committees",
         gradient: "from-fuchsia-500/10 via-purple-500/10 to-pink-500/10 hover:from-fuchsia-500/20 hover:via-purple-500/20 hover:to-pink-500/20",
         borderGlow: "border-fuchsia-400/40 hover:border-fuchsia-500 shadow-xl hover:shadow-fuchsia-500/20",
@@ -1843,7 +1892,7 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         title: `موقف تقييم الأداء الشهري للسلامة والبيئة (HSE) (${entityName})`,
         category: "شعبة متابعة المنطقة الغربية",
         desc: `موقف موحد (Sf – 4.5.1-01) يتضمن الجداول الثمانية والمذكرة الرسمية مع إرفاق الملفات تراكمياً.`,
-        href: "/departments/western?tab=hse",
+        href: "/departments/western?tab=positions",
         iconType: "western",
         gradient: "from-emerald-500/10 via-teal-500/10 to-green-500/10 hover:from-emerald-500/20 hover:via-teal-500/20 hover:to-green-500/20",
         borderGlow: "border-emerald-400/40 hover:border-emerald-500 shadow-xl hover:shadow-emerald-500/20",
@@ -1953,7 +2002,7 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         btnClass: "bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30"
       });
     }
-    if (hasP('middle_positions') || reportKey === 'middle_positions') {
+    if (hasP('middle_positions') || hasP('middle_euphrates_positions') || reportKey === 'middle_positions') {
       cards.push({
         id: "middle_positions",
         title: `مواقف وسجلات الفرات الأوسط (${entityName})`,
@@ -1984,6 +2033,32 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         btnLabel: "دخول لمواقف المنطقة الغربية",
         btnClass: "bg-orange-600 hover:bg-orange-500 shadow-orange-600/30"
       });
+    }
+
+    // مواقف الشعب المفصّلة الممنوحة للجهة (موقف واحد أو أكثر من قائمة المواقف) — تظهر بشعبة الجهة
+    {
+      const grantedReports = getExternalGrantedBranchReports(user);
+      if (grantedReports.length > 0 || hasP('branch_all') || reportKey === 'branch_all') {
+        const div = getExternalReportsDivision(user);
+        if (!cards.some((c) => c.href.startsWith(div.route))) {
+          cards.push({
+            id: "branch_reports_positions",
+            title: grantedReports.length === 1
+              ? `${(BRANCH_REPORTS.find((r) => r.key === grantedReports[0])?.title || 'المواقف').split('(')[0].trim()} (${entityName})`
+              : `مواقف (${entityName})${grantedReports.length > 1 ? ` — ${grantedReports.length} مواقف` : ''}`,
+            category: div.label,
+            desc: `إدخال وتحديث المواقف الممنوحة لـ (${entityName}) فقط.`,
+            href: `${div.route}?tab=positions`,
+            iconType: div.divisionKey === 'south' ? 'southern' : div.divisionKey === 'middle' ? 'middle' : div.divisionKey === 'western' ? 'western' : 'central',
+            gradient: "from-blue-500/10 via-indigo-500/10 to-teal-500/10 hover:from-blue-500/20 hover:via-indigo-500/20 hover:to-teal-500/20",
+            borderGlow: "border-blue-400/40 hover:border-blue-500 shadow-xl hover:shadow-blue-500/20",
+            iconBg: "bg-blue-600 text-white shadow-blue-600/30",
+            badgeStyle: "bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30",
+            btnLabel: `دخول للمواقف`,
+            btnClass: "bg-blue-600 hover:bg-blue-500 shadow-blue-600/30"
+          });
+        }
+      }
     }
 
     // فروع التوزيع في حال لم يتم تحديد موقف مخصص

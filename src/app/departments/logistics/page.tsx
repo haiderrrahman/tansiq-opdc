@@ -1,4 +1,5 @@
 "use client";
+import { expandExternalPermissions } from '@/lib/departments';
 
 import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import React, { useState, useEffect, Suspense } from 'react';
@@ -163,7 +164,7 @@ function LogisticsContent() {
       notifications: resolvedNotifs,
       permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized || Object.keys(resolvedPerms || {}).length > 0),
     };
-    return sanitizeUserRoleAndPermissions(raw);
+    return expandExternalPermissions(sanitizeUserRoleAndPermissions(raw));
   }, [dbUser, profile, user]);
 
   // الاشتراك الآمن بالعدادات الحية لكافة أقسام الشعبة

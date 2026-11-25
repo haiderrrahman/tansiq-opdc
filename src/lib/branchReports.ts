@@ -997,6 +997,18 @@ export const isUserAllowedReport = (user: any, reportKey: string, category?: str
   const topRoles = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2'];
   if (topRoles.includes(user.role)) return true;
 
+  // صلاحية الموقف نفسه من تبويب «المواقف» في صفحة المستخدمين (يمكن منح الحساب موقفاً واحداً أو عدة مواقف)
+  const perms = (user.permissions && typeof user.permissions === 'object') ? user.permissions : {};
+  const grantedVal = (v: any) => Boolean(v && v !== 'none' && v !== false);
+  if (grantedVal(perms[reportKey])) return true;
+  const isExternalAcc = user.accountType === 'external' || user.isExternalEntity === true;
+  if (isExternalAcc) {
+    if (grantedVal(perms.branch_all)) return true;
+    const hasAnyReportPerm = BRANCH_REPORTS.some((r) => grantedVal(perms[r.key]));
+    // الجهة الممنوحة مواقف محددة ترى مواقفها فقط
+    if (hasAnyReportPerm) return false;
+  }
+
   // إذا تم تحديد مصفوفة مواقف مخصصة للموظف
   if (Array.isArray(user.assignedReports) && user.assignedReports.length > 0) {
     if (user.assignedReports.includes('all') || user.assignedReports.includes('branch_all')) return true;
@@ -1007,7 +1019,8 @@ export const isUserAllowedReport = (user: any, reportKey: string, category?: str
   const assigned = user.assignedReportKey;
   if (assigned && assigned !== 'none' && assigned !== '') {
     if (assigned === 'all' || assigned === 'branch_all') return true;
-    return assigned === reportKey;
+    // المفتاح المخصص قد يكون بطاقة عامة (مثل مواقف الشعبة/تقارير الوزير) لا موقفاً محدداً — لا يقيّد المواقف حينها
+    if (BRANCH_REPORTS.some((r) => r.key === assigned)) return assigned === reportKey;
   }
 
   // إذا لم يكن مقيداً، فالكادر يرى المواقف المتاحة

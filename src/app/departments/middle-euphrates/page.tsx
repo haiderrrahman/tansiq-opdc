@@ -1,4 +1,5 @@
 "use client";
+import { expandExternalPermissions } from '@/lib/departments';
 import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
 import { 
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
@@ -160,7 +161,7 @@ function MiddleEuphratesContent() {
         permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized),
       }
     : (profile || user || {});
-  const effectiveUser = sanitizeUserRoleAndPermissions(rawEffectiveUser);
+  const effectiveUser = expandExternalPermissions(sanitizeUserRoleAndPermissions(rawEffectiveUser));
 
   const isProgrammer = isProgrammerRole(effectiveUser);
   const isTopLeader = isTopDepartmentLeadership(effectiveUser);
