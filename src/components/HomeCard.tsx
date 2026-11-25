@@ -10,6 +10,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
+import { useAuth } from '@/modules/auth/AuthContext';
+import { isExternalEntityUser, isProgrammerRole, EXTERNAL_INTERNAL_ONLY_TABS } from '@/lib/departments';
 
 export interface HomeCardProps {
   id?: string;
@@ -99,6 +101,13 @@ export default function HomeCard({
   className = '',
 }: HomeCardProps) {
   const targetHref = href || (id ? `?tab=${id}` : undefined);
+  const auth = useAuth() as any;
+  // الجهات الخارجية لا ترى بطاقات كادر الشعبة الداخلي (الموقف الصباحي، بريد/تقييم/سجل الموظفين...)
+  const viewer = auth?.profile || auth?.user;
+  const cardTab = (() => { try { return targetHref ? new URL(targetHref, 'http://x').searchParams.get('tab') : null; } catch { return null; } })();
+  if (cardTab && EXTERNAL_INTERNAL_ONLY_TABS.includes(cardTab) && viewer && !isProgrammerRole(viewer) && isExternalEntityUser(viewer)) {
+    return null;
+  }
   const [acc, accDark] = pickAccent(icon, bg, badgeColor, accentColor, title);
   const vars = { ['--acc' as any]: acc, ['--accd' as any]: accDark } as React.CSSProperties;
   const hasCount = count !== undefined && count !== null && count !== '';

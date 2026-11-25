@@ -1891,13 +1891,25 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
     }
 
     // 9. النقل الأهلي
-    if (hasP('private_transport') || reportKey === 'private_transport') {
+    const ptSubTabs: [string, string][] = [
+      ['private_transport_reliability', 'reliability'],
+      ['private_transport_accreditation_stations', 'accreditation_stations'],
+      ['private_transport_drivers', 'drivers'],
+      ['private_transport_ban_lift', 'ban_lift'],
+      ['private_transport_tanker_reports', 'tanker_reports'],
+    ];
+    const ptGranted = ptSubTabs.filter(([k]) => hasP(k)).map(([, t]) => t);
+    if (hasP('private_transport') || reportKey === 'private_transport' || ptGranted.length > 0) {
+      // الدخول مباشرة على الموقف الممنوح (كانت تفتح الصفحة الرئيسية للشعبة فيظهر الموقف الصباحي بدل موقف الجهة)
+      const ptHref = ptGranted.length === 1
+        ? `/departments/private-transport?tab=${ptGranted[0]}`
+        : '/departments/private-transport?tab=unit_accreditation';
       cards.push({
         id: "private_transport",
         title: `مواقف واعتماد النقل الأهلي (${entityName})`,
         category: "شعبة النقل الأهلي",
         desc: `متابعة تجديد واعتماد مركبات النقل الأهلي، السواق، المحطات، وقوائم المنع.`,
-        href: "/departments/private-transport",
+        href: ptHref,
         iconType: "transport",
         gradient: "from-amber-500/10 via-yellow-500/10 to-orange-500/10 hover:from-amber-500/20 hover:via-yellow-500/20 hover:to-orange-500/20",
         borderGlow: "border-amber-400/40 hover:border-amber-500 shadow-xl hover:shadow-amber-500/20",
@@ -1931,7 +1943,7 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         title: `مواقف وسجلات المنطقة الجنوبية (${entityName})`,
         category: "شعبة متابعة الجنوبية وواسط",
         desc: `المواقف الميدانية وحركة المنتجات والمحطات لفروع البصرة، ميسان، ذي قار، وواسط.`,
-        href: "/departments/south",
+        href: "/departments/southern",
         iconType: "southern",
         gradient: "from-emerald-500/10 via-teal-500/10 to-blue-500/10 hover:from-emerald-500/20 hover:via-teal-500/20 hover:to-blue-500/20",
         borderGlow: "border-emerald-400/40 hover:border-emerald-500 shadow-xl hover:shadow-emerald-500/20",
@@ -1947,7 +1959,7 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
         title: `مواقف وسجلات الفرات الأوسط (${entityName})`,
         category: "شعبة متابعة الفرات الأوسط",
         desc: `المواقف اليومية والسجلات لفروع كربلاء المقدسة، النجف الأشرف، بابل، والديوانية.`,
-        href: "/departments/middle",
+        href: "/departments/middle-euphrates",
         iconType: "middle",
         gradient: "from-teal-500/10 via-cyan-500/10 to-blue-500/10 hover:from-teal-500/20 hover:via-cyan-500/20 hover:to-blue-500/20",
         borderGlow: "border-teal-400/40 hover:border-teal-500 shadow-xl hover:shadow-teal-500/20",
@@ -2019,9 +2031,17 @@ export function getExternalUserCards(user: any): ExternalPortalCard[] {
 /**
  * التحقق من صلاحية وصول المستخدم الخارجي للمسار والتبويب المطلوب
  */
+/** تبويبات خاصة بكادر الشعبة الداخلي — لا تظهر للجهات الخارجية أبداً (الموقف الصباحي، بريد/تقييم/سجل الموظفين، الدوام...) */
+export const EXTERNAL_INTERNAL_ONLY_TABS = [
+    'morning_status', 'staff_mail', 'staff_evaluations', 'staff_activity_log', 'stationery',
+    'attendance', 'leaves', 'time_offs', 'missions', 'overtime', 'work_duties', 'absences', 'sick_leaves',
+    'suggestions', 'unit_admin',
+];
+
 export function canExternalUserAccessPath(user: any, pathname: string, currentTab?: string): boolean {
     if (!user) return false;
     if (pathname === '/') return true;
+    if (currentTab && EXTERNAL_INTERNAL_ONLY_TABS.includes(currentTab)) return false;
 
     const cards = getExternalUserCards(user);
 
@@ -2033,6 +2053,11 @@ export function canExternalUserAccessPath(user: any, pathname: string, currentTa
             const reqTab = params.get('tab');
             if (!reqTab) return true;
             if (reqTab === currentTab) return true;
+            // النقل الأهلي: التنقل بين المواقف الممنوحة للجهة ووحدات الاعتمادية/المنع
+            if (cardPath === '/departments/private-transport' && currentTab &&
+                ['home', 'unit_accreditation', 'unit_bans', 'reliability', 'accreditation_stations', 'drivers', 'ban_lift', 'tanker_reports'].includes(currentTab)) {
+                return true;
+            }
 
             // في شعب المواقف، السماح بتبويبات المواقف الفرعية إن وجدت
             if ((reqTab === 'positions' || ['admin', 'products', 'factories', 'stations'].includes(reqTab)) && 
