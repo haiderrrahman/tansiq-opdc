@@ -1309,7 +1309,6 @@ function withSaveTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 
 // تقسيم المواقف في تبويب «المواقف»: البطاقات العامة ثم مواقف كل شعبة تحت اسمها
 const REPORT_PERM_GROUPS: { id: string; label: string; note?: string; items: typeof DETAILED_REPORTS_LIST }[] = [
-  { id: 'base', label: 'البطاقات العامة (اللجان، الاستعلامات، تقارير الوزير والوكيل، المولدات، الوقود، الحوضيات، النقل الأهلي، مواقف الشعب)', items: BASE_REPORTS_LIST as any },
   ...(['central', 'south', 'middle', 'western'] as const).map((d) => ({
     id: d,
     label: `مواقف ${DIVISION_LABELS[d] || d}`,
@@ -4579,7 +4578,7 @@ function UsersContent() {
                     <input
                       value={reportPermSearch}
                       onChange={(e) => setReportPermSearch(e.target.value)}
-                      placeholder={`ابحث في ${DETAILED_REPORTS_LIST.length} موقفاً باسم الموقف أو نوعه...`}
+                      placeholder={`ابحث في مواقف الشعب باسم الموقف أو نوعه...`}
                       className={UX.input + ' pr-10'}
                     />
                   </div>
@@ -4589,7 +4588,7 @@ function UsersContent() {
                     if (!items.length) return null;
                     const grantedCount = items.filter((r) => (userPermissions[r.key] && userPermissions[r.key] !== 'none') || assignedReportKey === r.key).length;
                     return (
-                  <details key={grp.id} open={grp.id === 'base' || grantedCount > 0 || Boolean(q)} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 p-3 sm:p-4">
+                  <details key={grp.id} open={grantedCount > 0 || Boolean(q)} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 p-3 sm:p-4">
                     <summary className="cursor-pointer select-none flex flex-wrap items-center gap-2 text-base font-black text-slate-900 dark:text-white">
                       <span>{grp.label}</span>
                       <span className="text-xs font-black px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">{items.length} موقف</span>

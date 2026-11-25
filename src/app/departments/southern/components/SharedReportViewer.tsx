@@ -503,8 +503,13 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   // إذا حدّد المبرمج أزراراً لهذه الصفحة فهي وحدها التي تقرر — الأزرار حقيقية وليست شكلية
   const permUser = effectiveUser || dbUser;
   const usesExplicitActions = !isProgrammerRole(permUser) && hasExplicitActions(permUser, reportPermKeys);
+  // إذا مُنح هذا الموقف بالذات من تبويب «المواقف» فصلاحيته هي التي تقرر (تعديل = إضافة وتعديل واستيراد)
+  // كانت أزرار صفحة الشعبة الصريحة تغلبها فيبقى الموقف للقراءة فقط رغم منحه «تعديل»
+  const ownReportLevel = report?.key ? effectivePerms[report.key] : undefined;
+  const ownReportGranted = Boolean(ownReportLevel && ownReportLevel !== 'none' && ownReportLevel !== false) && !isProgrammerRole(permUser);
   const allow = (action: 'add' | 'edit' | 'delete' | 'import' | 'export' | 'print' | 'approve', legacy: boolean) =>
-    usesExplicitActions ? canDo(permUser, reportPermKeys, action) : legacy;
+    ownReportGranted ? (canDo(permUser, [report.key], action) || (usesExplicitActions ? canDo(permUser, reportPermKeys, action) : false))
+      : usesExplicitActions ? canDo(permUser, reportPermKeys, action) : legacy;
   const canAdd = allow('add', legacyCanEdit);
   const canEdit = allow('edit', legacyCanEdit);
   const canDelete = allow('delete', legacyCanEdit);
