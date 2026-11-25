@@ -287,3 +287,35 @@ export function groupColumnsByRelation(cols: SheetColumn[]): SheetColumn[] {
   known.sort((a, b) => a.r - b.r || a.i - b.i);
   return [...known.map((k) => k.c), ...other, ...notes];
 }
+
+/* ───────── إكمال الموظف لنواقص بياناته بنفسه (من ملفه الشخصي) ─────────
+ * حقول شخصية فقط يملؤها الموظف إذا كانت فارغة؛ البيانات الوظيفية الرسمية (الاسم، الدرجة، العنوان، التعيين...) تبقى بيد وحدة الجودة.
+ * يُستخدم نفس التعريف في الواجهة وفي الخادم (/api/staff/my-sheet) حتى لا يُقبل أي مفتاح آخر. */
+export type SelfFillField = { key: string; label: string; sensitive: boolean; type?: 'text' | 'tel' | 'select'; options?: string[] };
+const sfH = (h: string, label: string, extra: Partial<SelfFillField> = {}): SelfFillField =>
+  ({ key: columnKeyFromHeader(h), label, sensitive: isSensitiveHeader(h), ...extra });
+export const SELF_FILL_FIELDS: SelfFillField[] = [
+  sfH('اسم_الام_الثلاثي', 'اسم الأم الثلاثي'),
+  sfH('الجنس', 'الجنس', { type: 'select', options: ['ذكر', 'أنثى'] }),
+  sfH('حالة_الاجتماعية', 'الحالة الاجتماعية', { type: 'select', options: ['أعزب', 'متزوج', 'مطلق', 'أرمل'] }),
+  sfH('رقم_البطاقة_الموحدة', 'رقم البطاقة الموحدة'),
+  sfH('القومية', 'القومية'),
+  sfH('الديانة', 'الديانة'),
+  { key: 'f_phone', label: 'رقم الهاتف', sensitive: true, type: 'tel' },
+  { key: 'f_blood', label: 'فصيلة الدم', sensitive: true, type: 'select', options: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] },
+  sfH('التحصيل_الدراسي', 'التحصيل الدراسي'),
+  sfH('الاختصاص_العام', 'الاختصاص العام'),
+  sfH('الاختصاص_الدقيق', 'الاختصاص الدقيق'),
+  sfH('اسم_الجامعة_المعهد', 'الجامعة / المعهد'),
+  sfH('نوع_الدراسة', 'نوع الدراسة', { type: 'select', options: ['صباحي', 'مسائي', 'انتساب', 'تعليم إلكتروني'] }),
+  { key: 'f_inServiceDegree', label: 'الشهادة الحاصل عليها أثناء الوظيفة', sensitive: false },
+  sfH('عنوان_السكن', 'عنوان السكن'),
+  { key: 'f_resGov', label: 'المحافظة (السكن)', sensitive: true },
+  { key: 'f_resDistrict', label: 'القضاء (السكن)', sensitive: true },
+  { key: 'f_resSub', label: 'الناحية (السكن)', sensitive: true },
+  sfH('محلة_زقاق_دار', 'محلة / زقاق / دار'),
+  sfH('رقم_البطاقة_تموينية', 'رقم البطاقة التموينية'),
+  sfH('اسم_المركز_التمويني', 'اسم المركز التمويني'),
+  sfH('رقم_المركز_التمويني', 'رقم المركز التمويني'),
+  sfH('جهة_الاصدار', 'جهة الإصدار'),
+];

@@ -32,7 +32,7 @@ import {
     preferRosterName,
     formatIraqDateDisplay,
 } from '@/lib/officialHrForms';
-import { columnKeyFromHeader, computeService, normHeader } from '@/lib/staffSheet';
+import { columnKeyFromHeader, computeService, normHeader, SELF_FILL_FIELDS } from '@/lib/staffSheet';
 
 const compressImage = async (file: File): Promise<string> => {
     return compressAvatarFile(file);
@@ -115,6 +115,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         return {};
     });
     const [showStaffSheetCard, setShowStaffSheetCard] = useState<boolean>(true);
+    // إكمال الموظف لنواقص بياناته بنفسه
+    const [selfFillOpen, setSelfFillOpen] = useState(false);
+    const [selfFillVals, setSelfFillVals] = useState<Record<string, string>>({});
+    const [selfFillSaving, setSelfFillSaving] = useState(false);
 
     useEffect(() => {
         if (!employeeId) return;
@@ -427,6 +431,44 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             if (hit && hit[1] !== undefined && hit[1] !== null && String(hit[1]).trim() !== '' && String(hit[1]).trim() !== '#NULL!') return String(hit[1]).trim();
         }
         return '';
+    };
+
+    const isOwnProfile = Boolean(employeeId && (employeeId === user?.uid || employeeId === profile?.uid || employeeId === profile?.id));
+    const selfFillRowId = String(staffSheetRow?.firestoreDocId || staffSheetRow?.id || '');
+    const selfFillMissing = useMemo(() => {
+        const sheet = mergedStaffSource.sheet || {};
+        const sens = mergedStaffSource.sensitive || {};
+        const empty = (v: any) => v === undefined || v === null || String(v).trim() === '' || String(v).trim() === '#NULL!';
+        return SELF_FILL_FIELDS.filter((f) => empty(sens[f.key]) && empty(sheet[f.key]) && empty((mergedStaffSource as any)[f.key]));
+    }, [mergedStaffSource]);
+    const submitSelfFill = async () => {
+        const values: Record<string, string> = {};
+        Object.entries(selfFillVals).forEach(([k, v]) => { if (String(v || '').trim()) values[k] = String(v).trim(); });
+        if (!Object.keys(values).length) { globalShowAlert('املأ حقلاً واحداً على الأقل', 'warning'); return; }
+        setSelfFillSaving(true);
+        try {
+            const res = await fetch('/api/staff/my-sheet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rowId: selfFillRowId, values }) });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.ok) throw new Error(data?.error || 'تعذر الحفظ');
+            if (data.sheet && Object.keys(data.sheet).length) {
+                setStaffSheetRow((prev: any) => prev ? { ...prev, sheet: { ...(prev.sheet || {}), ...data.sheet } } : prev);
+            }
+            if (data.sensitive && Object.keys(data.sensitive).length) {
+                setStaffSensitive((prev) => {
+                    const next = { ...prev, ...data.sensitive };
+                    try { localStorage.setItem(`opdc_staff_sensitive_${employeeId}`, JSON.stringify(next)); } catch {}
+                    return next;
+                });
+            }
+            try { window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { selfFill: true } })); } catch {}
+            setSelfFillOpen(false);
+            setSelfFillVals({});
+            globalShowAlert(data.skipped?.length ? `تم الحفظ. بعض الحقول مسجلة مسبقاً ولم تتغير: ${data.skipped.join('، ')}` : 'تم حفظ بياناتك بنجاح', 'success');
+        } catch (e: any) {
+            globalShowAlert(e?.message || 'تعذر الحفظ', 'error');
+        } finally {
+            setSelfFillSaving(false);
+        }
     };
 
     // النواقص لكل استمارة مطلوبة من الإدارة (بعد التعبئة التلقائية من جدول الملاك)
@@ -1564,6 +1606,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                             </p>
                                         </div>
                                     </div>
+                                    <div className="flex items-center gap-2">
+                                    {isOwnProfile && selfFillRowId && selfFillMissing.length > 0 && (
+                                        <button type="button" onClick={() => setSelfFillOpen(true)}
+                                            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
+                                            إكمال النواقص ({selfFillMissing.length})
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => setShowStaffSheetCard(v => !v)}
@@ -1571,7 +1620,42 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                     >
                                         {showStaffSheetCard ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}
                                     </button>
+                                    </div>
                                 </div>
+                                {selfFillOpen && (
+                                    <div className="fixed inset-0 z-[10040] bg-black/50 flex items-center justify-center p-3" onClick={() => !selfFillSaving && setSelfFillOpen(false)}>
+                                        <div role="dialog" aria-modal="true" dir="rtl" onClick={(e) => e.stopPropagation()}
+                                            className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 sm:p-6 shadow-2xl">
+                                            <div className="flex items-start justify-between gap-3 mb-1">
+                                                <h3 className="text-lg font-black text-slate-900 dark:text-white">إكمال بياناتي الناقصة</h3>
+                                                <button type="button" onClick={() => setSelfFillOpen(false)} className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800" aria-label="إغلاق"><X className="w-4 h-4" /></button>
+                                            </div>
+                                            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-4">تُحفظ في جدول الملاك مباشرة وتُستخدم في الاستمارات. الحقول المسجلة مسبقاً والبيانات الوظيفية الرسمية تعدّلها وحدة الجودة فقط.</p>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                {selfFillMissing.map((f) => (
+                                                    <label key={f.key} className="block">
+                                                        <span className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1">{f.label}</span>
+                                                        {f.type === 'select' && f.options ? (
+                                                            <select value={selfFillVals[f.key] || ''} onChange={(e) => setSelfFillVals((p) => ({ ...p, [f.key]: e.target.value }))}
+                                                                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2.5 text-sm font-bold">
+                                                                <option value="">— اختر —</option>
+                                                                {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                                                            </select>
+                                                        ) : (
+                                                            <input type={f.type === 'tel' ? 'tel' : 'text'} inputMode={f.type === 'tel' ? 'tel' : undefined} value={selfFillVals[f.key] || ''} maxLength={300}
+                                                                onChange={(e) => setSelfFillVals((p) => ({ ...p, [f.key]: e.target.value }))}
+                                                                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2.5 text-sm font-bold" />
+                                                        )}
+                                                    </label>
+                                                ))}
+                                            </div>
+                                            <div className="flex justify-end gap-2 mt-5">
+                                                <button type="button" onClick={() => setSelfFillOpen(false)} disabled={selfFillSaving} className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-black text-slate-700 dark:text-slate-200">إلغاء</button>
+                                                <button type="button" onClick={submitSelfFill} disabled={selfFillSaving} className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black disabled:opacity-60">{selfFillSaving ? 'جاري الحفظ...' : 'حفظ'}</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
                                 {showStaffSheetCard && (
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mt-3">
                                         {sections.map((sec) => (
@@ -1582,7 +1666,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                         <div key={it.label} className="bg-white/80 dark:bg-slate-950/60 rounded-xl px-2.5 py-1.5 border border-slate-200/70 dark:border-slate-800/80">
                                                             <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{it.label}</div>
                                                             <div className={`text-xs font-black mt-0.5 break-words ${it.val ? 'text-slate-900 dark:text-white' : 'text-amber-600 dark:text-amber-400'}`}>
-                                                                {it.val || 'غير مسجل (ناقص)'}
+                                                                {it.val || (isOwnProfile && selfFillRowId && selfFillMissing.length > 0
+                                                                    ? <button type="button" onClick={() => setSelfFillOpen(true)} className="underline decoration-dotted">غير مسجل (ناقص) — اضغط للإكمال</button>
+                                                                    : 'غير مسجل (ناقص)')}
                                                             </div>
                                                         </div>
                                                     ))}
