@@ -105,8 +105,9 @@ export const docScore = (u: any): number =>
 /** حالة مؤقتة (منسب/مجاز) انتهت مدتها: الموظف يرجع «مستمر» تلقائياً بعد تاريخ «لغاية» */
 export const isTemporaryStatusExpired = (s: any): boolean => {
   if (!s || !s.statusUntil) return false;
-  const st = String(s.employmentStatus || '');
-  if (st && st !== 'منسب' && st !== 'مجاز') return false;
+  const st = String(s.employmentStatus || '').trim();
+  // يشمل «منسب خارج القسم» و«منسب إلى القسم» حتى ينتهي التنسيب تلقائياً بعد تاريخ «لغاية»
+  if (st && !st.startsWith('منسب') && st !== 'مجاز') return false;
   const d = parseLooseDate(s.statusUntil);
   if (!d) return false;
   const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59);

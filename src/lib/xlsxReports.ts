@@ -323,7 +323,7 @@ export async function exportReportXlsx(options: {
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  saveAs(blob, `${sanitizeXlsxFileName(options.fileName)}.xlsx`);
+  saveAs(blob, `${sanitizeXlsxFileName(options.fileName).replace(/\.xlsx$/i, '')}.xlsx`);
 
   try {
     const currentUser = auth.currentUser;
@@ -592,7 +592,11 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
               if ('result' in val) val = (val as any).result;
               else if ('richText' in val) val = (val as any).richText.map((t: any) => t.text).join('');
             }
-            if (val instanceof Date) val = val.toISOString().slice(0, 10);
+            if (val instanceof Date) {
+              // تاريخ محلي (بدون إزاحة UTC التي كانت ترجع التاريخ يوماً للخلف في بغداد)
+              const sd = new Date(val.getTime() + 12 * 3600 * 1000);
+              val = `${sd.getFullYear()}-${String(sd.getMonth() + 1).padStart(2, '0')}-${String(sd.getDate()).padStart(2, '0')}`;
+            }
             rowData[colNumber - 1] = val !== null && val !== undefined ? String(val) : '';
           });
           tableRows.push(rowData);

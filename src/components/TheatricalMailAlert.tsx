@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, limit } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { soundEffects } from '@/lib/soundEffects';
 import { Mail, Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
@@ -62,7 +62,8 @@ export default function TheatricalMailAlert() {
     useEffect(() => {
         if (!user) return;
 
-        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
+        // آخر 60 كتاباً تكفي للإشعار (كان يحمّل كامل أرشيف البريد لكل موظف في كل صفحة)
+        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'), limit(60));
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const allMail = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
 

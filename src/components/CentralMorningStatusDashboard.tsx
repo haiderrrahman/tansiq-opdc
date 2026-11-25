@@ -442,7 +442,7 @@ export default function CentralMorningStatusDashboard({
       }
       if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
       if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
-      return a.employeeName.localeCompare(b.employeeName, 'ar');
+      return String(a?.employeeName ?? '').localeCompare(String(b?.employeeName ?? ''), 'ar');
     });
   }, [statusesMap, firestoreUsers, getDivisionStatus, orgNames]);
 
@@ -492,6 +492,7 @@ export default function CentralMorningStatusDashboard({
           break;
         case 'إيفاد':
         case 'منسب خارج القسم':
+        case 'واجب عمل':
           missions++;
           break;
         case 'بانتظار الإرسال':
@@ -905,7 +906,7 @@ export default function CentralMorningStatusDashboard({
           title="عرض كافة كادر القسم (متزامن مع جدول الملاك في وحدة الجودة)"
         >
           <div className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي الكادر</div>
-          <div className="text-lg font-black text-slate-900 dark:text-white mt-1">
+          <div className={`text-lg font-black mt-1 ${statusFilter === 'all' && activeViewTab === 'cadre' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
             {totalStats.totalStaff}
           </div>
           <div className="text-[10px] text-slate-400 mt-0.5">ملاك وحدة الجودة</div>
@@ -1649,6 +1650,12 @@ export default function CentralMorningStatusDashboard({
                                 <span>بانتظار الإرسال</span>
                               </span>
                             )}
+                            {/* شارة لباقي الحالات (أمومة، إجازة 5 سنوات، عجز طبي، منسب خارج القسم، واجب عمل) حتى لا تظهر الخلية فارغة */}
+                            {item.status && !['حضور', 'إجازة', 'مرضية', 'زمنية', 'استراحة', 'غياب', 'إيفاد', 'بانتظار الإرسال'].includes(item.status) && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700">
+                                <span>{item.status}</span>
+                              </span>
+                            )}
                           </td>
                           <td className="p-3 text-[11px] leading-relaxed">
                             {item.notes ? (
@@ -1823,7 +1830,7 @@ export default function CentralMorningStatusDashboard({
                                         <div className="flex justify-between items-center">
                                           <span className="text-slate-400">وقت الإرسال:</span>
                                           <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                                            {formatTimestampTime(item.submittedAt) || '08:21 ص'}
+                                            {formatTimestampTime(item.submittedAt) || '—'}
                                           </span>
                                         </div>
                                       )}

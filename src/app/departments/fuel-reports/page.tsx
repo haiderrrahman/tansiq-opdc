@@ -312,7 +312,7 @@ function FuelReportsContent() {
     });
     return Array.from(monthCounts.entries())
       .map(([m, c]) => ({ month: m, count: c }))
-      .sort((a, b) => b.month.localeCompare(a.month));
+      .sort((a, b) => String(b?.month ?? '').localeCompare(String(a?.month ?? '')));
   }, [records]);
 
   // الالتزام بالشهر الحالي الافتراضي وعدم القفز للأشهر السابقة تلقائياً

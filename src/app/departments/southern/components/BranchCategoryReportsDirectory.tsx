@@ -234,7 +234,7 @@ export default function BranchCategoryReportsDirectory({
     });
     return Array.from(map.entries())
       .map(([month, count]) => ({ month, count }))
-      .sort((a, b) => b.month.localeCompare(a.month));
+      .sort((a, b) => String(b?.month ?? '').localeCompare(String(a?.month ?? '')));
   }, [categoryDocsMap]);
 
   // التزام كامل بالشهر الحالي الافتراضي وعدم القفز للأشهر السابقة تلقائياً

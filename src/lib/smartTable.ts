@@ -18,7 +18,8 @@ const clean = (s: any) => String(s ?? '')
   .trim()
   .toLowerCase();
 
-const txt = (v: any) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '')).trim();
+const localYmd = (d: Date) => { const s = new Date(d.getTime() + 12 * 3600 * 1000); return `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-${String(s.getDate()).padStart(2, '0')}`; };
+const txt = (v: any) => (v instanceof Date ? localYmd(v) : String(v ?? '')).trim();
 const isEmpty = (v: any) => {
   const t = txt(v);
   return t === '' || t === 'لا توجد بيانات';

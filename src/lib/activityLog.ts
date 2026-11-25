@@ -52,7 +52,9 @@ function getActiveRoster(): any[] {
   if (rosterIndex && now - rosterCheckedAt < 5000) return rosterCacheList;
   rosterCheckedAt = now;
   try {
+    // المفتاح الحالي لجدول الملاك هو v6 (كان يقرأ مفاتيح قديمة فيرجع للبيانات الثابتة ويُظهر أسماء قديمة بالسجل)
     const raw =
+      localStorage.getItem('opdc_staff_cache_v6') ||
       localStorage.getItem('opdc_staff_cache_v4') ||
       localStorage.getItem('opdc_quality_roster_cache');
     if (raw === rosterCacheRaw && rosterIndex) return rosterCacheList;

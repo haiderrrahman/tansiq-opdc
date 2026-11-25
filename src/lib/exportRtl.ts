@@ -20,8 +20,15 @@ export function rtlExcelJsWorkbook(workbook: any): void {
 export function rtlSheetJsWorkbook(wb: any): void {
   try {
     wb.Workbook = wb.Workbook || {};
-    const views = Array.isArray(wb.Workbook.Views) && wb.Workbook.Views.length ? wb.Workbook.Views : [{}];
-    wb.Workbook.Views = views.map((v: any) => ({ ...v, RTL: true }));
+    const names: string[] = Array.isArray(wb.SheetNames) ? wb.SheetNames : [];
+    const prev = Array.isArray(wb.Workbook.Views) ? wb.Workbook.Views : [];
+    const count = Math.max(1, names.length, prev.length);
+    wb.Workbook.Views = Array.from({ length: count }, (_, i) => ({ ...(prev[i] || {}), RTL: true }));
+    // كل ورقة من اليمين لليسار (كانت الأوراق 2..4 تفتح من اليسار)
+    names.forEach((n) => {
+      const ws = wb.Sheets?.[n];
+      if (ws) ws['!views'] = [{ ...((ws['!views'] || [])[0] || {}), rightToLeft: true }];
+    });
   } catch { /* */ }
 }
 

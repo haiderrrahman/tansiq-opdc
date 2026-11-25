@@ -881,7 +881,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     });
     return Array.from(map.entries())
       .map(([month, count]) => ({ month, count }))
-      .sort((a, b) => b.month.localeCompare(a.month));
+      .sort((a, b) => String(b?.month ?? '').localeCompare(String(a?.month ?? '')));
   }, [rawDocs, report.key, isRestrictedBranch, cleanUserBranch]);
 
   const availableMonths = useMemo(() => {

@@ -12,7 +12,8 @@ function getCtx(): AudioContext | null {
       if (!C) return null;
       ctx = new C();
     }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    // آيفون يضع المحرك بحالة interrupted بعد قفل الشاشة/مكالمة؛ نستأنفه في أي حالة غير running
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
     return ctx;
   } catch { return null; }
 }
@@ -21,10 +22,14 @@ if (typeof window !== 'undefined') {
   const unlock = () => {
     const c = getCtx();
     if (c && c.state === 'running') {
-      ['pointerdown', 'keydown', 'touchstart'].forEach((e) => window.removeEventListener(e, unlock, true));
+      ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'].forEach((e) => window.removeEventListener(e, unlock, true));
     }
   };
-  ['pointerdown', 'keydown', 'touchstart'].forEach((e) => window.addEventListener(e, unlock, true));
+  ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'].forEach((e) => window.addEventListener(e, unlock, true));
+  // عند الرجوع للتطبيق بعد قفل الشاشة نعيد تفعيل الصوت
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+  });
 }
 
 function tone(c: AudioContext, freq: number, start: number, dur: number, vol: number, type: OscillatorType = 'triangle') {

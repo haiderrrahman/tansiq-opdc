@@ -191,8 +191,8 @@ export const CANONICAL_STAFF_NAME_ALIASES: Record<string, string> = {
 
 // ── Helpers ──
 export const cleanPersonName = (n: string): string => {
-  if (!n) return '';
-  let cleaned = n
+  if (n === null || n === undefined || n === '') return '';
+  let cleaned = String(n)
     .replace(/^(السيد|السيدة|المهندس|المهندسة|معاون رئيس مهندسين|رئيس مهندسين|مشاور قانوني|مدير|رئيس ملاحظين|مبرمج|معاون مدير|دكتور|د\.|أ\.)\s+/gi, '')
     .replace(/^مسؤول\s+(الشعبة|الوحدة):\s*/gi, '')
     .replace(/\s*\(مدير القسم\)\s*/g, '')
@@ -206,8 +206,8 @@ export const cleanPersonName = (n: string): string => {
 };
 
 export const normalizeArabic = (s: string): string => {
-  if (!s) return '';
-  let normalized = s
+  if (s === null || s === undefined || s === '') return '';
+  let normalized = String(s)
     .replace(/[\u064B-\u065F\u0640]/g, '') // حذف التشكيل والتطويل
     .replace(/[أإآ]/g, 'ا')
     .replace(/ة/g, 'ه')

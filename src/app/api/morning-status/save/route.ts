@@ -295,6 +295,16 @@ export async function POST(req: NextRequest) {
       fingerprintNumber: String(r.fingerprintNumber || '').trim(),
       status: String(r.status || 'حضور').trim(),
       notes: String(r.notes || '').trim(),
+      // الحفاظ على اعتماد مدير القسم للإجازات (كان يُحذف عند كل حفظ/تعديل للموقف)
+      ...(r.directorApproved && (r.status === 'إجازة' || r.status === 'مرضية')
+        ? {
+            directorApproved: true,
+            directorApprovedAt: String(r.directorApprovedAt || ''),
+            directorApprovedBy: String(r.directorApprovedBy || ''),
+            directorNotes: String(r.directorNotes || ''),
+            statusLabel: String(r.statusLabel || 'معتمدة بموافقة مدير القسم'),
+          }
+        : {}),
     }));
 
     const presentCount = records.filter((r: any) => r.status === 'حضور').length;

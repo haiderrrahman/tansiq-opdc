@@ -484,8 +484,8 @@ export default function CentralEmployeeRecordManager({
                             };
                             list.push(itemPayload);
 
-                            // حفظ صامت في central_employee_records لضمان بقائه في قواعد البيانات
-                            setDoc(doc(db, 'central_employee_records', recDocId), itemPayload, { merge: true }).catch(() => { });
+                            // لا نكتب لقاعدة البيانات من داخل مستمع القراءة: كان يعيد directorApproved=false فوق اعتماد مدير القسم
+                            // ويولّد عشرات الكتابات مع كل تحديث للموقف من كل متصفح مفتوح.
                         });
                     });
                     morningStatusDocs = list;

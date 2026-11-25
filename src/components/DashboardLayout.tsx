@@ -1562,7 +1562,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   };
 
   const handleLogout = async () => { 
-      document.body.style.backgroundColor = '#12201a';
       const actorName = profile?.name || dbUserData?.name || user?.displayName || user?.name || user?.email || 'المستخدم';
       const currentUid = user?.uid || profile?.uid || '';
       

@@ -67,10 +67,10 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
       const canonical = buildQualityStaffRoster(cachedStaff);
       const filtered = canonical.filter(s => isStaffActive(s) && s.employmentStatus === 'مستمر');
       if (filtered.length > 0) {
-        return [...filtered].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+        return [...filtered].sort((a, b) => String(a?.name ?? '').localeCompare(String(b?.name ?? ''), 'ar'));
       }
     }
-    return [...STAFF_DATA].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    return [...STAFF_DATA].sort((a, b) => String(a?.name ?? '').localeCompare(String(b?.name ?? ''), 'ar'));
   }, [cachedStaff]);
 
   // Dynamic Chart Data state (stored in Firestore)

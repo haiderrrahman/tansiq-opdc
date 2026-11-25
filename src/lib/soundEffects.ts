@@ -12,8 +12,8 @@ class SoundEffectsManager {
                 this.audioCtx = new AudioContextClass();
             }
         }
-        if (this.audioCtx && this.audioCtx.state === 'suspended') {
-            this.audioCtx.resume();
+        if (this.audioCtx && this.audioCtx.state !== 'running') {
+            this.audioCtx.resume().catch(() => {});
         }
         return this.audioCtx;
     }

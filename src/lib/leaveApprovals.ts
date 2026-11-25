@@ -91,7 +91,7 @@ export function listenMorningLeaveApprovals(
         });
       });
     });
-    cb(Array.from(rows.values()).sort((a, b) => b.date.localeCompare(a.date) || a.departmentName.localeCompare(b.departmentName, 'ar') || a.employeeName.localeCompare(b.employeeName, 'ar')));
+    cb(Array.from(rows.values()).sort((a, b) => String(b?.date ?? '').localeCompare(String(a?.date ?? '')) || String(a?.departmentName ?? '').localeCompare(String(b?.departmentName ?? ''), 'ar') || String(a?.employeeName ?? '').localeCompare(String(b?.employeeName ?? ''), 'ar')));
   };
 
   // مواقف الشعب (قناة المزامنة تُكتب مع كل حفظ للموقف)

@@ -121,7 +121,7 @@ export default function MorningStatusModal({
           const sorted = Array.from(map.values()).sort((a, b) => {
             if (a.employmentType === 'ملاك' && b.employmentType !== 'ملاك') return -1;
             if (a.employmentType !== 'ملاك' && b.employmentType === 'ملاك') return 1;
-            return a.employeeName.localeCompare(b.employeeName, 'ar');
+            return String(a?.employeeName ?? '').localeCompare(String(b?.employeeName ?? ''), 'ar');
           });
           setRecords(sorted.length > 0 ? sorted : defaultStaff);
           setGeneralNotes(existing.generalNotes || '');

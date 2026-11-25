@@ -146,7 +146,7 @@ function getSharedAudioCtx(): AudioContext | null {
       if (!AudioContextClass) return null;
       sharedAudioCtx = new AudioContextClass();
     }
-    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
+    if (sharedAudioCtx.state !== 'running') sharedAudioCtx.resume().catch(() => {});
     return sharedAudioCtx;
   } catch { return null; }
 }

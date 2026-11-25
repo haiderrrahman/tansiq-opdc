@@ -308,10 +308,10 @@ export default function TheatricalProfileAlert() {
         const data = doc.data() as any;
         const matchesUser = 
           data.employeeId === currentUid ||
-          (data.employeeName && currentName && (
+          (typeof data.employeeName === 'string' && data.employeeName.trim() && currentName && (
             data.employeeName.trim() === currentName ||
             data.employeeName.includes(currentName) ||
-            currentName.includes(data.employeeName)
+            currentName.includes(data.employeeName.trim())
           ));
 
         if (!matchesUser) continue;

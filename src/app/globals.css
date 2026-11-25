@@ -484,7 +484,7 @@ td,
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: auto;
   overscroll-behavior-y: auto !important;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-x pan-y pinch-zoom;
 }
 
 .overflow-y-auto {
@@ -865,9 +865,9 @@ html.is-scrolling .animate-ping,
 html.is-scrolling [class*="animate-["] {
   animation-play-state: paused !important;
 }
-html.is-scrolling-page main > * {
-  pointer-events: none !important;
-}
+/* لا نعطّل النقر أثناء التمرير (كان يبتلع النقرات على سفاري/آيفون أثناء التمرير الانسيابي) */
+html.dark select, html.dark input[type="date"], html.dark input[type="time"] { color-scheme: dark; }
+html:not(.dark) select, html:not(.dark) input[type="date"], html:not(.dark) input[type="time"] { color-scheme: light; }
 
 /* 4) البطاقات تُرسم كلها من البداية (كانت تُؤجَّل حتى تقترب بالتمرير، فيصير تقطيع بأول تمرير للأسفل والأعلى
    لأن كل بطاقة تُرسم وتُحمَّل خطوطها لأول مرة أثناء الحركة، وحجمها التقديري يختلف عن الحقيقي فتقفز الصفحة) */

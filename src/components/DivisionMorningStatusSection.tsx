@@ -318,7 +318,7 @@ export default function DivisionMorningStatusSection({
         const rankA = getStaffAdministrativeRank(a);
         const rankB = getStaffAdministrativeRank(b);
         if (rankA !== rankB) return rankA - rankB;
-        return a.employeeName.localeCompare(b.employeeName, 'ar');
+        return String(a?.employeeName ?? '').localeCompare(String(b?.employeeName ?? ''), 'ar');
       });
     });
   }, [firestoreUsers, departmentId, savedStatus?.isSubmitted]);
@@ -413,7 +413,7 @@ export default function DivisionMorningStatusSection({
           const rankA = getStaffAdministrativeRank(a);
           const rankB = getStaffAdministrativeRank(b);
           if (rankA !== rankB) return rankA - rankB;
-          return a.employeeName.localeCompare(b.employeeName, 'ar');
+          return String(a?.employeeName ?? '').localeCompare(String(b?.employeeName ?? ''), 'ar');
         });
 
         setRecords(sorted.length > 0 ? sorted : defaultStaff);
@@ -844,10 +844,9 @@ export default function DivisionMorningStatusSection({
         printWindow.document.close();
         setTimeout(() => {
           printWindow.focus();
+          // الإغلاق بعد انتهاء الطباعة فعلياً (كان يُغلق بعد 600ms على سفاري وفايرفوكس قبل اختيار الطابعة)
+          printWindow.onafterprint = () => { try { printWindow.close(); } catch { /* */ } };
           printWindow.print();
-          setTimeout(() => {
-            printWindow.close();
-          }, 600);
         }, 350);
         return;
       }
@@ -1922,6 +1921,8 @@ export default function DivisionMorningStatusSection({
                               { key: 'عجز طبي', label: 'عجز طبي', activeColor: 'bg-orange-600 text-white font-black shadow-md shadow-orange-600/30' },
                               { key: 'مرضية', label: 'مرضية', activeColor: 'bg-purple-600 text-white font-black shadow-md shadow-purple-600/30' },
                               { key: 'إيفاد', label: 'إيفاد', activeColor: 'bg-cyan-600 text-white font-black shadow-md shadow-cyan-600/30' },
+                              { key: 'واجب عمل', label: 'واجب عمل', activeColor: 'bg-sky-600 text-white font-black shadow-md shadow-sky-600/30' },
+                              { key: 'منسب خارج القسم', label: 'منسب خارج القسم', activeColor: 'bg-indigo-700 text-white font-black shadow-md shadow-indigo-700/30' },
                               { key: 'غياب', label: 'غياب', activeColor: 'bg-rose-600 text-white font-black shadow-md shadow-rose-600/30' },
                             ].map(s => {
                               const isSelected = r.status === s.key;

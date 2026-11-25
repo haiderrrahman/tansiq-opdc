@@ -49,7 +49,11 @@ const initDB = () => {
     return initializeFirestore(app, {
       ignoreUndefinedProperties: true,
       experimentalAutoDetectLongPolling: true,
-      localCache: memoryLocalCache()
+      // كاش دائم مشترك بين التبويبات: عند التحديث تُجلب التغييرات فقط بدل إعادة تنزيل كل الوثائق
+      localCache: (() => {
+        try { return persistentLocalCache({ tabManager: persistentMultipleTabManager() }); }
+        catch { return memoryLocalCache(); }
+      })()
     });
   } catch (error) {
     try {

@@ -175,9 +175,9 @@ export default function DepartmentStaffCommitteesTab({ dbUser, user }: { dbUser?
     if (cached && cached.length > 0) {
       const canonical = buildQualityStaffRoster(cached);
       const filtered = canonical.filter(s => isStaffActive(s) && s.employmentStatus === 'مستمر');
-      if (filtered.length > 0) return [...filtered].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      if (filtered.length > 0) return [...filtered].sort((a, b) => String(a?.name ?? '').localeCompare(String(b?.name ?? ''), 'ar'));
     }
-    return [...STAFF_DATA].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    return [...STAFF_DATA].sort((a, b) => String(a?.name ?? '').localeCompare(String(b?.name ?? ''), 'ar'));
   }, []);
 
   // Department list for filters

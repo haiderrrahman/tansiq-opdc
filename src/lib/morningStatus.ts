@@ -530,7 +530,7 @@ export function getDefaultStaffForDepartment(
     const rankA = getStaffAdministrativeRank(a);
     const rankB = getStaffAdministrativeRank(b);
     if (rankA !== rankB) return rankA - rankB;
-    return a.employeeName.localeCompare(b.employeeName, 'ar');
+    return String(a?.employeeName ?? '').localeCompare(String(b?.employeeName ?? ''), 'ar');
   });
 
   return records;
@@ -1485,7 +1485,7 @@ export function listenDailyMorningStatus(
   // 4. الاستماع اللحظي لقناة المزامنة المفتوحة (__morning_status_hub__) لكافة الشعب الـ 10 (مضمونة 100% لجميع المستخدمين)
   try {
     const unsubHub = onSnapshot(
-      collection(db, 'developer_chats', 'morning_status_hub', 'messages'),
+      query(collection(db, 'developer_chats', 'morning_status_hub', 'messages'), where('date', '==', date)),
       (snapshot) => {
         let changed = false;
         snapshot.forEach((docSnap) => {
@@ -1507,7 +1507,7 @@ export function listenDailyMorningStatus(
   // 5. الاستماع المباشر للمجموعة المركزية daily_morning_status
   try {
     const unsubDaily = onSnapshot(
-      collection(db, 'daily_morning_status'),
+      query(collection(db, 'daily_morning_status'), where('date', '==', date)),
       (snapshot) => {
         let changed = false;
         snapshot.forEach((docSnap) => {
@@ -2020,9 +2020,9 @@ export function canUserManageMorningStatus(
     return { canView: true, canEdit: false };
   }
 
-  // الحسابات الداخلية لقسم التنسيق والمتابعة تملك صلاحية الإدخال والتعديل لشعبها
+  // الحساب الداخلي الذي لا ينتمي لهذه الشعبة: عرض فقط (كان يمنح كل موظف داخلي تعديل مواقف كل الشعب)
   if (user.accountType === 'internal' || !user.isExternalEntity) {
-    return { canView: true, canEdit: true };
+    return { canView: true, canEdit: false };
   }
 
   // في الحالة الافتراضية لأي مستخدم خارجي: عرض ومتابعة فقط بدون تعديل
