@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.3',
+    date: '2026-11-25',
+    title: 'تحديث النظام تلقائياً عند عدم وجود عمل + إغلاق «ما الجديد» تلقائياً',
+    items: [
+      { type: 'improve', text: 'عند صدور تحديث يتحدث النظام تلقائياً بعد دقيقة خمول إذا لم تكن هناك نافذة إدخال مفتوحة أو حقل قيد الكتابة، وبعد التأكد من اكتمال أي حفظ معلّق — مع عدّاد تنازلي في شريط التحديث' },
+      { type: 'improve', text: 'نافذة «ما الجديد في الإصدار» تُغلق تلقائياً بعد 10 ثوانٍ' },
+    ],
+  },
+  {
     version: '3.26.2',
     date: '2026-11-25',
     title: 'إصلاح عاجل: خطأ حفظ الموقف الصباحي (INTERNAL ASSERTION FAILED)',

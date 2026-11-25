@@ -56,6 +56,16 @@ export default function HeaderClockVersion() {
     return () => window.clearInterval(t);
   }, []);
 
+  // «ما الجديد» يُغلق تلقائياً بعد 10 ثوانٍ (سجل التحديثات الكامل يبقى مفتوحاً)
+  useEffect(() => {
+    if (open !== 'whatsnew') return;
+    const t = window.setTimeout(() => {
+      try { localStorage.setItem(SEEN_KEY, CURRENT_VERSION); } catch { /* */ }
+      setOpen((o) => (o === 'whatsnew' ? null : o));
+    }, 10000);
+    return () => window.clearTimeout(t);
+  }, [open]);
+
   const preload = () => { if (!RELEASES.length) import('@/lib/releaseNotes').then((m) => setReleases(m.RELEASES)).catch(() => {}); };
 
   const close = () => {
