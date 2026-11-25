@@ -1307,18 +1307,26 @@ function withSaveTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-// تقسيم المواقف في تبويب «المواقف»: البطاقات العامة ثم مواقف كل شعبة تحت اسمها
-const REPORT_PERM_GROUPS: { id: string; label: string; note?: string; items: typeof DETAILED_REPORTS_LIST }[] = [
-  ...(['central', 'south', 'middle', 'western'] as const).map((d) => ({
-    id: d,
-    label: `مواقف ${DIVISION_LABELS[d] || d}`,
-    note: 'الموقف المشترك بين الشعب صلاحيته واحدة — تفعيله هنا يفعّله في كل الشعب التي يظهر فيها',
-    items: DETAILED_REPORTS_LIST.filter((r) => {
-      const br: any = (BRANCH_REPORTS as any[]).find((b) => b.key === r.key);
-      return br && !BASE_REPORTS_LIST.some((b) => b.key === r.key) && (!br.allowedDivisions || br.allowedDivisions.includes(d));
-    }),
-  })),
-];
+// تبويب «المواقف»: كل الشعب والوحدات — لكل شعبة صفحاتها ووحداتها ثم مواقفها (الشعب الميدانية الأربع)
+const INTERNAL_ONLY_PAGE_RE = /(morning_status|staff_mail|staff_evaluations|staff_activity_log|suggestions|stationery|leave_approvals|operations_log)/;
+const FIELD_DIVISION_OF: Record<string, 'south' | 'middle' | 'western' | 'central'> = {
+  southern_follow_up: 'south', middle_euphrates_follow_up: 'middle', western_follow_up: 'western', central_follow_up: 'central',
+};
+const REPORT_PERM_GROUPS: { id: string; label: string; pages: { key: string; label: string }[]; items: typeof DETAILED_REPORTS_LIST }[] =
+  PERMISSION_GROUPS.map((g: any) => {
+    const d = FIELD_DIVISION_OF[g.divisionKey];
+    return {
+      id: g.divisionKey,
+      label: g.title,
+      pages: (g.permissions || [])
+        .filter((p: any) => !p.isHeader && !p.sensitive && p.key && !String(p.key).startsWith('hdr_') && !INTERNAL_ONLY_PAGE_RE.test(String(p.key)))
+        .map((p: any) => ({ key: String(p.key), label: String(p.shortLabel || p.label || p.key) })),
+      items: d ? DETAILED_REPORTS_LIST.filter((r) => {
+        const br: any = (BRANCH_REPORTS as any[]).find((b) => b.key === r.key);
+        return br && !BASE_REPORTS_LIST.some((b) => b.key === r.key) && (!br.allowedDivisions || br.allowedDivisions.includes(d));
+      }) : ([] as typeof DETAILED_REPORTS_LIST),
+    };
+  });
 
 function CreditCardIcon(props: any) {
   return <BarChart3 {...props} />;
@@ -1373,6 +1381,7 @@ function UsersContent() {
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
   const [modalTab, setModalTab] = useState<'basic' | 'login' | 'internal_perms' | 'notifs' | 'reports_perms'>('basic');
+  const [openPermGroups, setOpenPermGroups] = useState<Set<string>>(() => new Set());
 
   // Tab 1: Account classification & identity
   const [accountType, setAccountType] = useState<'internal' | 'external'>('internal');
@@ -1845,6 +1854,7 @@ function UsersContent() {
 
   // إدارة تعديل الصلاحية مع شرط إيقاف الإشعارات تلقائياً إذا كانت 'لا يوجد'
   const handlePermissionChange = (permKey: string, level: 'none' | 'view' | 'edit' | 'delete') => {
+    if (level === 'none' && permKey === assignedReportKey) setAssignedReportKey('none');
     setUserActions(prev => {
       if (!prev[permKey]) return prev;
       const next = { ...prev }; delete next[permKey]; return next;
@@ -4528,171 +4538,82 @@ function UsersContent() {
                 <div className={modalTab === 'reports_perms' ? 'space-y-6' : 'hidden'}>
                   <section className={UX.card}>
                     <h3 className={UX.h + ' !mb-1'}>المواقف والتقارير المخصصة</h3>
-                    <p className="text-base text-slate-700 dark:text-slate-300">للجهات الخارجية والفروع: حدد الموقف الرئيسي ومستوى الوصول، ثم عدّل كل موقف على حدة.</p>
+                    <p className="text-base text-slate-700 dark:text-slate-300">كل الشعب والوحدات: افتح الشعبة وحدد مستوى كل صفحة أو موقف. كل موقف ممنوح يظهر للجهة كبطاقة مستقلة تفتحه مباشرة.</p>
                   </section>
 
-                  {/* الموقف الرئيسي المخصص */}
-                  <div className={`grid grid-cols-1 sm:grid-cols-3 gap-4 ${UX.card}`}>
-                    <div className="sm:col-span-2">
-                      <label className={UX.label}>الموقف الرئيسي</label>
-                      <select
-                        value={assignedReportKey}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setAssignedReportKey(val);
-                          if (val !== 'none') {
-                            applyDefaultExternalPermissions(val, reportAccessLevel);
-                          }
-                        }}
-                        className={UX.input}
-                      >
-                        {ASSIGNED_REPORT_OPTIONS.map(opt => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className={UX.label}>مستوى الوصول</label>
-                      <select
-                        value={reportAccessLevel}
-                        onChange={(e) => {
-                          const lvl = e.target.value as 'edit' | 'view' | 'delete';
-                          setReportAccessLevel(lvl);
-                          if (assignedReportKey !== 'none') {
-                            applyDefaultExternalPermissions(assignedReportKey, lvl);
-                          }
-                        }}
-                        className={UX.input}
-                      >
-                        <option value="edit">تعديل وإضافة (بدون حذف)</option>
-                        <option value="delete">حذف وإلغاء (شامل)</option>
-                        <option value="view">عرض واطلاع فقط</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* شبكة بطاقات المواقف الشهرية الواضحة دون انقطاع نصوص */}
                   <div className="relative">
                     <Search className="w-5 h-5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" aria-hidden />
                     <input
                       value={reportPermSearch}
                       onChange={(e) => setReportPermSearch(e.target.value)}
-                      placeholder={`ابحث في مواقف الشعب باسم الموقف أو نوعه...`}
+                      placeholder="ابحث عن شعبة أو صفحة أو موقف..."
                       className={UX.input + ' pr-10'}
                     />
                   </div>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 -mt-3">الموقف المشترك بين الشعب صلاحيته واحدة — تفعيله يفعّله في كل الشعب التي يظهر فيها. «تعديل» = إضافة وتعديل واستيراد، «حذف» يضيف الحذف.</p>
                   {REPORT_PERM_GROUPS.map((grp) => {
                     const q = reportPermSearch.trim();
-                    const items = grp.items.filter(rep => !q || `${rep.title} ${rep.category}`.includes(q));
-                    if (!items.length) return null;
-                    const grantedCount = items.filter((r) => (userPermissions[r.key] && userPermissions[r.key] !== 'none') || assignedReportKey === r.key).length;
-                    return (
-                  <details key={grp.id} open={grantedCount > 0 || Boolean(q)} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 p-3 sm:p-4">
-                    <summary className="cursor-pointer select-none flex flex-wrap items-center gap-2 text-base font-black text-slate-900 dark:text-white">
-                      <span>{grp.label}</span>
-                      <span className="text-xs font-black px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">{items.length} موقف</span>
-                      {grantedCount > 0 && <span className="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">ممنوح {grantedCount}</span>}
-                    </summary>
-                    {grp.note && <p className="mt-2 text-xs font-bold text-slate-500 dark:text-slate-400">{grp.note}</p>}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mt-3">
-                    {items.map(rep => {
-                      const curLevel = userPermissions[rep.key] || (assignedReportKey === rep.key ? reportAccessLevel : 'none');
-                      const hasAccess = curLevel !== 'none';
-                      const notifActive = Boolean(userNotifications[rep.key]);
-
+                    const groupHit = Boolean(q) && grp.label.includes(q);
+                    const pages = grp.pages.filter((p) => !q || groupHit || p.label.includes(q));
+                    const items = grp.items.filter((rep) => !q || groupHit || `${rep.title} ${rep.category}`.includes(q));
+                    if (!pages.length && !items.length) return null;
+                    const isOn = (k: string) => Boolean(userPermissions[k] && userPermissions[k] !== 'none');
+                    const grantedCount = pages.filter((p) => isOn(p.key)).length + items.filter((r) => isOn(r.key)).length;
+                    const open = Boolean(q) || openPermGroups.has(grp.id);
+                    const levelBtns = (k: string) => {
+                      const cur = userPermissions[k] || 'none';
+                      const opts: [string, string, string][] = [['none', 'لا', 'text-rose-600 dark:text-rose-400 bg-white dark:bg-slate-700'], ['view', 'عرض', 'bg-blue-600 text-white'], ['edit', 'تعديل', 'bg-amber-600 text-white'], ['delete', 'حذف', 'bg-rose-600 text-white']];
                       return (
-                        <div
-                          key={rep.key}
-                          className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${hasAccess
-                            ? 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-400/60 dark:border-indigo-600/60 shadow-md ring-1 ring-indigo-400/30'
-                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300'
-                            }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between gap-2 mb-1.5">
-                              <div className="flex items-center gap-2">
-                                {rep.icon}
-                                <h5 className="text-base font-black text-slate-900 dark:text-white break-words">
-                                  {rep.title}
-                                </h5>
-                              </div>
-                              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                                {rep.category}
-                              </span>
-                            </div>
-                            <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed break-words">
-                              {rep.desc}
-                            </p>
-                          </div>
-
-                          {/* أزرار الصلاحية والإشعارات للموقف */}
-                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-                            <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
-                              <button
-                                type="button"
-                                onClick={() => handlePermissionChange(rep.key, 'none')}
-                                className={`px-3 py-2 text-sm font-black rounded-md transition-all ${curLevel === 'none'
-                                  ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm'
-                                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                  }`}
-                              >
-                                لا يوجد
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handlePermissionChange(rep.key, 'view')}
-                                className={`px-3 py-2 text-sm font-black rounded-md transition-all ${curLevel === 'view'
-                                  ? 'bg-blue-600 text-white shadow-sm'
-                                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                  }`}
-                              >
-                                عرض
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handlePermissionChange(rep.key, 'edit')}
-                                className={`px-3 py-2 text-sm font-black rounded-md transition-all ${curLevel === 'edit'
-                                  ? 'bg-amber-600 text-white shadow-sm'
-                                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                  }`}
-                                title="إضافة وتعديل بيانات ومواقف (بدون حذف)"
-                              >
-                                تعديل
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handlePermissionChange(rep.key, 'delete')}
-                                className={`px-3 py-2 text-sm font-black rounded-md transition-all ${curLevel === 'delete'
-                                  ? 'bg-rose-600 text-white shadow-sm'
-                                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                                  }`}
-                                title="صلاحية الحذف الكامل للموقف وإلغاء السجلات"
-                              >
-                                حذف 🗑️
-                              </button>
-                            </div>
-
-                            <button
-                              type="button"
-                              disabled={!hasAccess}
-                              onClick={() => handleNotificationToggle(rep.key)}
-                              className={`px-3 py-2 rounded-lg text-sm font-black flex items-center gap-1.5 border transition-all ${!hasAccess
-                                ? 'opacity-30 cursor-not-allowed bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
-                                : notifActive
-                                  ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/50 shadow-sm ring-1 ring-amber-400/50'
-                                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 border-slate-200 dark:border-slate-700'
-                                }`}
-                            >
-                              {notifActive ? <Bell className="w-3.5 h-3.5 text-amber-500 fill-amber-500" /> : <BellOff className="w-3.5 h-3.5" />}
-                              <span>{notifActive ? 'إشعار مفعل' : 'إشعار معطل'}</span>
-                            </button>
-                          </div>
+                        <div className="flex shrink-0 bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
+                          {opts.map(([lv, lb, on]) => (
+                            <button key={lv} type="button" onClick={() => handlePermissionChange(k, lv as any)}
+                              className={`px-2.5 py-1.5 text-xs font-black rounded-md transition-colors ${cur === lv ? on + ' shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'}`}>{lb}</button>
+                          ))}
                         </div>
                       );
-                    })}
-                  </div>
-                  </details>
+                    };
+                    const row = (k: string, label: string, sub?: string) => (
+                      <div key={k} className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border ${isOn(k) ? 'border-indigo-400/60 bg-indigo-50/60 dark:bg-indigo-950/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}`}>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-black text-slate-900 dark:text-white break-words">{label}</div>
+                          {sub && <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{sub}</div>}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {levelBtns(k)}
+                          <button type="button" disabled={!isOn(k)} onClick={() => handleNotificationToggle(k)} title={userNotifications[k] ? 'إشعار مفعل' : 'إشعار معطل'}
+                            className={`p-1.5 rounded-lg border ${!isOn(k) ? 'opacity-30 cursor-not-allowed border-slate-200 dark:border-slate-800' : userNotifications[k] ? 'bg-amber-500/20 border-amber-500/50' : 'border-slate-200 dark:border-slate-700'}`}>
+                            {userNotifications[k] ? <Bell className="w-3.5 h-3.5 text-amber-500 fill-amber-500" /> : <BellOff className="w-3.5 h-3.5 text-slate-400" />}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                    return (
+                      <div key={grp.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40">
+                        <button type="button" onClick={() => setOpenPermGroups((prev) => { const n = new Set(prev); n.has(grp.id) ? n.delete(grp.id) : n.add(grp.id); return n; })}
+                          className="w-full flex flex-wrap items-center gap-2 p-3 sm:p-4 text-right">
+                          <span className="text-base font-black text-slate-900 dark:text-white">{grp.label}</span>
+                          {pages.length > 0 && <span className="text-xs font-black px-2 py-0.5 rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-400/30">{pages.length} صفحة/وحدة</span>}
+                          {items.length > 0 && <span className="text-xs font-black px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">{items.length} موقف</span>}
+                          {grantedCount > 0 && <span className="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">ممنوح {grantedCount}</span>}
+                          <span className="mr-auto text-slate-400 text-sm">{open ? '▲' : '▼'}</span>
+                        </button>
+                        {open && (
+                          <div className="px-3 sm:px-4 pb-4 space-y-3">
+                            {pages.length > 0 && (
+                              <div>
+                                <div className="text-xs font-black text-slate-500 dark:text-slate-400 mb-1.5">الصفحات والوحدات</div>
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">{pages.map((p) => row(p.key, p.label))}</div>
+                              </div>
+                            )}
+                            {items.length > 0 && (
+                              <div>
+                                <div className="text-xs font-black text-slate-500 dark:text-slate-400 mb-1.5">المواقف</div>
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">{items.map((r) => row(r.key, r.title, r.category))}</div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
