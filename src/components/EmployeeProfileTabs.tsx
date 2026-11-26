@@ -468,11 +468,25 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 data.sheet = sheetPatch;
             }
             if (Object.keys(sensPatch).length) {
-                await withTimeout(setDoc(doc(db, 'staff_sensitive', selfFillRowId), {
-                    name: String(staffSheetRow?.name || mergedStaffSource.name || ''),
-                    values: sensPatch,
-                    updatedAt: nowIso,
-                }, { merge: true }));
+                const sensRef = doc(db, 'staff_sensitive', selfFillRowId);
+                const sensArgs: any[] = [];
+                Object.entries(sensPatch).forEach(([k, v]) => { sensArgs.push(new FieldPath('values', k), v); });
+                sensArgs.push('updatedAt', nowIso);
+                try {
+                    // عند تحديث وثيقة موجودة نرسل values.* و updatedAt فقط بدون name لمطابقة قواعد الأمان
+                    await withTimeout((updateDoc as any)(sensRef, ...sensArgs));
+                } catch (e: any) {
+                    const code = String(e?.code || '');
+                    if (code.includes('not-found')) {
+                        await withTimeout(setDoc(sensRef, {
+                            name: String(staffSheetRow?.name || mergedStaffSource.name || ''),
+                            values: sensPatch,
+                            updatedAt: nowIso,
+                        }));
+                    } else {
+                        throw e;
+                    }
+                }
                 data.sensitive = sensPatch;
             }
             void logActivity(profile || user, 'إكمال بيانات شخصية من الملف الشخصي',

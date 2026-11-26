@@ -434,20 +434,70 @@ service cloud.firestore {
     function selfFillKeys() {
       return ['x_اسم_الام_الثلاثي', 'x_الجنس', 'x_حاله_الاجتماعيه', 'x_رقم_البطاقه_الموحده', 'x_القوميه', 'x_الديانه', 'f_phone', 'f_blood', 'x_التحصيل_الدراسي', 'x_الاختصاص_العام', 'x_الاختصاص_الدقيق', 'x_اسم_الجامعه_المعهد', 'x_نوع_الدراسه', 'f_inServiceDegree', 'x_عنوان_السكن', 'f_resGov', 'f_resDistrict', 'f_resSub', 'x_محله_زقاق_دار', 'x_رقم_البطاقه_تموينيه', 'x_اسم_المركز_التمويني', 'x_رقم_المركز_التمويني', 'x_جهه_الاصدار'];
     }
+    function safeMap(d, field) {
+      return (field in d && d[field] is map) ? d[field] : {};
+    }
+    function namesMatchPrefix3(s1, s2) {
+      return s1.size() >= 3 && s2.size() >= 3 &&
+        s1[0].size() > 0 && s1[1].size() > 0 && s1[2].size() > 0 &&
+        s1[0] == s2[0] && s1[1] == s2[1] && s1[2] == s2[2];
+    }
+    function namesMatch(n1, n2) {
+      return n1 is string && n2 is string &&
+        n1.trim().size() > 0 && n2.trim().size() > 0 && (
+          n1.trim() == n2.trim() ||
+          namesMatchPrefix3(n1.trim().split('\\s+'), n2.trim().split('\\s+'))
+        );
+    }
+    function docMatchesName(d, targetName) {
+      return namesMatch(d.get('name', ''), targetName) ||
+        namesMatch(d.get('fullName', ''), targetName);
+    }
     function ownsRosterRecord(d, recId) {
       return isActiveUser() && (
         recId == request.auth.uid || d.get('uid', '') == request.auth.uid || d.get('userUid', '') == request.auth.uid ||
         (hasProfile() && (
           (myProfile().data.get('username', '') != '' && d.get('username', '') == myProfile().data.get('username', '')) ||
           (myProfile().data.get('officialId', '') != '' && (recId == myProfile().data.get('officialId', '') || d.get('officialId', '') == myProfile().data.get('officialId', ''))) ||
-          (myProfile().data.get('name', '') != '' && d.get('name', '') == myProfile().data.get('name', ''))
-        ))
+          docMatchesName(d, myProfile().data.get('name', ''))
+        )) ||
+        (selfFillLoginOk() && rosterMatchesLogin(d, recId))
+      );
+    }
+    // حساب دخول موظف (بريد @opdc.local أو اسم مستخدم مستخرج صالح)
+    function selfFillLoginOk() {
+      return isStaffAccount() || (staffUsername() != 'none' && staffUsername() != '');
+    }
+    // مطابقة السجل لحساب الدخول عندما تكون وثيقة users_login محفوظة باسم المستخدم لا بالـ UID
+    function rosterMatchesLogin(d, recId) {
+      let uname = staffUsername();
+      let email = request.auth.token.get('email', '');
+      let du = d.get('username', '');
+      return recId == uname ||
+        (du is string && du != '' && (du == uname || du.lower() == uname.lower())) ||
+        (email is string && email != '' && (d.get('authEmail', '') == email || d.get('email', '') == email)) ||
+        usernameProfileMatches(d, recId, uname);
+    }
+    function usernameProfileMatches(d, recId, uname) {
+      let path = /databases/$(database)/documents/users_login/$(uname);
+      return exists(path) && usernameProfileMatchesData(get(path).data, d, recId);
+    }
+    function usernameProfileMatchesData(p, d, recId) {
+      let oid = p.get('officialId', '');
+      let pname = p.get('name', '');
+      let puser = p.get('username', '');
+      let puid = p.get('uid', '');
+      return p.get('isActive', true) != false && (
+        (oid is string && oid != '' && (recId == oid || d.get('officialId', '') == oid)) ||
+        ((puid == '' || puid == request.auth.uid) && docMatchesName(d, pname)) ||
+        (puser is string && puser != '' && d.get('username', '') == puser)
       );
     }
     function selfFillSheetUpdateOk(recId) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
-      let sheetDiff = request.resource.data.get('sheet', {}).diff(resource.data.get('sheet', {}));
+      let sheetDiff = safeMap(request.resource.data, 'sheet').diff(safeMap(resource.data, 'sheet'));
       return ownsRosterRecord(resource.data, recId) &&
+        request.resource.data.get('sheet', {}) is map &&
         changed.hasOnly(['sheet', 'updatedAt', 'updatedAtMs', 'selfFilledAt']) &&
         sheetDiff.removedKeys().size() == 0 &&
         sheetDiff.affectedKeys().hasOnly(selfFillKeys());
@@ -455,7 +505,9 @@ service cloud.firestore {
     function ownsSensitiveRecord(recId, d) {
       return ownsRosterRecord(d, recId) ||
         (exists(/databases/$(database)/documents/quality_roster_hub/$(recId)) &&
-          ownsRosterRecord(get(/databases/$(database)/documents/quality_roster_hub/$(recId)).data, recId));
+          ownsRosterRecord(get(/databases/$(database)/documents/quality_roster_hub/$(recId)).data, recId)) ||
+        (exists(/databases/$(database)/documents/performance_staff_directory/$(recId)) &&
+          ownsRosterRecord(get(/databases/$(database)/documents/performance_staff_directory/$(recId)).data, recId));
     }
 
     match /performance_staff_directory/{docId} {
@@ -470,18 +522,22 @@ service cloud.firestore {
         isActiveUser() && (
           docId == request.auth.uid ||
           (hasProfile() && 'officialId' in myProfile().data && myProfile().data.officialId is string && myProfile().data.officialId.size() > 0 && docId == myProfile().data.officialId) ||
-          (hasProfile() && 'name' in myProfile().data && myProfile().data.name is string && myProfile().data.name.size() > 0 && resource != null && 'name' in resource.data && resource.data.name == myProfile().data.name)
+          (hasProfile() && 'name' in myProfile().data && myProfile().data.name is string && myProfile().data.name.size() > 0 && resource != null && 'name' in resource.data && resource.data.name == myProfile().data.name) ||
+          ownsSensitiveRecord(docId, resource != null ? resource.data : {})
         )
       );
       allow write: if canEditStaffDirectory();
       // الموظف يكمل حقوله الحساسة الفارغة فقط (الهاتف، الدم، السكن، البطاقة...)
-      allow create: if ownsSensitiveRecord(docId, request.resource.data) &&
+      allow create: if ownsSensitiveRecord(docId, {}) &&
         request.resource.data.keys().hasOnly(['name', 'values', 'updatedAt']) &&
+        (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 200)) &&
+        request.resource.data.get('values', {}) is map &&
         request.resource.data.get('values', {}).keys().hasOnly(selfFillKeys());
       allow update: if ownsSensitiveRecord(docId, resource.data) &&
+        request.resource.data.get('values', {}) is map &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['values', 'updatedAt']) &&
-        request.resource.data.get('values', {}).diff(resource.data.get('values', {})).removedKeys().size() == 0 &&
-        request.resource.data.get('values', {}).diff(resource.data.get('values', {})).affectedKeys().hasOnly(selfFillKeys());
+        request.resource.data.get('values', {}).diff(safeMap(resource.data, 'values')).removedKeys().size() == 0 &&
+        request.resource.data.get('values', {}).diff(safeMap(resource.data, 'values')).affectedKeys().hasOnly(selfFillKeys());
     }
 
     match /quality_roster_hub/{docId} {
