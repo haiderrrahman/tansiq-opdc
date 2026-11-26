@@ -4,7 +4,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { auth, db, storage } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, getDoc, getDocs, updateDoc, setDoc, limit } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, where, deleteDoc, doc, getDoc, getDocs, updateDoc, setDoc, limit, FieldPath } from 'firebase/firestore';
+import { describeFirestoreError } from '@/lib/qualityRoster';
 import { ref as storageRef, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -258,6 +259,23 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         (async () => {
             // أولاً: جلب مباشر من quality_roster_hub + performance_staff_directory + staff_sensitive لضمان امتلاء كافة الحقول فوراً
             let resolvedRow: any = foundInCache || null;
+            // مسار سريع: السجل معروف من كاش الملاك — نقرأ وثيقته فقط (+ البيانات الحساسة بالتوازي) بدل تنزيل المجموعتين كاملتين
+            const knownId = String(foundInCache?.firestoreDocId || foundInCache?.id || '').trim();
+            if (knownId) {
+                const [hubDoc, dirDoc] = await Promise.all([
+                    getDoc(doc(db, 'quality_roster_hub', knownId)).catch(() => null),
+                    getDoc(doc(db, 'performance_staff_directory', knownId)).catch(() => null),
+                    loadSensitiveDirect(foundInCache),
+                ]);
+                const fresh = { ...((dirDoc as any)?.exists?.() ? (dirDoc as any).data() : {}), ...((hubDoc as any)?.exists?.() ? (hubDoc as any).data() : {}) };
+                if (Object.keys(fresh).length && alive) {
+                    resolvedRow = { ...foundInCache, ...fresh, id: knownId, firestoreDocId: knownId };
+                    staffSheetRowRef.current = applyRosterPriority(staffSheetRowRef.current, resolvedRow);
+                    setStaffSheetRow(staffSheetRowRef.current);
+                    setEmployeeUserData((prev: any) => applyRosterPriority(prev, resolvedRow));
+                }
+                return;
+            }
             try {
                 const [hubSnap, dirSnap] = await Promise.all([
                     getDocs(collection(db, 'quality_roster_hub')).catch(() => null),
@@ -290,27 +308,6 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             } catch {}
             await loadSensitiveDirect(resolvedRow);
 
-            // ثانياً: جلب إضافي من الخادم /api/staff/my-sheet إن توفرت بيانات إضافية
-            try {
-                const r = await fetch(`/api/staff/my-sheet?employeeId=${encodeURIComponent(employeeId)}`);
-                if (r.ok) {
-                    const res = await r.json();
-                    if (alive && res?.ok) {
-                        if (res.staffRow) {
-                            staffSheetRowRef.current = applyRosterPriority(staffSheetRowRef.current, res.staffRow);
-                            setStaffSheetRow(staffSheetRowRef.current);
-                            setEmployeeUserData((prev: any) => applyRosterPriority(prev, res.staffRow));
-                        }
-                        if (res.sensitive && typeof res.sensitive === 'object' && Object.keys(res.sensitive).length > 0) {
-                            setStaffSensitive((prev) => {
-                                const next = { ...prev, ...res.sensitive };
-                                try { localStorage.setItem(`opdc_staff_sensitive_${employeeId}`, JSON.stringify(next)); } catch {}
-                                return next;
-                            });
-                        }
-                    }
-                }
-            } catch {}
         })();
 
         return () => { alive = false; unsub(); unsubRoster(); };
@@ -447,9 +444,40 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         if (!Object.keys(values).length) { globalShowAlert('املأ حقلاً واحداً على الأقل', 'warning'); return; }
         setSelfFillSaving(true);
         try {
-            const res = await fetch('/api/staff/my-sheet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rowId: selfFillRowId, values }) });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || !data?.ok) throw new Error(data?.error || 'تعذر الحفظ');
+            // الحفظ مباشرة من المتصفح — قواعد قاعدة البيانات تسمح للموظف بإكمال هذه الحقول فقط وعلى سجله فقط
+            const withTimeout = <T,>(p: Promise<T>) => new Promise<T>((resolve, reject) => {
+                const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'deadline-exceeded' })), 25000);
+                p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+            });
+            const sheetPatch: Record<string, string> = {};
+            const sensPatch: Record<string, string> = {};
+            SELF_FILL_FIELDS.forEach((f) => { if (values[f.key]) (f.sensitive ? sensPatch : sheetPatch)[f.key] = values[f.key].slice(0, 300); });
+            const nowIso = new Date().toISOString();
+            const data: any = { sheet: {}, sensitive: {} };
+            if (Object.keys(sheetPatch).length) {
+                const args: any[] = [];
+                Object.entries(sheetPatch).forEach(([k, v]) => { args.push(new FieldPath('sheet', k), v); });
+                args.push('updatedAt', nowIso, 'updatedAtMs', Date.now(), 'selfFilledAt', nowIso);
+                try {
+                    await withTimeout((updateDoc as any)(doc(db, 'quality_roster_hub', selfFillRowId), ...args));
+                } catch (e: any) {
+                    if (String(e?.code || '').includes('not-found')) {
+                        await withTimeout((updateDoc as any)(doc(db, 'performance_staff_directory', selfFillRowId), ...args));
+                    } else throw e;
+                }
+                data.sheet = sheetPatch;
+            }
+            if (Object.keys(sensPatch).length) {
+                await withTimeout(setDoc(doc(db, 'staff_sensitive', selfFillRowId), {
+                    name: String(staffSheetRow?.name || mergedStaffSource.name || ''),
+                    values: sensPatch,
+                    updatedAt: nowIso,
+                }, { merge: true }));
+                data.sensitive = sensPatch;
+            }
+            void logActivity(profile || user, 'إكمال بيانات شخصية من الملف الشخصي',
+                `أكمل (${mergedStaffSource.name || ''}) الحقول: ${SELF_FILL_FIELDS.filter((f) => values[f.key]).map((f) => f.label).join('، ')}`,
+                { employeeId, category: 'data_edit' }).catch(() => {});
             if (data.sheet && Object.keys(data.sheet).length) {
                 setStaffSheetRow((prev: any) => prev ? { ...prev, sheet: { ...(prev.sheet || {}), ...data.sheet } } : prev);
             }
@@ -463,9 +491,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             try { window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { selfFill: true } })); } catch {}
             setSelfFillOpen(false);
             setSelfFillVals({});
-            globalShowAlert(data.skipped?.length ? `تم الحفظ. بعض الحقول مسجلة مسبقاً ولم تتغير: ${data.skipped.join('، ')}` : 'تم حفظ بياناتك بنجاح', 'success');
+            globalShowAlert('تم حفظ بياناتك بنجاح في جدول الملاك', 'success');
         } catch (e: any) {
-            globalShowAlert(e?.message || 'تعذر الحفظ', 'error');
+            globalShowAlert(describeFirestoreError(e), 'error');
         } finally {
             setSelfFillSaving(false);
         }
@@ -518,6 +546,39 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         });
         setFillingFormRecord(record);
     };
+
+    // إذا فُتحت الاستمارة قبل اكتمال وصول بيانات الملاك: تُملأ الحقول الفارغة تلقائياً فور وصولها (دون مسح ما كتبه الموظف)
+    useEffect(() => {
+        if (!fillingFormRecord) return;
+        const existing = formSubmissions[fillingFormRecord.id] || {};
+        if (Array.isArray(fillingFormRecord?.customFields) && fillingFormRecord.customFields.length > 0) {
+            const pre = prefillDynamicFormValues(fillingFormRecord.customFields as SmartFormField[], mergedStaffSource, existing.dynamicValues);
+            setDynamicFormValues((cur: any) => {
+                const next: any = { ...(cur || {}) };
+                let changed = false;
+                Object.entries(pre || {}).forEach(([k, v]) => {
+                    const c = next[k];
+                    if ((c === undefined || c === null || String(c).trim() === '') && v !== undefined && v !== null && String(v).trim() !== '') { next[k] = v; changed = true; }
+                });
+                return changed ? next : cur;
+            });
+        }
+        const fills: Record<string, string> = {
+            nationalId: readSheetField(['رقم_البطاقة_الموحدة']),
+            civilIdIssuePlace: readSheetField(['جهة_الاصدار']),
+            phone: readSheetField(['رقم_الهاتف'], ['f_phone', 'phone']),
+            residenceAddress: readSheetField(['عنوان_السكن', 'محلة_زقاق_دار']),
+        };
+        setFormInputs((cur: any) => {
+            const next: any = { ...(cur || {}) };
+            let changed = false;
+            Object.entries(fills).forEach(([k, v]) => { if (v && !String(next[k] || '').trim()) { next[k] = v; changed = true; } });
+            const blood = readSheetField(['فصيلة_الدم'], ['f_blood']);
+            if (blood && (!next.bloodType || next.bloodType === 'غير محدد')) { next.bloodType = blood; changed = true; }
+            return changed ? next : cur;
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mergedStaffSource, fillingFormRecord?.id]);
 
     const handleFileUploadForForm = async (field: 'idFrontPhoto' | 'idBackPhoto' | 'residenceCardPhoto', file: File) => {
         if (!file) return;

@@ -430,9 +430,38 @@ service cloud.firestore {
       allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss') || canEditPerm('performance_staff_directory') || (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) || (hasProfile() && myProfile().data.get('username', '').matches('.*(ohoud|ohood).*'));
     }
     // ─── جدول ملاك ومنتسبي القسم ومراكز مزامنة الجودة والإدارة ─────────────
+    // ─── إكمال الموظف لنواقص بياناته الشخصية من ملفه الشخصي (حقول محددة فقط، على سجله فقط) ───
+    function selfFillKeys() {
+      return ['x_اسم_الام_الثلاثي', 'x_الجنس', 'x_حاله_الاجتماعيه', 'x_رقم_البطاقه_الموحده', 'x_القوميه', 'x_الديانه', 'f_phone', 'f_blood', 'x_التحصيل_الدراسي', 'x_الاختصاص_العام', 'x_الاختصاص_الدقيق', 'x_اسم_الجامعه_المعهد', 'x_نوع_الدراسه', 'f_inServiceDegree', 'x_عنوان_السكن', 'f_resGov', 'f_resDistrict', 'f_resSub', 'x_محله_زقاق_دار', 'x_رقم_البطاقه_تموينيه', 'x_اسم_المركز_التمويني', 'x_رقم_المركز_التمويني', 'x_جهه_الاصدار'];
+    }
+    function ownsRosterRecord(d, recId) {
+      return isActiveUser() && (
+        recId == request.auth.uid || d.get('uid', '') == request.auth.uid || d.get('userUid', '') == request.auth.uid ||
+        (hasProfile() && (
+          (myProfile().data.get('username', '') != '' && d.get('username', '') == myProfile().data.get('username', '')) ||
+          (myProfile().data.get('officialId', '') != '' && (recId == myProfile().data.get('officialId', '') || d.get('officialId', '') == myProfile().data.get('officialId', ''))) ||
+          (myProfile().data.get('name', '') != '' && d.get('name', '') == myProfile().data.get('name', ''))
+        ))
+      );
+    }
+    function selfFillSheetUpdateOk(recId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let sheetDiff = request.resource.data.get('sheet', {}).diff(resource.data.get('sheet', {}));
+      return ownsRosterRecord(resource.data, recId) &&
+        changed.hasOnly(['sheet', 'updatedAt', 'updatedAtMs', 'selfFilledAt']) &&
+        sheetDiff.removedKeys().size() == 0 &&
+        sheetDiff.affectedKeys().hasOnly(selfFillKeys());
+    }
+    function ownsSensitiveRecord(recId, d) {
+      return ownsRosterRecord(d, recId) ||
+        (exists(/databases/$(database)/documents/quality_roster_hub/$(recId)) &&
+          ownsRosterRecord(get(/databases/$(database)/documents/quality_roster_hub/$(recId)).data, recId));
+    }
+
     match /performance_staff_directory/{docId} {
       allow read: if isSignedIn() || isActiveUser() || true;
-      allow create, update: if canEditStaffDirectory();
+      allow create: if canEditStaffDirectory();
+      allow update: if canEditStaffDirectory() || selfFillSheetUpdateOk(docId);
       allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditStaffDirectory();
     }
     // البيانات الشخصية الحساسة لجدول الملاك (رقم البطاقة، اسم الأم، القومية، الديانة، السكن...): للمخولين بتعديل الملاك، وللموظف الفعّال قراءة ملفه الشخصي فقط
@@ -445,11 +474,20 @@ service cloud.firestore {
         )
       );
       allow write: if canEditStaffDirectory();
+      // الموظف يكمل حقوله الحساسة الفارغة فقط (الهاتف، الدم، السكن، البطاقة...)
+      allow create: if ownsSensitiveRecord(docId, request.resource.data) &&
+        request.resource.data.keys().hasOnly(['name', 'values', 'updatedAt']) &&
+        request.resource.data.get('values', {}).keys().hasOnly(selfFillKeys());
+      allow update: if ownsSensitiveRecord(docId, resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['values', 'updatedAt']) &&
+        request.resource.data.get('values', {}).diff(resource.data.get('values', {})).removedKeys().size() == 0 &&
+        request.resource.data.get('values', {}).diff(resource.data.get('values', {})).affectedKeys().hasOnly(selfFillKeys());
     }
 
     match /quality_roster_hub/{docId} {
       allow read: if isSignedIn() || isActiveUser() || true;
-      allow create, update: if canEditStaffDirectory();
+      allow create: if canEditStaffDirectory();
+      allow update: if canEditStaffDirectory() || selfFillSheetUpdateOk(docId);
       allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
     }
     match /deleted_staff_records/{docId} {
