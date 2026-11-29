@@ -3,7 +3,7 @@
 import { collection, doc, getDoc, onSnapshot, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import {
-  DEFAULT_SHEET_COLUMNS, EXTRA_COLUMNS, calcKindOf, SENSITIVE_COLLECTION, SHEET_SCHEMA_DOC, columnFromHeader, normHeader, type SheetColumn,
+  DEFAULT_SHEET_COLUMNS, EXTRA_COLUMNS, calcKindOf, formKeyForHeader, SENSITIVE_COLLECTION, SHEET_SCHEMA_DOC, columnFromHeader, normHeader, type SheetColumn,
 } from '@/lib/staffSheet';
 
 const schemaRef = () => doc(db, SHEET_SCHEMA_DOC[0], SHEET_SCHEMA_DOC[1]);
@@ -24,11 +24,25 @@ const cleanColumns = (cols: any): SheetColumn[] =>
 export function listenSheetSchema(cb: (cols: SheetColumn[], meta: { lastImportAt?: string; saved: boolean; grouped?: boolean }) => void) {
   return onSnapshot(schemaRef(), (snap) => {
     const data = snap.exists() ? snap.data() : null;
-    const cols = cleanColumns(data?.columns);
-    // أعمدة النظام الجديدة (مثل الحالة الوظيفية) تُضاف للعرض إن لم تكن بالأعمدة المحفوظة ولم تُحذف عمداً
+    const cols = cleanColumns(data?.columns).map((c) => {
+      if (c.formKey) return c;
+      const extraMatch = EXTRA_COLUMNS.find((x) => x.key === c.key);
+      const fk = extraMatch?.formKey || formKeyForHeader(c.source || c.label);
+      return fk ? { ...c, formKey: fk } : c;
+    });
+    // أعمدة النظام والاستمارة الجديدة (مثل الحالة الوظيفية، الأطفال، المرحلة، الشمول بالقوانين، الأقليات، السكن)
+    // تُضاف تلقائياً للعرض إن لم تكن بالأعمدة المحفوظة ولم تُحذف عمداً
     const removed = new Set<string>(Array.isArray(data?.removedKeys) ? data.removedKeys : []);
     let withSys = cols.length
-      ? [...cols, ...EXTRA_COLUMNS.filter((x) => x.key.startsWith('sys_') && !removed.has(x.key) && !cols.some((c) => c.key === x.key || (calcKindOf(x) && calcKindOf(c) === calcKindOf(x))))]
+      ? [
+          ...cols,
+          ...EXTRA_COLUMNS.filter(
+            (x) =>
+              (x.key.startsWith('sys_') || x.key.startsWith('f_')) &&
+              !removed.has(x.key) &&
+              !cols.some((c) => c.key === x.key || (calcKindOf(x) && calcKindOf(c) === calcKindOf(x)))
+          ),
+        ]
       : DEFAULT_SHEET_COLUMNS;
     // عمود «لغاية تاريخ» يظهر مباشرة بجانب عمود الحالة الوظيفية (إن لم يُرتَّب يدوياً)
     ['sys_statusUntil', 'sys_statusNote'].forEach((key, off) => {
@@ -44,9 +58,9 @@ export function listenSheetSchema(cb: (cols: SheetColumn[], meta: { lastImportAt
 export async function saveSheetSchema(columns: SheetColumn[], extra?: Record<string, any>, opts?: { trackRemoved?: boolean }) {
   const payload: Record<string, any> = { columns: cleanColumns(columns), updatedAt: new Date().toISOString(), ...(extra || {}) };
   if (opts?.trackRemoved) {
-    // أعمدة النظام المحذوفة عمداً من «إدارة الأعمدة» تُسجَّل حتى لا تعود تلقائياً
+    // أعمدة النظام والاستمارة المحذوفة عمداً من «إدارة الأعمدة» تُسجَّل حتى لا تعود تلقائياً
     const keys = new Set(columns.map((c) => c.key));
-    payload.removedKeys = EXTRA_COLUMNS.filter((x) => x.key.startsWith('sys_') && !keys.has(x.key)).map((x) => x.key);
+    payload.removedKeys = EXTRA_COLUMNS.filter((x) => (x.key.startsWith('sys_') || x.key.startsWith('f_')) && !keys.has(x.key)).map((x) => x.key);
   }
   await setDoc(schemaRef(), payload, { merge: true });
 }

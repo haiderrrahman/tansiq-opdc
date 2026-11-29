@@ -463,19 +463,28 @@ function extractFieldFromStaffSheet(f: SmartFormField, empData: any): string {
     case 'currentGrade':
       return readFromStaffSheetSources(empData, ['الدرجة_الوظيفية'], ['grade', 'jobGrade']);
     case 'currentStage':
-      return readFromStaffSheetSources(empData, ['المرحلة_الوظيفية', 'المرحلة'], ['stage', 'jobStage']);
+      return readFromStaffSheetSources(empData, ['المرحلة_الوظيفية', 'المرحلة'], ['f_stage', 'stage', 'jobStage']);
     case 'currentJobTitle':
       return readFromStaffSheetSources(empData, ['العنوان_الوظيفي'], ['jobTitle']);
     case 'jobPosition':
       return readFromStaffSheetSources(empData, ['المنصب', 'اسم_المسؤولية'], ['position']);
     case 'unifiedJobNumber':
       return readFromStaffSheetSources(empData, ['الرقم_الوظيفي_الموحد', 'رقم_الموظف']);
+    case 'isDeputedOutside': {
+      const explicit = readFromStaffSheetSources(empData, ['منسب_خارج_المؤسسة'], ['f_isDeputedOutside']);
+      if (explicit) return explicit;
+      const st = String(empData.employmentStatus || '').trim();
+      if (st.includes('منسب خارج')) return 'نعم';
+      return '';
+    }
     case 'appointmentDegree':
       return readFromStaffSheetSources(empData, ['التحصيل_الدراسي'], ['education']);
     case 'appointmentSpecialization':
       return readFromStaffSheetSources(empData, ['الاختصاص_الدقيق', 'الاختصاص_العام']);
     case 'inServiceDegree':
       return readFromStaffSheetSources(empData, [], ['f_inServiceDegree']);
+    case 'inServiceSpecialization':
+      return readFromStaffSheetSources(empData, [], ['f_inServiceSpec']);
     case 'residenceGov':
       return readFromStaffSheetSources(empData, ['المحافظات'], ['f_resGov']);
     case 'residenceDistrict':
@@ -490,6 +499,14 @@ function extractFieldFromStaffSheet(f: SmartFormField, empData: any): string {
       return readFromStaffSheetSources(empData, ['رقم_الهاتف', 'الهاتف'], ['f_phone', 'phone', 'phoneNumber']);
     case 'bloodType':
       return readFromStaffSheetSources(empData, ['فصيلة_الدم'], ['f_blood']);
+    case 'martyrsLaw':
+      return readFromStaffSheetSources(empData, [], ['f_martyrsLaw']);
+    case 'politicalPrisonersLaw':
+      return readFromStaffSheetSources(empData, [], ['f_politicalPrisonersLaw']);
+    case 'politicalDismissalLaw':
+      return readFromStaffSheetSources(empData, [], ['f_politicalDismissalLaw']);
+    case 'minoritiesInfo':
+      return readFromStaffSheetSources(empData, [], ['f_minoritiesInfo']);
     default: {
       // مطابقة تلقائية لأي استمارة مخصصة تطلبها الإدارة اعتماداً على عنوان الحقل مقابل أعمدة جدول الملاك
       const byLabel = readFromStaffSheetSources(empData, [f.label]);
@@ -502,8 +519,65 @@ function extractFieldFromStaffSheet(f: SmartFormField, empData: any): string {
   }
 }
 
-const normNm = (v: any) => String(v ?? '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
-  .replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').trim();
+const normNm = (v: any) => String(v ?? '')
+  .replace(/[إأآٱ]/g, 'ا')
+  .replace(/ة/g, 'ه')
+  .replace(/[ىي]/g, 'ي')
+  .replace(/[ًٌٍَُِّْـ]/g, '')
+  .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .toLowerCase();
+
+/** تطبيع الأسماء العربية المركبة (مثل عبد الله / عبدالله، ابو ال / ابوال، نور الدين / نورالدين) لمنع التكرار */
+export function normalizeArabicPersonName(v: any): string {
+  return normNm(v)
+    .replace(/\bعبد\s+(ال[\u0600-\u06FF]+|الله|الرحمن|الرحيم|الكريم|العزيز|المجيد|الرزاق|الستار|الجبار|الغفور|الحسين|الامير|الزهره|الزهرة|الرضا|المهدي|الهادي|المنعم|الوهاب|المطلب|الصمد|السلام|الغني|القادر|الفتاح|اللطيف|المحسن|الواحد|الودود|العظيم|الحميد|الحي|النبي|الساده|السادة|الائمه|الائمة|المنان|الخالق|الباري|الناصر|المعين|الشهيد|الشفيع|الكاظم|العلي|الاله|الإله)/g, 'عبد$1')
+    .replace(/\bعبد\s+/g, 'عبد')
+    .replace(/\bابو\s+/g, 'ابو')
+    .replace(/\bام\s+/g, 'ام')
+    .replace(/\b(نور|صلاح|سيف|علاء|بهاء|ضياء|عماد|حسام|جمال|كمال|محيي|محي|تقي|زين|فخر|نجم|شمس|سعد|ناصر|خير)\s+الدين\b/g, '$1الدين')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** مطابقة ذكية بين اسمين (ثلاثي أو رباعي أو خماسي أو بمسافات مختلفة مثل عبد الله / عبدالله) */
+export function areSameEmployeeNames(a: any, b: any): boolean {
+  const na = normalizeArabicPersonName(a);
+  const nb = normalizeArabicPersonName(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.replace(/\s+/g, '') === nb.replace(/\s+/g, '')) return true;
+
+  const wa = na.split(' ').filter(Boolean);
+  const wb = nb.split(' ').filter(Boolean);
+  const shorter = wa.length <= wb.length ? wa : wb;
+  const longer = wa.length <= wb.length ? wb : wa;
+
+  // تطابق أول 3 مقاطع (مثل: بشرى طاهر عبدالله === بشرى طاهر عبد الله علي السليفاني)
+  if (shorter.length >= 3) {
+    let allPrefixMatch = true;
+    for (let i = 0; i < shorter.length; i++) {
+      if (shorter[i] !== longer[i]) {
+        allPrefixMatch = false;
+        break;
+      }
+    }
+    if (allPrefixMatch) return true;
+  }
+
+  // تطابق أول مقطعين مع تطابق جزئي للمقطع الثالث (مثل: رشا فاضل حريز مقابل رشافاضل حريز)
+  if (wa.length >= 2 && wb.length >= 2) {
+    const ca = wa.join('');
+    const cb = wb.join('');
+    const minC = ca.length <= cb.length ? ca : cb;
+    const maxC = ca.length <= cb.length ? cb : ca;
+    if (minC.length >= 10 && maxC.startsWith(minC)) return true;
+  }
+
+  return false;
+}
+
 /** هل الحقل حقل اسم الموظف */
 export function isPersonNameField(f: { key?: string; label?: string; prefillFrom?: string }): boolean {
   const k = String(f?.key || '');
@@ -512,19 +586,20 @@ export function isPersonNameField(f: { key?: string; label?: string; prefillFrom
   return /^(الاسم|اسم الموظف|اسم المنتسب)( الرباعي| الثلاثي| الكامل| واللقب| الرباعي واللقب)*$/.test(l);
 }
 /**
- * الاسم الأصح: اسم جدول الملاك (الرباعي واللقب) يغلب الاسم المحفوظ إذا كان المحفوظ ثلاثياً/ناقصاً منه
- * (يبقى المحفوظ إذا كتبه الموظف بشكل مختلف تماماً أو أطول)
+ * الاسم الأصح: اسم جدول الملاك (الرباعي واللقب الكامل) يغلب دائماً الاسم الثلاثي أو المختصر المحفوظ في الاستمارة
  */
 export function preferRosterName(saved: any, roster: any): string {
   const s = String(saved ?? '').replace(/\s+/g, ' ').trim();
   const r = String(roster ?? '').replace(/\s+/g, ' ').trim();
   if (!r) return s;
   if (!s) return r;
-  const ns = normNm(s).replace(/عبد /g, 'عبد'); const nr = normNm(r).replace(/عبد /g, 'عبد');
-  if (ns === nr) return s;
-  const ws = ns.split(' '); const wr = nr.split(' ');
-  if (wr.length > ws.length && (nr.startsWith(ns + ' ') || (ws.length >= 2 && ws[0] === wr[0] && ws[1] === wr[1]))) return r;
-  return s;
+  if (areSameEmployeeNames(s, r)) {
+    // اسم جدول الملاك هو المرجع الرسمي الكامل (يمنع ظهور الاسم الثلاثي)
+    const ws = normalizeArabicPersonName(s).split(' ').filter(Boolean);
+    const wr = normalizeArabicPersonName(r).split(' ').filter(Boolean);
+    return wr.length >= ws.length ? r : s;
+  }
+  return r;
 }
 
 export function prefillDynamicFormValues(

@@ -64,16 +64,40 @@ const HEADER_ALIASES: Record<string, string> = {
 };
 export const canonicalHeader = (h: string) => HEADER_ALIASES[normHeader(h)] || h;
 
+/** ربط أعمدة ملف الملاك الرسمي بمفاتيح استمارة شؤون الموظفين لملء الخلايا الفارغة تلقائياً */
+const FORM_KEY_BY_HEADER: Record<string, string> = {
+  [normHeader('اسم_الام_الثلاثي')]: 'motherFullName3',
+  [normHeader('الجنس')]: 'gender',
+  [normHeader('رقم_البطاقة_الموحدة')]: 'unifiedCardNumber',
+  [normHeader('حالة_الاجتماعية')]: 'maritalStatus',
+  [normHeader('الحالة_الاجتماعية')]: 'maritalStatus',
+  [normHeader('الرقم_الوظيفي_الموحد')]: 'unifiedJobNumber',
+  [normHeader('تاريخ_تعيين_الموظف')]: 'hireStartDate',
+  [normHeader('تاريخ_التعيين')]: 'hireStartDate',
+  [normHeader('الاختصاص_الدقيق')]: 'appointmentSpecialization',
+  [normHeader('التحصيل_الدراسي')]: 'appointmentDegree',
+  [normHeader('الدرجة_الوظيفية')]: 'currentGrade',
+  [normHeader('العنوان_الوظيفي')]: 'currentJobTitle',
+  [normHeader('المنصب')]: 'jobPosition',
+  [normHeader('الشعبة')]: 'divisionName',
+  [normHeader('المحافظات')]: 'residenceGov',
+};
+
+export const formKeyForHeader = (h?: string): string | undefined =>
+  h ? FORM_KEY_BY_HEADER[normHeader(h)] : undefined;
+
 export const columnFromHeader = (rawHeader: string): SheetColumn => {
   const h = canonicalHeader(rawHeader);
   const bind = bindForHeader(h);
+  const fk = formKeyForHeader(h);
   const col: SheetColumn = { key: bind === 'name' ? 'name' : columnKeyFromHeader(h), label: prettyLabel(h), source: normHeader(h) };
   if (bind) col.bind = bind;
   if (isSensitiveHeader(h)) col.sensitive = true;
+  if (fk) col.formKey = fk;
   return col;
 };
 
-/** أعمدة يعتمد عليها النظام وغير موجودة بالملف + أعمدة مفيدة من استمارة شؤون الموظفين */
+/** أعمدة يعتمد عليها النظام وغير موجودة بالملف + أعمدة استمارة شؤون الموظفين المكمّلة لجدول الملاك */
 export const EXTRA_COLUMNS: SheetColumn[] = [
   { key: 'sys_employmentType', label: 'نوع التعيين (ملاك / عقد)', bind: 'employmentType' },
   { key: 'sys_status', label: 'الحالة الوظيفية (مستمر / مجاز / منسب)', bind: 'employmentStatus' },
@@ -84,11 +108,18 @@ export const EXTRA_COLUMNS: SheetColumn[] = [
   { key: 'sys_fingerprint', label: 'رقم البصمة', bind: 'fingerprintNumber' },
   { key: 'sys_actualService', label: 'الخدمة الفعلية' },
   { key: 'sys_fullService', label: 'الخدمة الكاملة' },
+  { key: 'f_stage', label: 'المرحلة الوظيفية الحالية', formKey: 'currentStage' },
+  { key: 'f_isDeputedOutside', label: 'منسب خارج المؤسسة', formKey: 'isDeputedOutside' },
   { key: 'f_children', label: 'عدد الأطفال المشمولين بمخصصات الأطفال', sensitive: true, formKey: 'childrenAllowanceCount' },
   { key: 'f_resGov', label: 'عنوان السكن: المحافظة', sensitive: true, formKey: 'residenceGov' },
   { key: 'f_resDistrict', label: 'عنوان السكن: القضاء', sensitive: true, formKey: 'residenceDistrict' },
   { key: 'f_resSub', label: 'عنوان السكن: الناحية', sensitive: true, formKey: 'residenceSubdistrict' },
   { key: 'f_inServiceDegree', label: 'الشهادة الحاصل عليها أثناء الوظيفة', formKey: 'inServiceDegree' },
+  { key: 'f_inServiceSpec', label: 'الاختصاص الدقيق للشهادة أثناء الوظيفة', formKey: 'inServiceSpecialization' },
+  { key: 'f_martyrsLaw', label: 'مشمول بقانون مؤسسة الشهداء', sensitive: true, formKey: 'martyrsLaw' },
+  { key: 'f_politicalPrisonersLaw', label: 'مشمول بقانون السجناء السياسيين', sensitive: true, formKey: 'politicalPrisonersLaw' },
+  { key: 'f_politicalDismissalLaw', label: 'مشمول بقانون الفصل السياسي', sensitive: true, formKey: 'politicalDismissalLaw' },
+  { key: 'f_minoritiesInfo', label: 'من ذوي الأقليات', sensitive: true, formKey: 'minoritiesInfo' },
   { key: 'f_phone', label: 'رقم الهاتف', sensitive: true },
   { key: 'f_blood', label: 'فصيلة الدم', sensitive: true },
 ];
@@ -198,21 +229,38 @@ export function computeService(staff: any, kind: CalcKind, today: Date = new Dat
   return formatSpan({ y, m, d });
 }
 
-/** القيمة المعروضة لخلية (المربوطة من سجل الموظف، الحساسة من المجموعة المحمية، والبقية من sheet) */
+/** القيمة المعروضة لخلية (المربوطة من سجل الموظف، الحساسة من المجموعة المحمية، والبقية من sheet أو استمارة شؤون الموظفين عند الفراغ) */
 export function readCell(staff: any, col: SheetColumn, sensitive?: Record<string, any>, formValues?: Record<string, any>): string {
   const calc = calcKindOf(col);
   if (calc) return computeService(staff, calc);
+  const isEmpty = (val: any) => val === undefined || val === null || String(val).trim() === '' || String(val).trim() === '#NULL!';
   let v: any = '';
   if (col.bind) v = staff?.[col.bind];
   else if (col.sensitive) v = sensitive?.[col.key];
   else v = staff?.sheet?.[col.key];
-  if ((v === undefined || v === null || String(v).trim() === '') && !col.bind && !col.sensitive && staff?.hrFile && col.source) {
+  if (isEmpty(v) && !col.bind && !col.sensitive && staff?.hrFile && col.source) {
     // سجلات أُضيفت بالإصدار السابق (قبل جدول الأعمدة)
     const hit = Object.entries(staff.hrFile).find(([k]) => normHeader(k) === col.source);
     if (hit) v = hit[1];
   }
-  if ((v === undefined || v === null || String(v).trim() === '') && col.formKey && formValues) v = formValues[col.formKey];
-  return v === undefined || v === null ? '' : String(v);
+  if (isEmpty(v) && formValues) {
+    const fk = col.formKey || formKeyForHeader(col.source || col.label);
+    if (fk && !isEmpty(formValues[fk])) {
+      v = formValues[fk];
+    } else {
+      // استخراج يوم / شهر / سنة المواليد تلقائياً من تاريخ التولد في الاستمارة إذا كانت فارغة بجدول الملاك
+      const srcNorm = normHeader(col.source || col.label);
+      if (srcNorm === normHeader('المواليد_يوم') || srcNorm === normHeader('المواليد_شهر') || srcNorm === normHeader('المواليد_سنة')) {
+        const dob = parseLooseDate(formValues.birthDate);
+        if (dob) {
+          if (srcNorm === normHeader('المواليد_يوم')) v = String(dob.getDate());
+          else if (srcNorm === normHeader('المواليد_شهر')) v = String(dob.getMonth() + 1);
+          else if (srcNorm === normHeader('المواليد_سنة')) v = String(dob.getFullYear());
+        }
+      }
+    }
+  }
+  return isEmpty(v) ? '' : String(v);
 }
 
 /** فرز الموظفين بترتيب الملف (sheetOrder) ثم البقية بالاسم */
@@ -231,17 +279,17 @@ const COLUMN_GROUPS: string[][] = [
   // 1. هوية الموظف
   ['name', 'الاسم_1', 'الاسم_2', 'الاسم_3', 'الاسم_4', 'اللقب', 'اسم_الام_الثلاثي', 'الجنس', 'رقم_الموظف', 'الرقم_الوظيفي_الموحد', 'sys_fingerprint'],
   // 2. التعيين والحالة والمنصب
-  ['sys_employmentType', 'صفة_الموظف', 'sys_status', 'الدرجة_الوظيفية', 'العنوان_الوظيفي', 'المنصب', 'sys_position', 'اسم_المسؤولية', 'وكلاء', 'الفئات'],
+  ['sys_employmentType', 'صفة_الموظف', 'sys_status', 'f_isDeputedOutside', 'الدرجة_الوظيفية', 'f_stage', 'العنوان_الوظيفي', 'المنصب', 'sys_position', 'اسم_المسؤولية', 'وكلاء', 'الفئات'],
   // 3. مكان العمل
   ['الشركة', 'مقر_العمل', 'القسم', 'الشعبة', 'الوحدة', 'sys_unit', 'المحافظات'],
   // 4. الخدمة
   ['تاريخ_تعيين_الموظف', 'تاريخ_التعيين', 'سنوات', 'sys_actualService', 'الخدمة_المضافة', 'تفاصيل_الخدمة', 'عدد_الخدمة_سنة', 'عدد_الخدمة_شهر', 'عدد_الخدمة_يوم', 'sys_fullService'],
   // 5. الشهادة والتحصيل
-  ['التحصيل_الدراسي', 'الاختصاص_العام', 'الاختصاص_الدقيق', 'اسم_الجامعة_المعهد', 'الجهة_المانحة_للشهادة', 'نوع_الدراسة', 'الدبلوم', 'f_inServiceDegree'],
+  ['التحصيل_الدراسي', 'الاختصاص_العام', 'الاختصاص_الدقيق', 'اسم_الجامعة_المعهد', 'الجهة_المانحة_للشهادة', 'نوع_الدراسة', 'الدبلوم', 'f_inServiceDegree', 'f_inServiceSpec'],
   // 6. الإجازات والخروج
   ['اجازات', 'خارجون', 'الموظف'],
-  // 7. البيانات الشخصية
-  ['المواليد_يوم', 'المواليد_شهر', 'المواليد_سنة', 'حالة_الاجتماعية', 'f_children', 'رقم_البطاقة_الموحدة', 'القومية', 'الديانة', 'f_blood', 'f_phone'],
+  // 7. البيانات الشخصية والشمول بالقوانين
+  ['المواليد_يوم', 'المواليد_شهر', 'المواليد_سنة', 'حالة_الاجتماعية', 'f_children', 'رقم_البطاقة_الموحدة', 'القومية', 'الديانة', 'f_minoritiesInfo', 'f_martyrsLaw', 'f_politicalPrisonersLaw', 'f_politicalDismissalLaw', 'f_blood', 'f_phone'],
   // 8. السكن
   ['عنوان_السكن', 'f_resGov', 'f_resDistrict', 'f_resSub', 'محلة_زقاق_دار'],
   // 9. البطاقة التموينية

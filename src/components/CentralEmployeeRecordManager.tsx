@@ -33,7 +33,11 @@ import {
     exportFormResponsesToExcel,
     printFormResponsesToPdf,
     formatIraqDateDisplay,
+    areSameEmployeeNames,
+    normalizeArabicPersonName,
+    preferRosterName,
 } from '@/lib/officialHrForms';
+import { listenSensitive } from '@/lib/staffSheetStore';
 
 const tabsConfig: any = {
     'instructions_circulars': { title: 'التعليمات والتعاميم المركزية', icon: <BookOpen className="w-6 h-6 text-blue-400" />, bg: 'blue' },
@@ -99,6 +103,7 @@ export default function CentralEmployeeRecordManager({
     // Form submissions review states
     const [viewingFormRecord, setViewingFormRecord] = useState<any | null>(null);
     const [formResponses, setFormResponses] = useState<any[]>([]);
+    const [staffSensitiveMap, setStaffSensitiveMap] = useState<Record<string, Record<string, any>>>({});
     const [loadingFormResponses, setLoadingFormResponses] = useState(false);
     const [formViewMode, setFormViewMode] = useState<'table' | 'cards'>('table');
     const [formStatusFilter, setFormStatusFilter] = useState<'all' | 'submitted' | 'pending'>('all');
@@ -234,7 +239,11 @@ export default function CentralEmployeeRecordManager({
             mergeResponses();
         }, () => {});
 
-        return () => { unsub1(); unsub2(); };
+        const unsubSens = listenSensitive((map) => {
+            setStaffSensitiveMap(map || {});
+        });
+
+        return () => { unsub1(); unsub2(); unsubSens(); };
     }, [viewingFormRecord]);
 
     useEffect(() => {
@@ -1913,7 +1922,7 @@ export default function CentralEmployeeRecordManager({
                     { key: 'notes', label: 'ملاحظات', type: 'text' },
                 ];
 
-                const normTxt = (v: any) => String(v || '').replace(/[\u064B-\u065F\u0640]/g, '').trim().toLowerCase();
+                const normTxt = (v: any) => normalizeArabicPersonName(v);
                 const targets: string[] = Array.isArray(viewingFormRecord.targetEmployees) ? viewingFormRecord.targetEmployees : [];
                 const targetNames: string[] = Array.isArray(viewingFormRecord.targetEmployeeNames) ? viewingFormRecord.targetEmployeeNames : [];
                 const permanentOnly = Boolean(viewingFormRecord.permanentOnly || viewingFormRecord.targetScope === 'permanent');
@@ -1924,17 +1933,65 @@ export default function CentralEmployeeRecordManager({
                 const rosterPool = isAllStaff
                     ? eligibleEmployees
                     : eligibleEmployees.filter(emp => {
-                        const empNameNorm = normTxt(emp.name);
                         return (
                             targets.includes(emp.id) ||
                             (emp.uid && targets.includes(emp.uid)) ||
                             (emp.firestoreDocId && targets.includes(emp.firestoreDocId)) ||
                             (emp.username && targets.includes(emp.username)) ||
-                            (empNameNorm && (targets.some(t => normTxt(t) === empNameNorm) || targetNames.some(tn => normTxt(tn) === empNameNorm)))
+                            targets.some(t => areSameEmployeeNames(t, emp.name)) ||
+                            targetNames.some(tn => areSameEmployeeNames(tn, emp.name))
                         );
                     });
 
+                const getSubTs = (s: any): number => {
+                    if (!s) return 0;
+                    if (typeof s.submittedAt?.toMillis === 'function') return s.submittedAt.toMillis();
+                    if (typeof s.updatedAt?.toMillis === 'function') return s.updatedAt.toMillis();
+                    if (s.submittedAt?.seconds) return s.submittedAt.seconds * 1000;
+                    if (s.updatedAt?.seconds) return s.updatedAt.seconds * 1000;
+                    const t = Date.parse(String(s.updatedAt || s.submittedAt || s.createdAt || ''));
+                    return Number.isFinite(t) ? t : 0;
+                };
+
+                const attachSensitive = (emp: any) => {
+                    if (!emp) return emp;
+                    const sens =
+                        staffSensitiveMap[String(emp.id || '')] ||
+                        staffSensitiveMap[String(emp.firestoreDocId || '')] ||
+                        staffSensitiveMap[String(emp.uid || '')] ||
+                        emp.sensitive ||
+                        {};
+                    return { ...emp, sensitive: sens };
+                };
+
+                const doesSubMatchEmp = (s: any, emp: any): boolean => {
+                    if (!s || !emp) return false;
+                    if (s.employeeId && (s.employeeId === emp.id || s.employeeId === emp.uid || s.employeeId === emp.firestoreDocId)) return true;
+                    if (s.employeeOfficialId && (s.employeeOfficialId === emp.id || s.employeeOfficialId === emp.firestoreDocId)) return true;
+                    if (s.employeeUsername && emp.username && normTxt(s.employeeUsername) === normTxt(emp.username)) return true;
+                    const sNames = [s.employeeName, s.fullName, s.dynamicValues?.fullName4, s.dynamicValues?.fullName].filter(Boolean);
+                    return sNames.some((sn) => areSameEmployeeNames(sn, emp.name) || (emp.previousName && areSameEmployeeNames(sn, emp.previousName)));
+                };
+
+                const mergeSubmissions = (subs: any[]) => {
+                    if (!subs.length) return undefined;
+                    const sorted = [...subs].sort((a, b) => getSubTs(a) - getSubTs(b));
+                    const mergedDyn: Record<string, any> = {};
+                    let latest = sorted[sorted.length - 1];
+                    sorted.forEach((s) => {
+                        const dv = s?.dynamicValues || {};
+                        Object.entries(dv).forEach(([k, v]) => {
+                            if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '-') {
+                                mergedDyn[k] = v;
+                            }
+                        });
+                        latest = { ...latest, ...s };
+                    });
+                    return { ...latest, dynamicValues: mergedDyn };
+                };
+
                 const matchedSubmissionIds = new Set<string>();
+                const seenRowNames = new Set<string>();
                 const mergedRows: Array<{
                     key: string;
                     employeeName: string;
@@ -1945,60 +2002,85 @@ export default function CentralEmployeeRecordManager({
                 }> = [];
 
                 rosterPool.forEach((emp) => {
-                    const empNameNorm = normTxt(emp.name);
-                    const sub = formResponses.find((s) => {
-                        if (s.employeeId && (s.employeeId === emp.id || s.employeeId === emp.uid || s.employeeId === emp.firestoreDocId)) return true;
-                        if (s.employeeOfficialId && s.employeeOfficialId === emp.id) return true;
-                        if (s.employeeUsername && emp.username && normTxt(s.employeeUsername) === normTxt(emp.username)) return true;
-                        const sNameNorm = normTxt(s.employeeName || s.fullName);
-                        return Boolean(empNameNorm && sNameNorm && (sNameNorm === empNameNorm || sNameNorm.includes(empNameNorm) || empNameNorm.includes(sNameNorm)));
-                    });
-                    if (sub?.id) matchedSubmissionIds.add(sub.id);
+                    const canonicalName = String(emp.name || '').replace(/\s+/g, ' ').trim();
+                    const canonicalKey = normTxt(canonicalName);
+                    if (canonicalKey && seenRowNames.has(canonicalKey)) return;
+                    if (canonicalKey) seenRowNames.add(canonicalKey);
+
+                    const matchedSubs = formResponses.filter((s) => doesSubMatchEmp(s, emp));
+                    matchedSubs.forEach((s) => { if (s?.id) matchedSubmissionIds.add(s.id); });
+                    const sub = mergeSubmissions(matchedSubs);
+                    const empFull = attachSensitive(emp);
 
                     const values = isDynamicForm
-                        ? (sub?.dynamicValues && Object.keys(sub.dynamicValues).length > 0
-                            ? prefillDynamicFormValues(customFields, emp, sub.dynamicValues)
-                            : prefillDynamicFormValues(customFields, emp))
+                        ? prefillDynamicFormValues(customFields, empFull, sub?.dynamicValues)
                         : {
-                            fullName: sub?.fullName || emp.name || '',
+                            fullName: canonicalName || sub?.fullName || '',
                             employeeDepartment: sub?.employeeDepartment || emp.department || '',
-                            nationalId: sub?.nationalId || '',
-                            civilIdIssuePlace: sub?.civilIdIssuePlace || '',
-                            phone: sub?.phone || emp.phone || '',
-                            residenceAddress: sub?.residenceAddress || '',
+                            nationalId: sub?.nationalId || empFull?.sensitive?.x_رقم_البطاقه_الموحده || '',
+                            civilIdIssuePlace: sub?.civilIdIssuePlace || empFull?.sensitive?.x_جهه_الاصدار || '',
+                            phone: sub?.phone || empFull?.sensitive?.f_phone || emp.phone || '',
+                            residenceAddress: sub?.residenceAddress || empFull?.sensitive?.x_عنوان_السكن || '',
                             residenceCardNumber: sub?.residenceCardNumber || '',
-                            bloodType: sub?.bloodType || '',
+                            bloodType: sub?.bloodType || empFull?.sensitive?.f_blood || '',
                             emergencyContact: sub?.emergencyContact || '',
                             notes: sub?.notes || '',
                         };
 
+                    // توحيد الاسم الرباعي واللقب الكامل من جدول الملاك (منع ظهور الاسم الثلاثي)
+                    if (canonicalName) {
+                        if ('fullName4' in values) values.fullName4 = preferRosterName(values.fullName4, canonicalName);
+                        if ('fullName' in values) values.fullName = preferRosterName(values.fullName, canonicalName);
+                    }
+
                     mergedRows.push({
-                        key: emp.id || emp.name,
-                        employeeName: sub?.fullName || emp.name || 'موظف',
-                        department: normalizeDepartmentName(sub?.employeeDepartment || emp.department || ''),
+                        key: emp.id || canonicalName,
+                        employeeName: canonicalName || sub?.fullName || 'موظف',
+                        department: normalizeDepartmentName(emp.department || sub?.employeeDepartment || ''),
                         submitted: Boolean(sub),
                         submission: sub,
                         values,
                     });
                 });
 
-                // إضافة أي إجابات لم تتطابق اسمياً مع القائمة الاحتياطية لضمان عدم ضياع أي سجل مرسل (مع استبعاد العقود إذا كانت للملاك الدائم فقط)
+                // معالجة أي إجابات لم تتطابق مسبقاً: مطابقتها مع جدول الملاك الكامل ومنع التكرار واستبعاد العقود
                 formResponses.forEach((sub) => {
                     if (sub.id && matchedSubmissionIds.has(sub.id)) return;
-                    if (permanentOnly) {
-                        const sNameNorm = normTxt(sub.employeeName || sub.fullName);
-                        const isContractRespondent = employees.some(emp => isStaffContract(emp) && (
-                            (sub.employeeId && (sub.employeeId === emp.id || sub.employeeId === emp.uid || sub.employeeId === emp.firestoreDocId)) ||
-                            (sub.employeeOfficialId && sub.employeeOfficialId === emp.id) ||
-                            (sNameNorm && normTxt(emp.name) === sNameNorm)
-                        ));
-                        if (isContractRespondent) return;
+                    const matchedAnyEmp = employees.find((emp) => doesSubMatchEmp(sub, emp));
+                    if (permanentOnly && matchedAnyEmp && isStaffContract(matchedAnyEmp)) return;
+
+                    const rawSubName = String(
+                        matchedAnyEmp?.name ||
+                        sub.dynamicValues?.fullName4 ||
+                        sub.fullName ||
+                        sub.employeeName ||
+                        'موظف'
+                    ).replace(/\s+/g, ' ').trim();
+
+                    // التحقق من عدم وجود صف سابق لنفس الموظف (منع التكرار بالاسم الثلاثي/الرباعي)
+                    const existingRow = mergedRows.find((r) => areSameEmployeeNames(r.employeeName, rawSubName));
+                    if (existingRow) {
+                        const empFull = matchedAnyEmp ? attachSensitive(matchedAnyEmp) : undefined;
+                        if (isDynamicForm) {
+                            const combinedDyn = { ...(existingRow.submission?.dynamicValues || {}), ...(sub.dynamicValues || {}) };
+                            existingRow.values = prefillDynamicFormValues(customFields, empFull || { name: existingRow.employeeName }, combinedDyn);
+                            if (existingRow.employeeName) {
+                                if ('fullName4' in existingRow.values) existingRow.values.fullName4 = preferRosterName(existingRow.values.fullName4, existingRow.employeeName);
+                                if ('fullName' in existingRow.values) existingRow.values.fullName = preferRosterName(existingRow.values.fullName, existingRow.employeeName);
+                            }
+                        }
+                        existingRow.submitted = true;
+                        existingRow.submission = sub;
+                        if (sub.id) matchedSubmissionIds.add(sub.id);
+                        return;
                     }
+
+                    const empFull = matchedAnyEmp ? attachSensitive(matchedAnyEmp) : { name: rawSubName, department: sub.employeeDepartment || '' };
                     const values = isDynamicForm
-                        ? (sub.dynamicValues || {})
+                        ? prefillDynamicFormValues(customFields, empFull, sub.dynamicValues || {})
                         : {
-                            fullName: sub.fullName || sub.employeeName || '',
-                            employeeDepartment: sub.employeeDepartment || '',
+                            fullName: rawSubName,
+                            employeeDepartment: sub.employeeDepartment || matchedAnyEmp?.department || '',
                             nationalId: sub.nationalId || '',
                             civilIdIssuePlace: sub.civilIdIssuePlace || '',
                             phone: sub.phone || '',
@@ -2008,10 +2090,14 @@ export default function CentralEmployeeRecordManager({
                             emergencyContact: sub.emergencyContact || '',
                             notes: sub.notes || '',
                         };
+                    if (matchedAnyEmp?.name) {
+                        if ('fullName4' in values) values.fullName4 = preferRosterName(values.fullName4, matchedAnyEmp.name);
+                        if ('fullName' in values) values.fullName = preferRosterName(values.fullName, matchedAnyEmp.name);
+                    }
                     mergedRows.push({
-                        key: sub.id || sub.employeeId || Math.random().toString(),
-                        employeeName: sub.fullName || sub.employeeName || 'موظف',
-                        department: normalizeDepartmentName(sub.employeeDepartment || ''),
+                        key: matchedAnyEmp?.id || sub.id || sub.employeeId || rawSubName,
+                        employeeName: matchedAnyEmp?.name || rawSubName,
+                        department: normalizeDepartmentName(matchedAnyEmp?.department || sub.employeeDepartment || ''),
                         submitted: true,
                         submission: sub,
                         values,

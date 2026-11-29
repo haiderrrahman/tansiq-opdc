@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { Columns3, Filter, Plus, Trash2, ArrowUp, ArrowDown, X, Lock, Download, Loader2, Save, Pencil, Settings2, UserX } from 'lucide-react';
 import { db } from '@/lib/firebase';
-import { OFFICIAL_HR_DATA_FORM_ID } from '@/lib/officialHrForms';
+import { OFFICIAL_HR_DATA_FORM_ID, areSameEmployeeNames } from '@/lib/officialHrForms';
 import { exportReportXlsx } from '@/lib/xlsxReports';
 import { DEFAULT_SHEET_COLUMNS, readCell, sortBySheetOrder, calcKindOf, parseLooseDate, groupColumnsByRelation, type SheetColumn } from '@/lib/staffSheet';
 import { isStaffContract } from '@/lib/qualityRoster';
@@ -133,23 +133,42 @@ export default function StaffSheetTable({
     if (!canEdit) { setSensitiveDenied(true); return; }
     return listenSensitive((map, denied) => { setSensitive(map); setSensitiveDenied(denied); });
   }, [canEdit]);
-  // إجابات استمارة شؤون الموظفين تملأ الأعمدة الفارغة المرتبطة بها (للمخولين فقط)
+  // إجابات استمارة شؤون الموظفين تملأ الأعمدة الفارغة المرتبطة بها (من المجموعة الأساسية + الاحتياطية)
   useEffect(() => {
     if (!canEdit) return;
-    return onSnapshot(query(collection(db, 'employee_form_submissions'), where('recordId', '==', OFFICIAL_HR_DATA_FORM_ID)),
-      (s) => setFormSubs(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => setFormSubs([]));
+    let primary: any[] = [];
+    let hub: any[] = [];
+    const mergeSubs = () => {
+      const byKey = new Map<string, any>();
+      hub.forEach((s) => { const k = s.employeeId || s.id; if (k) byKey.set(String(k), s); });
+      primary.forEach((s) => { const k = s.employeeId || s.id; if (k) byKey.set(String(k), s); });
+      setFormSubs(Array.from(byKey.values()));
+    };
+    const u1 = onSnapshot(
+      query(collection(db, 'employee_form_submissions'), where('recordId', '==', OFFICIAL_HR_DATA_FORM_ID)),
+      (s) => { primary = s.docs.map((d) => ({ id: d.id, ...d.data() })); mergeSubs(); },
+      () => { primary = []; mergeSubs(); }
+    );
+    const u2 = onSnapshot(
+      query(collection(db, 'developer_chats', 'employee_form_submissions_hub', 'messages'), where('recordId', '==', OFFICIAL_HR_DATA_FORM_ID)),
+      (s) => { hub = s.docs.map((d) => ({ id: d.id, ...d.data() })); mergeSubs(); },
+      () => {}
+    );
+    return () => { u1(); u2(); };
   }, [canEdit]);
 
   const canSeeSensitive = canEdit && !sensitiveDenied;
   const visibleCols = useMemo(() => columns.filter((c) => !c.sensitive || canSeeSensitive), [columns, canSeeSensitive]);
 
-  // فهرسة الإجابات مرة واحدة (بدل البحث في كل خلية)
+  // فهرسة الإجابات مرة واحدة (بدل البحث في كل خلية) مع مطابقة ذكية للأسماء الثلاثية والرباعية والمركبة
   const subsIndex = useMemo(() => {
-    const byId = new Map<string, any>(); const list: { n: string; s: any }[] = [];
+    const byId = new Map<string, any>();
+    const list: { rawNames: string[]; s: any }[] = [];
     formSubs.forEach((s) => {
       if (s.employeeId) byId.set(String(s.employeeId), s);
       if (s.employeeOfficialId) byId.set(String(s.employeeOfficialId), s);
-      const n = norm(s.employeeName || s.fullName); if (n) list.push({ n, s });
+      const rawNames = [s.employeeName, s.fullName, s.dynamicValues?.fullName4, s.dynamicValues?.fullName].filter(Boolean).map(String);
+      if (rawNames.length) list.push({ rawNames, s });
     });
     return { byId, list };
   }, [formSubs]);
@@ -157,8 +176,9 @@ export default function StaffSheetTable({
     if (!formSubs.length) return undefined;
     const hit = subsIndex.byId.get(String(emp.id)) || subsIndex.byId.get(String(emp.uid)) || subsIndex.byId.get(String(emp.firestoreDocId));
     if (hit) return hit.dynamicValues;
-    const n = norm(emp.name); const p = norm(emp.previousName);
-    const m = subsIndex.list.find(({ n: sn }) => (n && (sn === n || sn.startsWith(n) || n.startsWith(sn))) || (p && sn.startsWith(p)));
+    const m = subsIndex.list.find(({ rawNames }) =>
+      rawNames.some((sn) => areSameEmployeeNames(sn, emp.name) || (emp.previousName && areSameEmployeeNames(sn, emp.previousName)))
+    );
     return m?.s?.dynamicValues;
   }, [formSubs.length, subsIndex]);
   const sensFor = useCallback((emp: any) => sensitive[String(emp.id || emp.firestoreDocId || '')], [sensitive]);
