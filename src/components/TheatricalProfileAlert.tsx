@@ -168,21 +168,20 @@ export default function TheatricalProfileAlert() {
 
   const isTypeNotificationAllowed = React.useCallback((typeKey: string) => {
     const keys = PROFILE_TYPE_NOTIF_KEYS[typeKey] || [typeKey];
-    if (isUserNotificationEnabled(effectiveUser, keys)) return true;
-    // الاستمارات والتعاميم في الملف الشخصي لكل موظف (أُلغيت من صلاحيات الشعب): إشعارها يصل افتراضياً ما لم يُطفأ صراحةً
-    if (typeKey === 'forms' || typeKey === 'instructions_circulars') {
-      const n = effectiveUser?.notifications || {};
-      const p = effectiveUser?.permissions || {};
-      return !keys.some((k) => k in n || k in p);
-    }
-    return false;
+    return isUserNotificationEnabled(effectiveUser, keys);
   }, [effectiveUser]);
 
   const triggerAlert = React.useCallback((item: ProfileAlertItem) => {
     if (isNotifRead(item.id)) return;
     if (!isTypeNotificationAllowed(item.type)) return;
 
-    logTheatricalToBell({ id: String(item.id), title: String(item.title || 'تحديث في الملف الشخصي'), body: String(item.details || ''), type: 'profile_theatrical', targetUrl: '/employee-profile' });
+    logTheatricalToBell({
+      id: String(item.id),
+      title: String(item.title || 'تحديث في الملف الشخصي'),
+      body: String(item.details || ''),
+      type: 'profile_theatrical',
+      targetUrl: `/employee-profile?tab=${encodeURIComponent(item.type || 'home')}`,
+    });
     // لا نافذة كاملة: يذهب للجرس ويظهر منبثقاً صغيراً 3 ثوانٍ مرة واحدة
     try {
       void 0;
@@ -439,7 +438,7 @@ export default function TheatricalProfileAlert() {
           }
         }
 
-        if (totalMissingFields > 0 && !isNotifRead(dailyId) && !cancelled) {
+        if (totalMissingFields > 0 && isTypeNotificationAllowed('forms') && !isNotifRead(dailyId) && !cancelled) {
           const title = `تذكير يومي: لديك (${totalMissingFields}) معلومة ناقصة في ملفك الشخصي`;
           const details =
             `تمت تعبئة بياناتك المتوفرة تلقائياً من جدول الملاك، وما تزال هناك معلومات ناقصة يرجى إكمالها في تبويب الاستمارات بملفك الشخصي:\n` +

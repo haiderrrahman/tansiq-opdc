@@ -35,6 +35,7 @@ import { buildHeaderIndexMap } from '@/lib/branchReports';
 import { parseDocxReportData } from '@/lib/docxReports';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity, logActivityEvent } from '@/lib/activityLog';
+import { emitDivisionReportBroadcast } from '@/lib/divisionBroadcasts';
 import { isSupervisoryRole, isExternalInquiryUser, isProgrammerRole, isTopDepartmentLeadership } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
@@ -1552,6 +1553,26 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         window.dispatchEvent(new CustomEvent('opdc_report_saved', { detail: { collectionName, record: optimisticRecord } }));
       }
 
+      // بث إشعار فوري لمن فعّل جرس الموقف أو جرس الشعبة في الصلاحيات
+      {
+        const cat = String(report.category || 'positions');
+        const tabForUrl = permissionKey && String(permissionKey).startsWith('u_')
+          ? String(permissionKey)
+          : ['admin', 'products', 'factories', 'stations'].includes(cat)
+            ? cat
+            : 'positions';
+        void emitDivisionReportBroadcast({
+          divisionKey: normalizedPrefix || collectionPrefix || 'southern',
+          reportKey: report.key,
+          reportTitle: report.title,
+          tab: tabForUrl,
+          extraPermKeys: reportPermKeys,
+          entityOrBranch: String(payload.branch || cleanUserBranch || '').trim(),
+          actorName: String(effectiveUser?.name || effectiveUser?.displayName || 'موظف الشعبة'),
+          actorUid: String(effectiveUser?.uid || ''),
+        });
+      }
+
       await logActivity(effectiveUser, editingItem?.id ? 'تعديل موقف' : 'إضافة موقف', `تم ${editingItem?.id ? 'تعديل' : 'إضافة'} قيد في تقرير: ${report.title}${branchSuffix}`).catch(() => null);
       await logActivityEvent({
         action: editingItem?.id ? 'تعديل قيد في الموقف الدوري' : 'إضافة قيد في الموقف الدوري',
@@ -2505,6 +2526,25 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('opdc_report_saved', { detail: { collectionName } }));
+      }
+      if (!clientBatchError || serverBatchConfirmed) {
+        const cat = String(report.category || 'positions');
+        const tabForUrl = permissionKey && String(permissionKey).startsWith('u_')
+          ? String(permissionKey)
+          : ['admin', 'products', 'factories', 'stations'].includes(cat)
+            ? cat
+            : 'positions';
+        void emitDivisionReportBroadcast({
+          divisionKey: normalizedPrefix || collectionPrefix || 'southern',
+          reportKey: report.key,
+          reportTitle: report.title,
+          tab: tabForUrl,
+          extraPermKeys: reportPermKeys,
+          entityOrBranch: String(cleanUserBranch || '').trim(),
+          actorName: String(effectiveUser?.name || effectiveUser?.displayName || 'موظف الشعبة'),
+          actorUid: String(effectiveUser?.uid || ''),
+          summary: `قام (${effectiveUser?.name || 'موظف الشعبة'}) باستيراد/تحديث (${allPayloads.length}) قيد في موقف (${report.title}).`,
+        });
       }
 
       if (clientBatchError && !serverBatchConfirmed) {

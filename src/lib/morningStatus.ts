@@ -7,6 +7,7 @@ import {
   getDocFromServer,
 } from 'firebase/firestore';
 import { ref as storageRef, uploadString, getDownloadURL } from 'firebase/storage';
+import { emitMorningStatusBroadcast } from '@/lib/divisionBroadcasts';
 import { OFFICIAL_DEPARTMENTS, normalizeDepartmentName, getOfficialDivisionHead } from './departments';
 import { STAFF_DATA, StaffMember } from './staffData';
 import { cleanPersonName, normalizeArabic, isNameMatch } from '@/lib/syncEngine';
@@ -928,6 +929,17 @@ export async function saveDivisionMorningStatus(
 
   // ج) مزامنة الحركات الفردية وسحابة التخزين ومسار الخادم وسجل النشاطات في الخلفية دون تعطيل واجهة المستخدم نهائياً
   (async () => {
+    // 0. بث إشعار فوري لمن فعّل جرس الموقف الصباحي أو جرس الشعبة أو جرس البصمة
+    void emitMorningStatusBroadcast({
+      divisionId: canonicalDeptId,
+      divisionName: canonicalDeptName,
+      date: statusData.date,
+      submittedBy: actorName || cleanPayload.dataEntryBy || cleanPayload.submittedBy || 'موظف الشعبة',
+      submittedByUid: actorUid,
+      presentCount,
+      totalStaff: records.length,
+    });
+
     // 1. رفع خلفي سريع لسحابة Firebase Cloud Storage
     try {
       const fileRef = storageRef(storage, `public/morning_status/${statusData.date}/${canonicalDeptId}.json`);

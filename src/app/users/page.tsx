@@ -1667,9 +1667,10 @@ function UsersContent() {
           });
         }
 
+        const isAdminEditing = sanitizedEditing.role === 'admin' || isProgrammerRole(sanitizedEditing);
         if (sanitizedEditing.notifications && typeof sanitizedEditing.notifications === 'object') {
           Object.entries(sanitizedEditing.notifications).forEach(([k, v]) => {
-            if (perms[k] && perms[k] !== 'none') {
+            if (isAdminEditing || (perms[k] && perms[k] !== 'none')) {
               notifs[k] = Boolean(v);
             }
           });
@@ -1910,11 +1911,10 @@ function UsersContent() {
     setUserNotifications(prev => ({ ...prev, [permKey]: value }));
   };
 
-  // إدارة تبديل زر الإشعار
+  // إدارة تبديل زر الإشعار (حساب الأدمن يملك كل الصفحات فيمكنه تفعيل أو إطفاء أي جرس مباشرة)
   const handleNotificationToggle = (permKey: string) => {
-    // إذا كانت الصلاحية غير موجودة لا يمكن تفعيل الإشعار
     const currentLevel = userPermissions[permKey] || 'none';
-    if (currentLevel === 'none') return;
+    if (formRole !== 'admin' && currentLevel === 'none') return;
 
     setUserNotifications(prev => ({
       ...prev,
@@ -2774,6 +2774,13 @@ function UsersContent() {
         }
       });
 
+      // لحساب الأدمن (الذي يملك الصلاحية الكاملة بالدور حتى دون تحديد صفحات مفردة): نحفظ أجراس الإشعارات التي اختار تفعيلها
+      if (role === 'admin') {
+        Object.entries(userNotifications).forEach(([key, val]) => {
+          if (val) cleanNotifications[key] = true;
+        });
+      }
+
       // إذا اختار موقفاً محدداً من تبويب المواقف
       if (assignedReportKey && assignedReportKey !== 'none') {
         const explicitLevel = userPermissions[assignedReportKey];
@@ -2832,15 +2839,20 @@ function UsersContent() {
       Object.keys(cleanPermissions).forEach((k) => {
         if (cleanNotifications[k] === undefined) cleanNotifications[k] = false;
       });
-      Object.keys(cleanNotifications).forEach((k) => {
-        if (!cleanPermissions[k] && k !== 'committees_alert') delete cleanNotifications[k];
-      });
+      if (role !== 'admin') {
+        Object.keys(cleanNotifications).forEach((k) => {
+          if (!cleanPermissions[k] && k !== 'committees_alert') delete cleanNotifications[k];
+        });
+      }
 
       // صلاحية اللجان التحقيقية الداخلية تتبع صلاحية اللجان تماماً (منحاً وسحباً) حتى لا تبقى مفتوحة بعد السحب
       if (cleanPermissions['committees']) {
         cleanPermissions['u_investigative_committees'] = cleanPermissions['committees'];
         cleanNotifications['u_investigative_committees'] = Boolean(cleanNotifications['committees']);
-      } else {
+      } else if (role === 'admin' && cleanNotifications['committees']) {
+        cleanNotifications['committees_alert'] = true;
+        cleanNotifications['u_investigative_committees'] = true;
+      } else if (role !== 'admin') {
         delete cleanPermissions['u_investigative_committees'];
         delete cleanNotifications['u_investigative_committees'];
       }
@@ -4446,6 +4458,7 @@ function UsersContent() {
                     notifications={userNotifications}
                     onSetActions={handleSetPageActions}
                     onSetNotification={handleSetNotification}
+                    allPagesGranted={formRole === 'admin'}
                     extraKeys={Object.keys(userPermissions).filter(k =>
                       userPermissions[k] && userPermissions[k] !== 'none' &&
                       !['u_investigative_committees', 'committees_alert'].includes(k) &&
@@ -4463,7 +4476,12 @@ function UsersContent() {
                       ALL_PERMISSIONS.find(p => p.key === k)?.label
                       || DETAILED_REPORTS_LIST.find(r => r.key === k)?.title
                       || LEGACY_PERM_TITLES[k] || k;
-                    const granted = Object.keys(userPermissions).filter(k => userPermissions[k] && userPermissions[k] !== 'none' && !['u_investigative_committees', 'committees_alert'].includes(k));
+                    const granted = formRole === 'admin'
+                      ? Array.from(new Set([
+                          ...PERMISSION_GROUPS.flatMap(g => g.permissions.filter((p: any) => !p.isHeader).map((p: any) => p.key)),
+                          ...DETAILED_REPORTS_LIST.map((r: any) => r.key),
+                        ].filter(k => k && !['u_investigative_committees', 'committees_alert'].includes(k))))
+                      : Object.keys(userPermissions).filter(k => userPermissions[k] && userPermissions[k] !== 'none' && !['u_investigative_committees', 'committees_alert'].includes(k));
                     const groups = PERMISSION_GROUPS
                       .map(g => ({ title: g.title, keys: g.permissions.filter((p: any) => !p.isHeader && granted.includes(p.key)).map((p: any) => p.key) }))
                       .filter(g => g.keys.length > 0);
@@ -4557,7 +4575,7 @@ function UsersContent() {
                     const pages = grp.pages.filter((p) => !q || groupHit || p.label.includes(q));
                     const items = grp.items.filter((rep) => !q || groupHit || `${rep.title} ${rep.category}`.includes(q));
                     if (!pages.length && !items.length) return null;
-                    const isOn = (k: string) => Boolean(userPermissions[k] && userPermissions[k] !== 'none');
+                    const isOn = (k: string) => formRole === 'admin' || Boolean(userPermissions[k] && userPermissions[k] !== 'none');
                     const grantedCount = pages.filter((p) => isOn(p.key)).length + items.filter((r) => isOn(r.key)).length;
                     const open = Boolean(q) || openPermGroups.has(grp.id);
                     const levelBtns = (k: string) => {
@@ -4642,7 +4660,7 @@ function UsersContent() {
                   )}
                   <div className="text-sm font-bold text-slate-700 dark:text-slate-200">
                     <span className="text-petrol-800 dark:text-petrol-200">{Object.keys(userPermissions).filter(k => userPermissions[k] && userPermissions[k] !== 'none').length}</span> صفحة ·{' '}
-                    <span className="text-gold-800 dark:text-gold-200">{Object.entries(userNotifications).filter(([k, v]) => v && userPermissions[k] && userPermissions[k] !== 'none').length}</span> إشعار
+                    <span className="text-gold-800 dark:text-gold-200">{Object.entries(userNotifications).filter(([k, v]) => v && (formRole === 'admin' || (userPermissions[k] && userPermissions[k] !== 'none'))).length}</span> إشعار
                   </div>
                 </div>
 
@@ -4699,8 +4717,29 @@ function UsersContent() {
 
             <div className="p-4 sm:p-6 overflow-y-auto space-y-3 flex-1 custom-scrollbar">
               {viewingPermsUser.role === 'admin' ? (
-                <div className="p-6 rounded-2xl bg-gold-50 dark:bg-gold-900/30 border-2 border-gold-300 dark:border-gold-700 text-gold-900 dark:text-gold-100 font-bold text-lg text-center">
-                  هذا الحساب يمتلك صلاحية «مدير نظام كاملة» ومخوّل لكافة أقسام ووظائف النظام.
+                <div className="space-y-4">
+                  <div className="p-6 rounded-2xl bg-gold-50 dark:bg-gold-900/30 border-2 border-gold-300 dark:border-gold-700 text-gold-900 dark:text-gold-100 font-bold text-lg text-center space-y-3">
+                    <p>هذا الحساب يمتلك صلاحية «مدير نظام كاملة» ومخوّل لكافة أقسام ووظائف النظام.</p>
+                    <p className="text-sm font-bold opacity-90">
+                      عدد أجراس الإشعارات المفعّلة حالياً: <strong>{Object.values(viewingPermsUser.notifications || {}).filter(Boolean).length}</strong> (لن تظهر له إشعارات إلا لما هو مفعّل هنا)
+                    </p>
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const u = viewingPermsUser;
+                          setViewingPermsUser(null);
+                          setEditingUser(u);
+                          setShowModal(true);
+                          setTimeout(() => setModalTab('notifs'), 30);
+                        }}
+                        className="h-11 px-5 rounded-xl bg-petrol-700 hover:bg-petrol-800 text-white font-black text-base flex items-center gap-2"
+                      >
+                        <Bell className="w-5 h-5" aria-hidden />
+                        <span>تحديد الإشعارات المفعّلة</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ) : (() => {
                 const permsEntries = Object.entries(viewingPermsUser.permissions || {}).filter(([_, lvl]) => lvl === 'view' || lvl === 'edit' || lvl === 'delete');

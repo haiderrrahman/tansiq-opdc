@@ -150,25 +150,16 @@ export function markNotifAsRead(ids: string | string[]): string[] {
 }
 
 /**
- * فحص موحد لتفعيل الإشعار (🔔) في صلاحيات الموظف لموقف أو جزء معين
+ * فحص موحد وصارم لتفعيل جرس الإشعار (🔔) في صلاحيات الحساب:
+ * لا تظهر الإشعارات لأي مستخدم (بمن فيهم الأدمن أو صاحب الصلاحية الكاملة) إلا إذا كان الجرس مفعّلاً صراحةً.
  */
 export function isUserNotificationEnabled(userObj: any, keys: string | string[]): boolean {
   if (!userObj) return false;
-  const role = String(userObj.role || '').toLowerCase();
-  const username = String(userObj.username || '').toLowerCase();
-  // مسؤولو النظام والمشرفون مفعل لهم الإشعار دائماً
-  if (role === 'admin' || role === 'programmer' || username.includes('haider') || username.includes('arkan')) {
-    return true;
-  }
   const notifs = userObj.notifications || {};
-  const perms = userObj.permissions || {};
   const keyList = Array.isArray(keys) ? keys : [keys];
   return keyList.some((k) => {
     if (!k) return false;
-    if (notifs[k] === true || notifs[k] === 'true') return true;
-    if (notifs[k] === false || notifs[k] === 'false') return false;
-    // إذا لم يُعطّل صراحة، يُعتمد على وجود صلاحية للمستخدم على هذا الموقف أو الصفحة
-    return Boolean(perms[k] && perms[k] !== 'none');
+    return notifs[k] === true || notifs[k] === 'true';
   });
 }
 

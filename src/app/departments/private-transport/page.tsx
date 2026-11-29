@@ -18,6 +18,7 @@ import EmployeeProfileTabs from '@/components/EmployeeProfileTabs';
 import { exportReportXlsx, exportBlankExcelTemplate, parseExcelFileForFields, type XlsxField } from '@/lib/xlsxReports';
 import { isSupervisoryRole, isSameDepartment } from '@/lib/departments';
 import { logActivity, listenUnifiedActivityLogs } from '@/lib/activityLog';
+import { emitDivisionReportBroadcast } from '@/lib/divisionBroadcasts';
 import dynamic from 'next/dynamic';
 import TabLoading from '@/components/TabLoading';
 import { subscribeCount } from '@/lib/liveCount';
@@ -536,6 +537,16 @@ function PrivateTransportContent() {
         createdBy: user?.uid, timestamp: serverTimestamp()
       });
       await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة سائق جديد: ${driverName} - مركبة: ${vehiclePlate}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' }).catch(() => null);
+      void emitDivisionReportBroadcast({
+        divisionKey: 'private-transport',
+        reportKey: 'private_transport_drivers',
+        reportTitle: 'موقف السواق الأهليين',
+        tab: 'drivers',
+        targetUrl: '/departments/private-transport?tab=drivers',
+        extraPermKeys: ['private_transport_drivers', 'u_stats', 'private_transport'],
+        actorName: String((profile || user)?.name || 'موظف الشعبة'),
+        actorUid: String(user?.uid || ''),
+      });
       f.reset();
       globalShowAlert(
         `تم إرسال وحفظ الإدخال اليدوي للسائق (${driverName} - مركبة ${vehiclePlate}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية.`,
@@ -561,6 +572,17 @@ function PrivateTransportContent() {
         createdBy: user?.uid, timestamp: serverTimestamp()
       });
       await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة موقف حوضيات يومي لشركة: ${companyName} (${date})`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' }).catch(() => null);
+      void emitDivisionReportBroadcast({
+        divisionKey: 'private-transport',
+        reportKey: 'private_transport_reliability',
+        reportTitle: 'موقف اعتماد الحوضيات',
+        tab: 'reliability',
+        targetUrl: '/departments/private-transport?tab=reliability',
+        extraPermKeys: ['private_transport_reliability', 'u_stats', 'private_transport'],
+        entityOrBranch: companyName,
+        actorName: String((profile || user)?.name || 'موظف الشعبة'),
+        actorUid: String(user?.uid || ''),
+      });
       f.reset();
       globalShowAlert(
         `تم إرسال موقف اعتمادية الحوضيات اليومي لشركة (${companyName}) بتاريخ (${date}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية.`,
@@ -608,6 +630,16 @@ function PrivateTransportContent() {
         createdBy: user?.uid, timestamp: serverTimestamp()
       });
       await logActivity(profile || user, 'إضافة موقف نقل أهلي', `تمت إضافة تقرير حوادث ومعوقات حوضيات بتاريخ: ${date}`, { department: 'شعبة متابعة النقل بالقطاع الأهلي' }).catch(() => null);
+      void emitDivisionReportBroadcast({
+        divisionKey: 'private-transport',
+        reportKey: 'private_transport_tanker_reports',
+        reportTitle: 'الحوادث والمعوقات (النقل الأهلي)',
+        tab: 'tanker_reports',
+        targetUrl: '/departments/private-transport?tab=tanker_reports',
+        extraPermKeys: ['private_transport_tanker_reports', 'u_loading_sites', 'private_transport'],
+        actorName: String((profile || user)?.name || 'موظف الشعبة'),
+        actorUid: String(user?.uid || ''),
+      });
       f.reset();
       globalShowAlert(
         `تم إرسال موقف الحوادث والمعوقات لتاريخ (${date}) وتم الاعتماد عليه رسمياً في قاعدة البيانات المركزية.`,

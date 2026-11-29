@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { emitDivisionReportBroadcast } from '@/lib/divisionBroadcasts';
 import type * as XLSX from 'xlsx';
 import { loadXLSX } from '@/lib/lazyLibs';
 import {
@@ -179,6 +180,16 @@ export default function HseMonthlyReportViewer({
         },
         { merge: true }
       );
+      void emitDivisionReportBroadcast({
+        divisionKey: 'western',
+        reportKey: 'hse_monthly_performance_report',
+        reportTitle: 'الصحة والسلامة والبيئة (HSE)',
+        tab: 'positions',
+        targetUrl: '/departments/western?tab=positions&report=hse_monthly_performance_report',
+        extraPermKeys: ['western_hse', 'hse_monthly_performance_report', 'western_positions', 'western_follow_up'],
+        actorName: String(dbUser?.name || dbUser?.displayName || 'موظف الشعبة'),
+        actorUid: String(dbUser?.uid || ''),
+      });
       showToast(customToast || 'تم حفظ بيانات موقف الصحة والسلامة والبيئة (HSE) بنجاح');
     } catch (e) {
       console.error(e);

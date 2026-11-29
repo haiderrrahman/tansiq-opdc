@@ -29,6 +29,7 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
+import { emitDivisionReportBroadcast } from '@/lib/divisionBroadcasts';
 import { 
   parseOfficialMinisterExcel, 
   exportOfficialMinisterXlsx, 
@@ -1352,6 +1353,16 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
                     });
                     globalShowAlert('تمت إضافة الكتاب إلى الموقف بنجاح', 'success');
                   }
+                  void emitDivisionReportBroadcast({
+                    divisionKey: 'logistics',
+                    reportKey: type,
+                    reportTitle: type === 'minister' ? 'تقارير السيد الوزير' : 'تقارير السيد الوكيل',
+                    tab: type,
+                    targetUrl: `/departments/logistics?tab=${encodeURIComponent(type)}`,
+                    extraPermKeys: [type, 'logistics_follow_up'],
+                    actorName: String(dbUser?.name || 'موظف الشعبة'),
+                    actorUid: String(dbUser?.uid || ''),
+                  });
                   setShowReportForm(false);
                 } catch(err: any) {
                   console.error(err);

@@ -181,14 +181,24 @@ export default function TheatricalMailAlert() {
     }, [user, currentUid, currentName, currentRole, currentDept, isDirectorOrDeputy, isBranchManager, profile, effectiveUser]);
 
     const triggerAlert = (mailItem: any, alertType: string) => {
-        // لا نافذة كاملة: الإشعار يذهب للجرس ويظهر منبثقاً صغيراً 3 ثوانٍ مرة واحدة فقط
+        // تحديد الوجهة الصحيحة الدقيقة للكتاب عند الضغط على الإشعار
+        const deptRoute = getDepartmentPageRoute(currentDept) || '/';
+        let targetUrl = '';
+        if (alertType === 'director') targetUrl = '/departments/department-followup?tab=manager_mail';
+        else if (alertType === 'director_outgoing_sign') targetUrl = '/departments/department-followup?tab=outgoing_mail';
+        else if (alertType === 'admin_outgoing_issuance') targetUrl = '/departments/admin?tab=outgoing_mail';
+        else if (alertType === 'archive_unit_copy') targetUrl = '/departments/admin?tab=archive';
+        else if (alertType === 'employee') targetUrl = '/employee-profile?tab=employee_forwarded_mail';
+        else if (alertType === 'supervisor_staff_mail') targetUrl = deptRoute !== '/' ? `${deptRoute}?tab=staff_mail` : '/';
+        else if (alertType === 'branch' || alertType === 'branch_employee_draft') targetUrl = deptRoute !== '/' ? `${deptRoute}?tab=incoming_mail` : '/';
+
         logTheatricalToBell({
             id: String(mailItem.id),
             title: String(mailItem.subject || mailItem.title || 'بريد وارد جديد'),
             body: String(mailItem.summary || mailItem.body || mailItem.senderDept || mailItem.dept || ''),
             type: 'mail_theatrical',
+            ...(targetUrl ? { targetUrl } : {}),
         });
-        void alertType;
     };
 
     const persistMailReadToFirestore = async (mailItem: any) => {

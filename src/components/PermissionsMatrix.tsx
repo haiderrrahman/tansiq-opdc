@@ -30,6 +30,7 @@ type Props = {
   onSetNotification: (key: string, value: boolean) => void;
   extraKeys?: string[];
   extraTitles?: Record<string, string>;
+  allPagesGranted?: boolean;
 };
 
 const TONE: Record<string, { on: string; dot: string }> = {
@@ -68,6 +69,7 @@ export default function PermissionsMatrix({
   onSetNotification,
   extraKeys = [],
   extraTitles = {},
+  allPagesGranted = false,
 }: Props) {
   const [activeGroup, setActiveGroup] = useState<string>(groups[0]?.title || '');
   const [query, setQuery] = useState('');
@@ -81,7 +83,7 @@ export default function PermissionsMatrix({
     if (!lv || lv === 'none') return emptyActions();
     return actions[key] || actionsFromLevel(lv);
   };
-  const granted = (key: string) => Boolean(permissions[key] && permissions[key] !== 'none');
+  const granted = (key: string) => allPagesGranted || Boolean(permissions[key] && permissions[key] !== 'none');
 
   const groupStats = useMemo(() => {
     const m: Record<string, { total: number; granted: number }> = {};

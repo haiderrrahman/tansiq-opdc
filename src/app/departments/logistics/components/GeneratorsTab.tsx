@@ -1,6 +1,7 @@
 import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { logActivityEvent } from '@/lib/activityLog';
+import { emitDivisionReportBroadcast } from '@/lib/divisionBroadcasts';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, setDoc, serverTimestamp, deleteDoc, doc, query, where, getDocs, writeBatch } from 'firebase/firestore';
 import { Zap, Plus, Trash2, Edit, Printer, X, Download, Upload, FileDown, ArrowRight, Building2, Fuel, Gauge, CheckCircle2, Sparkles, RefreshCw } from 'lucide-react';
@@ -584,6 +585,17 @@ export default function GeneratorsTab({ dbUser }: any) {
                    await addDoc(collection(db, 'generator_reports'), { ...payload, createdAt: serverTimestamp() });
                  }
                  logActivityEvent({ action: editingItem ? 'تعديل إحصائية المولدات' : 'إضافة إحصائية المولدات', module: 'المولدات', details: `محافظة ${payload.province} - شهر ${payload.month}`, department: 'الشعبة اللوجستية' });
+                 void emitDivisionReportBroadcast({
+                   divisionKey: 'logistics',
+                   reportKey: 'generators',
+                   reportTitle: 'المولدات السكنية',
+                   tab: 'generators',
+                   targetUrl: '/departments/logistics?tab=generators',
+                   extraPermKeys: ['generators', 'logistics_follow_up'],
+                   entityOrBranch: String(payload.province || ''),
+                   actorName: String(dbUser?.name || dbUser?.displayName || 'موظف الشعبة'),
+                   actorUid: String(dbUser?.uid || ''),
+                 });
                  setShowGenForm(false);
                  setEditingItem(null);
                  globalShowAlert(

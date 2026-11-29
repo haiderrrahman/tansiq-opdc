@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
 import { installGlobalQuotaSafeStorage, cleanupBloatedStorage, saveCompactNotifsHistory } from '@/lib/safeStorage';
+import { resolveNotificationTarget, resolveDivisionNotifMeta } from '@/lib/divisionBroadcasts';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import {
   hasTheatricalShownOnce,
@@ -803,34 +804,21 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }
   }, [toastNotif]);
 
-  // التحقق الحصري من تفعيل زر الإشعار المستقل (🔔) في الصلاحيات للمستخدم
+  // التحقق الصارم والحصري من تفعيل جرس الإشعار (🔔) في الصلاحيات للمستخدم (بما في ذلك الأدمن وأصحاب الصلاحية الكاملة)
   const isNotificationEnabledForKeys = useCallback((keys: string | string[]) => {
-      const role = String(effectiveUser?.role || dbUserData?.role || profile?.role || '').toLowerCase();
-      const username = String(effectiveUser?.username || dbUserData?.username || profile?.username || '').toLowerCase();
-      if (role === 'admin' || role === 'programmer' || username.includes('haider') || username.includes('arkan')) {
-          return true;
-      }
-
       const userNotifs = effectiveUser?.notifications || dbUserData?.notifications || profile?.notifications || {};
-      const userPerms = effectiveUser?.permissions || dbUserData?.permissions || profile?.permissions || {};
       const keyList = Array.isArray(keys) ? keys : [keys];
 
       return keyList.some(k => {
           if (!k) return false;
-          if (userNotifs[k] === true || userNotifs[k] === 'true') return true;
-          if (userNotifs[k] === false || userNotifs[k] === 'false') return false;
-          return Boolean(userPerms[k] && userPerms[k] !== 'none');
+          return userNotifs[k] === true || userNotifs[k] === 'true';
       });
   }, [effectiveUser, dbUserData, profile]);
 
-  // الاستمارات والتعاميم صارت في الملف الشخصي لكل موظف (أُلغيت من صلاحيات الشعب):
-  // إشعارها يصل افتراضياً، ويُحجب فقط إذا أُطفئ جرسها صراحةً لهذا الحساب
+  // الاستمارات والتعاميم في الملف الشخصي: تظهر فقط لمن فعّل جرسها أو جرس شعبته صراحةً
   const isProfileBroadcastNotifEnabled = useCallback((keys: string[]) => {
-      if (isNotificationEnabledForKeys(keys)) return true;
-      const userNotifs = effectiveUser?.notifications || dbUserData?.notifications || profile?.notifications || {};
-      const userPerms = effectiveUser?.permissions || dbUserData?.permissions || profile?.permissions || {};
-      return !keys.some((k) => k && (k in userNotifs || k in userPerms));
-  }, [isNotificationEnabledForKeys, effectiveUser, dbUserData, profile]);
+      return isNotificationEnabledForKeys(keys);
+  }, [isNotificationEnabledForKeys]);
 
   const getDeptMailNotifKeys = useCallback((deptName: string): string[] => {
       const d = (deptName || '').trim();
@@ -850,8 +838,30 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   const isNotifAllowed = useCallback((n: any) => {
       if (!n) return false;
-      // الإشعارات المسرحية المسجلة محلياً سبق التحقق من صلاحيتها قبل ظهورها
-      if (n.localTheatrical) return true;
+      // التحقق الصارم حتى للإشعارات المحفوظة محلياً في المتصفح لمنع بقاء إشعارات بعد إطفاء الجرس أو تبديل الحساب
+      if (n.localTheatrical) {
+        if (n.type === 'committees_theatrical') return isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees', 'logistics_follow_up']);
+        if (n.type === 'morning_theatrical') {
+          const myMeta = resolveDivisionNotifMeta(effectiveUser?.department || effectiveUser?.workplace);
+          return isNotificationEnabledForKeys(['morning_status', 'fp_morning_status', 'u_fingerprint', ...(myMeta ? [myMeta.morningPermKey, myMeta.mainPermKey] : [])]);
+        }
+        if (n.type === 'mail_theatrical') {
+          return isNotificationEnabledForKeys([
+            'manager_mail', 'department_followup', 'director_incoming_mail', 'director_outgoing_mail',
+            'employee_forwarded_mail', 'staff_mail', 'mail_tracking', 'u_archive', 'u_outgoing',
+            ...getDeptMailNotifKeys(n.dept || effectiveUser?.department || ''),
+          ]);
+        }
+        if (n.type === 'profile_theatrical') {
+          const myMeta = resolveDivisionNotifMeta(effectiveUser?.department || effectiveUser?.workplace);
+          return isNotificationEnabledForKeys([
+            'forms', 'admin_forms', 'instructions_circulars', 'admin_instructions',
+            'fp_leaves', 'fp_missions', 'fp_time_offs', 'fp_sick_leaves', 'performance_committees', 'performance_courses', 'performance_bonuses',
+            ...(myMeta ? [myMeta.mainPermKey, myMeta.morningPermKey] : []),
+          ]);
+        }
+        return Array.isArray(n.notifPermKeys) && n.notifPermKeys.length > 0 ? isNotificationEnabledForKeys(n.notifPermKeys) : false;
+      }
 
       // استخراج الهيأة الخارجية للمستخدم من الحساب المحلول (نفس مصدر صفحة الدخول) وتصفية الإشعارات لجهته حصراً
       const eu: any = effectiveUser || {};
@@ -870,31 +880,57 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         }
       }
 
-      if (!n) return false;
       if (n.type === 'dept_margin') return isNotificationEnabledForKeys(['manager_mail', 'department_followup', 'director_incoming_mail', 'dept_margin']);
       if (n.type === 'mail' && n.id?.startsWith('exec_mail_')) return isNotificationEnabledForKeys(['director_incoming_mail', 'manager_mail', 'department_followup']);
       if (n.type === 'mail') return isNotificationEnabledForKeys(getDeptMailNotifKeys(n.dept || ''));
       if (n.type === 'emp_assigned') return isNotificationEnabledForKeys(['employee_forwarded_mail', 'staff_mail', 'mail_tracking', 'my_mail', 'admin_archive', 'archive', ...getDeptMailNotifKeys(n.dept || '')]);
+      if (n.type === 'morning_status_update' || n.broadcastType === 'morning_status_update') {
+        const divMeta = resolveDivisionNotifMeta(n.departmentId || n.dept || n.department);
+        const mKeys = Array.isArray(n.notifPermKeys) && n.notifPermKeys.length > 0
+          ? n.notifPermKeys
+          : [divMeta?.morningPermKey, divMeta?.mainPermKey, 'fp_morning_status', 'u_fingerprint'].filter(Boolean);
+        return isNotificationEnabledForKeys(mKeys as string[]);
+      }
       if (n.type === 'weekly' || n.type === 'monthly') {
+        const divMeta = resolveDivisionNotifMeta(n.dept || n.department);
         const extraKeys = Array.isArray(n.notifPermKeys) ? n.notifPermKeys : [];
-        return isNotificationEnabledForKeys([`${n.dept}`, 'positions', 'branch_all', ...extraKeys]);
+        return isNotificationEnabledForKeys([divMeta?.mainPermKey || '', divMeta?.positionsPermKey || '', ...extraKeys]);
       }
       if (n.broadcastType === 'report_update' || n.type === 'report_update') {
-        const repKeys = Array.isArray(n.notifPermKeys) ? n.notifPermKeys : [n.reportKey, 'positions', 'branch_all'].filter(Boolean);
-        return isNotificationEnabledForKeys(repKeys);
+        const divMeta = resolveDivisionNotifMeta(n.departmentId || n.dept || n.department);
+        const repKeys = Array.isArray(n.notifPermKeys) && n.notifPermKeys.length > 0
+          ? n.notifPermKeys
+          : [n.reportKey, divMeta?.mainPermKey, divMeta?.positionsPermKey, 'national_center_reports'].filter(Boolean);
+        return isNotificationEnabledForKeys(repKeys as string[]);
       }
       if (n.broadcastType === 'committee_update' || n.type === 'committee_alert' || n.type === 'committee_reminder') {
-        return isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees', 'logistics_follow_up']);
+        const supMeta = resolveDivisionNotifMeta(n.supervisingDivisionKey);
+        return isNotificationEnabledForKeys([
+          'committees', 'committees_alert', 'u_investigative_committees', 'logistics_follow_up',
+          ...(supMeta ? [supMeta.mainPermKey] : []),
+        ]);
       }
       if (n.type === 'leave_approval_fp') return isNotificationEnabledForKeys(['u_fingerprint', 'fp_leaves', 'fp_morning_status', 'admin_and_it']);
-      if (n.type === 'leave_approval_division') return isNotificationEnabledForKeys(['morning_status', 'fp_leaves', 'leaves', `${getDivisionKeyFromWorkplace(n.dept)}_morning_status`]);
-      if (n.broadcastType === 'stationery') return isNotificationEnabledForKeys(['admin_stationery', 'stationery', 'u_papers', 'admin_and_it', `${getDivisionKeyFromWorkplace(n.dept)}_stationery`]);
-      if (n.broadcastType === 'form') return isProfileBroadcastNotifEnabled(['forms', 'admin_forms', 'director_forms', `${getDivisionKeyFromWorkplace(n.dept)}_forms`]);
-      if (n.broadcastType === 'circular') return isProfileBroadcastNotifEnabled(['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars', `${getDivisionKeyFromWorkplace(n.dept)}_instructions_circulars`]);
+      if (n.type === 'leave_approval_division') {
+        const divMeta = resolveDivisionNotifMeta(n.departmentId || n.dept || n.department);
+        return isNotificationEnabledForKeys(['morning_status', 'fp_leaves', 'leaves', divMeta?.morningPermKey || '', divMeta?.mainPermKey || '', `${getDivisionKeyFromWorkplace(n.dept)}_morning_status`]);
+      }
+      if (n.broadcastType === 'stationery') {
+        const divMeta = resolveDivisionNotifMeta(n.dept || n.department);
+        return isNotificationEnabledForKeys(['admin_stationery', 'stationery', 'u_papers', 'admin_and_it', divMeta?.mainPermKey || '', `${getDivisionKeyFromWorkplace(n.dept)}_stationery`]);
+      }
+      if (n.broadcastType === 'form') {
+        const divMeta = resolveDivisionNotifMeta(n.dept || n.department || effectiveUser?.department);
+        return isProfileBroadcastNotifEnabled(['forms', 'admin_forms', 'director_forms', divMeta?.mainPermKey || '', `${getDivisionKeyFromWorkplace(n.dept)}_forms`]);
+      }
+      if (n.broadcastType === 'circular') {
+        const divMeta = resolveDivisionNotifMeta(n.dept || n.department || effectiveUser?.department);
+        return isProfileBroadcastNotifEnabled(['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars', divMeta?.mainPermKey || '', `${getDivisionKeyFromWorkplace(n.dept)}_instructions_circulars`]);
+      }
       if (n.type === 'inquiry') return isNotificationEnabledForKeys(['inquiries', 'central_inquiries', 'admin_inquiries', 'central_follow_up']);
       if (n.type === 'ban_lift') return isNotificationEnabledForKeys(['private_transport_ban_lift', 'unit_bans', 'private_transport']);
-      return true;
-  }, [isNotificationEnabledForKeys, getDeptMailNotifKeys, dbUserData, profile, effectiveUser]);
+      return Array.isArray(n.notifPermKeys) && n.notifPermKeys.length > 0 ? isNotificationEnabledForKeys(n.notifPermKeys) : false;
+  }, [isNotificationEnabledForKeys, isProfileBroadcastNotifEnabled, getDeptMailNotifKeys, dbUserData, profile, effectiveUser]);
 
   // ضمان أن أحدث إشعار يكون دائماً في البداية مع تصفية الإشعارات المفعلة صراحة للمستخدم
   const displayNotifs = React.useMemo(() => {
@@ -1226,6 +1262,34 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 const diff = Date.now() - bTimeMs;
                 if (diff >= 7 * 24 * 60 * 60 * 1000) return; // Older than 7 days
 
+                if (b.type === 'morning_status_update' || b.broadcastType === 'morning_status_update') {
+                    const divMeta = resolveDivisionNotifMeta(b.departmentId || b.department || b.dept);
+                    const mPermKeys = Array.from(new Set([
+                        ...(Array.isArray(b.notifPermKeys) ? b.notifPermKeys : []),
+                        divMeta?.morningPermKey,
+                        divMeta?.mainPermKey,
+                        'fp_morning_status',
+                        'u_fingerprint',
+                    ].filter(Boolean) as string[]));
+                    if (isNotificationEnabledForKeys(mPermKeys)) {
+                        bNotifs.push({
+                            id: `broadcast_morning_${b.id}`,
+                            type: 'morning_status_update',
+                            broadcastType: 'morning_status_update',
+                            departmentId: divMeta?.id || b.departmentId || '',
+                            dept: b.department || divMeta?.name || '',
+                            notifPermKeys: mPermKeys,
+                            tab: 'morning_status',
+                            targetUrl: b.targetUrl || (divMeta ? `${divMeta.route}?tab=morning_status` : '/departments/admin?tab=morning_status&mode=central'),
+                            centralTargetUrl: b.centralTargetUrl || '/departments/admin?tab=morning_status&mode=central',
+                            title: b.title || `الموقف الصباحي: ${b.department || divMeta?.name || ''}`,
+                            message: b.message || 'تم إرسال أو تحديث الموقف الصباحي للشعبة.',
+                            timestamp: bTimeMs,
+                        });
+                    }
+                    return;
+                }
+
                 if (b.type === 'committee_update' || b.broadcastType === 'committee_update') {
                     // 1. مدير القسم والإدارة العليا والمبرمج لمتابعة كافة الأنشطة
                     const isLeadershipOrAdmin = currentRole === 'admin' || currentRole === 'programmer' || isExecutiveLeadership;
@@ -1239,6 +1303,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
                     // 3. الشعبة الإقليمية المشرفة على الفرع أو الجهة الخارجية (مثلاً: فرع واسط تشرف عليه شعبة الجنوبية)
                     const supKey = b.supervisingDivisionKey;
+                    const supMeta = resolveDivisionNotifMeta(supKey);
                     const isSupervisingStaff = (
                         (supKey === 'south' && (!!perms['southern_follow_up'] || userDepts.some(d => d && (d.includes('الجنوبية') || d.includes('واسط'))))) ||
                         (supKey === 'middle' && (!!perms['middle_euphrates_follow_up'] || userDepts.some(d => d && (d.includes('الفرات') || d.includes('الأوسط'))))) ||
@@ -1254,19 +1319,23 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         )
                     );
 
-                    const isCommitteesNotifEnabled = isNotificationEnabledForKeys([
+                    const commNotifKeys = [
                         'committees',
                         'committees_alert',
                         'u_investigative_committees',
                         'logistics_committees',
-                        'logistics_follow_up'
-                    ]);
+                        'logistics_follow_up',
+                        ...(supMeta ? [supMeta.mainPermKey] : []),
+                    ];
+                    const isCommitteesNotifEnabled = isNotificationEnabledForKeys(commNotifKeys);
 
                     if (isCommitteesNotifEnabled && (isLogisticsStaff || isSupervisingStaff || isLeadershipOrAdmin || isConcernedEntity || !!perms['committees'])) {
                         bNotifs.push({
                             id: `broadcast_committee_${b.id || String(b.title || b.entityName || '').slice(0, 40) + '_' + String(b.createdAt?.seconds || b.timestamp || '')}`,
                             type: 'broadcast',
                             broadcastType: 'committee_update',
+                            supervisingDivisionKey: supKey || '',
+                            notifPermKeys: commNotifKeys,
                             tab: 'committees',
                             targetUrl: b.targetUrl || '/departments/logistics?tab=committees',
                             title: b.title || `موقف لجان تحقيقية (${b.entityName || 'فرع'})`,
@@ -1279,27 +1348,31 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 }
 
                 if (b.type === 'report_update' || b.broadcastType === 'report_update') {
-                    const repPermKeys = [
+                    const divMeta = resolveDivisionNotifMeta(b.departmentId || b.department || b.dept || b.divisionPerm);
+                    const repPermKeys = Array.from(new Set([
+                        ...(Array.isArray(b.notifPermKeys) ? b.notifPermKeys : []),
                         b.reportKey,
                         b.unitKey,
                         b.categoryKey,
                         b.divisionPerm,
-                        'positions',
-                        'branch_all'
-                    ].filter(Boolean);
+                        divMeta?.mainPermKey,
+                        divMeta?.positionsPermKey,
+                        'national_center_reports',
+                    ].filter(Boolean) as string[]));
                     if (isNotificationEnabledForKeys(repPermKeys)) {
                         bNotifs.push({
                             id: `broadcast_report_${b.id}`,
                             type: 'report_update',
                             broadcastType: 'report_update',
+                            departmentId: divMeta?.id || b.departmentId || '',
                             reportKey: b.reportKey,
                             notifPermKeys: repPermKeys,
                             tab: b.tab || 'positions',
-                            targetUrl: b.targetUrl || '',
+                            targetUrl: b.targetUrl || (divMeta ? `${divMeta.route}?tab=${encodeURIComponent(b.tab || 'positions')}${b.reportKey ? `&report=${encodeURIComponent(b.reportKey)}` : ''}` : ''),
                             title: b.title || 'تحديث موقف وتقرير',
                             message: b.message || 'تم رفع أو تحديث بيانات الموقف بنجاح.',
                             timestamp: bTimeMs,
-                            dept: b.department || b.dept || ''
+                            dept: b.department || b.dept || divMeta?.name || ''
                         });
                     }
                     return;
@@ -1370,15 +1443,16 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         const isDeptStationeryNotif = isNotificationEnabledForKeys(['stationery', 'admin_stationery', `${getDivisionKeyFromWorkplace(b.department)}_stationery`]);
                         if (isDeptStationeryNotif) {
                             const statusText = b.status === 'completed' ? 'تم تجهيز وتسليم الطلب ✅' : b.status === 'in_progress' ? 'الطلب قيد التدقيق والتجهيز ⏳' : 'طلب احتياجات مسجل';
+                            const reqMeta = resolveDivisionNotifMeta(b.department);
                             bNotifs.push({
                                 id: `broadcast_stationery_dept_${b.id}_${b.status || 'new'}`,
                                 type: 'broadcast',
                                 broadcastType: 'stationery',
                                 tab: 'stationery',
-                                targetUrl: '',
+                                targetUrl: reqMeta ? `${reqMeta.route}?tab=stationery` : '',
                                 title: statusText,
                                 message: `طلبكم: "${b.title}" ${b.adminNotes ? `- ملاحظات: ${b.adminNotes}` : ''}`,
-                                timestamp: (b.adminUpdatedAt?.seconds || b.timestamp.seconds) * 1000,
+                                timestamp: (b.adminUpdatedAt?.seconds || b.timestamp?.seconds || Math.floor(Date.now() / 1000)) * 1000,
                                 dept: b.department
                             });
                         }
@@ -1386,10 +1460,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     return;
                 }
 
-                // بقية الأنواع: forms و circulars (حصراً عند تفعيل إشعار الاستمارات أو التعاميم)
+                // بقية الأنواع: forms و circulars (حصراً عند تفعيل إشعار الاستمارات أو التعاميم أو الشعبة)
                 if (currentRole === 'admin' || !b.department || b.department === 'الكل' || userDepts.includes(b.department)) {
                     const isForm = b.type === 'form';
-                    const notifKeys = isForm ? ['forms', 'admin_forms', 'director_forms'] : ['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars'];
+                    const myDivMeta = resolveDivisionNotifMeta(userDept);
+                    const notifKeys = isForm
+                        ? ['forms', 'admin_forms', 'director_forms', ...(myDivMeta ? [myDivMeta.mainPermKey] : [])]
+                        : ['instructions_circulars', 'admin_instructions', 'director_instructions', 'circulars', ...(myDivMeta ? [myDivMeta.mainPermKey] : [])];
                     if (isProfileBroadcastNotifEnabled(notifKeys)) {
                         const typeName = isForm ? 'طلب ملء معلومات' : 'تعميم إداري';
                         const tabName = isForm ? 'forms' : 'instructions_circulars';
@@ -1398,9 +1475,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                             type: 'broadcast',
                             broadcastType: b.type,
                             tab: tabName,
+                            targetUrl: `/employee-profile?tab=${tabName}`,
                             title: `إعلان جديد: ${typeName}`,
                             message: `${b.title}`,
-                            timestamp: b.timestamp.seconds * 1000
+                            timestamp: (b.timestamp?.seconds || Math.floor(Date.now() / 1000)) * 1000
                         });
                     }
                 }
@@ -2707,13 +2785,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                setToastNotif(null);
                if (n.isSummary) { setShowNotifications(true); return; }
                markAsRead(n.id);
-               if (n.targetUrl) router.push(n.targetUrl);
-               else if (n.type === 'dept_margin') router.push('/departments/department-followup?tab=manager_mail');
-               else if (n.type === 'emp_assigned') router.push('/employee-profile?tab=employee_forwarded_mail');
-               else if (n.type === 'committee_reminder') router.push('/departments/logistics?tab=committees&smartCategory=uncompleted');
-               else if (n.type === 'mail') setShowInbox(true);
-               else if (n.type === 'inquiry') router.push('/departments/central?tab=inquiries');
-               else if (n.type === 'weekly' || n.type === 'monthly' || n.type === 'report_update') router.push(`${getDeptRoute(n.dept)}?tab=positions`);
+               const dest = resolveNotificationTarget(n, effectiveUser);
+               if (dest.openInbox) setShowInbox(true);
+               else if (dest.url) router.push(dest.url);
                else setShowNotifications(true);
             };
             const icon = n.isSummary ? <Bell className="w-6 h-6" /> : n.type === 'mail' || n.type === 'mail_theatrical' ? <Mail className="w-6 h-6" /> : n.type === 'weekly' || n.type === 'monthly' || n.type === 'report_update' ? <FileText className="w-6 h-6" /> : String(n.type || '').includes('committee') || n.broadcastType === 'committee_update' ? <ShieldCheck className="w-6 h-6" /> : n.type === 'morning_theatrical' ? <Sun className="w-6 h-6" /> : n.type === 'profile_theatrical' ? <UserCircle className="w-6 h-6" /> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6" /> : <Bell className="w-6 h-6" />;
@@ -2805,26 +2879,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                              <div key={n.id || idx} onClick={() => { 
                                  setShowNotifications(false); 
                                  markAsRead(n.id);
-                                 if (n.targetUrl) router.push(n.targetUrl);
-                                 else if (n.type === 'dept_margin') router.push('/departments/department-followup?tab=manager_mail');
-                                 if (n.type === 'emp_assigned') router.push('/employee-profile?tab=employee_forwarded_mail');
-                                 else if (n.type === 'committee_reminder') router.push('/departments/logistics?tab=committees&smartCategory=uncompleted');
-                                 else if (n.type === 'mail') setShowInbox(true); 
-                                 else if (n.type === 'inquiry') router.push('/departments/central?tab=inquiries');
-                                 else if (n.type === 'weekly' || n.type === 'monthly') router.push(`${getDeptRoute(n.dept)}?tab=positions`);
-                                 else if (n.type === 'broadcast') {
-                                     let dest = '/';
-                                     if (currentRole === 'admin') dest = '/departments/admin';
-                                     else if (dbUserData?.permissions?.['archive']) dest = '/departments/logistics';
-                                     else if (dbUserData?.permissions?.['central_follow_up']) dest = '/departments/central';
-                                     else if (dbUserData?.permissions?.['western_follow_up']) dest = '/departments/western';
-                                     else if (dbUserData?.permissions?.['middle_euphrates_follow_up']) dest = '/departments/middle-euphrates';
-                                     else if (dbUserData?.permissions?.['southern_follow_up']) dest = '/departments/southern';
-                                     else if (dbUserData?.permissions?.['private_transport']) dest = '/departments/private-transport';
-                                     else if (dbUserData?.permissions?.['tankers_follow_up']) dest = '/departments/tankers';
-                                     else if (dbUserData?.permissions?.['performance_spss']) dest = '/departments/performance';
-                                     router.push(`${dest}?tab=${n.tab}`);
-                                 }
+                                 const dest = resolveNotificationTarget(n, effectiveUser);
+                                 if (dest.openInbox) setShowInbox(true);
+                                 else if (dest.url) router.push(dest.url);
                              }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : (n.type === 'dept_margin' || n.type === 'committee_reminder') ? 'bg-amber-500/10 border-amber-500/40 hover:bg-amber-500/20 dark:bg-amber-950/30 dark:border-amber-700/60' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.broadcastType === 'stationery' ? 'bg-white border-purple-300 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-800/40 dark:hover:bg-slate-800' : n.broadcastType === 'committee_update' ? 'bg-white border-cyan-300 hover:bg-cyan-50/50 dark:bg-slate-900 dark:border-cyan-800/50 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
                                  {!isRead && <div className={`absolute top-0 right-0 w-1.5 h-full ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500' : n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.broadcastType === 'stationery' ? 'bg-purple-500' : n.broadcastType === 'committee_update' ? 'bg-cyan-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
                                  <div className={`p-3 rounded-2xl flex-shrink-0 z-10 ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500/20 text-amber-500 dark:bg-amber-500/30 dark:text-amber-400 shadow-md shadow-amber-500/20' : n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.broadcastType === 'stationery' ? 'bg-purple-100/70 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300 shadow-md shadow-purple-500/20' : n.broadcastType === 'committee_update' ? 'bg-cyan-100/80 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300 shadow-md shadow-cyan-500/20' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>

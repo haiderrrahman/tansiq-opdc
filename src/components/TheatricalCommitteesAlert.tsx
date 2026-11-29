@@ -100,16 +100,12 @@ export default function TheatricalCommitteesAlert() {
     const perms = profile?.permissions || user?.permissions || {};
     const notifs = profile?.notifications || user?.notifications || {};
 
-    // التحقق من تفعيل خيار الإشعار في الصلاحيات (إشعار اللجان مفعل صراحة)
+    // التحقق الصارم من تفعيل جرس الإشعار صراحةً في الصلاحيات (حتى للأدمن والمبرمج)
     const isNotificationEnabled = Boolean(
-      notifs['committees'] || 
-      notifs['committees_alert'] || 
-      notifs['u_investigative_committees'] ||
-      notifs['logistics_follow_up'] ||
-      perms['committees_alert'] === true ||
-      perms['committees_alert'] === 'view' ||
-      isWriteLevel(perms['committees_alert']) ||
-      perms['committees_alert'] === 'delete'
+      notifs['committees'] === true || notifs['committees'] === 'true' ||
+      notifs['committees_alert'] === true || notifs['committees_alert'] === 'true' ||
+      notifs['u_investigative_committees'] === true || notifs['u_investigative_committees'] === 'true' ||
+      notifs['logistics_follow_up'] === true || notifs['logistics_follow_up'] === 'true'
     );
 
     // إذا لم يكن الإشعار مفعلاً صراحة في الصلاحيات للمستخدم فلا يظهر التنبيه
@@ -117,7 +113,7 @@ export default function TheatricalCommitteesAlert() {
       return false;
     }
 
-    // خاص بموظفي شعبة المتابعة اللوجستية أو من يملك صلاحية اللجان
+    // خاص بموظفي شعبة المتابعة اللوجستية أو من يملك صلاحية اللجان (مع شرط تفعيل الجرس أعلاه)
     const isLogisticsStaff = isSameDepartment(currentDept, 'شعبة المتابعة اللوجستية') || isSameDepartment(currentDept, 'اللوجستية');
     const hasCommitteesAccess = perms['committees'] === 'view' || isWriteLevel(perms['committees']) || perms['committees'] === 'delete' || perms['committees'] === true;
 

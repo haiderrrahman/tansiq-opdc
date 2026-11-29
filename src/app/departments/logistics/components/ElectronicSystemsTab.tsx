@@ -17,6 +17,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
+import { emitDivisionReportBroadcast } from '@/lib/divisionBroadcasts';
 
 // ── Default Mock / Seed Data ──
 const INITIAL_TANKERS_SEED = [
@@ -378,6 +379,16 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
                 await logActivity(user, 'تسجيل رحلة حوضية', `تم تسجيل حركة حوضية جديدة برقم: ${tankerForm.tankerNumber}`);
                 globalShowAlert('تم تسجيل رحلة الحوضية الجديدة بنجاح!', 'success');
             }
+            void emitDivisionReportBroadcast({
+                divisionKey: 'logistics',
+                reportKey: 'electronic_systems',
+                reportTitle: 'وحدة المتابعة التقنية للأنظمة',
+                tab: 'electronic_systems',
+                targetUrl: '/departments/logistics?tab=electronic_systems',
+                extraPermKeys: ['electronic_systems', 'logistics_follow_up'],
+                actorName: String(user?.displayName || user?.name || 'موظف اللوجستية'),
+                actorUid: String(user?.uid || ''),
+            });
             setShowTankerModal(false);
             setEditingTanker(null);
         } catch (error) {
@@ -407,6 +418,16 @@ export default function ElectronicSystemsTab({ dbUser, user, theme }: any) {
                 await logActivity(user, 'تسجيل جهاز GPRS', `تم إضافة جهاز تعقب للمركبة: ${gprsForm.vehicleNumber}`);
                 globalShowAlert('تم ربط وإضافة جهاز التعقب GPRS بنجاح!', 'success');
             }
+            void emitDivisionReportBroadcast({
+                divisionKey: 'logistics',
+                reportKey: 'electronic_systems',
+                reportTitle: 'أجهزة التعقب (GPRS) — المتابعة التقنية',
+                tab: 'electronic_systems',
+                targetUrl: '/departments/logistics?tab=electronic_systems',
+                extraPermKeys: ['electronic_systems', 'logistics_follow_up'],
+                actorName: String(user?.displayName || user?.name || 'موظف اللوجستية'),
+                actorUid: String(user?.uid || ''),
+            });
             setShowGprsModal(false);
             setEditingGprs(null);
         } catch (error) {

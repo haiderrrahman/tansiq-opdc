@@ -172,8 +172,16 @@ export default function TheatricalMorningStatusAlert() {
       : (targetDeptId ? !isSubmitted : false);
 
     if (shouldTrigger) {
-      // لا نافذة كاملة: يذهب للجرس ويظهر منبثقاً صغيراً 3 ثوانٍ مرة واحدة (النافذة الكاملة تبقى عند فتحها يدوياً)
-      logTheatricalToBell({ id: String(morningNotifId), title: 'تذكير الموقف الصباحي', body: isCentralAdmin ? `عدد الشعب التي لم ترسل الموقف: ${pendingCount}` : 'لم يُرسل الموقف الصباحي لشعبتك اليوم بعد', type: 'morning_theatrical' });
+      const targetUrl = isCentralAdmin
+        ? '/departments/admin?tab=morning_status&mode=central'
+        : (userDivision?.path ? `${userDivision.path}?tab=morning_status` : '/');
+      logTheatricalToBell({
+        id: String(morningNotifId),
+        title: 'تذكير الموقف الصباحي',
+        body: isCentralAdmin ? `عدد الشعب التي لم ترسل الموقف: ${pendingCount}` : 'لم يُرسل الموقف الصباحي لشعبتك اليوم بعد',
+        type: 'morning_theatrical',
+        targetUrl,
+      });
     }
   }, [user, isExternal, isMorningNotifEnabled, morningNotifId, todayDate, statuses, userDivision, pathname, isCentralAdmin, pendingCount]);
 

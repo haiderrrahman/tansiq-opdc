@@ -16,6 +16,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity } from '@/lib/activityLog';
+import { emitDivisionReportBroadcast } from '@/lib/divisionBroadcasts';
 
 export type SectorKey = 'baghdad' | 'middle' | 'south' | 'west';
 
@@ -530,6 +531,16 @@ export default function RegionalTankersWorkspace({
             };
 
             await addDoc(collection(db, 'logistics_tankers_systems'), newDoc);
+            void emitDivisionReportBroadcast({
+                divisionKey: 'tankers',
+                reportKey: `u_tankers_${sector}`,
+                reportTitle: `حركة الحوضيات (${sectorTitle})`,
+                tab: sector,
+                targetUrl: `/departments/tankers?tab=${encodeURIComponent(sector)}`,
+                extraPermKeys: [`u_tankers_${sector}`, 'tankers_system', 'tankers_follow_up'],
+                actorName: String(currentUser?.displayName || currentUser?.name || 'مشرف الشعبة'),
+                actorUid: String(currentUser?.uid || ''),
+            });
             
             // تسجيل في سجل الحركات
             await logActivity(
