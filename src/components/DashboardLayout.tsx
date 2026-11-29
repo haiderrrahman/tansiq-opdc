@@ -15,6 +15,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { logActivity } from '@/lib/activityLog';
 import { installGlobalQuotaSafeStorage, cleanupBloatedStorage, saveCompactNotifsHistory } from '@/lib/safeStorage';
 import { resolveNotificationTarget, resolveDivisionNotifMeta } from '@/lib/divisionBroadcasts';
+import { standardizeAllInternalStaffInFirestore } from '@/lib/divisionStandardPermissions';
 import { BRANCH_REPORTS, CATEGORY_TITLES } from '@/lib/branchReports';
 import {
   hasTheatricalShownOnce,
@@ -262,6 +263,35 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         } catch {}
         invalidateQualityRosterMemo();
         window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated'));
+      } catch {}
+    })();
+  }, [user, profile, layoutReady]);
+
+  // توحيد وتنظيف صلاحيات كادر الشعب والوحدات الرأسية لمرة واحدة فقط وحفظها نهائياً في قاعدة البيانات
+  // (صلاحيات كاملة لكل موظف على شعبته، و«متابعة موظفي الشعبة/الوحدة» حصراً لمسؤول الشعبة ووكيله ومسؤول الوحدة الرأسية ووكيله، مع إزالة الصلاحيات القديمة)
+  useEffect(() => {
+    if (!user?.uid || !layoutReady) return;
+    const roleVal = String((profile || user)?.role || '').toLowerCase();
+    const isAdminOrProg = roleVal === 'admin' || roleVal === 'programmer' || isProgrammerRole(profile || user);
+    if (!isAdminOrProg) return;
+    const flagKey = 'opdc_div_perms_std_20261129_v1';
+    try { if (localStorage.getItem(flagKey) === '1') return; } catch {}
+    (async () => {
+      try {
+        const flagRef = doc(db, 'system_settings', 'division_perms_standardize_20261129');
+        const flagSnap = await getDoc(flagRef).catch(() => null);
+        if (flagSnap && flagSnap.exists()) {
+          try { localStorage.setItem(flagKey, '1'); } catch {}
+          return;
+        }
+        const res = await standardizeAllInternalStaffInFirestore(user.uid);
+        await setDoc(flagRef, {
+          done: true,
+          updatedCount: res.updatedCount,
+          appliedAt: new Date().toISOString(),
+          appliedBy: user.uid,
+        });
+        try { localStorage.setItem(flagKey, '1'); } catch {}
       } catch {}
     })();
   }, [user, profile, layoutReady]);

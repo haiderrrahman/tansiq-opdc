@@ -4,7 +4,14 @@ import { COMMITTEE_SCOPE_OPTIONS } from '@/lib/committeeScope';
 import { enrichErrorMessage } from '@/lib/smartErrors';
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { createPortal } from 'react-dom';
-import { describeFirestoreError } from '@/lib/qualityRoster';
+import { describeFirestoreError, buildQualityStaffRoster } from '@/lib/qualityRoster';
+import {
+  DIVISION_PERM_BLUEPRINTS,
+  buildStandardPermissionsForInternalUser,
+  persistBulkUserPermissions,
+  resolveBlueprintForUser,
+  isExternalAccountStrict,
+} from '@/lib/divisionStandardPermissions';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -1410,6 +1417,180 @@ function UsersContent() {
     } catch {}
   };
 
+  // تحديد متعدد + نافذة تعميم الصلاحيات (على الكل أو شعبة أو جزء أو حساب واحد)
+  const [bulkSelectedIds, setBulkSelectedIds] = useState<string[]>([]);
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bulkMode, setBulkMode] = useState<'standardize' | 'copy'>('standardize');
+  const [bulkScope, setBulkScope] = useState<'selected' | 'division' | 'all'>('all');
+  const [bulkDivisionKey, setBulkDivisionKey] = useState<string>('southern_follow_up');
+  const [bulkSourceUserId, setBulkSourceUserId] = useState<string>('');
+  const [bulkIncludeNotifs, setBulkIncludeNotifs] = useState<boolean>(true);
+  const [bulkApplying, setBulkApplying] = useState<boolean>(false);
+
+  const toggleBulkId = (id: string) => {
+    if (!id) return;
+    setBulkSelectedIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+  };
+
+  const openBulkPropagateModal = (preferredScope?: 'selected' | 'division' | 'all') => {
+    const scope = preferredScope || (bulkSelectedIds.length > 0 ? 'selected' : 'all');
+    setBulkScope(scope);
+    if (!bulkSourceUserId) {
+      const firstCustom = users.find((u) => !isExternalUser(u) && u.role !== 'admin' && Object.keys(u.permissions || {}).length > 0);
+      if (firstCustom) setBulkSourceUserId(String(firstCustom.id || firstCustom.uid || firstCustom.username || ''));
+    }
+    setShowBulkModal(true);
+  };
+
+  const handleApplyBulkPermissions = async () => {
+    if (!isAdmin || bulkApplying) return;
+    setBulkApplying(true);
+    try {
+      const roster = buildQualityStaffRoster(readStaffCache());
+      const findRoster = (u: any) => {
+        const uName = normalizeArabic(cleanPersonName(String(u?.name || u?.displayName || '')));
+        const uUser = String(u?.username || '').trim().toLowerCase();
+        return roster.find((s: any) => {
+          const sUser = String(s?.username || s?.id || '').trim().toLowerCase();
+          const sName = normalizeArabic(cleanPersonName(String(s?.name || '')));
+          return (uUser && sUser && uUser === sUser) || (uName && sName && (sName === uName || sName.startsWith(uName) || uName.startsWith(sName)));
+        });
+      };
+
+      let targetUsers: any[] = [];
+      if (bulkScope === 'selected') {
+        const selSet = new Set(bulkSelectedIds);
+        targetUsers = users.filter((u) => selSet.has(String(u.id || u.uid || u.username || '')));
+      } else if (bulkScope === 'division') {
+        targetUsers = users.filter((u) => {
+          if (isExternalAccountStrict(u)) return false;
+          const rMatch = findRoster(u);
+          const bp = resolveBlueprintForUser(u, rMatch);
+          return bp?.divisionKey === bulkDivisionKey;
+        });
+      } else {
+        targetUsers = users.filter((u) => !isExternalAccountStrict(u));
+      }
+
+      // استثناء الأدمن والمبرمج والمدير العام من التعميم الجماعي التلقائي (إلا إذا تم تحديد حساب واحد بالاسم في وضع النسخ)
+      const eligible = targetUsers.filter((u) => {
+        const role = String(u?.role || '').toLowerCase();
+        if (role === 'admin' || role === 'programmer' || isProgrammerRole(u)) return false;
+        if (bulkMode === 'standardize' && (isExternalAccountStrict(u) || ['department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(role))) {
+          return false;
+        }
+        return true;
+      });
+
+      if (eligible.length === 0) {
+        showToast('لا توجد حسابات مطابقة للنطاق المختار', 'error');
+        setBulkApplying(false);
+        return;
+      }
+
+      const updates: Array<{ userObj: any; permissions: Record<string, any>; notifications: Record<string, boolean>; permissionActions?: Record<string, any> | null }> = [];
+
+      if (bulkMode === 'standardize') {
+        for (const u of eligible) {
+          const rMatch = findRoster(u);
+          const built = buildStandardPermissionsForInternalUser(u, rMatch, { preserveNotifications: true });
+          if (!built) continue;
+          updates.push({
+            userObj: u,
+            permissions: built.permissions,
+            notifications: built.notifications,
+            permissionActions: null,
+          });
+        }
+      } else {
+        const src = users.find((u) => String(u.id || u.uid || u.username || '') === bulkSourceUserId);
+        if (!src) {
+          showToast('يرجى اختيار الحساب المصدر أولاً', 'error');
+          setBulkApplying(false);
+          return;
+        }
+        const srcPerms: Record<string, any> = {};
+        Object.entries(src.permissions || {}).forEach(([k, v]) => {
+          if (v === 'view' || v === 'edit' || v === 'delete') srcPerms[k] = v;
+          else if (v === true || v === 'true') srcPerms[k] = 'edit';
+        });
+        const srcNotifs: Record<string, boolean> = {};
+        Object.keys(srcPerms).forEach((k) => {
+          srcNotifs[k] = Boolean((src.notifications || {})[k]);
+        });
+        const srcActions = (src.permissionActions && typeof src.permissionActions === 'object') ? src.permissionActions : null;
+
+        for (const u of eligible) {
+          if (String(u.id || u.uid || u.username || '') === bulkSourceUserId) continue;
+          const nextNotifs: Record<string, boolean> = {};
+          Object.keys(srcPerms).forEach((k) => {
+            nextNotifs[k] = bulkIncludeNotifs ? Boolean(srcNotifs[k]) : Boolean((u.notifications || {})[k]);
+          });
+          updates.push({
+            userObj: u,
+            permissions: { ...srcPerms },
+            notifications: nextNotifs,
+            permissionActions: srcActions,
+          });
+        }
+      }
+
+      if (updates.length === 0) {
+        showToast('لم يتم العثور على حسابات قابلة للتحديث', 'error');
+        setBulkApplying(false);
+        return;
+      }
+
+      const res = await persistBulkUserPermissions(updates, user?.uid || 'admin');
+
+      // تحديث القائمة المعروضة فوراً + تمييز الحسابات المعدّلة في الجلسة
+      const byKey = new Map<string, { permissions: Record<string, any>; notifications: Record<string, boolean>; permissionActions?: any }>();
+      updates.forEach((it) => {
+        const k = String(it.userObj.id || it.userObj.uid || it.userObj.username || '');
+        if (k) byKey.set(k, { permissions: it.permissions, notifications: it.notifications, permissionActions: it.permissionActions || {} });
+      });
+
+      setUsers((prev) => {
+        const nextList = prev.map((u) => {
+          const k = String(u.id || u.uid || u.username || '');
+          const hit = byKey.get(k);
+          if (!hit) return u;
+          return {
+            ...u,
+            permissions: hit.permissions,
+            notifications: hit.notifications,
+            permissionActions: hit.permissionActions,
+            permissionsCustomized: true,
+            preservePermissions: true,
+          };
+        });
+        try { localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(nextList)); } catch {}
+        return nextList;
+      });
+
+      updates.forEach((it) => {
+        const k = String(it.userObj.id || it.userObj.uid || it.userObj.username || '');
+        if (k) markUserEdited(k);
+      });
+
+      void logActivity(
+        profile || user,
+        bulkMode === 'standardize' ? 'تعميم صلاحيات الشعب القياسية وتنظيف الصلاحيات القديمة' : 'تعميم ونسخ صلاحيات حساب',
+        `تم تحديث وحفظ صلاحيات (${res.updatedCount}) حساب نهائياً في قاعدة البيانات.`,
+        { category: 'إدارة الحسابات والصلاحيات' }
+      ).catch(() => null);
+
+      showToast(`تم تعميم وحفظ الصلاحيات نهائياً على (${res.updatedCount}) حساب وإزالة الصلاحيات القديمة بنجاح`, 'success');
+      setBulkSelectedIds([]);
+      setShowBulkModal(false);
+    } catch (err: any) {
+      console.error('Bulk permissions error:', err);
+      showToast('تعذر حفظ تعميم الصلاحيات: ' + (err?.message || ''), 'error');
+    } finally {
+      setBulkApplying(false);
+    }
+  };
+
   const [resettingUser, setResettingUser] = useState<string | null>(null);
   const [confirmResetUser, setConfirmResetUser] = useState<any | null>(null);
   const [resetNewPassword, setResetNewPassword] = useState('11112222');
@@ -1820,26 +2001,22 @@ function UsersContent() {
         });
       });
     } else {
-      // منح شعبة المستخدم صلاحية تعديل + إشعارات
+      const isVerticalGroup = targetGroup.divisionKey === 'performance_spss' || targetGroup.divisionKey === 'office_unit';
+      const allowStaffTools = isDivisionHead || (isVerticalGroup && isUnitMgr);
+      // صلاحيات كاملة ('delete') على كافة صفحات الشعبة/الوحدة الرأسية، وحصر «متابعة موظفي الشعبة/الوحدة» بالمسؤول ووكيله فقط
       targetGroup.permissions.forEach(p => {
-        // مسؤول الشعبة يرى صفحات متابعة موظفيه تلقائياً بحكم منصبه؛ الموظف العادي لا تُمنح له افتراضياً
-        if (!(p as any).isHeader && p.key && (!(p as any).sensitive || isDivisionHead || isUnitMgr)) {
-          newPerms[p.key] = 'edit';
-          newNotifs[p.key] = true;
+        if (!(p as any).isHeader && p.key && (!(p as any).sensitive || allowStaffTools)) {
+          newPerms[p.key] = 'delete';
+          newNotifs[p.key] = false;
         }
       });
-
-      // إذا كان مسؤول شعبة أو وكيل أو مسؤول وحدة، يمنح اطلاع (view) على بقية الشعب
-      if (isDivisionHead || isUnitMgr) {
-        PERMISSION_GROUPS.forEach(g => {
-          if (g.title !== targetGroup.title) {
-            g.permissions.forEach(p => {
-              if (!(p as any).isHeader && !(p as any).sensitive && p.key && !newPerms[p.key]) {
-                newPerms[p.key] = 'view';
-                newNotifs[p.key] = false;
-              }
-            });
-          }
+      const fieldPrefix = FIELD_DIVISION_OF[targetGroup.divisionKey || ''];
+      if (fieldPrefix) {
+        (BRANCH_REPORTS as any[]).forEach((rep) => {
+          if (!rep?.key) return;
+          if (rep.allowedDivisions && !rep.allowedDivisions.includes(fieldPrefix)) return;
+          newPerms[String(rep.key)] = 'delete';
+          newNotifs[String(rep.key)] = false;
         });
       }
     }
@@ -3783,13 +3960,23 @@ function UsersContent() {
             </div>
           </div>
           {isAdmin && (
-            <button
-              type="button"
-              onClick={() => { setEditingUser(null); setShowModal(true); }}
-              className="h-12 px-6 bg-petrol-700 hover:bg-petrol-800 text-white rounded-xl font-black text-base flex items-center justify-center gap-2 shadow-md shrink-0"
-            >
-              <Plus className="w-5 h-5" aria-hidden /> حساب جديد
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => openBulkPropagateModal()}
+                className="h-12 px-5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl font-black text-base flex items-center justify-center gap-2 shadow-md"
+              >
+                <Users className="w-5 h-5" aria-hidden />
+                <span>تعميم الصلاحيات{bulkSelectedIds.length > 0 ? ` (${bulkSelectedIds.length})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setEditingUser(null); setShowModal(true); }}
+                className="h-12 px-6 bg-petrol-700 hover:bg-petrol-800 text-white rounded-xl font-black text-base flex items-center justify-center gap-2 shadow-md"
+              >
+                <Plus className="w-5 h-5" aria-hidden /> حساب جديد
+              </button>
+            </div>
           )}
         </header>
 
@@ -3975,9 +4162,32 @@ function UsersContent() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-base font-bold text-slate-700 dark:text-slate-200" aria-live="polite">
-                  يُعرض {visible.length} من {users.length} حساب
-                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-base font-bold text-slate-700 dark:text-slate-200" aria-live="polite">
+                    يُعرض {visible.length} من {users.length} حساب
+                  </p>
+                  {bulkSelectedIds.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-900 dark:text-amber-200 border border-amber-500/40 text-xs font-black">
+                        محدد {bulkSelectedIds.length} حساب
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openBulkPropagateModal('selected')}
+                        className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black"
+                      >
+                        تعميم على المحدد
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBulkSelectedIds([])}
+                        className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold"
+                      >
+                        إلغاء التحديد
+                      </button>
+                    </div>
+                  )}
+                </div>
                 {(selectedUserId || editedUserIds.length > 0) && (
                   <div className="flex items-center gap-2 text-xs font-black">
                     {editedUserIds.length > 0 && (
@@ -4007,6 +4217,19 @@ function UsersContent() {
                     <table className="w-full text-right">
                       <thead className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
                         <tr className="text-base">
+                          <th scope="col" className="p-4 w-10 text-center">
+                            <input
+                              type="checkbox"
+                              aria-label="تحديد الكل المعروض"
+                              checked={visible.length > 0 && visible.every((u: any) => bulkSelectedIds.includes(String(u.id || u.uid || u.username || '')))}
+                              onChange={(e) => {
+                                const visIds = visible.map((u: any) => String(u.id || u.uid || u.username || '')).filter(Boolean);
+                                if (e.target.checked) setBulkSelectedIds((prev) => Array.from(new Set([...prev, ...visIds])));
+                                else setBulkSelectedIds((prev) => prev.filter((id) => !visIds.includes(id)));
+                              }}
+                              className="w-4 h-4 accent-amber-500 cursor-pointer"
+                            />
+                          </th>
                           <th scope="col" className="p-4 font-black">الحساب</th>
                           <th scope="col" className="p-4 font-black">الدخول</th>
                           <th scope="col" className="p-4 font-black">الدور والعنوان</th>
@@ -4032,7 +4255,16 @@ function UsersContent() {
                                   : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                             }`}
                           >
-                            <td className={`p-4 ${isSelectedRow ? 'border-r-4 border-amber-500' : isEditedRow ? 'border-r-4 border-emerald-500' : ''}`}>
+                            <td className={`p-4 text-center ${isSelectedRow ? 'border-r-4 border-amber-500' : isEditedRow ? 'border-r-4 border-emerald-500' : ''}`} onClick={(e) => e.stopPropagation()}>
+                              <input
+                                type="checkbox"
+                                aria-label={`تحديد ${safeStr(u.name)}`}
+                                checked={bulkSelectedIds.includes(rowId)}
+                                onChange={() => toggleBulkId(rowId)}
+                                className="w-4 h-4 accent-amber-500 cursor-pointer mt-2"
+                              />
+                            </td>
+                            <td className="p-4">
                               <div className="flex items-start gap-3">
                                 <div className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-base font-black ${
                                   isSelectedRow
@@ -4100,6 +4332,14 @@ function UsersContent() {
                         }`}
                       >
                         <div className="flex items-start gap-3">
+                          <input
+                            type="checkbox"
+                            aria-label={`تحديد ${safeStr(u.name)}`}
+                            checked={bulkSelectedIds.includes(rowId)}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={() => toggleBulkId(rowId)}
+                            className="w-5 h-5 accent-amber-500 cursor-pointer mt-2 shrink-0"
+                          />
                           <div className={`w-12 h-12 shrink-0 rounded-full flex items-center justify-center text-base font-black ${
                             isSelectedRow
                               ? 'bg-amber-500 text-slate-950 shadow-md'
@@ -4141,6 +4381,150 @@ function UsersContent() {
         })()}
 
       </div>
+
+      {/* نافذة تعميم الصلاحيات (للكل أو شعبة أو جزء أو حساب واحد) وتنظيف الصلاحيات القديمة */}
+      {mounted && showBulkModal && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5" dir="rtl" role="dialog" aria-modal="true" aria-label="تعميم الصلاحيات">
+          <div className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col">
+            <div className="px-5 py-4 bg-petrol-800 text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Users className="w-6 h-6 text-gold-300" aria-hidden />
+                <div>
+                  <h2 className="text-lg font-black">تعميم الصلاحيات وتنظيف الصلاحيات القديمة</h2>
+                  <p className="text-xs text-petrol-100">يُحفظ نهائياً في قاعدة البيانات ولا يعود للصلاحيات القديمة بعد التحديث</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => !bulkApplying && setShowBulkModal(false)} className="h-10 w-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center" aria-label="إغلاق">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5">
+              {/* اختيار طريقة التعميم */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setBulkMode('standardize')}
+                  className={`p-4 rounded-2xl border-2 text-right transition-all ${bulkMode === 'standardize' ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/30' : 'border-slate-200 dark:border-slate-700'}`}
+                >
+                  <div className="text-base font-black text-slate-900 dark:text-white">صلاحيات الشعب القياسية + إزالة القديمة</div>
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-1">
+                    صلاحيات كاملة لكل موظفي الشعبة/الوحدة الرأسية، وحصر «متابعة موظفي الشعبة/الوحدة» بالمسؤول والوكيل فقط مع إزالة أي صلاحيات قديمة.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkMode('copy')}
+                  className={`p-4 rounded-2xl border-2 text-right transition-all ${bulkMode === 'copy' ? 'border-petrol-600 bg-petrol-50 dark:bg-petrol-950/30' : 'border-slate-200 dark:border-slate-700'}`}
+                >
+                  <div className="text-base font-black text-slate-900 dark:text-white">نسخ وتعميم صلاحيات حساب معيّن</div>
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-1">
+                    اختر حساباً جاهزاً وعمّم صلاحياته (وإشعاراته اختيارياً) على حساب واحد أو مجموعة محددة أو شعبة أو الكل.
+                  </p>
+                </button>
+              </div>
+
+              {/* اختيار الحساب المصدر في وضع النسخ */}
+              {bulkMode === 'copy' && (
+                <div className="space-y-2">
+                  <label className="block text-sm font-black text-slate-800 dark:text-slate-100">الحساب المصدر (تُنسخ منه الصلاحيات)</label>
+                  <select
+                    value={bulkSourceUserId}
+                    onChange={(e) => setBulkSourceUserId(e.target.value)}
+                    className="w-full h-12 rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-3 text-sm font-bold text-slate-900 dark:text-white"
+                  >
+                    <option value="">— اختر الحساب المصدر —</option>
+                    {users.filter((u) => u.role !== 'admin').map((u) => {
+                      const id = String(u.id || u.uid || u.username || '');
+                      return (
+                        <option key={id} value={id}>
+                          {safeStr(u.name)} — {u.externalEntity || u.department || u.workplace || 'بدون جهة'} ({Object.keys(u.permissions || {}).length} صلاحية)
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <label className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200 cursor-pointer pt-1">
+                    <input type="checkbox" checked={bulkIncludeNotifs} onChange={(e) => setBulkIncludeNotifs(e.target.checked)} className="w-4 h-4 accent-amber-500" />
+                    <span>تعميم أجراس الإشعارات (🔔) المفعّلة في الحساب المصدر أيضاً</span>
+                  </label>
+                </div>
+              )}
+
+              {/* اختيار النطاق (الكل / شعبة / المحدد جزء أو واحد) */}
+              <div className="space-y-2">
+                <span className="block text-sm font-black text-slate-800 dark:text-slate-100">تطبيق التعميم على:</span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBulkScope('all')}
+                    className={`p-3 rounded-xl border-2 text-sm font-black ${bulkScope === 'all' ? 'border-petrol-600 bg-petrol-50 text-petrol-900 dark:bg-petrol-900/40 dark:text-petrol-100' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}`}
+                  >
+                    الكل (كافة كادر القسم)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkScope('division')}
+                    className={`p-3 rounded-xl border-2 text-sm font-black ${bulkScope === 'division' ? 'border-petrol-600 bg-petrol-50 text-petrol-900 dark:bg-petrol-900/40 dark:text-petrol-100' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}`}
+                  >
+                    شعبة / وحدة محددة
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkScope('selected')}
+                    className={`p-3 rounded-xl border-2 text-sm font-black ${bulkScope === 'selected' ? 'border-amber-500 bg-amber-50 text-amber-950 dark:bg-amber-900/40 dark:text-amber-100' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}`}
+                  >
+                    المحدد فقط ({bulkSelectedIds.length})
+                  </button>
+                </div>
+
+                {bulkScope === 'division' && (
+                  <select
+                    value={bulkDivisionKey}
+                    onChange={(e) => setBulkDivisionKey(e.target.value)}
+                    className="w-full h-12 mt-2 rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-3 text-sm font-bold text-slate-900 dark:text-white"
+                  >
+                    {Object.values(DIVISION_PERM_BLUEPRINTS).map((bp) => (
+                      <option key={bp.divisionKey} value={bp.divisionKey}>{bp.title}</option>
+                    ))}
+                  </select>
+                )}
+
+                {bulkScope === 'selected' && bulkSelectedIds.length === 0 && (
+                  <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                    لم تحدد أي حساب بعد — أغلق هذه النافذة وضع علامة صح (✓) بجانب حساب واحد أو عدة حسابات ثم اضغط «تعميم على المحدد».
+                  </p>
+                )}
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-900 dark:text-emerald-200 leading-relaxed">
+                • لا يتم المساس بحسابات الجهات الخارجية أو حساب الأدمن أو مدير القسم.<br />
+                • يتم إزالة جميع الصلاحيات القديمة والزائدة وحفظ الصلاحيات الجديدة نهائياً في قاعدة البيانات (`users_login` و `custom_user_perms`) بحيث لا تتغير عند عمل Refresh.
+              </div>
+            </div>
+
+            <div className="px-5 py-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={bulkApplying}
+                onClick={() => setShowBulkModal(false)}
+                className="h-11 px-5 rounded-xl border-2 border-slate-300 dark:border-slate-600 text-sm font-black text-slate-700 dark:text-slate-200"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={bulkApplying || (bulkScope === 'selected' && bulkSelectedIds.length === 0) || (bulkMode === 'copy' && !bulkSourceUserId)}
+                onClick={handleApplyBulkPermissions}
+                className="h-11 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black disabled:opacity-50 flex items-center gap-2 shadow-md"
+              >
+                {bulkApplying && <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />}
+                <span>{bulkApplying ? 'جاري التعميم والحفظ...' : 'تطبيق وحفظ نهائياً'}</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* نافذة تعديل بيانات وصلاحيات المستخدم المقسمة إلى 3 تبويبات */}
       {mounted && showModal && createPortal(
