@@ -6,7 +6,7 @@
  * - المستوى القديم (عرض/تعديل/حذف) يُشتق تلقائياً في صفحة الحسابات، فلا يتأثر أي فحص قديم.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useDeferredValue } from 'react';
 import { Bell, BellOff, Search, ShieldCheck, ShieldAlert, Trash2, ChevronDown, Layers } from 'lucide-react';
 import {
   ACTION_PRESETS,
@@ -60,7 +60,7 @@ const norm = (s: string) =>
     .toLowerCase()
     .trim();
 
-export default function PermissionsMatrix({
+function PermissionsMatrixInner({
   groups,
   permissions,
   actions,
@@ -73,6 +73,7 @@ export default function PermissionsMatrix({
 }: Props) {
   const [activeGroup, setActiveGroup] = useState<string>(groups[0]?.title || '');
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [onlyGranted, setOnlyGranted] = useState(false);
   const [openPreset, setOpenPreset] = useState<string | null>(null);
   const [includeSensitiveInBulk, setIncludeSensitiveInBulk] = useState(false);
@@ -102,7 +103,7 @@ export default function PermissionsMatrix({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissions, notifications]);
 
-  const q = norm(query);
+  const q = norm(deferredQuery);
   const searching = q.length > 0;
 
   // الصفوف المعروضة: عند البحث تُعرض النتائج من كل الشعب
@@ -484,3 +485,6 @@ export default function PermissionsMatrix({
     </div>
   );
 }
+
+const PermissionsMatrix = React.memo(PermissionsMatrixInner);
+export default PermissionsMatrix;

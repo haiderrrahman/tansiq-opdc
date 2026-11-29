@@ -2,7 +2,7 @@
 
 import { COMMITTEE_SCOPE_OPTIONS } from '@/lib/committeeScope';
 import { enrichErrorMessage } from '@/lib/smartErrors';
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useDeferredValue, useRef, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { describeFirestoreError, buildQualityStaffRoster } from '@/lib/qualityRoster';
 import {
@@ -170,6 +170,23 @@ function persistUserPerms(key: string, data: any) {
   } catch (_) { }
 }
 
+function persistUserPermsBatch(entries: Array<[string, any]>) {
+  if (!entries.length) return;
+  entries.forEach(([k, data]) => {
+    if (!k) return;
+    memoryCustomPermsRegistry[String(k).trim().toLowerCase()] = data;
+  });
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getPersistentUserPerms();
+    entries.forEach(([k, data]) => {
+      if (!k) return;
+      current[String(k).trim().toLowerCase()] = data;
+    });
+    localStorage.setItem(CUSTOM_PERMS_STORE_KEY, JSON.stringify(current));
+  } catch (_) { }
+}
+
 function removePersistentUserPerms(key: string) {
   if (!key) return;
   const cleanKey = String(key).trim().toLowerCase();
@@ -207,16 +224,18 @@ function markUserDeletedLocally(userId?: string, username?: string, email?: stri
 }
 
 function persistUserPermsMulti(keys: (string | undefined | null)[], data: any) {
+  const batch: Array<[string, any]> = [];
   keys.forEach((k) => {
     if (!k) return;
-    persistUserPerms(k, data);
+    batch.push([k, data]);
     const lower = String(k).trim().toLowerCase();
-    persistUserPerms(lower, data);
-    if (lower.includes('.')) persistUserPerms(lower.replace(/\./g, '_'), data);
-    if (lower.includes('_')) persistUserPerms(lower.replace(/_/g, '.'), data);
+    batch.push([lower, data]);
+    if (lower.includes('.')) batch.push([lower.replace(/\./g, '_'), data]);
+    if (lower.includes('_')) batch.push([lower.replace(/_/g, '.'), data]);
     const norm = normalizeArabic(cleanPersonName(k));
-    if (norm) persistUserPerms(norm, data);
+    if (norm) batch.push([norm, data]);
   });
+  persistUserPermsBatch(batch);
 }
 
 function findSavedCustomPerms(u: any, persistentPerms: Record<string, any>) {
@@ -776,9 +795,14 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
   const finalDocs = uniqueDocs.filter((u) => !isDeletedUser(u));
 
   if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(finalDocs));
-    } catch (_) { }
+    const saveCache = () => {
+      try {
+        localStorage.setItem(USERS_ACCOUNTS_CACHE_KEY, JSON.stringify(finalDocs));
+      } catch (_) { }
+    };
+    const ric = (window as any).requestIdleCallback;
+    if (ric) ric(saveCache, { timeout: 1500 });
+    else window.setTimeout(saveCache, 60);
   }
 
   return finalDocs;
@@ -1363,7 +1387,18 @@ function UsersContent() {
     )
   );
 
-  const [users, setUsers] = useState<any[]>(() => buildMergedUsersList([]));
+  const [users, setUsers] = useState<any[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(USERS_ACCOUNTS_CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (_) { }
+    }
+    return buildMergedUsersList([]);
+  });
   const [showLogsModal, setShowLogsModal] = useState(false);
   const [viewingLogsUser, setViewingLogsUser] = useState<any>(null);
   const [viewingPermsUser, setViewingPermsUser] = useState<any | null>(null);
@@ -1373,8 +1408,28 @@ function UsersContent() {
   const [logsSearchQuery, setLogsSearchQuery] = useState('');
   const [logsTimeFilter, setLogsTimeFilter] = useState<'all' | 'today' | '3days' | '7days'>('today');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [typeFilter, setTypeFilter] = useState<'all' | 'internal' | 'external' | 'inactive'>('all');
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
+  const [visibleLimit, setVisibleLimit] = useState<number>(40);
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else mq.addListener(onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+      else mq.removeListener(onChange);
+    };
+  }, []);
+  useEffect(() => {
+    setVisibleLimit(40);
+  }, [deferredSearchQuery, typeFilter, selectedDept]);
 
   // تظليل آخر حساب تم اختياره والحسابات التي تم تعديلها في هذه الجلسة لمعرفة أين وصلت بالتعديلات
   const [selectedUserId, setSelectedUserId] = useState<string | null>(() => {
@@ -1661,6 +1716,7 @@ function UsersContent() {
   const [userNotifications, setUserNotifications] = useState<Record<string, boolean>>({});
   const [assignedReportKey, setAssignedReportKey] = useState<string>('none');
   const [reportPermSearch, setReportPermSearch] = useState('');
+  const deferredReportPermSearch = useDeferredValue(reportPermSearch);
   const [reportAccessLevel, setReportAccessLevel] = useState<'edit' | 'view' | 'delete'>('edit');
 
   const [showPassword, setShowPassword] = useState(false);
@@ -2102,16 +2158,17 @@ function UsersContent() {
   };
 
   // تعيين أزرار صفحة بالتفصيل؛ المستوى القديم يُشتق تلقائياً حتى تبقى بقية الصفحات تعمل
-  const handleSetPageActions = (permKey: string, actions: Partial<ActionSet>) => {
+  const handleSetPageActions = useCallback((permKey: string, actions: Partial<ActionSet>) => {
     const normalized = normalizeActions(actions);
     const level = levelFromActions(normalized);
-    const wasNone = !userPermissions[permKey] || userPermissions[permKey] === 'none';
     setUserActions(prev => {
       const next = { ...prev };
       if (level === 'none') delete next[permKey]; else next[permKey] = normalized;
       return next;
     });
+    let wasNone = false;
     setUserPermissions(prev => {
+      wasNone = !prev[permKey] || prev[permKey] === 'none';
       const updated = { ...prev };
       if (level === 'none') delete updated[permKey]; else updated[permKey] = level;
       return updated;
@@ -2122,12 +2179,25 @@ function UsersContent() {
       else if (wasNone && (level === 'edit' || level === 'delete')) updated[permKey] = true;
       return updated;
     });
-  };
+  }, []);
 
-  const handleSetNotification = (permKey: string, value: boolean) => {
+  const handleSetNotification = useCallback((permKey: string, value: boolean) => {
     // الحفظ يتجاهل جرس أي صفحة غير ممنوحة، لذا لا حاجة لمنع هنا (يسمح بمنح + جرس بنقرة واحدة)
     setUserNotifications(prev => ({ ...prev, [permKey]: value }));
-  };
+  }, []);
+
+  const matrixExtraKeys = useMemo(
+    () =>
+      Object.keys(userPermissions).filter(
+        (k) =>
+          userPermissions[k] &&
+          userPermissions[k] !== 'none' &&
+          !['u_investigative_committees', 'committees_alert'].includes(k) &&
+          !ALL_PERMISSIONS.some((p) => p.key === k) &&
+          !DETAILED_REPORTS_LIST.some((r) => r.key === k)
+      ),
+    [userPermissions]
+  );
 
   // إدارة تبديل زر الإشعار (حساب الأدمن يملك كل الصفحات فيمكنه تفعيل أو إطفاء أي جرس مباشرة)
   const handleNotificationToggle = (permKey: string) => {
@@ -2569,14 +2639,32 @@ function UsersContent() {
     return 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/25';
   };
 
-  // Realtime subscription to unified activity logs (up to 2500) for all users
+  // اشتراك مؤجَّل وخفيف في سجل النشاطات: يبدأ بعد استقرار الصفحة (7 أيام للعدادات السريعة) ويتوسّع إلى 31 يوماً فقط عند فتح نافذة السجل
+  const [logsWindowDays, setLogsWindowDays] = useState<number>(7);
+  useEffect(() => {
+    if (showLogsModal && logsWindowDays < 31) {
+      setLogsWindowDays(31);
+    }
+  }, [showLogsModal, logsWindowDays]);
+
   useEffect(() => {
     if (!user) return;
-    const unsub = listenUnifiedActivityLogs((unifiedLogs) => {
-      setAllRecentLogs(unifiedLogs);
-    }, { days: 31 });
-    return () => unsub();
-  }, [user]);
+    let unsub: (() => void) | null = null;
+    let cancelled = false;
+    const start = () => {
+      if (cancelled) return;
+      unsub = listenUnifiedActivityLogs((unifiedLogs) => {
+        if (!cancelled) setAllRecentLogs(unifiedLogs);
+      }, { days: logsWindowDays });
+    };
+    const delayMs = logsWindowDays > 7 ? 0 : 1200;
+    const timer = window.setTimeout(start, delayMs);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (unsub) unsub();
+    };
+  }, [user, logsWindowDays]);
 
   // إحصائيات الحركات لكل مستخدم (إجمالي الحركات وحركات اليوم) لتشغيل المؤشر الفوري
   const userLogsStats = useMemo(() => {
@@ -2724,19 +2812,35 @@ function UsersContent() {
 
   useEffect(() => {
     if (!user) return;
-    setUsers(prev => prev.length > 0 ? prev : buildMergedUsersList([]));
-    fetchUsersFromServer();
 
-    // 1. مزامنة فورية ومستمرة لسجل الصلاحيات المخصصة المركزي في Firestore لمنع أي تصفير
+    let latestRemoteDocs: any[] | null = null;
+    let latestDeletedMap: Record<string, any> = {};
+    let mergeTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleMerge = () => {
+      if (mergeTimer) clearTimeout(mergeTimer);
+      mergeTimer = setTimeout(() => {
+        mergeTimer = null;
+        if (latestRemoteDocs) {
+          setUsers(buildMergedUsersList(latestRemoteDocs, latestDeletedMap));
+        } else {
+          setUsers((prev) => buildMergedUsersList(prev, latestDeletedMap));
+        }
+      }, 80);
+    };
+
+    // 1. مزامنة فورية ومستمرة لسجل الصلاحيات المخصصة المركزي في Firestore (كتابة مجمَّعة واحدة في localStorage بدل عشرات الكتابات المتكررة)
     const unsubCustomPerms = onSnapshot(doc(db, 'system_settings', 'custom_user_perms'), (snap) => {
       if (snap.exists()) {
         const data = snap.data() || {};
+        const batch: Array<[string, any]> = [];
         Object.entries(data).forEach(([k, v]: [string, any]) => {
           if (v && typeof v === 'object' && v.permissions) {
-            persistUserPerms(k, v);
+            batch.push([k, v]);
           }
         });
-        setUsers((prev) => buildMergedUsersList(prev));
+        if (batch.length > 0) persistUserPermsBatch(batch);
+        scheduleMerge();
       }
     }, (err) => {
       console.warn('custom_user_perms listener notice:', err);
@@ -2746,6 +2850,7 @@ function UsersContent() {
     const unsubDeleted = onSnapshot(doc(db, 'system_settings', 'deleted_users'), (snap) => {
       if (snap.exists()) {
         const data = snap.data() || {};
+        latestDeletedMap = data;
         setDeletedUsersMap(data);
         if (typeof window !== 'undefined') {
           try {
@@ -2753,7 +2858,7 @@ function UsersContent() {
             localStorage.setItem(DELETED_USERS_STORE_KEY, JSON.stringify(merged));
           } catch (_) {}
         }
-        setUsers((prev) => buildMergedUsersList(prev, data));
+        scheduleMerge();
       }
     }, (err) => {
       console.warn('deleted_users listener notice:', err);
@@ -2770,7 +2875,8 @@ function UsersContent() {
           return bTime - aTime;
         });
         if (docs.length > 0) {
-          setUsers(buildMergedUsersList(docs));
+          latestRemoteDocs = docs;
+          scheduleMerge();
         }
       },
       (err) => {
@@ -2779,6 +2885,7 @@ function UsersContent() {
       }
     );
     return () => {
+      if (mergeTimer) clearTimeout(mergeTimer);
       unsub();
       unsubCustomPerms();
       unsubDeleted();
@@ -3865,41 +3972,80 @@ function UsersContent() {
     return counts;
   }, [users]);
 
-  const filtered = useMemo(() => {
-    // بحث مرن: يوحّد الهمزات والتاء المربوطة والياء ويتجاهل التشكيل والمسافات الزائدة
+  // فهرس بحث مسبق التطبيع (يُبنى مرة واحدة عند تغيّر الحسابات بدل تطبيع 10 حقول لكل مستخدم عند كل حرف)
+  const usersSearchIndex = useMemo(() => {
     const normQ = (v: string) => normalizeArabic(String(v || '')).replace(/\s+/g, ' ').trim();
-    const q = normQ(searchQuery);
+    return [...users]
+      .sort((a, b) => safeStr(a.name).localeCompare(safeStr(b.name), 'ar'))
+      .map((u) => {
+        const hay = normQ([
+          safeStr(u.name),
+          safeStr(u.displayName),
+          safeStr(u.email),
+          safeStr(u.username),
+          safeStr(u.jobTitle),
+          safeStr(u.department),
+          safeStr(u.workplace),
+          safeStr(u.externalEntity),
+          safeStr(u.unit),
+          safeStr(u.phone || u.phoneNumber),
+        ].join(' | '));
+        const dept = safeStr(u.department) || safeStr(u.workplace);
+        return {
+          u,
+          hay,
+          hayCompact: hay.replace(/\s+/g, ''),
+          dept,
+          isExt: isExternalUser(u),
+        };
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [users]);
+
+  const counts = useMemo(() => {
+    let internal = 0;
+    let external = 0;
+    let inactive = 0;
+    usersSearchIndex.forEach(({ u, isExt }) => {
+      if (isExt) external += 1;
+      else internal += 1;
+      if (u.isActive === false) inactive += 1;
+    });
+    return { all: usersSearchIndex.length, internal, external, inactive };
+  }, [usersSearchIndex]);
+
+  const filtered = useMemo(() => {
+    const q = normalizeArabic(String(deferredSearchQuery || '')).replace(/\s+/g, ' ').trim();
     const qCompact = q.replace(/\s+/g, '');
-    return users.filter(u => {
-      const haystack = normQ([
-        safeStr(u.name),
-        safeStr(u.displayName),
-        safeStr(u.email),
-        safeStr(u.username),
-        safeStr(u.jobTitle),
-        safeStr(u.department),
-        safeStr(u.workplace),
-        safeStr(u.externalEntity),
-        safeStr(u.unit),
-        safeStr(u.phone || u.phoneNumber),
-      ].join(' | '));
-
-      const matchesSearch = !q ||
-        haystack.includes(q) ||
-        (qCompact.length > 1 && haystack.replace(/\s+/g, '').includes(qCompact));
-
-      if (!matchesSearch) return false;
-
-      if (selectedDept === 'ALL') return true;
-
-      const uDept = safeStr(u.department) || safeStr(u.workplace);
-      if (selectedDept === 'NONE') {
-        return !uDept;
+    const out: any[] = [];
+    for (let i = 0; i < usersSearchIndex.length; i++) {
+      const item = usersSearchIndex[i];
+      if (q && !item.hay.includes(q) && !(qCompact.length > 1 && item.hayCompact.includes(qCompact))) {
+        continue;
       }
+      if (selectedDept !== 'ALL') {
+        if (selectedDept === 'NONE') {
+          if (item.dept) continue;
+        } else if (item.dept !== selectedDept && !item.dept.includes(selectedDept)) {
+          continue;
+        }
+      }
+      out.push(item.u);
+    }
+    return out;
+  }, [usersSearchIndex, deferredSearchQuery, selectedDept]);
 
-      return uDept === selectedDept || uDept.includes(selectedDept);
-    }).sort((a, b) => safeStr(a.name).localeCompare(safeStr(b.name), 'ar'));
-  }, [users, searchQuery, selectedDept]);
+  const visible = useMemo(() => {
+    if (typeFilter === 'all') return filtered;
+    if (typeFilter === 'internal') return filtered.filter((u: any) => !isExternalUser(u));
+    if (typeFilter === 'external') return filtered.filter((u: any) => isExternalUser(u));
+    return filtered.filter((u: any) => u.isActive === false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtered, typeFilter]);
+
+  const visibleSlice = useMemo(() => visible.slice(0, visibleLimit), [visible, visibleLimit]);
+  const bulkSelectedSet = useMemo(() => new Set(bulkSelectedIds), [bulkSelectedIds]);
+  const editedUserIdsSet = useMemo(() => new Set(editedUserIds), [editedUserIds]);
 
   const [syncingMorningStatus, setSyncingMorningStatus] = useState(false);
 
@@ -3986,18 +4132,6 @@ function UsersContent() {
             <p className="text-lg text-rose-800 dark:text-rose-200 font-black">هذه الصفحة متاحة لمدير النظام فقط.</p>
           </div>
         ) : (() => {
-          const counts = {
-            all: users.length,
-            internal: users.filter(u => !isExternalUser(u)).length,
-            external: users.filter(isExternalUser).length,
-            inactive: users.filter(u => u.isActive === false).length,
-          };
-          const visible = filtered.filter((u: any) =>
-            typeFilter === 'all' ? true
-              : typeFilter === 'internal' ? !isExternalUser(u)
-                : typeFilter === 'external' ? isExternalUser(u)
-                  : u.isActive === false
-          );
           const FILTERS: { id: typeof typeFilter; label: string; icon: React.ReactNode; tone: string }[] = [
             { id: 'all', label: 'كل الحسابات', icon: <Users className="w-5 h-5" />, tone: 'petrol' },
             { id: 'internal', label: 'كادر القسم', icon: <Building className="w-5 h-5" />, tone: 'petrol' },
@@ -4212,8 +4346,9 @@ function UsersContent() {
                 </div>
               ) : (
                 <>
-                  {/* الحاسوب: جدول */}
-                  <div className="hidden lg:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+                  {/* الحاسوب: جدول (يُركَّب فقط على الشاشات الكبيرة لتقليل عقد DOM للنصف) */}
+                  {isDesktop ? (
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
                     <table className="w-full text-right">
                       <thead className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
                         <tr className="text-base">
@@ -4221,7 +4356,7 @@ function UsersContent() {
                             <input
                               type="checkbox"
                               aria-label="تحديد الكل المعروض"
-                              checked={visible.length > 0 && visible.every((u: any) => bulkSelectedIds.includes(String(u.id || u.uid || u.username || '')))}
+                              checked={visible.length > 0 && visible.every((u: any) => bulkSelectedSet.has(String(u.id || u.uid || u.username || '')))}
                               onChange={(e) => {
                                 const visIds = visible.map((u: any) => String(u.id || u.uid || u.username || '')).filter(Boolean);
                                 if (e.target.checked) setBulkSelectedIds((prev) => Array.from(new Set([...prev, ...visIds])));
@@ -4239,14 +4374,15 @@ function UsersContent() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                        {visible.map((u: any) => {
+                        {visibleSlice.map((u: any) => {
                           const rowId = String(u.id || u.uid || u.username || '');
                           const isSelectedRow = Boolean(selectedUserId && rowId === selectedUserId);
-                          const isEditedRow = editedUserIds.includes(rowId);
+                          const isEditedRow = editedUserIdsSet.has(rowId);
                           return (
                           <tr
                             key={u.id}
                             onClick={() => selectUserRow(u)}
+                            style={{ contentVisibility: 'auto', containIntrinsicSize: '84px' } as React.CSSProperties}
                             className={`align-top cursor-pointer transition-colors ${
                               isSelectedRow
                                 ? 'bg-amber-100/90 dark:bg-amber-500/20 ring-2 ring-inset ring-amber-500/70'
@@ -4259,7 +4395,7 @@ function UsersContent() {
                               <input
                                 type="checkbox"
                                 aria-label={`تحديد ${safeStr(u.name)}`}
-                                checked={bulkSelectedIds.includes(rowId)}
+                                checked={bulkSelectedSet.has(rowId)}
                                 onChange={() => toggleBulkId(rowId)}
                                 className="w-4 h-4 accent-amber-500 cursor-pointer mt-2"
                               />
@@ -4312,17 +4448,18 @@ function UsersContent() {
                       </tbody>
                     </table>
                   </div>
-
-                  {/* الهاتف والتابلت: بطاقات */}
-                  <ul className="lg:hidden space-y-3">
-                    {visible.map((u: any) => {
+                  ) : (
+                  /* الهاتف والتابلت: بطاقات (تُركَّب فقط على الشاشات الصغيرة) */
+                  <ul className="space-y-3">
+                    {visibleSlice.map((u: any) => {
                       const rowId = String(u.id || u.uid || u.username || '');
                       const isSelectedRow = Boolean(selectedUserId && rowId === selectedUserId);
-                      const isEditedRow = editedUserIds.includes(rowId);
+                      const isEditedRow = editedUserIdsSet.has(rowId);
                       return (
                       <li
                         key={u.id}
                         onClick={() => selectUserRow(u)}
+                        style={{ contentVisibility: 'auto', containIntrinsicSize: '180px' } as React.CSSProperties}
                         className={`rounded-2xl p-4 shadow-sm space-y-3 cursor-pointer transition-colors ${
                           isSelectedRow
                             ? 'bg-amber-100/90 dark:bg-amber-500/20 border-2 border-amber-500 ring-2 ring-amber-500/30'
@@ -4335,7 +4472,7 @@ function UsersContent() {
                           <input
                             type="checkbox"
                             aria-label={`تحديد ${safeStr(u.name)}`}
-                            checked={bulkSelectedIds.includes(rowId)}
+                            checked={bulkSelectedSet.has(rowId)}
                             onClick={(e) => e.stopPropagation()}
                             onChange={() => toggleBulkId(rowId)}
                             className="w-5 h-5 accent-amber-500 cursor-pointer mt-2 shrink-0"
@@ -4374,6 +4511,29 @@ function UsersContent() {
                       );
                     })}
                   </ul>
+                  )}
+
+                  {visible.length > visibleLimit && (
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                      <span className="text-sm font-bold text-slate-600 dark:text-slate-300">
+                        تم عرض {visibleSlice.length} من أصل {visible.length} حساب
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setVisibleLimit((n) => n + 40)}
+                        className="h-11 px-5 rounded-xl bg-petrol-700 hover:bg-petrol-800 text-white text-sm font-black shadow-sm"
+                      >
+                        عرض 40 حساباً إضافياً
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVisibleLimit(visible.length)}
+                        className="h-11 px-5 rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:border-petrol-500 text-slate-800 dark:text-slate-100 text-sm font-black"
+                      >
+                        عرض الكل ({visible.length})
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </>
@@ -4594,7 +4754,7 @@ function UsersContent() {
               <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-6 custom-scrollbar">
 
                 {/* ===== 1) البيانات: نوع الحساب والانتماء والمعلومات الوظيفية ===== */}
-                <div className={modalTab === 'basic' ? 'space-y-6' : 'hidden'}>
+                {modalTab === 'basic' && (<div className="space-y-6">
                   <section className={UX.card}>
                     <h3 className={UX.h}>نوع الحساب</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="نوع الحساب">
@@ -4745,10 +4905,10 @@ function UsersContent() {
                       </div>
                     </div>
                   </section>
-                </div>
+                </div>)}
 
                 {/* ===== 2) الدخول: اسم المستخدم وكلمة المرور والدور والحالة ===== */}
-                <div className={modalTab === 'login' ? 'space-y-6' : 'hidden'}>
+                {modalTab === 'login' && (<div className="space-y-6">
                   <section className={UX.card}>
                     <h3 className={UX.h}>بيانات الدخول</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -4906,10 +5066,10 @@ function UsersContent() {
                       </section>
                     );
                   })()}
-                </div>
+                </div>)}
 
                 {/* ===== التبويب الثاني: صلاحيات الصفحات والأزرار ===== */}
-                <div className={modalTab === 'internal_perms' ? 'animate-in fade-in duration-200 space-y-4' : 'hidden'}>
+                {modalTab === 'internal_perms' && (<div className="space-y-4">
                   {/* نطاق اللجان التحقيقية: أي لجان (مقر/هيئات/فروع) تظهر لهذا الحساب وأين تُحفظ قضاياه */}
                   <section className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3" aria-labelledby="comm-scope-title">
                     <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -4966,18 +5126,13 @@ function UsersContent() {
                     onSetActions={handleSetPageActions}
                     onSetNotification={handleSetNotification}
                     allPagesGranted={formRole === 'admin'}
-                    extraKeys={Object.keys(userPermissions).filter(k =>
-                      userPermissions[k] && userPermissions[k] !== 'none' &&
-                      !['u_investigative_committees', 'committees_alert'].includes(k) &&
-                      !ALL_PERMISSIONS.some(p => p.key === k) &&
-                      !DETAILED_REPORTS_LIST.some(r => r.key === k)
-                    )}
+                    extraKeys={matrixExtraKeys}
                     extraTitles={LEGACY_PERM_TITLES}
                   />
-                </div>
+                </div>)}
 
                 {/* ===== 4) الإشعارات: جرس لكل صفحة ممنوحة في مكان واحد ===== */}
-                <div className={modalTab === 'notifs' ? 'space-y-5' : 'hidden'}>
+                {modalTab === 'notifs' && (<div className="space-y-5">
                   {(() => {
                     const titleOf = (k: string) =>
                       ALL_PERMISSIONS.find(p => p.key === k)?.label
@@ -5057,10 +5212,10 @@ function UsersContent() {
                       </>
                     );
                   })()}
-                </div>
+                </div>)}
 
                 {/* ===== التبويب الثالث: صلاحيات المواقف الشهرية والتقارير المخصصة ===== */}
-                <div className={modalTab === 'reports_perms' ? 'space-y-6' : 'hidden'}>
+                {modalTab === 'reports_perms' && (<div className="space-y-6">
                   <section className={UX.card}>
                     <h3 className={UX.h + ' !mb-1'}>المواقف والتقارير المخصصة</h3>
                     <p className="text-base text-slate-700 dark:text-slate-300">كل الشعب والوحدات: افتح الشعبة وحدد مستوى كل صفحة أو موقف. كل موقف ممنوح يظهر للجهة كبطاقة مستقلة تفتحه مباشرة.</p>
@@ -5077,7 +5232,7 @@ function UsersContent() {
                   </div>
                   <p className="text-xs font-bold text-slate-500 dark:text-slate-400 -mt-3">الموقف المشترك بين الشعب صلاحيته واحدة — تفعيله يفعّله في كل الشعب التي يظهر فيها. «تعديل» = إضافة وتعديل واستيراد، «حذف» يضيف الحذف.</p>
                   {REPORT_PERM_GROUPS.map((grp) => {
-                    const q = reportPermSearch.trim();
+                    const q = deferredReportPermSearch.trim();
                     const groupHit = Boolean(q) && grp.label.includes(q);
                     const pages = grp.pages.filter((p) => !q || groupHit || p.label.includes(q));
                     const items = grp.items.filter((rep) => !q || groupHit || `${rep.title} ${rep.category}`.includes(q));
@@ -5141,7 +5296,7 @@ function UsersContent() {
                       </div>
                     );
                   })}
-                </div>
+                </div>)}
 
               </div>
 
