@@ -3,7 +3,7 @@
 /** زر موحّد «سحب من السكنر» يمكن وضعه بجانب أي حقل مرفق */
 import React, { useState } from 'react';
 import { ScanLine, Loader2, Settings2 } from 'lucide-react';
-import { scanToDataUrl, openScannerSetup, isWindowsDesktop } from '@/lib/scannerBridge';
+import { scanToDataUrl, openScannerSetup } from '@/lib/scannerBridge';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import { globalShowAlert } from '@/components/UIProvider';
 
@@ -35,16 +35,14 @@ export default function ScanButton({ onScanned, label = 'سحب من السكن�
         {busy ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden /> : <ScanLine className="w-5 h-5" aria-hidden />}
         {busy ? 'جارٍ السحب من السكنر…' : label}
       </button>
-      {typeof window !== 'undefined' && isWindowsDesktop() && (
-        <button
-          type="button"
-          onClick={openScannerSetup}
-          title="إعدادات واختيار السكنر العامل"
-          className="inline-flex items-center justify-center h-11 w-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-petrol-500"
-        >
-          <Settings2 className="w-4 h-4" />
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={openScannerSetup}
+        title="برامج تعريف السكنر المرفقة وإعدادات السحب"
+        className="inline-flex items-center justify-center h-11 w-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-petrol-500"
+      >
+        <Settings2 className="w-4 h-4" />
+      </button>
     </span>
   );
 }

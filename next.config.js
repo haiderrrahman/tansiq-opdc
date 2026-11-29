@@ -63,6 +63,13 @@ const nextConfig = {
         ],
       },
       {
+        source: '/scanner/OPDC-Mac-Scanner.zip',
+        headers: [
+          { key: 'Content-Type', value: 'application/zip' },
+          { key: 'Content-Disposition', value: 'attachment; filename="OPDC-Mac-Scanner.zip"' },
+        ],
+      },
+      {
         source: '/sw.js',
         headers: [
           { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate, proxy-revalidate' },
