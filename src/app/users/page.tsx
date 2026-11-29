@@ -1369,6 +1369,47 @@ function UsersContent() {
   const [typeFilter, setTypeFilter] = useState<'all' | 'internal' | 'external' | 'inactive'>('all');
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
 
+  // تظليل آخر حساب تم اختياره والحسابات التي تم تعديلها في هذه الجلسة لمعرفة أين وصلت بالتعديلات
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try { return sessionStorage.getItem('opdc_users_last_selected_id') || null; } catch { return null; }
+  });
+  const [editedUserIds, setEditedUserIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = sessionStorage.getItem('opdc_users_edited_ids');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch { return []; }
+  });
+  const selectUserRow = (u: any) => {
+    const id = String(u?.id || u?.uid || u?.username || '').trim();
+    if (!id) return;
+    setSelectedUserId(id);
+    try { sessionStorage.setItem('opdc_users_last_selected_id', id); } catch {}
+  };
+  const markUserEdited = (idRaw: any) => {
+    const id = String(idRaw || '').trim();
+    if (!id) return;
+    setSelectedUserId(id);
+    setEditedUserIds((prev) => {
+      const next = prev.includes(id) ? prev : [...prev, id];
+      try {
+        sessionStorage.setItem('opdc_users_last_selected_id', id);
+        sessionStorage.setItem('opdc_users_edited_ids', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+  const clearRowHighlight = () => {
+    setSelectedUserId(null);
+    setEditedUserIds([]);
+    try {
+      sessionStorage.removeItem('opdc_users_last_selected_id');
+      sessionStorage.removeItem('opdc_users_edited_ids');
+    } catch {}
+  };
+
   const [resettingUser, setResettingUser] = useState<string | null>(null);
   const [confirmResetUser, setConfirmResetUser] = useState<any | null>(null);
   const [resetNewPassword, setResetNewPassword] = useState('11112222');
@@ -3186,6 +3227,7 @@ function UsersContent() {
         });
 
         // إغلاق النافذة المنبثقة فوراً وإظهار رسالة النجاح للمستخدم دون انتظار
+        markUserEdited(editingUser.id || editingUser.uid || username);
         showToast(`تم حفظ التعديلات والصلاحيات التفصيلية بنجاح${credentialNote}`, 'success');
         setShowModal(false);
         setEditingUser(null);
@@ -3566,6 +3608,7 @@ function UsersContent() {
             }
           }
 
+          markUserEdited(username);
           showToast('تم حفظ وتفعيل الحساب والصلاحيات بنجاح', 'success');
           setShowModal(false);
           setEditingUser(null);
@@ -3838,7 +3881,7 @@ function UsersContent() {
             return (
               <button
                 type="button"
-                onClick={() => setViewingPermsUser(u)}
+                onClick={(e) => { e.stopPropagation(); selectUserRow(u); setViewingPermsUser(u); }}
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:border-petrol-500 bg-white dark:bg-slate-900"
                 title="عرض الصلاحيات والإشعارات"
               >
@@ -3858,21 +3901,21 @@ function UsersContent() {
             const btn = 'h-10 rounded-lg flex items-center justify-center gap-1.5 border text-sm font-bold';
             return (
               <div className={`flex items-center gap-2 ${labeled ? 'flex-wrap' : 'justify-center'}`}>
-                <button type="button" onClick={() => { setEditingUser(u); setShowModal(true); }} title="تعديل الحساب والصلاحيات"
+                <button type="button" onClick={(e) => { e.stopPropagation(); selectUserRow(u); setEditingUser(u); setShowModal(true); }} title="تعديل الحساب والصلاحيات"
                   className={`${btn} ${labeled ? 'px-4 flex-1' : 'w-10'} bg-petrol-700 hover:bg-petrol-800 text-white border-petrol-700`}>
                   <Edit className="w-4 h-4" aria-hidden />{labeled && 'تعديل'}
                 </button>
-                <button type="button" onClick={() => { setViewingLogsUser(u); setShowLogsModal(true); }}
+                <button type="button" onClick={(e) => { e.stopPropagation(); selectUserRow(u); setViewingLogsUser(u); setShowLogsModal(true); }}
                   title={`سجل العمليات — اليوم: ${today} | الكلي: ${total}`}
                   className={`${btn} px-3 ${today > 0 ? 'bg-teal-50 text-teal-900 border-teal-400 dark:bg-teal-900/40 dark:text-teal-100 dark:border-teal-600' : 'bg-white text-slate-700 border-slate-300 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-600'}`}>
                   <Activity className="w-4 h-4" aria-hidden />
                   <span>{today > 0 ? `اليوم ${today}` : (labeled ? `السجل ${total}` : total)}</span>
                 </button>
-                <button type="button" onClick={() => setConfirmResetUser(u)} title="إعادة تعيين كلمة المرور"
+                <button type="button" onClick={(e) => { e.stopPropagation(); selectUserRow(u); setConfirmResetUser(u); }} title="إعادة تعيين كلمة المرور"
                   className={`${btn} ${labeled ? 'px-3' : 'w-10'} bg-white text-gold-800 border-slate-300 hover:border-gold-500 dark:bg-slate-900 dark:text-gold-200 dark:border-slate-600`}>
                   <Key className="w-4 h-4" aria-hidden />{labeled && 'كلمة المرور'}
                 </button>
-                <button type="button" onClick={() => setConfirmDeleteUser(u)} title="حذف الحساب نهائياً"
+                <button type="button" onClick={(e) => { e.stopPropagation(); selectUserRow(u); setConfirmDeleteUser(u); }} title="حذف الحساب نهائياً"
                   className={`${btn} ${labeled ? 'px-3' : 'w-10'} bg-white text-rose-700 border-slate-300 hover:bg-rose-600 hover:text-white hover:border-rose-600 dark:bg-slate-900 dark:text-rose-300 dark:border-slate-600`}>
                   <Trash2 className="w-4 h-4" aria-hidden />{labeled && 'حذف'}
                 </button>
@@ -3931,9 +3974,27 @@ function UsersContent() {
                 </div>
               </div>
 
-              <p className="text-base font-bold text-slate-700 dark:text-slate-200" aria-live="polite">
-                يُعرض {visible.length} من {users.length} حساب
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-base font-bold text-slate-700 dark:text-slate-200" aria-live="polite">
+                  يُعرض {visible.length} من {users.length} حساب
+                </p>
+                {(selectedUserId || editedUserIds.length > 0) && (
+                  <div className="flex items-center gap-2 text-xs font-black">
+                    {editedUserIds.length > 0 && (
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700/60">
+                        تم تعديل {editedUserIds.length} حساب في هذه الجلسة
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={clearRowHighlight}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600"
+                    >
+                      مسح التظليل
+                    </button>
+                  </div>
+                )}
+              </div>
 
               {visible.length === 0 ? (
                 <div className="p-12 text-center rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-600 text-lg font-bold text-slate-600 dark:text-slate-300">
@@ -3955,13 +4016,45 @@ function UsersContent() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                        {visible.map((u: any) => (
-                          <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 align-top">
-                            <td className="p-4">
+                        {visible.map((u: any) => {
+                          const rowId = String(u.id || u.uid || u.username || '');
+                          const isSelectedRow = Boolean(selectedUserId && rowId === selectedUserId);
+                          const isEditedRow = editedUserIds.includes(rowId);
+                          return (
+                          <tr
+                            key={u.id}
+                            onClick={() => selectUserRow(u)}
+                            className={`align-top cursor-pointer transition-colors ${
+                              isSelectedRow
+                                ? 'bg-amber-100/90 dark:bg-amber-500/20 ring-2 ring-inset ring-amber-500/70'
+                                : isEditedRow
+                                  ? 'bg-emerald-50/80 dark:bg-emerald-900/20 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/30'
+                                  : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                            }`}
+                          >
+                            <td className={`p-4 ${isSelectedRow ? 'border-r-4 border-amber-500' : isEditedRow ? 'border-r-4 border-emerald-500' : ''}`}>
                               <div className="flex items-start gap-3">
-                                <div className="w-11 h-11 shrink-0 rounded-full bg-petrol-100 dark:bg-petrol-900/60 text-petrol-800 dark:text-petrol-100 flex items-center justify-center text-base font-black" aria-hidden>{initials(safeStr(u.name))}</div>
+                                <div className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-base font-black ${
+                                  isSelectedRow
+                                    ? 'bg-amber-500 text-slate-950 shadow-md'
+                                    : isEditedRow
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-petrol-100 dark:bg-petrol-900/60 text-petrol-800 dark:text-petrol-100'
+                                }`} aria-hidden>{initials(safeStr(u.name))}</div>
                                 <div className="min-w-0">
-                                  <div className="text-base font-black text-slate-900 dark:text-white">{safeStr(u.name) || '-'}</div>
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <div className="text-base font-black text-slate-900 dark:text-white">{safeStr(u.name) || '-'}</div>
+                                    {isSelectedRow && (
+                                      <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 shadow-sm">
+                                        وصلت هنا
+                                      </span>
+                                    )}
+                                    {isEditedRow && (
+                                      <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                                        ✓ تم تعديله
+                                      </span>
+                                    )}
+                                  </div>
                                   {Badges({ u })}
                                 </div>
                               </div>
@@ -3982,20 +4075,49 @@ function UsersContent() {
                             <td className="p-4">{PermsButton({ u })}</td>
                             <td className="p-4">{Actions({ u })}</td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
 
                   {/* الهاتف والتابلت: بطاقات */}
                   <ul className="lg:hidden space-y-3">
-                    {visible.map((u: any) => (
-                      <li key={u.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm space-y-3">
+                    {visible.map((u: any) => {
+                      const rowId = String(u.id || u.uid || u.username || '');
+                      const isSelectedRow = Boolean(selectedUserId && rowId === selectedUserId);
+                      const isEditedRow = editedUserIds.includes(rowId);
+                      return (
+                      <li
+                        key={u.id}
+                        onClick={() => selectUserRow(u)}
+                        className={`rounded-2xl p-4 shadow-sm space-y-3 cursor-pointer transition-colors ${
+                          isSelectedRow
+                            ? 'bg-amber-100/90 dark:bg-amber-500/20 border-2 border-amber-500 ring-2 ring-amber-500/30'
+                            : isEditedRow
+                              ? 'bg-emerald-50/80 dark:bg-emerald-900/20 border-2 border-emerald-500/70'
+                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
                         <div className="flex items-start gap-3">
-                          <div className="w-12 h-12 shrink-0 rounded-full bg-petrol-100 dark:bg-petrol-900/60 text-petrol-800 dark:text-petrol-100 flex items-center justify-center text-base font-black" aria-hidden>{initials(safeStr(u.name))}</div>
+                          <div className={`w-12 h-12 shrink-0 rounded-full flex items-center justify-center text-base font-black ${
+                            isSelectedRow
+                              ? 'bg-amber-500 text-slate-950 shadow-md'
+                              : isEditedRow
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-petrol-100 dark:bg-petrol-900/60 text-petrol-800 dark:text-petrol-100'
+                          }`} aria-hidden>{initials(safeStr(u.name))}</div>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">
-                              <div className="text-lg font-black text-slate-900 dark:text-white">{safeStr(u.name) || '-'}</div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <div className="text-lg font-black text-slate-900 dark:text-white">{safeStr(u.name) || '-'}</div>
+                                {isSelectedRow && (
+                                  <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-500 text-slate-950">وصلت هنا</span>
+                                )}
+                                {isEditedRow && (
+                                  <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-600 text-white">✓ تم تعديله</span>
+                                )}
+                              </div>
                               {StatusPill({ u })}
                             </div>
                             <div className="text-base text-slate-700 dark:text-slate-200">{roleLabel(u)}{u.jobTitle ? ` — ${u.jobTitle}` : ''}</div>
@@ -4009,7 +4131,8 @@ function UsersContent() {
                         </div>
                         {Actions({ u, labeled: true })}
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 </>
               )}
