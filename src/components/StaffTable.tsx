@@ -905,15 +905,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       };
     });
 
-    // رفع الأسماء غير الموجودة بالملف من الجدول (علامة حذف على سجلها — الحساب يبقى ويمكن إرجاعها)
+    // لا يتم حذف أو رفع أي موظف عند التحديث من الإكسل (تحديث النواقص فقط)
     const removedIds = new Set<string>();
-    removals.filter((m) => m && isStaffInTotalCadre(m)).forEach((m) => {
-      const rid = String(m.id || m.firestoreDocId || '').trim();
-      if (!rid || records[rid]) return;
-      removedIds.add(rid);
-      records[rid] = { ...m, isDeleted: true, removedBySpssImport: nowIso, isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
-      remoteRecords[rid] = { name: m.name, officialId: m.officialId || rid, isDeleted: true, removedBySpssImport: nowIso };
-    });
+    void removals;
 
     const keys = Object.keys(records);
     if (keys.length === 0) return { saved: 0, failed: 0 };
@@ -958,9 +952,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     return res.failed ? { ...res, reason: lastRosterSaveError } : res;
   };
 
-  // تراجع فوري عن آخر استيراد إكسل (استرجاع الأسماء المحذوفة والمعدّلة وإزالة المضافة بالخطأ)
+  // تراجع فوري عن آخر استيراد إكسل (خاص بالمبرمج فقط — استرجاع الأسماء المحذوفة والمعدّلة وإزالة المضافة بالخطأ)
   const undoLastSpssImport = () => {
-    if (!effectiveCanEdit || undoingImport) return;
+    if (!isProgrammer || undoingImport) return;
     globalShowConfirm(
       'هل تريد التراجع عن آخر تحديث إكسل واسترجاع الأسماء كما كانت قبله؟ سيتم إرجاع الأسماء التي رُفعت، وإعادة الأسماء المعدّلة إلى اسمها السابق، وحذف الأسماء المضافة في آخر استيراد فقط.',
       async () => {
@@ -1746,13 +1740,13 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
               <span>رفع ملف الملاك</span>
             </button>
           )}
-          {effectiveCanEdit && (
+          {isProgrammer && (
             <button
               type="button"
               disabled={undoingImport}
               onClick={undoLastSpssImport}
               className="flex-1 lg:flex-initial px-4 py-3 bg-amber-600 hover:bg-amber-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
-              title="التراجع عن آخر تحديث إكسل واسترجاع الأسماء كما كانت قبله"
+              title="التراجع عن آخر تحديث إكسل واسترجاع الأسماء كما كانت قبله (خاص بالمبرمج)"
             >
               {undoingImport ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
               <span>{undoingImport ? 'جاري الاسترجاع...' : 'تراجع عن آخر استيراد'}</span>

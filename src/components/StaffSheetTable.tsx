@@ -409,7 +409,7 @@ const SheetRow = memo(function SheetRow({
   const bg = TONE_ROW[row.tone];
   const listId = `sheet-opt-${row.id}`;
   return (
-    <tr className={`${bg} ${row.notInFile ? 'opacity-80' : ''}`}>
+    <tr className={bg}>
       <td className={`p-2 text-center text-slate-400 font-bold sticky right-0 z-10 w-10 min-w-[2.5rem] ${bg} ${TONE_BAR[row.tone]}`}>{index + 1}</td>
       {cols.map((c, k) => {
         const isEd = k === editingIdx;
@@ -454,7 +454,6 @@ const SheetRow = memo(function SheetRow({
               <span className="inline-flex items-center gap-1.5">
                 {val || <span className="text-slate-300 dark:text-slate-600">—</span>}
                 {isName && row.tone && <span className={`text-[9px] px-1.5 py-0.5 rounded-full border ${TONE_BADGE[row.tone]}`}>{TONE_LABEL[row.tone]}</span>}
-                {isName && row.notInFile && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800">غير موجود بآخر ملف</span>}
               </span>
             )}
           </td>

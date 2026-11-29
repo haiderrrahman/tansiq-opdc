@@ -299,41 +299,70 @@ export function buildComparison(table: Table, roster: any[]) {
       return;
     }
     const diffs: Diff[] = [];
-    // بيانات الملف الوظيفي تُضاف لكل موظف مطابق حتى لو لم يختلف شيء في الحقول الأساسية
-    const patch: Record<string, any> = { ...buildHr(r), sheetOrder: rowIndex + 1 };
+    // إكمال النواقص فقط من الملف: لا يُستبدل أي حقل مملوء مسبقاً في جدول الملاك ولا يُمسح أي موظف
+    const builtHr = buildHr(r);
+    const existingSheet = (st.sheet && typeof st.sheet === 'object') ? st.sheet : {};
+    const existingHrFile = (st.hrFile && typeof st.hrFile === 'object') ? st.hrFile : {};
+    const existingHrForm = (st.hrForm && typeof st.hrForm === 'object') ? st.hrForm : {};
+    const isValEmpty = (v: any) => v === undefined || v === null || String(v).trim() === '' || String(v).trim() === '#NULL!';
+
+    const mergedSheet: Record<string, any> = { ...existingSheet };
+    Object.entries(builtHr.sheet || {}).forEach(([k, v]) => {
+      if (isValEmpty(mergedSheet[k]) && !isValEmpty(v)) mergedSheet[k] = v;
+    });
+    const mergedHrFile: Record<string, any> = { ...existingHrFile };
+    Object.entries(builtHr.hrFile || {}).forEach(([k, v]) => {
+      if (isValEmpty(mergedHrFile[k]) && !isValEmpty(v)) mergedHrFile[k] = v;
+    });
+    const mergedHrForm: Record<string, any> = { ...existingHrForm };
+    Object.entries(builtHr.hrForm || {}).forEach(([k, v]) => {
+      if (isValEmpty(mergedHrForm[k]) && !isValEmpty(v)) mergedHrForm[k] = v;
+    });
+
+    const patch: Record<string, any> = {
+      ...builtHr,
+      sheet: mergedSheet,
+      hrFile: mergedHrFile,
+      hrForm: mergedHrForm,
+    };
     if (st.isDeleted === true) {
       diffs.push({ field: 'الحالة', file: 'موجود بالملف (يُرجَع للجدول)', system: 'مرفوع من الجدول' });
       patch.isDeleted = false;
       patch.restoredBySheetImport = new Date().toISOString();
     }
-    // حماية الشعبة المعتمدة في النظام: عند استيراد ملف الملاك يُحافظ على شعبة الموظف الحالية ولا تُستبدل إلا إذا كانت فارغة
+    // حماية الشعبة المعتمدة في النظام: لا تُستبدل إلا إذا كانت فارغة
     const fileDiv = mapDivisionStrict(cell(iDiv));
     const currentSysDiv = String(st.department || '').trim();
     if (fileDiv && !currentSysDiv) {
       diffs.push({ field: 'الشعبة', file: fileDiv, system: '—' });
       patch.department = fileDiv;
     }
-    // الحقل الفارغ في النظام يُعبّأ من الملف أيضاً
-    const add = (field: string, key: string, i: number, sys: any) => {
+    // إكمال الحقول الفارغة فقط (النواقص) دون استبدال القيم المملوءة مسبقاً
+    const addMissingOnly = (field: string, key: string, i: number, sys: any) => {
       if (i < 0) return;
       const f = cell(i); const sv = String(sys ?? '').trim();
-      if (f && (!sv || !same(f, sv))) { diffs.push({ field, file: f, system: sv || '—' }); patch[key] = f; }
+      if (f && isValEmpty(sv)) { diffs.push({ field, file: f, system: '—' }); patch[key] = f; }
     };
-    add('العنوان الوظيفي', 'jobTitle', iTitle, st.jobTitle);
-    add('التحصيل الدراسي', 'education', iEdu, st.education);
-    add('الدرجة الوظيفية', 'grade', iGrade, st.grade);
-    // الاسم: يُحدَّث مباشرة للاسم الرباعي واللقب الرسمي الوارد في الملف
+    addMissingOnly('العنوان الوظيفي', 'jobTitle', iTitle, st.jobTitle);
+    addMissingOnly('التحصيل الدراسي', 'education', iEdu, st.education);
+    addMissingOnly('الدرجة الوظيفية', 'grade', iGrade, st.grade);
+    // الاسم: يُكمَّل فقط إذا كان الاسم في النظام ناقصاً (أقصر من اسم الملف كالثلاثي إلى الرباعي) ولا يُغيَّر الاسم الكامل
     const sysName = String(st.name || '').trim();
     const cleanFileName = name.replace(/\s+/g, ' ').trim();
-    const newName = tokensOf(cleanFileName).length >= tokensOf(sysName).length ? cleanFileName : mergedName(cleanFileName, sysName);
-    if (newName && normAr(newName) !== normAr(sysName)) {
-      diffs.push({ field: 'الاسم', file: newName, system: sysName });
-      patch.name = newName;
-      if (sysName) patch.previousName = sysName;
+    if (!sysName && cleanFileName) {
+      diffs.push({ field: 'الاسم', file: cleanFileName, system: '—' });
+      patch.name = cleanFileName;
+    } else if (tokensOf(cleanFileName).length > tokensOf(sysName).length) {
+      const completedName = mergedName(cleanFileName, sysName);
+      if (completedName && normAr(completedName) !== normAr(sysName)) {
+        diffs.push({ field: 'الاسم', file: completedName, system: sysName });
+        patch.name = completedName;
+        patch.previousName = sysName;
+      }
     }
     const fileType = kindToType(cell(iKind));
-    if (fileType && fileType !== systemType(st)) {
-      diffs.push({ field: 'نوع التعيين', file: fileType, system: String(st.employmentType || 'ملاك') });
+    if (fileType && isValEmpty(st.employmentType)) {
+      diffs.push({ field: 'نوع التعيين', file: fileType, system: '—' });
       patch.employmentType = fileType;
     }
     matched.push({ name, staff: st, diffs, patch });
@@ -458,24 +487,23 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
     if (!comparison || !onApply) return;
     if (!confirmed) { setConfirmOpen(true); return; }
     setConfirmOpen(false);
-    // استبدال كامل: كل أسماء الملف تُنقل بأسمائها كما هي بالملف، والأسماء الموجودة بالنظام وغير الموجودة بالملف تُرفع من الجدول
+    // تحديث النواقص فقط: إكمال الحقول الفارغة + إضافة الأسماء الجديدة غير الموجودة، دون مسح أو حذف أي موظف موجود بالنظام
     const changes = comparison.matched.map((m) => {
       const patch: Record<string, any> = { ...m.patch };
-      // الاسم المدمج (رباعي ولقب بكتابة النظام الصحيحة) محسوب مسبقاً في المقارنة
       if (!patch.name) delete patch.previousName;
       return { staff: m.staff, patch };
     });
     const additions = comparison.onlyFile;
-    const removals = comparison.onlySystem;
+    const removals: any[] = [];
     const total = changes.length + additions.length;
-    setBusy('جاري تحديث جدول الملاك...'); setError(''); setNotice('');
+    setBusy('جاري إكمال النواقص في جدول الملاك...'); setError(''); setNotice('');
     try {
       const res = await onApply(changes, additions, table?.header || [], removals);
       if (res.failed > 0) {
         setError(`تم حفظ ${res.saved} سجل، وتعذر حفظ ${res.failed}. ${(res as any).reason || 'تحقق من الاتصال والصلاحية ثم أعد المحاولة.'}`);
       } else {
         setApplied(true);
-        setNotice(`تم استبدال جدول الملاك بالملف: ${total} اسم (تحديث ${changes.length}، إضافة ${additions.length}، رفع ${removals.length}).`);
+        setNotice(`تم تحديث النواقص من الملف بنجاح دون مسح أو حذف أي موظف: (${changes.length} تم إكمال نواقصهم، ${additions.length} اسم جديد، وبقاء كافة الأسماء الأخرى كما هي).`);
       }
     } catch (e: any) {
       setError(e?.code === 'permission-denied' ? 'لا تملك صلاحية تعديل جدول الملاك.' : (e?.message || 'تعذر التحديث'));
@@ -521,20 +549,19 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
         return (
           <div className="fixed inset-0 z-[10060] bg-black/50 flex items-center justify-center p-3" onClick={(e) => { e.stopPropagation(); setConfirmOpen(false); }}>
             <div onClick={(e) => e.stopPropagation()} className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#0c1a13] border border-slate-200 dark:border-white/10 shadow-2xl p-5 space-y-3">
-              <div className="text-lg font-black text-slate-900 dark:text-white">مراجعة قبل تحديث جدول الملاك</div>
+              <div className="text-lg font-black text-slate-900 dark:text-white">مراجعة إكمال النواقص من الملف (بدون حذف أو مسح)</div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                {[['يُحدَّث', comparison.matched.length, 'text-emerald-600'], ['اسم جديد', comparison.onlyFile.length, 'text-indigo-600'], ['يُرفع من الجدول', comparison.onlySystem.length, 'text-rose-600'], ['الاسم يُكمَّل', renames.length, 'text-amber-600']].map(([l, n, c]) => (
+                {[['إكمال نواقص', comparison.matched.length, 'text-emerald-600'], ['اسم جديد يُضاف', comparison.onlyFile.length, 'text-indigo-600'], ['تبقى كما هي (لا تُحذف)', comparison.onlySystem.length, 'text-slate-600 dark:text-slate-300'], ['إكمال اسم ناقص', renames.length, 'text-amber-600']].map(([l, n, c]) => (
                   <div key={String(l)} className="rounded-2xl bg-slate-50 dark:bg-white/5 p-3"><div className={`text-2xl font-black ${c}`}>{n as number}</div><div className="text-[11px] font-black text-slate-500">{l}</div></div>
                 ))}
               </div>
               <Box title="⚠️ أسماء تختلف بأكثر من إكمال (راجعها)" tone="border-rose-300 bg-rose-50 dark:bg-rose-900/20 text-rose-800 dark:text-rose-200" items={unusual.map((m) => `${m.staff.name} ← ${m.patch.name}`)} />
-              <Box title="يُرفع من الجدول (غير موجود بالملف)" tone="border-rose-300 bg-rose-50 dark:bg-rose-900/20 text-rose-800 dark:text-rose-200" items={comparison.onlySystem.map((x: any) => x.name)} />
-              <Box title="أسماء جديدة تُضاف" tone="border-indigo-300 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-800 dark:text-indigo-200" items={comparison.onlyFile.map((x) => `${x.name}${x.kind ? ` (${x.kind})` : ''}`)} />
+              <Box title="أسماء جديدة تُضاف (غير موجودة بالنظام)" tone="border-indigo-300 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-800 dark:text-indigo-200" items={comparison.onlyFile.map((x) => `${x.name}${x.kind ? ` (${x.kind})` : ''}`)} />
               <Box title="يرجع للجدول (كان مرفوعاً)" tone="border-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-800 dark:text-emerald-200" items={restored.map((m) => m.name)} />
-              <Box title="تغيير الشعبة" tone="border-amber-300 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200" items={divCh.map((m) => `${m.name}: ${m.diffs.find((d) => d.field === 'الشعبة')?.system} ← ${m.diffs.find((d) => d.field === 'الشعبة')?.file}`)} />
-              <Box title="تغيير نوع التعيين" tone="border-amber-300 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200" items={typeCh.map((m) => `${m.name}: ${m.diffs.find((d) => d.field === 'نوع التعيين')?.system} ← ${m.diffs.find((d) => d.field === 'نوع التعيين')?.file}`)} />
+              <Box title="إكمال الشعبة الفارغة" tone="border-amber-300 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200" items={divCh.map((m) => `${m.name}: ${m.diffs.find((d) => d.field === 'الشعبة')?.system} ← ${m.diffs.find((d) => d.field === 'الشعبة')?.file}`)} />
+              <Box title="إكمال نوع التعيين" tone="border-amber-300 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200" items={typeCh.map((m) => `${m.name}: ${m.diffs.find((d) => d.field === 'نوع التعيين')?.system} ← ${m.diffs.find((d) => d.field === 'نوع التعيين')?.file}`)} />
               <Box title="إكمال الاسم الثلاثي إلى الرباعي واللقب" tone="border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200" items={renames.filter((m) => !unusual.includes(m)).map((m) => `${m.staff.name} ← ${m.patch.name}`)} />
-              <p className="text-[11px] font-bold text-slate-500">حسابات الدخول والبصمة والصلاحيات تبقى مربوطة. المرفوعون من الجدول لا تُحذف حساباتهم ويمكن إرجاعهم.</p>
+              <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">يتم تحديث الحقول الناقصة وإضافة الأسماء الجديدة فقط — لن يتم مسح أو حذف أي موظف أو أي بيانات مملوءة مسبقاً في جدول الملاك.</p>
               <div className="flex justify-end gap-2 pt-1">
                 <button onClick={() => setConfirmOpen(false)} className="h-10 px-5 rounded-xl border border-slate-200 dark:border-white/10 text-sm font-black">رجوع</button>
                 <button onClick={() => applyToRoster(true)} className="h-10 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black">تأكيد التحديث</button>
@@ -608,7 +635,7 @@ export default function SpssImportModal({ onClose, userName, roster = [], onAppl
                 <div className="text-sm font-black text-slate-800 dark:text-slate-100">مطابقة مع جدول الملاك في النظام</div>
                 <div className="flex flex-wrap gap-2">
                   {onApply && !applied && (
-                    <button onClick={() => applyToRoster(false)} disabled={!!busy} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60"><RefreshCw className="w-3.5 h-3.5" /> استبدال جدول الملاك بالملف</button>
+                    <button onClick={() => applyToRoster(false)} disabled={!!busy} className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-60"><RefreshCw className="w-3.5 h-3.5" /> تحديث النواقص من الملف (بدون حذف)</button>
                   )}
                   <button onClick={exportComparison} className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> تنزيل تقرير المطابقة</button>
                 </div>
