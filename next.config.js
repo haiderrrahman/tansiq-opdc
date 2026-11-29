@@ -56,6 +56,13 @@ const nextConfig = {
         ],
       },
       {
+        source: '/scanner/scanner_service.exe',
+        headers: [
+          { key: 'Content-Type', value: 'application/octet-stream' },
+          { key: 'Content-Disposition', value: 'attachment; filename="scanner_service.exe"' },
+        ],
+      },
+      {
         source: '/sw.js',
         headers: [
           { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate, proxy-revalidate' },
