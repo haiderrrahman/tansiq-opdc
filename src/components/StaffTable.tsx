@@ -8,13 +8,13 @@ import { db, auth } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { 
   collection, onSnapshot, doc, setDoc, deleteDoc, serverTimestamp, 
-  query, orderBy, addDoc, updateDoc, writeBatch 
+  query, orderBy, addDoc, updateDoc, writeBatch, getDocs 
 } from 'firebase/firestore';
 import { STAFF_DATA, StaffMember } from '@/lib/staffData';
 import { 
   Search, Upload, GraduationCap, Briefcase, ChevronDown, Plus, Edit, Trash2, 
   UserX, UserCheck, Key, Send, Award, FileSpreadsheet, Sparkles, 
-  RefreshCw, ExternalLink, ShieldCheck, CheckCircle2, X, Download, User,
+  RefreshCw, RotateCcw, ExternalLink, ShieldCheck, CheckCircle2, X, Download, User,
   Printer, FileText, Paperclip, CheckCircle, ArrowRightLeft, Sliders,
   UserMinus, Building2, Calendar, LogOut, ShieldAlert, Loader2
 } from 'lucide-react';
@@ -812,6 +812,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   };
 
   // تحديث جدول الملاك والعقود مباشرة من ملف SPSS: تعديل الموجودين + إضافة غير الموجودين (لا حذف)
+  const [undoingImport, setUndoingImport] = useState(false);
+
   const applySpssToRoster = async (
     changes: { staff: any; patch: Record<string, any> }[],
     additions: SpssNewStaff[],
@@ -820,6 +822,16 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
   ): Promise<SpssApplyResult> => {
     if (!effectiveCanEdit) throw new Error('عذراً، ليست لديك صلاحية تعديل جدول الملاك');
     const nowIso = new Date().toISOString();
+    // حفظ نسخة احتياطية فورية قبل الاستيراد لتمكين التراجع بنقرة واحدة
+    try {
+      if (typeof window !== 'undefined' && firestoreUsers.length > 0) {
+        localStorage.setItem('opdc_staff_pre_import_snapshot_v1', JSON.stringify({
+          importAt: nowIso,
+          savedAt: Date.now(),
+          rows: firestoreUsers,
+        }));
+      }
+    } catch {}
     const sensitiveEntries: Record<string, { name: string; values: Record<string, any> }> = {};
     // أعمدة الملف تُضاف لجدول الملاك (بترتيبها) قبل حفظ القيم
     if (headers.length) await ensureSheetColumns(headers, nowIso).catch((e) => console.warn('schema update note:', e));
@@ -944,6 +956,153 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { bulk: true } }));
     }
     return res.failed ? { ...res, reason: lastRosterSaveError } : res;
+  };
+
+  // تراجع فوري عن آخر استيراد إكسل (استرجاع الأسماء المحذوفة والمعدّلة وإزالة المضافة بالخطأ)
+  const undoLastSpssImport = () => {
+    if (!effectiveCanEdit || undoingImport) return;
+    globalShowConfirm(
+      'هل تريد التراجع عن آخر تحديث إكسل واسترجاع الأسماء كما كانت قبله؟ سيتم إرجاع الأسماء التي رُفعت، وإعادة الأسماء المعدّلة إلى اسمها السابق، وحذف الأسماء المضافة في آخر استيراد فقط.',
+      async () => {
+        setUndoingImport(true);
+        try {
+      // 1. تجميع كافة السجلات (من الحالة الحالية + Firestore إن أمكن) للعثور على السجلات المرفوعة أيضاً
+      const allById = new Map<string, any>();
+      firestoreUsers.forEach((u) => {
+        const k = String(u?.id || u?.firestoreDocId || '').trim();
+        if (k) allById.set(k, u);
+      });
+      try {
+        const hubSnap = await getDocs(collection(db, 'quality_roster_hub'));
+        hubSnap.docs.forEach((d) => {
+          const prev = allById.get(d.id) || {};
+          allById.set(d.id, { ...prev, ...d.data(), id: d.id, firestoreDocId: d.id });
+        });
+      } catch (e) {
+        console.warn('undoLastSpssImport hub read fallback:', e);
+      }
+
+      const allDocs = Array.from(allById.values());
+      // إيجاد أحدث طابع زمني لاستيراد إكسل (sheetImportAt أو removedBySpssImport)
+      let latestMs = 0;
+      let latestIso = '';
+      allDocs.forEach((d) => {
+        for (const raw of [d.sheetImportAt, d.removedBySpssImport]) {
+          if (!raw) continue;
+          const ms = Date.parse(String(raw));
+          if (Number.isFinite(ms) && ms > latestMs) {
+            latestMs = ms;
+            latestIso = String(raw);
+          }
+        }
+      });
+
+      if (!latestMs) {
+        globalShowAlert('لم يتم العثور على سجل استيراد إكسل سابق للتراجع عنه.', 'warning');
+        return;
+      }
+
+      const isSameBatch = (raw: any) => {
+        if (!raw) return false;
+        if (String(raw) === latestIso) return true;
+        const ms = Date.parse(String(raw));
+        return Number.isFinite(ms) && Math.abs(latestMs - ms) <= 60_000;
+      };
+
+      const nowIso = new Date().toISOString();
+      const records: Record<string, any> = {};
+      const remoteRecords: Record<string, any> = {};
+      const loginReverts: { id: string; name: string }[] = [];
+      let restoredRemoved = 0;
+      let revertedRenamed = 0;
+      let removedAdded = 0;
+
+      allDocs.forEach((d) => {
+        const key = String(d.id || d.firestoreDocId || '').trim();
+        if (!key) return;
+
+        // أ) أسماء رُفعت في آخر استيراد -> إرجاعها للجدول
+        if (d.isDeleted === true && isSameBatch(d.removedBySpssImport)) {
+          restoredRemoved += 1;
+          const nk = staffNameKey(d.name);
+          if (nk) unmarkStaffDeleted(nk);
+          records[key] = { ...d, isDeleted: false, removedBySpssImport: '', isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
+          remoteRecords[key] = { name: d.name, officialId: d.officialId || key, isDeleted: false, removedBySpssImport: '', updatedAt: nowIso };
+          return;
+        }
+
+        // ب) أسماء أُضيفت جديدة في آخر استيراد -> إزالتها
+        if (d.addedViaSpss === true && isSameBatch(d.sheetImportAt) && d.isDeleted !== true) {
+          removedAdded += 1;
+          records[key] = { ...d, isDeleted: true, removedBySpssImport: '', isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
+          remoteRecords[key] = { name: d.name, officialId: d.officialId || key, isDeleted: true, removedBySpssImport: '', updatedAt: nowIso };
+          return;
+        }
+
+        // ج) أسماء تغيّر اسمها في آخر استيراد -> إرجاع previousName
+        if (isSameBatch(d.sheetImportAt) && d.previousName && String(d.previousName).trim() && String(d.previousName).trim() !== String(d.name || '').trim()) {
+          revertedRenamed += 1;
+          const oldName = String(d.previousName).trim();
+          const nk = staffNameKey(oldName);
+          if (nk) unmarkStaffDeleted(nk);
+          records[key] = { ...d, name: oldName, previousName: '', sheetImportAt: '', isQualityRosterOverride: true, updatedAt: nowIso, updatedAtMs: Date.now() };
+          remoteRecords[key] = { name: oldName, previousName: '', officialId: d.officialId || key, sheetImportAt: '', updatedAt: nowIso };
+          const cids = Array.from(new Set([d.uid, d.firestoreDocId, d.id, d.username, d.officialId].map((x) => String(x || '').trim()).filter(Boolean)));
+          cids.forEach((cid) => loginReverts.push({ id: cid, name: oldName }));
+        }
+      });
+
+      const changedKeys = Object.keys(records);
+      if (changedKeys.length === 0) {
+        globalShowAlert('لا توجد تغييرات في آخر استيراد إكسل للتراجع عنها.', 'warning');
+        return;
+      }
+
+      // تحديث فوري على الشاشة والكاش المحلي
+      setFirestoreUsers((prev) => {
+        const map = new Map<string, any>();
+        prev.forEach((u) => {
+          const k = String(u.id || u.firestoreDocId || '').trim();
+          if (k) map.set(k, u);
+        });
+        changedKeys.forEach((k) => {
+          const rec = records[k];
+          if (rec.isDeleted) {
+            map.delete(k);
+          } else {
+            map.set(k, { ...(map.get(k) || {}), ...rec, id: k, firestoreDocId: k });
+          }
+        });
+        const nextList = Array.from(map.values());
+        writeStaffCache(nextList);
+        return nextList;
+      });
+
+      const res = await saveStaffOverridesBulk(records, { remoteRecords });
+      void Promise.allSettled(loginReverts.map(({ id, name }) => updateDoc(doc(db, 'users_login', id), { name, updatedAt: nowIso })));
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { bulk: true } }));
+      }
+
+      if (res.failed > 0) {
+        globalShowAlert(
+          `تم استرجاع الأسماء على الشاشة (إرجاع ${restoredRemoved} مرفوع، إعادة ${revertedRenamed} اسم سابق، إزالة ${removedAdded} مضاف)، لكن تعذر حفظ ${res.failed} سجل في السحابة بسبب تجاوز حصة Firestore اليومية — أعد الضغط بعد تجدد الحصة.`,
+          'warning'
+        );
+      } else {
+        globalShowAlert(
+          `تم التراجع عن آخر استيراد إكسل بنجاح: إرجاع ${restoredRemoved} اسم مرفوع، استعادة ${revertedRenamed} اسم سابق، وحذف ${removedAdded} اسم مضاف بالخطأ.`,
+          'success'
+        );
+      }
+      } catch (e: any) {
+        globalShowAlert('حدث خطأ أثناء التراجع عن الاستيراد: ' + (e?.message || ''), 'error');
+      } finally {
+        setUndoingImport(false);
+      }
+      }
+    );
   };
 
   // لون صف جدول الملاك: منسب / مجاز / عقد (نفس منطق بطاقات العدادات)
@@ -1585,6 +1744,18 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
             >
               <Upload className="w-4 h-4" />
               <span>رفع ملف الملاك</span>
+            </button>
+          )}
+          {effectiveCanEdit && (
+            <button
+              type="button"
+              disabled={undoingImport}
+              onClick={undoLastSpssImport}
+              className="flex-1 lg:flex-initial px-4 py-3 bg-amber-600 hover:bg-amber-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+              title="التراجع عن آخر تحديث إكسل واسترجاع الأسماء كما كانت قبله"
+            >
+              {undoingImport ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+              <span>{undoingImport ? 'جاري الاسترجاع...' : 'تراجع عن آخر استيراد'}</span>
             </button>
           )}
 
