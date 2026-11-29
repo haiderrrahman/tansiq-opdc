@@ -18,7 +18,7 @@ import {
   presetIdOf,
 } from '@/lib/permissionActions';
 
-type PermItem = { key: string; label: string; shortLabel?: string; indent?: number; icon?: React.ReactNode; isHeader?: boolean };
+type PermItem = { key: string; label: string; shortLabel?: string; indent?: number; icon?: React.ReactNode; isHeader?: boolean; sensitive?: boolean };
 type PermGroup = { title: string; divisionKey?: string; permissions: PermItem[] };
 
 type Props = {
@@ -75,6 +75,7 @@ export default function PermissionsMatrix({
   const [query, setQuery] = useState('');
   const [onlyGranted, setOnlyGranted] = useState(false);
   const [openPreset, setOpenPreset] = useState<string | null>(null);
+  const [includeSensitiveInBulk, setIncludeSensitiveInBulk] = useState(false);
 
   const EXTRA_ID = '__extra__';
 
@@ -143,11 +144,49 @@ export default function PermissionsMatrix({
     onSetActions(key, next);
   };
 
-  const renderRow = (p: PermItem, isExtra = false) => {
+  const renderRow = (p: PermItem, isExtra = false, subKeys: string[] = []) => {
     if (p.isHeader) {
       return (
-        <div key={p.key} className="mt-3 mb-1 px-3 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 text-sm font-black text-amber-700 dark:text-amber-300">
-          {p.shortLabel || p.label}
+        <div
+          key={p.key}
+          className="mt-3 mb-1 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/25 border border-amber-300/80 dark:border-amber-800/60 flex flex-wrap items-center justify-between gap-2"
+        >
+          <span className="text-sm font-black text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+            <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden />
+            <span>{p.shortLabel || p.label}</span>
+          </span>
+          {subKeys.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1">
+              {ACTION_PRESETS.map((pr) => (
+                <button
+                  key={pr.id}
+                  type="button"
+                  title={`${pr.hint} — تطبيق على (${p.shortLabel || p.label}) فقط`}
+                  onClick={() => applyPresetTo(subKeys, pr.id, pr.id === 'viewer' ? false : pr.id === 'none' ? undefined : true)}
+                  className={`px-2 py-0.5 rounded-lg border border-amber-200 dark:border-amber-800/70 bg-white dark:bg-slate-950 text-xs font-black hover:shadow ${PRESET_STYLE[pr.id]}`}
+                >
+                  {pr.label}
+                </button>
+              ))}
+              <span className="mx-0.5 h-3.5 w-px bg-amber-300/70 dark:bg-amber-800" />
+              <button
+                type="button"
+                title={`تفعيل إشعارات (${p.shortLabel || p.label})`}
+                onClick={() => subKeys.filter(granted).forEach((k) => onSetNotification(k, true))}
+                className="px-2 py-0.5 rounded-lg border border-amber-300 text-amber-700 dark:text-amber-300 bg-amber-100/70 dark:bg-amber-900/40 text-xs font-black flex items-center gap-1"
+              >
+                <Bell className="w-3 h-3" /> تفعيل
+              </button>
+              <button
+                type="button"
+                title={`إيقاف إشعارات (${p.shortLabel || p.label})`}
+                onClick={() => subKeys.forEach((k) => onSetNotification(k, false))}
+                className="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 bg-white dark:bg-slate-950 text-xs font-black flex items-center gap-1"
+              >
+                <BellOff className="w-3 h-3" /> إيقاف
+              </button>
+            </div>
+          )}
         </div>
       );
     }
@@ -258,7 +297,11 @@ export default function PermissionsMatrix({
   };
 
   const currentGroup = groups.find((g) => g.title === activeGroup);
-  const currentKeys = (currentGroup?.permissions || []).filter((p) => !p.isHeader).map((p) => p.key);
+  const allCurrentItems = (currentGroup?.permissions || []).filter((p) => !p.isHeader);
+  const currentHasSensitive = allCurrentItems.some((p) => p.sensitive);
+  const currentKeys = allCurrentItems
+    .filter((p) => includeSensitiveInBulk || !p.sensitive)
+    .map((p) => p.key);
 
   return (
     <div className="space-y-4" onClick={() => openPreset && setOpenPreset(null)}>
@@ -383,13 +426,33 @@ export default function PermissionsMatrix({
               >
                 <BellOff className="w-3 h-3" /> إيقافها
               </button>
+              {currentHasSensitive && (
+                <label className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 text-xs font-black text-amber-900 dark:text-amber-200 cursor-pointer select-none mr-auto">
+                  <input
+                    type="checkbox"
+                    checked={includeSensitiveInBulk}
+                    onChange={(e) => setIncludeSensitiveInBulk(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-amber-500"
+                  />
+                  <span>شامل متابعة موظفي الشعبة</span>
+                </label>
+              )}
             </div>
           )}
 
           {visibleSections.map((sec) => (
             <div key={sec.title} className="space-y-1.5">
               {searching && <div className="text-sm font-black text-indigo-600 dark:text-indigo-400 pt-2">{sec.title}</div>}
-              {sec.items.map((p) => renderRow(p))}
+              {sec.items.map((p, idx) => {
+                let subKeys: string[] = [];
+                if (p.isHeader) {
+                  for (let j = idx + 1; j < sec.items.length; j++) {
+                    if (sec.items[j].isHeader) break;
+                    subKeys.push(sec.items[j].key);
+                  }
+                }
+                return renderRow(p, false, subKeys);
+              })}
             </div>
           ))}
 
