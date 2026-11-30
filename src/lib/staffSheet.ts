@@ -81,6 +81,7 @@ const FORM_KEY_BY_HEADER: Record<string, string> = {
   [normHeader('المنصب')]: 'jobPosition',
   [normHeader('الشعبة')]: 'divisionName',
   [normHeader('المحافظات')]: 'residenceGov',
+  [normHeader('نوع_الدراسة')]: 'studyType',
 };
 
 export const formKeyForHeader = (h?: string): string | undefined =>
@@ -355,7 +356,7 @@ export const SELF_FILL_FIELDS: SelfFillField[] = [
   sfH('الاختصاص_العام', 'الاختصاص العام'),
   sfH('الاختصاص_الدقيق', 'الاختصاص الدقيق'),
   sfH('اسم_الجامعة_المعهد', 'الجامعة / المعهد'),
-  sfH('نوع_الدراسة', 'نوع الدراسة', { type: 'select', options: ['صباحي', 'مسائي', 'انتساب', 'تعليم إلكتروني'] }),
+  sfH('نوع_الدراسة', 'نوع الدراسة', { type: 'select', options: ['صباحي', 'مسائي', 'خارج العراق', 'انتساب', 'تعليم إلكتروني'] }),
   { key: 'f_inServiceDegree', label: 'الشهادة الحاصل عليها أثناء الوظيفة', sensitive: false },
   sfH('عنوان_السكن', 'عنوان السكن'),
   { key: 'f_resGov', label: 'المحافظة (السكن)', sensitive: true },

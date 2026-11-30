@@ -18,7 +18,7 @@ import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression
 import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity, listenUnifiedActivityLogs, formatLogStamp } from '@/lib/activityLog';
-import { readStaffCache, buildQualityStaffRoster, listenQualityStaffRoster, isStaffContract } from '@/lib/qualityRoster';
+import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, buildQualityStaffRoster, listenQualityStaffRoster, isStaffContract } from '@/lib/qualityRoster';
 import { isNameMatch } from '@/lib/syncEngine';
 import { STAFF_DATA } from '@/lib/staffData';
 import { printOfficialLeaveForm, getArabicDayName, formatLeaveDateArabic } from '@/lib/officialDocumentTemplates';
@@ -116,10 +116,21 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         return {};
     });
     const [showStaffSheetCard, setShowStaffSheetCard] = useState<boolean>(true);
-    // إكمال الموظف لنواقص بياناته بنفسه
+    // إكمال الموظف لنواقص بياناته بنفسه (مع كاش محلي فوري يمنع رجوع الحقول لناقص أثناء مزامنة الملاك)
     const [selfFillOpen, setSelfFillOpen] = useState(false);
     const [selfFillVals, setSelfFillVals] = useState<Record<string, string>>({});
     const [selfFillSaving, setSelfFillSaving] = useState(false);
+    const localSelfFillSheetRef = useRef<Record<string, string>>({});
+    useEffect(() => {
+        if (typeof window === 'undefined' || !employeeId) return;
+        try {
+            const raw = localStorage.getItem(`opdc_staff_selffill_sheet_${employeeId}`);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') localSelfFillSheetRef.current = parsed;
+            }
+        } catch {}
+    }, [employeeId]);
 
     useEffect(() => {
         if (!employeeId) return;
@@ -140,7 +151,14 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 const v = rosterRow[k];
                 if (v !== undefined && v !== null && String(v).trim() !== '') out[k] = v;
             });
-            out.sheet = rosterRow.sheet || base?.sheet;
+            // دمج خريطة sheet بدلاً من استبدالها حتى لا تضيع أي حقول أكملها الموظف للتو
+            const mergedSheet: Record<string, any> = {
+                ...(base?.sheet && typeof base.sheet === 'object' ? base.sheet : {}),
+                ...(rosterRow.sheet && typeof rosterRow.sheet === 'object' ? rosterRow.sheet : {}),
+                ...(localSelfFillSheetRef.current || {}),
+            };
+            out.sheet = mergedSheet;
+            if (rosterRow.sheetDocId || base?.sheetDocId) out.sheetDocId = rosterRow.sheetDocId || base?.sheetDocId;
             out.hrFile = rosterRow.hrFile || base?.hrFile;
             out.hrForm = rosterRow.hrForm || base?.hrForm;
             return out;
@@ -217,9 +235,11 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
         const loadSensitiveDirect = async (rowHint?: any) => {
             const cands = Array.from(new Set([
+                rowHint?.sheetDocId,
                 rowHint?.id,
                 rowHint?.firestoreDocId,
                 rowHint?.officialId,
+                foundInCache?.sheetDocId,
                 foundInCache?.id,
                 foundInCache?.firestoreDocId,
                 foundInCache?.officialId,
@@ -231,8 +251,11 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 try {
                     const sSnap = await getDoc(doc(db, 'staff_sensitive', sid));
                     if (sSnap.exists() && sSnap.data()?.values) {
-                        Object.assign(mergedSens, sSnap.data()!.values || {});
-                        break;
+                        Object.entries(sSnap.data()!.values || {}).forEach(([k, v]) => {
+                            if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '#NULL!') {
+                                mergedSens[k] = v;
+                            }
+                        });
                     }
                 } catch {}
             }
@@ -431,81 +454,161 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     };
 
     const isOwnProfile = Boolean(employeeId && (employeeId === user?.uid || employeeId === profile?.uid || employeeId === profile?.id));
-    const selfFillRowId = String(staffSheetRow?.firestoreDocId || staffSheetRow?.id || '');
+    const selfFillRowId = String(staffSheetRow?.sheetDocId || staffSheetRow?.firestoreDocId || staffSheetRow?.id || '');
     const selfFillMissing = useMemo(() => {
         const sheet = mergedStaffSource.sheet || {};
         const sens = mergedStaffSource.sensitive || {};
-        const empty = (v: any) => v === undefined || v === null || String(v).trim() === '' || String(v).trim() === '#NULL!';
+        const empty = (v: any) => {
+            if (v === undefined || v === null) return true;
+            const s = String(v).trim();
+            return s === '' || s === '#NULL!' || s === '-' || s === '—' || s === 'غير محدد' || s === 'غير مسجل';
+        };
         return SELF_FILL_FIELDS.filter((f) => empty(sens[f.key]) && empty(sheet[f.key]) && empty((mergedStaffSource as any)[f.key]));
     }, [mergedStaffSource]);
+
+    const persistSelfFillValuesToRoster = async (values: Record<string, string>, silent = false): Promise<boolean> => {
+        if (!Object.keys(values).length) return false;
+        const withTimeout = <T,>(p: Promise<T>) => new Promise<T>((resolve, reject) => {
+            const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'deadline-exceeded' })), 25000);
+            p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+        });
+
+        const sheetPatch: Record<string, string> = {};
+        const sensPatch: Record<string, string> = {};
+        SELF_FILL_FIELDS.forEach((f) => {
+            if (values[f.key]) {
+                (f.sensitive ? sensPatch : sheetPatch)[f.key] = String(values[f.key]).trim().slice(0, 300);
+            }
+        });
+        if (!Object.keys(sheetPatch).length && !Object.keys(sensPatch).length) return false;
+
+        const nowIso = new Date().toISOString();
+        const nowMs = Date.now();
+        let savedViaServer = false;
+
+        // 1. حفظ موثوق عبر الخادم (/api/staff/my-sheet) ليحدّث كافة النسخ الرديفة في quality_roster_hub و performance_staff_directory و staff_sensitive
+        try {
+            const token = (await user?.getIdToken?.()) || (await auth.currentUser?.getIdToken());
+            if (token && selfFillRowId) {
+                const res = await fetch('/api/staff/my-sheet', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({ rowId: selfFillRowId, values }),
+                });
+                const json = await res.json().catch(() => null);
+                if (res.ok && json?.ok) {
+                    savedViaServer = true;
+                }
+            }
+        } catch {}
+
+        // 2. حفظ مباشر في Firestore أيضاً لضمان المزامنة الفورية حتى عند غياب Admin SDK
+        const targetIds = Array.from(
+            new Set([staffSheetRow?.sheetDocId, staffSheetRow?.firestoreDocId, staffSheetRow?.id, selfFillRowId].map((x) => String(x || '').trim()).filter(Boolean))
+        );
+        if (!savedViaServer && targetIds.length > 0) {
+            let anyDirectOk = false;
+            let lastErr: any = null;
+            for (const tid of targetIds) {
+                try {
+                    if (Object.keys(sheetPatch).length) {
+                        const args: any[] = [];
+                        Object.entries(sheetPatch).forEach(([k, v]) => { args.push(new FieldPath('sheet', k), v); });
+                        args.push('updatedAt', nowIso, 'updatedAtMs', nowMs, 'selfFilledAt', nowIso);
+                        try {
+                            await withTimeout((updateDoc as any)(doc(db, 'quality_roster_hub', tid), ...args));
+                        } catch (e: any) {
+                            if (String(e?.code || '').includes('not-found')) {
+                                await withTimeout((updateDoc as any)(doc(db, 'performance_staff_directory', tid), ...args));
+                            } else throw e;
+                        }
+                    }
+                    if (Object.keys(sensPatch).length) {
+                        const sensRef = doc(db, 'staff_sensitive', tid);
+                        const sensArgs: any[] = [];
+                        Object.entries(sensPatch).forEach(([k, v]) => { sensArgs.push(new FieldPath('values', k), v); });
+                        sensArgs.push('updatedAt', nowIso);
+                        try {
+                            await withTimeout((updateDoc as any)(sensRef, ...sensArgs));
+                        } catch (e: any) {
+                            if (String(e?.code || '').includes('not-found')) {
+                                await withTimeout(setDoc(sensRef, {
+                                    name: String(staffSheetRow?.name || mergedStaffSource.name || ''),
+                                    values: sensPatch,
+                                    updatedAt: nowIso,
+                                }));
+                            } else throw e;
+                        }
+                    }
+                    anyDirectOk = true;
+                } catch (err) {
+                    lastErr = err;
+                }
+            }
+            if (!anyDirectOk && lastErr) {
+                if (!silent) throw lastErr;
+                return false;
+            }
+        }
+
+        // 3. تثبيت فوري في الذاكرة والكاش المحلي وكاش جدول الملاك لمنع رجوع الحقول لناقص بعد الحفظ أو التحديث
+        if (Object.keys(sheetPatch).length) {
+            localSelfFillSheetRef.current = { ...(localSelfFillSheetRef.current || {}), ...sheetPatch };
+            try {
+                localStorage.setItem(`opdc_staff_selffill_sheet_${employeeId}`, JSON.stringify(localSelfFillSheetRef.current));
+                const ovMap = readStaffOverridesCache();
+                targetIds.forEach((tid) => {
+                    if (ovMap[tid]) {
+                        ovMap[tid] = {
+                            ...ovMap[tid],
+                            sheet: { ...(ovMap[tid].sheet || {}), ...sheetPatch },
+                            updatedAt: nowIso,
+                            updatedAtMs: nowMs,
+                            selfFilledAt: nowIso,
+                        };
+                    }
+                });
+                writeStaffOverridesCache(ovMap);
+                const curCache = readStaffCache();
+                if (Array.isArray(curCache) && curCache.length > 0) {
+                    const nextCache = curCache.map((c: any) =>
+                        targetIds.includes(String(c?.id || '')) || targetIds.includes(String(c?.firestoreDocId || ''))
+                            ? { ...c, sheet: { ...(c.sheet || {}), ...sheetPatch }, updatedAt: nowIso, updatedAtMs: nowMs, selfFilledAt: nowIso }
+                            : c
+                    );
+                    writeStaffCache(nextCache);
+                }
+            } catch {}
+            setStaffSheetRow((prev: any) => prev ? { ...prev, sheet: { ...(prev.sheet || {}), ...sheetPatch } } : prev);
+            setEmployeeUserData((prev: any) => prev ? { ...prev, sheet: { ...(prev.sheet || {}), ...sheetPatch } } : prev);
+        }
+        if (Object.keys(sensPatch).length) {
+            setStaffSensitive((prev) => {
+                const next = { ...prev, ...sensPatch };
+                try { localStorage.setItem(`opdc_staff_sensitive_${employeeId}`, JSON.stringify(next)); } catch {}
+                return next;
+            });
+        }
+        try { window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { selfFill: true } })); } catch {}
+        return true;
+    };
+
     const submitSelfFill = async () => {
         const values: Record<string, string> = {};
         Object.entries(selfFillVals).forEach(([k, v]) => { if (String(v || '').trim()) values[k] = String(v).trim(); });
         if (!Object.keys(values).length) { globalShowAlert('املأ حقلاً واحداً على الأقل', 'warning'); return; }
         setSelfFillSaving(true);
         try {
-            // الحفظ مباشرة من المتصفح — قواعد قاعدة البيانات تسمح للموظف بإكمال هذه الحقول فقط وعلى سجله فقط
-            const withTimeout = <T,>(p: Promise<T>) => new Promise<T>((resolve, reject) => {
-                const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'deadline-exceeded' })), 25000);
-                p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
-            });
-            const sheetPatch: Record<string, string> = {};
-            const sensPatch: Record<string, string> = {};
-            SELF_FILL_FIELDS.forEach((f) => { if (values[f.key]) (f.sensitive ? sensPatch : sheetPatch)[f.key] = values[f.key].slice(0, 300); });
-            const nowIso = new Date().toISOString();
-            const data: any = { sheet: {}, sensitive: {} };
-            if (Object.keys(sheetPatch).length) {
-                const args: any[] = [];
-                Object.entries(sheetPatch).forEach(([k, v]) => { args.push(new FieldPath('sheet', k), v); });
-                args.push('updatedAt', nowIso, 'updatedAtMs', Date.now(), 'selfFilledAt', nowIso);
-                try {
-                    await withTimeout((updateDoc as any)(doc(db, 'quality_roster_hub', selfFillRowId), ...args));
-                } catch (e: any) {
-                    if (String(e?.code || '').includes('not-found')) {
-                        await withTimeout((updateDoc as any)(doc(db, 'performance_staff_directory', selfFillRowId), ...args));
-                    } else throw e;
-                }
-                data.sheet = sheetPatch;
-            }
-            if (Object.keys(sensPatch).length) {
-                const sensRef = doc(db, 'staff_sensitive', selfFillRowId);
-                const sensArgs: any[] = [];
-                Object.entries(sensPatch).forEach(([k, v]) => { sensArgs.push(new FieldPath('values', k), v); });
-                sensArgs.push('updatedAt', nowIso);
-                try {
-                    // عند تحديث وثيقة موجودة نرسل values.* و updatedAt فقط بدون name لمطابقة قواعد الأمان
-                    await withTimeout((updateDoc as any)(sensRef, ...sensArgs));
-                } catch (e: any) {
-                    const code = String(e?.code || '');
-                    if (code.includes('not-found')) {
-                        await withTimeout(setDoc(sensRef, {
-                            name: String(staffSheetRow?.name || mergedStaffSource.name || ''),
-                            values: sensPatch,
-                            updatedAt: nowIso,
-                        }));
-                    } else {
-                        throw e;
-                    }
-                }
-                data.sensitive = sensPatch;
-            }
+            await persistSelfFillValuesToRoster(values, false);
             void logActivity(profile || user, 'إكمال بيانات شخصية من الملف الشخصي',
                 `أكمل (${mergedStaffSource.name || ''}) الحقول: ${SELF_FILL_FIELDS.filter((f) => values[f.key]).map((f) => f.label).join('، ')}`,
                 { employeeId, category: 'data_edit' }).catch(() => {});
-            if (data.sheet && Object.keys(data.sheet).length) {
-                setStaffSheetRow((prev: any) => prev ? { ...prev, sheet: { ...(prev.sheet || {}), ...data.sheet } } : prev);
-            }
-            if (data.sensitive && Object.keys(data.sensitive).length) {
-                setStaffSensitive((prev) => {
-                    const next = { ...prev, ...data.sensitive };
-                    try { localStorage.setItem(`opdc_staff_sensitive_${employeeId}`, JSON.stringify(next)); } catch {}
-                    return next;
-                });
-            }
-            try { window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { selfFill: true } })); } catch {}
             setSelfFillOpen(false);
             setSelfFillVals({});
-            globalShowAlert('تم حفظ بياناتك بنجاح في جدول الملاك', 'success');
+            globalShowAlert('تم حفظ بياناتك وإكمال النواقص بنجاح في جدول الملاك والاستمارة', 'success');
         } catch (e: any) {
             globalShowAlert(describeFirestoreError(e), 'error');
         } finally {
@@ -753,6 +856,51 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             try {
                 await setDoc(doc(db, 'developer_chats', 'employee_form_submissions_hub', 'messages', subDocId), submissionPayload, { merge: true });
             } catch (_) {}
+
+            // مزامنة تلقائية لحقول الاستمارة المملوءة مع جدول الملاك (بحيث تختفي النواقص فوراً من بطاقة الملاك والاستمارة معاً)
+            try {
+                const backFill: Record<string, string> = {};
+                const addIfMissing = (sheetKey: string, val: any) => {
+                    const s = String(val ?? '').trim();
+                    if (!s || s === 'لا يوجد' || s === 'غير محدد') return;
+                    if (selfFillMissing.some((mf) => mf.key === sheetKey)) {
+                        backFill[sheetKey] = s;
+                    }
+                };
+                if (isDynamicForm) {
+                    addIfMissing(columnKeyFromHeader('اسم_الام_الثلاثي'), dynamicFormValues.motherFullName3);
+                    addIfMissing(columnKeyFromHeader('الجنس'), dynamicFormValues.gender);
+                    addIfMissing(columnKeyFromHeader('رقم_البطاقة_الموحدة'), dynamicFormValues.unifiedCardNumber);
+                    const mar = String(dynamicFormValues.maritalStatus || '');
+                    if (mar) addIfMissing(columnKeyFromHeader('حالة_الاجتماعية'), mar.split('/')[0].trim());
+                    addIfMissing(columnKeyFromHeader('التحصيل_الدراسي'), dynamicFormValues.appointmentDegree);
+                    addIfMissing(columnKeyFromHeader('الاختصاص_الدقيق'), dynamicFormValues.appointmentSpecialization);
+                    addIfMissing(columnKeyFromHeader('نوع_الدراسة'), dynamicFormValues.studyType);
+                    addIfMissing('f_inServiceDegree', dynamicFormValues.inServiceDegree);
+                    addIfMissing('f_resGov', dynamicFormValues.residenceGov);
+                    addIfMissing('f_resDistrict', dynamicFormValues.residenceDistrict);
+                    addIfMissing('f_resSub', dynamicFormValues.residenceSubdistrict);
+                    addIfMissing('f_phone', dynamicFormValues.phone || formInputs.phone);
+                } else {
+                    addIfMissing(columnKeyFromHeader('رقم_البطاقة_الموحدة'), formInputs.nationalId);
+                    addIfMissing(columnKeyFromHeader('جهة_الاصدار'), formInputs.civilIdIssuePlace);
+                    addIfMissing(columnKeyFromHeader('عنوان_السكن'), formInputs.residenceAddress);
+                    addIfMissing('f_phone', formInputs.phone);
+                    addIfMissing('f_blood', formInputs.bloodType);
+                }
+                if (Object.keys(backFill).length > 0) {
+                    await persistSelfFillValuesToRoster(backFill, true);
+                }
+            } catch {}
+
+            // تحديث فوري لحالة الاستمارات المرسلة في الذاكرة ليختفي شريط النواقص في اللحظة نفسها
+            setFormSubmissions((prev) => ({
+                ...prev,
+                [fillingFormRecord.id]: {
+                    id: subDocId,
+                    ...submissionPayload,
+                },
+            }));
 
             await logActivity(
                 profile || user,

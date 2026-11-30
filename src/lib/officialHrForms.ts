@@ -197,6 +197,14 @@ export const OFFICIAL_HR_DATA_FIELDS: SmartFormField[] = [
     placeholder: 'مثال: هندسة نفط / محاسبة / علوم حاسبات / عام',
   },
   {
+    key: 'studyType',
+    label: 'نوع الدراسة (صباحي / مسائي / خارج العراق)',
+    group: 'التحصيل الدراسي والاختصاص',
+    type: 'select',
+    options: ['صباحي', 'مسائي', 'خارج العراق', 'انتساب', 'تعليم إلكتروني'],
+    required: true,
+  },
+  {
     key: 'inServiceDegree',
     label: 'الشهادة الدراسية الحاصل عليها اثناء الوظيفة (ان وجدت)',
     group: 'التحصيل الدراسي والاختصاص',
@@ -481,6 +489,8 @@ function extractFieldFromStaffSheet(f: SmartFormField, empData: any): string {
       return readFromStaffSheetSources(empData, ['التحصيل_الدراسي'], ['education']);
     case 'appointmentSpecialization':
       return readFromStaffSheetSources(empData, ['الاختصاص_الدقيق', 'الاختصاص_العام']);
+    case 'studyType':
+      return readFromStaffSheetSources(empData, ['نوع_الدراسة'], ['studyType']);
     case 'inServiceDegree':
       return readFromStaffSheetSources(empData, [], ['f_inServiceDegree']);
     case 'inServiceSpecialization':
@@ -698,6 +708,9 @@ export function parseColumnsTextToFields(rawText: string): SmartFormField[] {
     } else if (label.includes('الجنس')) {
       type = 'select';
       options = ['ذكر', 'أنثى'];
+    } else if (label.includes('نوع الدراسة') || label.includes('نوع الشهادة')) {
+      type = 'select';
+      options = ['صباحي', 'مسائي', 'خارج العراق', 'انتساب', 'تعليم إلكتروني'];
     } else if (label.includes('عدد')) {
       type = 'number';
     }

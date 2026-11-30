@@ -5,6 +5,7 @@ import { db as clientDb } from '@/lib/firebase';
 import { collection as clientCollection, getDocs as clientGetDocs } from 'firebase/firestore';
 import { isProgrammerRole } from '@/lib/departments';
 import { SELF_FILL_FIELDS } from '@/lib/staffSheet';
+import { areSameEmployeeNames } from '@/lib/officialHrForms';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -108,13 +109,35 @@ export async function GET(req: NextRequest) {
       return false;
     };
 
-    const staffRow = rows.find(matchRow) || null;
+    const matchingRows = rows.filter(matchRow);
+    // نفضل السجل المستورد من ملف الملاك (الذي يحمل sheetImportAt) ثم ندمج حقول sheet من كافة السجلات المطابقة
+    matchingRows.sort((a, b) => {
+      const aImp = a.sheetImportAt ? new Date(a.sheetImportAt).getTime() || 0 : 0;
+      const bImp = b.sheetImportAt ? new Date(b.sheetImportAt).getTime() || 0 : 0;
+      return bImp - aImp;
+    });
+    let staffRow: any = matchingRows[0] ? { ...matchingRows[0], sheet: { ...(matchingRows[0].sheet || {}) } } : null;
+    if (staffRow && matchingRows.length > 1) {
+      for (const mr of [...matchingRows].reverse()) {
+        if (mr?.sheet && typeof mr.sheet === 'object') {
+          Object.entries(mr.sheet).forEach(([k, v]) => {
+            if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '#NULL!') {
+              staffRow.sheet[k] = v;
+            }
+          });
+        }
+      }
+    }
     let sensitive: Record<string, any> = {};
 
     if (adminDb && staffRow) {
       const sensCandidates = Array.from(
         new Set(
-          [staffRow.id, staffRow.firestoreDocId, staffRow.officialId, targetProfile?.officialId, targetUid]
+          [
+            ...matchingRows.flatMap((r) => [r.id, r.firestoreDocId, r.officialId]),
+            targetProfile?.officialId,
+            targetUid,
+          ]
             .map((x) => String(x || '').trim())
             .filter(Boolean)
         )
@@ -123,18 +146,27 @@ export async function GET(req: NextRequest) {
         try {
           const sSnap = await adminDb.collection('staff_sensitive').doc(sid).get();
           if (sSnap.exists && sSnap.data()?.values) {
-            sensitive = { ...sensitive, ...(sSnap.data()!.values || {}) };
-            break;
+            Object.entries(sSnap.data()!.values || {}).forEach(([k, v]) => {
+              if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '#NULL!') {
+                sensitive[k] = v;
+              }
+            });
           }
         } catch {}
       }
-      if (Object.keys(sensitive).length === 0 && (staffRow.name || wantedName)) {
+      if (staffRow.name || wantedName) {
         try {
           const exactName = String(staffRow.name || targetProfile?.name || '').trim();
           if (exactName) {
-            const qSens = await adminDb.collection('staff_sensitive').where('name', '==', exactName).limit(2).get();
+            const qSens = await adminDb.collection('staff_sensitive').where('name', '==', exactName).limit(3).get();
             qSens.docs.forEach((d: any) => {
-              if (d.data()?.values) sensitive = { ...sensitive, ...(d.data().values || {}) };
+              if (d.data()?.values) {
+                Object.entries(d.data().values || {}).forEach(([k, v]) => {
+                  if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '#NULL!' && !sensitive[k]) {
+                    sensitive[k] = v;
+                  }
+                });
+              }
             });
           }
         } catch {}
@@ -174,36 +206,114 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'الحفظ من الملف الشخصي يحتاج إعداد مفتاح الخادم (firebase-admin) — راجع وحدة الجودة لإكمال البيانات' }, { status: 503 });
     }
 
-    // سجل الموظف: quality_roster_hub أولاً ثم performance_staff_directory
-    let col = 'quality_roster_hub';
-    let snap = await adminDb.collection(col).doc(rowId).get();
-    if (!snap.exists) {
-      col = 'performance_staff_directory';
-      snap = await adminDb.collection(col).doc(rowId).get();
-    }
-    if (!snap.exists) {
-      return NextResponse.json({ ok: false, error: 'سجلك غير موجود في جدول الملاك بعد — راجع وحدة الجودة' }, { status: 404 });
-    }
-    const row: any = snap.data() || {};
-
-    // التحقق من أن السجل يعود لصاحب الحساب (بالمعرّف أو اسم المستخدم أو الاسم الكامل المطابق تماماً)
+    // جمع كافة السجلات المطابقة لصاحب الحساب في quality_roster_hub و performance_staff_directory لضمان عدم ضياع التحديث بين وثائق متعددة لنفس الموظف
     const p: any = actor.profile || {};
-    const myIds = new Set([actor.uid, p.uid, p.id, p.officialId, p.username].map((x) => String(x || '').trim()).filter(Boolean));
-    const rowIds = [rowId, row.id, row.uid, row.userUid, row.officialId].map((x) => String(x || '').trim()).filter(Boolean);
-    const myUser = String(p.username || '').trim().toLowerCase();
-    const rowUser = String(row.username || '').trim().toLowerCase();
-    const myName = normName(p.name || p.displayName || '');
-    const rowName = normName(row.name || row.fullName || '');
-    const owns = rowIds.some((x) => myIds.has(x)) || (myUser && rowUser && myUser === rowUser) || (myName && rowName && myName === rowName);
-    if (!owns) {
-      return NextResponse.json({ ok: false, error: 'لا يمكنك تعديل بيانات موظف آخر' }, { status: 403 });
+    const myIds = new Set(
+      [rowId, actor.uid, p.uid, p.id, p.officialId, p.username, String(p.username || '').replace(/\./g, '_')]
+        .map((x) => String(x || '').trim())
+        .filter(Boolean)
+    );
+    const strictMyIds = new Set(
+      [actor.uid, p.uid, p.id, p.officialId, p.username, String(p.username || '').replace(/\./g, '_')]
+        .map((x) => String(x || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const myUser = String(p.username || '').trim().toLowerCase().replace(/\./g, '_');
+    const myName = String(p.name || p.displayName || '').trim();
+
+    const [hubSnap, dirSnap] = await Promise.all([
+      adminDb.collection('quality_roster_hub').get().catch(() => ({ docs: [] })),
+      adminDb.collection('performance_staff_directory').get().catch(() => ({ docs: [] })),
+    ]);
+
+    const ownsDoc = (docId: string, d: any): boolean => {
+      if (!d) return false;
+      const dIds = [docId, d.id, d.uid, d.userUid, d.officialId]
+        .map((x) => String(x || '').trim().toLowerCase())
+        .filter(Boolean);
+      if (dIds.some((x) => strictMyIds.has(x))) return true;
+      const dUser = String(d.username || '').trim().toLowerCase().replace(/\./g, '_');
+      if (myUser && dUser && myUser === dUser) return true;
+      const dName = String(d.name || d.fullName || '').trim();
+      if (myName && dName && (normName(myName) === normName(dName) || areSameEmployeeNames(myName, dName))) {
+        return true;
+      }
+      return false;
+    };
+
+    const matchedHubDocs = hubSnap.docs.filter((d: any) => ownsDoc(d.id, d.data()));
+    const matchedDirDocs = dirSnap.docs.filter((d: any) => ownsDoc(d.id, d.data()));
+
+    if (matchedHubDocs.length === 0 && matchedDirDocs.length === 0) {
+      // فحص الوثيقة المطلوبة مباشرة كاحتياط أخير
+      const directHub = await adminDb.collection('quality_roster_hub').doc(rowId).get();
+      const directDir = !directHub.exists ? await adminDb.collection('performance_staff_directory').doc(rowId).get() : null;
+      const directSnap = directHub.exists ? directHub : directDir;
+      if (!directSnap || !directSnap.exists) {
+        return NextResponse.json({ ok: false, error: 'سجلك غير موجود في جدول الملاك بعد — راجع وحدة الجودة' }, { status: 404 });
+      }
+      if (!ownsDoc(directSnap.id, directSnap.data())) {
+        return NextResponse.json({ ok: false, error: 'لا يمكنك تعديل بيانات موظف آخر' }, { status: 403 });
+      }
+      if (directHub.exists) matchedHubDocs.push(directHub);
+      else if (directDir) matchedDirDocs.push(directDir);
     }
 
-    let sensSnap: any = null;
-    try { sensSnap = await adminDb.collection('staff_sensitive').doc(rowId).get(); } catch {}
-    const sensVals: Record<string, any> = (sensSnap?.exists && sensSnap.data()?.values) || {};
-    const sheet: Record<string, any> = row.sheet || {};
-    const isEmpty = (v: any) => v === undefined || v === null || String(v).trim() === '' || String(v).trim() === '#NULL!';
+    const primaryDoc =
+      [...matchedHubDocs, ...matchedDirDocs].sort((a: any, b: any) => {
+        const aImp = a.data()?.sheetImportAt ? new Date(a.data().sheetImportAt).getTime() || 0 : 0;
+        const bImp = b.data()?.sheetImportAt ? new Date(b.data().sheetImportAt).getTime() || 0 : 0;
+        return bImp - aImp;
+      })[0];
+    const row: any = primaryDoc.data() || {};
+    const canonicalRowId = primaryDoc.id;
+
+    // دمج القيم الحالية من كافة الوثائق المطابقة حتى نعرف الحقول الفارغة بدقة
+    const sensVals: Record<string, any> = {};
+    const sheet: Record<string, any> = {};
+    const allCandSensIds = Array.from(
+      new Set(
+        [
+          canonicalRowId,
+          rowId,
+          ...matchedHubDocs.map((d: any) => d.id),
+          ...matchedDirDocs.map((d: any) => d.id),
+          row.officialId,
+          p.officialId,
+          actor.uid,
+        ]
+          .map((x) => String(x || '').trim())
+          .filter(Boolean)
+      )
+    );
+    for (const d of [...matchedDirDocs, ...matchedHubDocs]) {
+      const ds = d.data()?.sheet;
+      if (ds && typeof ds === 'object') {
+        Object.entries(ds).forEach(([k, v]) => {
+          if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '#NULL!') {
+            sheet[k] = v;
+          }
+        });
+      }
+    }
+    for (const sid of allCandSensIds) {
+      try {
+        const sSnap = await adminDb.collection('staff_sensitive').doc(sid).get();
+        if (sSnap?.exists && sSnap.data()?.values) {
+          Object.entries(sSnap.data().values || {}).forEach(([k, v]) => {
+            if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '#NULL!') {
+              sensVals[k] = v;
+            }
+          });
+        }
+      } catch {}
+    }
+    void myIds;
+    const isEmpty = (v: any) => {
+      if (v === undefined || v === null) return true;
+      const s = String(v).trim();
+      return s === '' || s === '#NULL!' || s === '-' || s === '—' || s === 'غير محدد' || s === 'غير مسجل';
+    };
 
     const sheetPatch: Record<string, any> = {};
     const sensPatch: Record<string, any> = {};
@@ -213,7 +323,7 @@ export async function POST(req: NextRequest) {
       const v = String(incoming[f.key] ?? '').trim().slice(0, 300);
       if (!v) continue;
       const current = f.sensitive ? (sensVals[f.key] ?? sheet[f.key]) : (sheet[f.key] ?? sensVals[f.key]);
-      if (!isEmpty(current)) { skipped.push(f.label); continue; } // الحقل مسجل مسبقاً: تعديله من وحدة الجودة فقط
+      if (!isEmpty(current)) { skipped.push(f.label); continue; }
       if (f.sensitive) sensPatch[f.key] = v; else sheetPatch[f.key] = v;
     }
     if (!Object.keys(sheetPatch).length && !Object.keys(sensPatch).length) {
@@ -224,15 +334,29 @@ export async function POST(req: NextRequest) {
     const nowMs = Date.now();
     if (Object.keys(sheetPatch).length) {
       const payload = { sheet: sheetPatch, updatedAt: nowIso, updatedAtMs: nowMs, selfFilledAt: nowIso };
-      await adminDb.collection(col).doc(rowId).set(payload, { merge: true });
-      if (col === 'quality_roster_hub') {
-        const mRef = adminDb.collection('developer_chats').doc('quality_roster_hub').collection('messages').doc(rowId);
+      const hubTargets = matchedHubDocs.length > 0 ? matchedHubDocs.map((d: any) => d.id) : [canonicalRowId];
+      for (const hid of Array.from(new Set([...hubTargets, rowId].filter(Boolean)))) {
+        const hRef = adminDb.collection('quality_roster_hub').doc(hid);
+        const hSnap = matchedHubDocs.some((d: any) => d.id === hid) ? { exists: true } : await hRef.get().catch(() => ({ exists: false }));
+        if (hSnap.exists) {
+          await hRef.set(payload, { merge: true });
+        }
+        const mRef = adminDb.collection('developer_chats').doc('quality_roster_hub').collection('messages').doc(hid);
         const m = await mRef.get().catch(() => null);
         if (m?.exists) await mRef.set(payload, { merge: true }).catch(() => null);
       }
+      for (const dDoc of matchedDirDocs) {
+        await adminDb.collection('performance_staff_directory').doc(dDoc.id).set(payload, { merge: true }).catch(() => null);
+      }
     }
     if (Object.keys(sensPatch).length) {
-      await adminDb.collection('staff_sensitive').doc(rowId).set({ name: row.name || p.name || '', values: sensPatch, updatedAt: nowIso }, { merge: true });
+      const sensTargets = Array.from(new Set([canonicalRowId, rowId, row.officialId, p.officialId].map((x) => String(x || '').trim()).filter(Boolean)));
+      for (const stId of sensTargets) {
+        await adminDb.collection('staff_sensitive').doc(stId).set(
+          { name: row.name || p.name || '', values: sensPatch, updatedAt: nowIso },
+          { merge: true }
+        );
+      }
     }
     await adminDb.collection('activity_logs').add({
       action: 'إكمال بيانات شخصية من الملف الشخصي',
@@ -240,7 +364,7 @@ export async function POST(req: NextRequest) {
       userName: p.name || '', uid: actor.uid, category: 'data_edit', type: 'self_fill', timestamp: nowIso, createdAt: nowIso,
     }).catch(() => null);
 
-    return NextResponse.json({ ok: true, sheet: sheetPatch, sensitive: sensPatch, skipped, savedAt: nowIso });
+    return NextResponse.json({ ok: true, rowId: canonicalRowId, sheet: sheetPatch, sensitive: sensPatch, skipped, savedAt: nowIso });
   } catch (err: any) {
     if (err instanceof ApiAuthError) {
       return NextResponse.json({ ok: false, error: err.message }, { status: err.status });

@@ -1082,10 +1082,32 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
         .sort((a, b) => tsMillis(b.sheetImportAt) - tsMillis(a.sheetImportAt));
       const auth = sheetImportedRecs[0] || rosterRecs[0];
       ['name', 'department', 'unit', 'position', 'jobTitle', 'education', 'grade', 'employmentType', 'employmentStatus', 'hireDate', 'employeeNumber', 'unifiedJobNumber', 'fingerprintNumber',
-        'sheet', 'hrFile', 'hrForm', 'sheetImportAt', 'sheetOrder', 'previousName', 'hrFileSource', 'hrFileUpdatedAt'].forEach((k) => {
+        'hrFile', 'hrForm', 'sheetImportAt', 'sheetOrder', 'previousName', 'hrFileSource', 'hrFileUpdatedAt'].forEach((k) => {
         const v = auth[k];
         if (v !== undefined && v !== null && v !== '') base[k] = v;
       });
+      // دمج خريطة sheet بذكاء: نبدأ بـ auth.sheet ثم ندمج فوقها أي حقول مملوءة من سجلات أحدث (مثل إكمال النواقص من ملف الموظف selfFilledAt)
+      const mergedSheet: Record<string, any> = {
+        ...(base.sheet && typeof base.sheet === 'object' ? base.sheet : {}),
+        ...(auth.sheet && typeof auth.sheet === 'object' ? auth.sheet : {}),
+      };
+      const authImportMs = tsMillis(auth.sheetImportAt);
+      const byOldest = [...sorted].reverse();
+      byOldest.forEach((rec) => {
+        if (!rec?.sheet || typeof rec.sheet !== 'object') return;
+        const recStamp = Math.max(tsMillis(rec.selfFilledAt), Number(rec.updatedAtMs) || 0, tsMillis(rec.updatedAt, rec));
+        const isNewerSelfFill = Boolean(rec.selfFilledAt) || recStamp > authImportMs;
+        Object.entries(rec.sheet).forEach(([sk, sv]) => {
+          if (sv === undefined || sv === null || String(sv).trim() === '' || String(sv).trim() === '#NULL!') return;
+          const cur = mergedSheet[sk];
+          const curEmpty = cur === undefined || cur === null || String(cur).trim() === '' || String(cur).trim() === '#NULL!';
+          if (curEmpty || isNewerSelfFill) {
+            mergedSheet[sk] = sv;
+          }
+        });
+      });
+      if (Object.keys(mergedSheet).length > 0) base.sheet = mergedSheet;
+      base.sheetDocId = auth.id || base.id;
       // سجل فعّال من جدول الملاك / آخر استيراد ملف: لا يرث علامة حذف قديمة أو حالة غير نشطة من مستند سابق
       base.isDeleted = false;
       base.isQualityRosterOverride = true;
@@ -1195,7 +1217,8 @@ export function buildQualityStaffRoster(firestoreUsers?: any[]): any[] {
       const staffItem = {
         ...official,
         ...matched,
-        firestoreDocId: matched.id,
+        firestoreDocId: matched.sheetDocId || matched.id,
+        sheetDocId: matched.sheetDocId || matched.id,
         isOfficial: true,
         isCadreMember: true,
         isLinked: true,
