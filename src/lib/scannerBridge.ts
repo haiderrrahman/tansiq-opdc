@@ -1,48 +1,50 @@
 /**
- * جسر السكنر المباشر الموحّد لكافة الأنظمة والمتصفحات (ويندوز، ماك، تابلت، وهواتف):
+ * جسر السكنر المحلي الموحّد — OPDC Scan Agent v2 (مبني على NAPS2.Sdk + WIA / TWAIN 32-bit & 64-bit)
  *
- *  1) على ويندوز: يتصل تلقائياً ببرنامج السكنر المعتمد (scanner_service.exe — VintaSoft Web TWAIN Service 12.2)
- *     عبر https://localhost:25329/api/VintasoftTwainApi أو http://localhost:25319/api/VintasoftTwainApi.
- *  2) على أجهزة الماك (macOS): يتصل تلقائياً ببرنامج ربط سكنر الماك (OPDC-Mac-Scanner — ImageCaptureCore)
- *     عبر http://127.0.0.1:25318 (USB + Wi-Fi AirScan).
- *  3) على التابلت والهواتف (أو أي جهاز بالشبكة): يدعم الاتصال بجسر سكنر الشبكة المحلية (إن حُدّد عنوان IP الحاسوب)
- *     أو فتح نافذة السكنر وتنزيل البرامج المرفقة والمسح الفوري للمستند.
+ * المعمارية:
+ *   [صفحة النظام في المتصفح] ⇄ http://127.0.0.1:47321 (CORS + Token + Private Network Access)
+ *                            ⇄ [OPDC-Scan-Agent على ويندوز (C# / .NET 8 + NAPS2.Sdk)]
+ *                            ⇄ [TWAIN / WIA] ⇄ [السكنر]
  *
- *  بمجرد الضغط على «سحب من السكنر»: يفحص النظام الجسر النشط تلقائياً، فإذا وجده يسحب من السكنر العامل فوراً
- *  ويضغط المستند ويرفقه بنقرة واحدة! وإذا لم يكن البرنامج مثبّتاً بعد يفتح نافذة التحميل المرفق فوراً.
+ * ملاحظة أمنية ومتصفح Chrome/Edge:
+ *   - لا يُرسل أي طلب إلى 127.0.0.1 تلقائياً عند فتح الصفحة؛ فقط عند ضغط المستخدم على «سحب من السكنر» أو «فحص الاتصال».
+ *   - المتصفحات الحديثة تعفي 127.0.0.1 من قيود Mixed Content عند استدعائه من HTTPS، وتطلب موافقة مرة واحدة للوصول للشبكة المحلية.
  */
 
 export const SCANNER_SETUP_EVENT = 'opdc:scanner-setup';
 export const SCANNER_SESSION_EVENT = 'opdc:scanner-session';
-export const SCANNER_SERVICE_EXE_URL = '/scanner/scanner_service.exe';
-export const SCANNER_MAC_ZIP_URL = '/scanner/OPDC-Mac-Scanner.zip';
-export const SCANNER_TOOL_URL = SCANNER_SERVICE_EXE_URL;
 
-export const VINTASOFT_ENDPOINTS = [
-  'https://localhost:25329/api/VintasoftTwainApi',
-  'https://127.0.0.1:25329/api/VintasoftTwainApi',
-  'http://localhost:25319/api/VintasoftTwainApi',
-  'http://127.0.0.1:25319/api/VintasoftTwainApi',
+// رابط تنزيل أداة السكنر لويندوز
+export const SCANNER_WIN_AGENT_URL = '/scanner/OPDC-Scan-Agent-Win64.zip';
+export const SCANNER_TOOL_URL = SCANNER_WIN_AGENT_URL;
+
+export const LOCAL_AGENT_PORT = 47321;
+export const LOCAL_AGENT_TOKEN = 'opdc-local-scan-agent-v2';
+
+export const WINDOWS_AGENT_ENDPOINTS = [
+  `http://127.0.0.1:${LOCAL_AGENT_PORT}`,
+  `http://localhost:${LOCAL_AGENT_PORT}`,
 ] as const;
 
-export const MAC_BRIDGE_ENDPOINTS = [
-  'http://127.0.0.1:25318',
-  'http://localhost:25318',
-] as const;
-
-export const SCAN_PREFS_KEY = 'opdc_scan_prefs_v2';
-export const PREFERRED_SCANNER_KEY = 'opdc_preferred_scanner_v1';
-export const NETWORK_BRIDGE_HOST_KEY = 'opdc_scanner_lan_host_v1';
+export const SCAN_PREFS_KEY = 'opdc_scan_prefs_v3';
+export const PREFERRED_SCANNER_KEY = 'opdc_preferred_scanner_v2';
 
 export type ScanColor = 'gray' | 'color' | 'bw';
-export type BridgeKind = 'vintasoft' | 'mac_bridge';
+export type ScanSource = 'flatbed' | 'feeder' | 'duplex';
+export type ScannerDriver = 'wia' | 'twain';
+export type BridgeKind = 'opdc_agent';
 
 export type ScanOptions = {
   dpi?: number;
   color?: ScanColor;
+  source?: ScanSource;
+  /** للتوافق مع الأزرار القديمة */
   feeder?: boolean;
-  showUI?: boolean;
+  duplex?: boolean;
+  deviceId?: string;
   deviceName?: string;
+  driver?: ScannerDriver;
+  includePdf?: boolean;
   mode?: 'direct' | 'dialog';
 };
 
@@ -53,18 +55,27 @@ export type ScanOutput = {
   pdf?: string;
   count?: number;
   deviceName?: string;
+  driver?: string;
   method?: string;
   code?: string;
   error?: string;
 };
 
 export type ScannerDeviceInfo = {
+  id: string;
   productName: string;
-  productFamily?: string;
-  manufacturer?: string;
+  driver: ScannerDriver;
   isDefault?: boolean;
-  isTwain2?: boolean;
-  bridgeKind?: BridgeKind;
+  bridgeKind: BridgeKind;
+};
+
+export type ScanPrefs = {
+  color: ScanColor;
+  dpi: number;
+  source: ScanSource;
+  deviceId: string;
+  deviceName: string;
+  driver: ScannerDriver | '';
 };
 
 export type DetectedOS = 'windows' | 'mac' | 'mobile' | 'other';
@@ -72,7 +83,7 @@ export type DetectedOS = 'windows' | 'mac' | 'mobile' | 'other';
 export function detectClientOS(): DetectedOS {
   if (typeof navigator === 'undefined') return 'windows';
   const ua = navigator.userAgent || '';
-  const maxTouch = (navigator as any).maxTouchPoints || 0;
+  const maxTouch = (navigator as unknown as { maxTouchPoints?: number }).maxTouchPoints || 0;
   if (/Android|iPhone|iPod/i.test(ua)) return 'mobile';
   if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && maxTouch > 1)) return 'mobile';
   if (/Windows NT/i.test(ua)) return 'windows';
@@ -85,13 +96,14 @@ export const isMacDesktop = () => detectClientOS() === 'mac';
 export const isMobileOrTablet = () => detectClientOS() === 'mobile';
 
 const SCAN_ERRORS: Record<string, string> = {
-  NOT_INSTALLED: 'برنامج ربط السكنر غير مشغّل أو غير مثبّت بعد على هذا الجهاز. نزّله وثبّته من النافذة أدناه مرة واحدة فقط.',
-  NO_SCANNER: 'برنامج السكنر يعمل بنجاح، لكن لا يوجد جهاز سكنر موصّل أو مشغّل حالياً. شغّل السكنر وتأكد من توصيله ثم أعد المحاولة.',
-  PAPER_EMPTY: 'لا توجد ورقة في السكنر (أو الملقّم فارغ). ضع المستند ثم أعد المحاولة.',
+  NOT_INSTALLED: 'أداة السكنر المحلي (OPDC Scan Agent) غير مشغّلة أو غير مثبّتة بعد على هذا الحاسوب. نزّلها وشغّلها مرة واحدة فقط.',
+  NO_SCANNER: 'أداة السكنر تعمل بنجاح، لكن لا يوجد جهاز سكنر موصّل أو مشغّل حالياً. شغّل السكنر وتأكد من توصيله ثم أعد المحاولة.',
+  PAPER_EMPTY: 'لا توجد ورقة في السكنر (أو الملقّم التلقائي فارغ). ضع المستند ثم أعد المحاولة.',
   PAPER_JAM: 'الورقة عالقة داخل السكنر. أخرج الورقة ثم أعد المحاولة.',
   BUSY: 'السكنر مشغول حالياً بعملية أخرى. انتظر لحظات ثم أعد المحاولة.',
   OFFLINE: 'السكنر مطفأ أو غير متصل بالحاسوب. شغّله ثم أعد المحاولة.',
-  CANCELLED: 'تم إلغاء عملية السحب.',
+  CANCELLED: 'تم إلغاء عملية المسح الضوئي.',
+  UNAUTHORIZED: 'رمز المصادقة بين المتصفح وأداة السكنر غير متطابق.',
   SCAN_FAILED: 'تعذّر السحب من السكنر. تأكد من تشغيل السكنر ووضع الورقة بشكل صحيح.',
   NO_IMAGE: 'لم يتم استلام أي صورة ممسوحة من السكنر.',
   ERROR: 'حدث خطأ أثناء الاتصال بالسكنر.',
@@ -104,46 +116,44 @@ export function scannerErrorMessage(code: string, rawMsg?: string): string {
   if (m.includes('paper') && (m.includes('empty') || m.includes('out') || m.includes('feeder'))) return SCAN_ERRORS.PAPER_EMPTY;
   if (m.includes('jam')) return SCAN_ERRORS.PAPER_JAM;
   if (m.includes('offline') || m.includes('not ready') || m.includes('power')) return SCAN_ERRORS.OFFLINE;
-  if (m.includes('busy') || m.includes('in use') || m.includes('opened already')) return SCAN_ERRORS.BUSY;
+  if (m.includes('busy') || m.includes('in use')) return SCAN_ERRORS.BUSY;
   if (m.includes('cancel')) return SCAN_ERRORS.CANCELLED;
   return rawMsg ? `${SCAN_ERRORS.SCAN_FAILED} (${rawMsg})` : SCAN_ERRORS.ERROR;
 }
 
-export function readScanPrefs(): {
-  color: ScanColor;
-  dpi: number;
-  feeder: boolean;
-  showUI: boolean;
-  deviceName: string;
-  lanHost: string;
-} {
-  const defaults = { color: 'color' as ScanColor, dpi: 200, feeder: false, showUI: false, deviceName: '', lanHost: '' };
+export function readScanPrefs(): ScanPrefs {
+  const defaults: ScanPrefs = {
+    color: 'gray',
+    dpi: 200,
+    source: 'flatbed',
+    deviceId: '',
+    deviceName: '',
+    driver: '',
+  };
   if (typeof window === 'undefined') return defaults;
   try {
     const saved = JSON.parse(localStorage.getItem(SCAN_PREFS_KEY) || '{}');
     const savedDev = localStorage.getItem(PREFERRED_SCANNER_KEY) || '';
-    const lanHost = localStorage.getItem(NETWORK_BRIDGE_HOST_KEY) || '';
+    const source: ScanSource =
+      saved.source === 'feeder' || saved.source === 'duplex' || saved.source === 'flatbed'
+        ? saved.source
+        : saved.feeder
+          ? 'feeder'
+          : 'flatbed';
     return {
-      color: saved.color === 'gray' || saved.color === 'bw' || saved.color === 'color' ? saved.color : 'color',
+      color: saved.color === 'gray' || saved.color === 'bw' || saved.color === 'color' ? saved.color : 'gray',
       dpi: [150, 200, 300].includes(Number(saved.dpi)) ? Number(saved.dpi) : 200,
-      feeder: Boolean(saved.feeder),
-      showUI: Boolean(saved.showUI),
+      source,
+      deviceId: String(saved.deviceId || ''),
       deviceName: String(saved.deviceName || savedDev || ''),
-      lanHost: String(saved.lanHost || lanHost || '').trim(),
+      driver: saved.driver === 'wia' || saved.driver === 'twain' ? saved.driver : '',
     };
   } catch {
     return defaults;
   }
 }
 
-export function saveScanPrefs(patch: Partial<{
-  color: ScanColor;
-  dpi: number;
-  feeder: boolean;
-  showUI: boolean;
-  deviceName: string;
-  lanHost: string;
-}>) {
+export function saveScanPrefs(patch: Partial<ScanPrefs>) {
   if (typeof window === 'undefined') return;
   try {
     const cur = readScanPrefs();
@@ -152,178 +162,92 @@ export function saveScanPrefs(patch: Partial<{
     if (patch.deviceName !== undefined) {
       localStorage.setItem(PREFERRED_SCANNER_KEY, String(patch.deviceName || ''));
     }
-    if (patch.lanHost !== undefined) {
-      localStorage.setItem(NETWORK_BRIDGE_HOST_KEY, String(patch.lanHost || '').trim());
-    }
-  } catch { /* */ }
+  } catch { /* ignore storage errors */ }
 }
 
-/* ───────────── اتصال بجسور السكنر (ويندوز VintaSoft + ماك/شبكة OPDC) ───────────── */
-let cachedBridge: { kind: BridgeKind; url: string } | null = null;
+/* ───────────── أدوات الاتصال بـ OPDC Scan Agent ───────────── */
 
-async function postTwainApi<T = any>(serviceUrl: string, action: string, payload: Record<string, any>, timeoutMs = 120000): Promise<T> {
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 2500
+): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(`${serviceUrl}/${action}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+    const res = await fetch(url, {
+      ...init,
       signal: ctrl.signal,
-    });
+      mode: 'cors',
+      cache: 'no-store',
+      // Chrome/Edge (Local Network Access): يعرّف الطلب أنه للحاسوب نفسه
+      targetAddressSpace: 'loopback',
+    } as RequestInit);
     const text = await res.text();
-    let json: any = null;
-    try { json = text ? JSON.parse(text) : {}; } catch { json = { errorMessage: text || `HTTP ${res.status}` }; }
-    if (!res.ok || (json && json.errorMessage)) {
-      const msg = [json?.errorMessage, json?.Message, json?.MessageDetail].filter(Boolean).join(' ') || `HTTP ${res.status}`;
-      throw new Error(msg);
+    let parsed: unknown = {};
+    try {
+      parsed = text ? JSON.parse(text) : {};
+    } catch {
+      parsed = { error: text };
     }
-    return json as T;
+    if (!res.ok) {
+      const errObj = parsed as { error?: string; code?: string };
+      const err = new Error(errObj?.error || `HTTP ${res.status}`) as Error & { code?: string };
+      err.code = errObj?.code;
+      throw err;
+    }
+    return parsed as T;
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function fetchMacBridge<T = any>(baseUrl: string, path: string, method: 'GET' | 'POST' = 'GET', body?: any, timeoutMs = 120000): Promise<T> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(`${baseUrl}${path}`, {
-      method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-      signal: ctrl.signal,
-    });
-    const json = await res.json();
-    if (!res.ok || json?.ok === false) {
-      throw new Error(json?.error || `HTTP ${res.status}`);
-    }
-    return json as T;
-  } finally {
-    clearTimeout(timer);
-  }
+function agentHeaders(extra?: Record<string, string>): Record<string, string> {
+  return {
+    'X-OPDC-Agent-Token': LOCAL_AGENT_TOKEN,
+    ...extra,
+  };
 }
 
-async function tryCreateSessionOnEndpoint(endpoint: string, isTwain2Compatible = true, timeoutMs = 2000): Promise<{ serviceUrl: string; sessionId: string; serviceVersion: string }> {
-  const data = await postTwainApi<{ sessionId: string; serviceVersion: string }>(
-    endpoint,
-    'CreateTwainSession',
-    {
-      isTwain2Compatible,
-      regUser: null,
-      regUrl: null,
-      regCode: null,
-      expirationDate: null,
-      is32BitDevicesSupported: true,
-      is64BitDevicesSupported: true,
-      applicationUrl: typeof window !== 'undefined' ? window.location.href : 'https://tansiq.online',
-      countryCode: 1,
-      languageType: 2,
-    },
-    timeoutMs
-  );
-  if (!data?.sessionId) throw new Error('No sessionId');
-  return { serviceUrl: endpoint, sessionId: data.sessionId, serviceVersion: data.serviceVersion || '' };
-}
-
-function buildLanEndpoints(lanHost: string): Array<{ kind: BridgeKind; url: string }> {
-  const raw = String(lanHost || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-  if (!raw) return [];
-  const hostOnly = raw.split(':')[0];
-  return [
-    { kind: 'mac_bridge', url: `http://${hostOnly}:25318` },
-    { kind: 'vintasoft', url: `https://${hostOnly}:25329/api/VintasoftTwainApi` },
-    { kind: 'vintasoft', url: `http://${hostOnly}:25319/api/VintasoftTwainApi` },
-  ];
-}
-
-/** فحص شامل وسريع لأي برنامج سكنر نشط (ويندوز scanner_service.exe أو ماك OPDC-Mac-Scanner أو جسر الشبكة) */
+/** فحص سريع لوجود أداة السكنر المحلي على ويندوز (OPDC-Scan-Agent) */
 export async function probeScannerService(timeoutMs = 1800): Promise<{
   ok: boolean;
   bridgeKind?: BridgeKind;
   serviceUrl?: string;
   serviceVersion?: string;
 }> {
-  const os = detectClientOS();
-  const { lanHost } = readScanPrefs();
-
-  const ordered: Array<{ kind: BridgeKind; url: string }> = [];
-  if (cachedBridge) ordered.push(cachedBridge);
-
-  if (lanHost) {
-    ordered.push(...buildLanEndpoints(lanHost));
-  }
-
-  if (os === 'mac') {
-    MAC_BRIDGE_ENDPOINTS.forEach((url) => ordered.push({ kind: 'mac_bridge', url }));
-    VINTASOFT_ENDPOINTS.forEach((url) => ordered.push({ kind: 'vintasoft', url }));
-  } else if (os === 'windows') {
-    VINTASOFT_ENDPOINTS.forEach((url) => ordered.push({ kind: 'vintasoft', url }));
-    MAC_BRIDGE_ENDPOINTS.forEach((url) => ordered.push({ kind: 'mac_bridge', url }));
-  } else {
-    // تابلت أو هاتف أو لينكس: نفحص الجسر المحلي وجسر الشبكة بسرعة
-    if (!lanHost) {
-      // بدون عنوان شبكة على الهاتف لا نطيل الانتظار (فحص خاطف 700ms فقط)
-      timeoutMs = Math.min(timeoutMs, 750);
-    }
-    MAC_BRIDGE_ENDPOINTS.forEach((url) => ordered.push({ kind: 'mac_bridge', url }));
-    VINTASOFT_ENDPOINTS.slice(0, 2).forEach((url) => ordered.push({ kind: 'vintasoft', url }));
-  }
-
-  const seen = new Set<string>();
-  for (const cand of ordered) {
-    const key = `${cand.kind}:${cand.url}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+  for (const url of WINDOWS_AGENT_ENDPOINTS) {
     try {
-      if (cand.kind === 'mac_bridge') {
-        const pong = await fetchMacBridge<{ ok: boolean; serviceVersion?: string }>(cand.url, '/ping', 'GET', undefined, timeoutMs);
-        if (pong?.ok) {
-          cachedBridge = cand;
-          return { ok: true, bridgeKind: 'mac_bridge', serviceUrl: cand.url, serviceVersion: pong.serviceVersion || '1.0' };
-        }
-      } else {
-        const sess = await tryCreateSessionOnEndpoint(cand.url, true, timeoutMs);
-        cachedBridge = cand;
-        void postTwainApi(cand.url, 'CloseTwainSession', { twainSessionId: sess.sessionId }, 1800).catch(() => {});
-        return { ok: true, bridgeKind: 'vintasoft', serviceUrl: cand.url, serviceVersion: sess.serviceVersion };
+      const health = await fetchJsonWithTimeout<{ ok?: boolean; version?: string; agent?: string }>(
+        `${url}/health`,
+        { method: 'GET' },
+        timeoutMs
+      );
+      if (health && health.ok) {
+        return {
+          ok: true,
+          bridgeKind: 'opdc_agent',
+          serviceUrl: url,
+          serviceVersion: health.version || '2.0.0',
+        };
       }
     } catch {
-      // نجرب العنوان التالي
+      // جرّب العنوان التالي
     }
   }
-
-  cachedBridge = null;
   return { ok: false };
 }
 
-/**
- * للتوافق مع كافة شاشات البريد واللجان والملاك:
- * نسمح دائماً بالانتقال إلى scannerFetchScan التي تفحص برنامج السكنر النشط وتسحب فوراً بنقرة واحدة،
- * وإذا لم يكن البرنامج مثبّتاً بعد تفتح نافذة السكنر وبرامج التنصيب المرفقة مع حفظ المرفق مباشرةً في المعاملة المفتوحة!
- */
-export async function scannerPing(): Promise<{ ok: boolean; bridgeKind?: BridgeKind; serviceUrl?: string; serviceVersion?: string }> {
-  const res = await probeScannerService(1500);
-  if (res.ok) return res;
-  return { ok: true };
+export async function scannerPing(): Promise<{
+  ok: boolean;
+  bridgeKind?: BridgeKind;
+  serviceUrl?: string;
+  serviceVersion?: string;
+}> {
+  return probeScannerService(30000);
 }
 
-function isVirtualScannerName(name: string): boolean {
-  return /freeimage|virtual|simulator|sample|twacker|software scanner/i.test(name);
-}
-
-function chooseBestDevice(devices: ScannerDeviceInfo[], preferredName?: string): ScannerDeviceInfo | null {
-  if (!devices.length) return null;
-  if (preferredName) {
-    const exact = devices.find((d) => d.productName === preferredName);
-    if (exact) return exact;
-  }
-  const realDevices = devices.filter((d) => !isVirtualScannerName(d.productName));
-  const pool = realDevices.length > 0 ? realDevices : devices;
-  return pool.find((d) => d.isDefault) || pool[0];
-}
-
-/** جلب قائمة أجهزة السكنر المتصلة فعلياً (سواء عبر scanner_service.exe على ويندوز أو OPDC-Mac-Scanner على الماك) */
+/** جلب قائمة أجهزة السكنر الموصولة فعلياً على ويندوز (WIA + TWAIN) */
 export async function listConnectedScanners(): Promise<{
   ok: boolean;
   bridgeKind?: BridgeKind;
@@ -331,102 +255,64 @@ export async function listConnectedScanners(): Promise<{
   serviceVersion?: string;
   devices: ScannerDeviceInfo[];
   selectedDevice?: string;
-  error?: string;
 }> {
-  const probe = await probeScannerService(2200);
+  // مهلة طويلة: أول اتصال يُظهر طلب إذن «الوصول للشبكة المحلية» في Chrome/Edge وينتظر موافقة الموظف
+  const probe = await probeScannerService(30000);
   if (!probe.ok || !probe.serviceUrl || !probe.bridgeKind) {
-    return { ok: false, devices: [], error: SCAN_ERRORS.NOT_INSTALLED };
+    return { ok: false, devices: [] };
   }
 
-  const { serviceUrl, bridgeKind } = probe;
+  try {
+    const res = await fetchJsonWithTimeout<{
+      ok?: boolean;
+      devices?: Array<{ id?: string; name?: string; productName?: string; driver?: string; isDefault?: boolean }>;
+    }>(
+      `${probe.serviceUrl}/devices`,
+      { method: 'GET', headers: agentHeaders() },
+      45000 // أول فحص لسكنرات TWAIN يشغّل عامل 32-bit وقد يأخذ ثوانيَ
+    );
 
-  if (bridgeKind === 'mac_bridge') {
-    try {
-      const info = await fetchMacBridge<{ devices?: Array<{ productName: string; isDefault?: boolean }>; serviceVersion?: string }>(
-        serviceUrl,
-        '/devices',
-        'GET',
-        undefined,
-        5000
-      );
-      const list: ScannerDeviceInfo[] = (info?.devices || [])
-        .filter((d) => d?.productName)
-        .map((d, idx) => ({
-          productName: String(d.productName),
-          isDefault: Boolean(d.isDefault ?? idx === 0),
-          bridgeKind: 'mac_bridge',
-        }));
-      const chosen = chooseBestDevice(list, readScanPrefs().deviceName);
-      return {
-        ok: true,
-        bridgeKind: 'mac_bridge',
-        serviceUrl,
-        serviceVersion: info?.serviceVersion || probe.serviceVersion,
-        devices: list,
-        selectedDevice: chosen?.productName || '',
-      };
-    } catch (e: any) {
-      return { ok: false, devices: [], error: e?.message || SCAN_ERRORS.NOT_INSTALLED };
-    }
+    const devices: ScannerDeviceInfo[] = (res?.devices || [])
+      .map((d, idx) => {
+        const name = String(d.name || d.productName || '').trim();
+        const drv: ScannerDriver = d.driver === 'twain' ? 'twain' : 'wia';
+        return {
+          id: String(d.id || name || `dev_${idx}`),
+          productName: name,
+          driver: drv,
+          isDefault: Boolean(d.isDefault || idx === 0),
+          bridgeKind: 'opdc_agent' as const,
+        };
+      })
+      .filter((d) => Boolean(d.productName));
+
+    const prefs = readScanPrefs();
+    const matched =
+      devices.find((d) => prefs.deviceId && d.id === prefs.deviceId) ||
+      devices.find((d) => prefs.deviceName && d.productName === prefs.deviceName) ||
+      devices[0];
+
+    return {
+      ok: true,
+      bridgeKind: probe.bridgeKind,
+      serviceUrl: probe.serviceUrl,
+      serviceVersion: probe.serviceVersion,
+      devices,
+      selectedDevice: matched?.productName || '',
+    };
+  } catch {
+    return {
+      ok: true,
+      bridgeKind: probe.bridgeKind,
+      serviceUrl: probe.serviceUrl,
+      serviceVersion: probe.serviceVersion,
+      devices: [],
+    };
   }
-
-  // VintaSoft Web TWAIN Service (Windows)
-  const allDevices: ScannerDeviceInfo[] = [];
-  const seenNames = new Set<string>();
-
-  for (const twain2 of [true, false]) {
-    let sessionId = '';
-    try {
-      const sess = await tryCreateSessionOnEndpoint(serviceUrl, twain2, 3500);
-      sessionId = sess.sessionId;
-      await postTwainApi(serviceUrl, 'OpenDeviceManager', {
-        twainSessionId: sessionId,
-        applicationProductName: 'OPDC Coordination Scanner',
-        topMostUiWindow: true,
-      }, 6000);
-      const info = await postTwainApi<{ devices?: any[]; defaultDeviceIndex?: number }>(
-        serviceUrl,
-        'GetDeviceInfos',
-        { twainSessionId: sessionId },
-        6000
-      );
-      const rawList = Array.isArray(info?.devices) ? info.devices : [];
-      const defIdx = typeof info?.defaultDeviceIndex === 'number' ? info.defaultDeviceIndex : 0;
-      rawList.forEach((d, idx) => {
-        const pName = String(d?.productName || '').trim();
-        if (!pName || seenNames.has(pName)) return;
-        seenNames.add(pName);
-        allDevices.push({
-          productName: pName,
-          productFamily: d?.productFamily,
-          manufacturer: d?.manufacturer,
-          isDefault: idx === defIdx,
-          isTwain2: twain2,
-          bridgeKind: 'vintasoft',
-        });
-      });
-      if (allDevices.some((d) => !isVirtualScannerName(d.productName))) break;
-    } catch {
-      // نجرب وضع التوافق الآخر
-    } finally {
-      if (sessionId) {
-        await postTwainApi(serviceUrl, 'CloseTwainSession', { twainSessionId: sessionId }, 2000).catch(() => {});
-      }
-    }
-  }
-
-  const chosen = chooseBestDevice(allDevices, readScanPrefs().deviceName);
-  return {
-    ok: true,
-    bridgeKind: 'vintasoft',
-    serviceUrl,
-    serviceVersion: probe.serviceVersion,
-    devices: allDevices,
-    selectedDevice: chosen?.productName || '',
-  };
 }
 
-/* ───────────── معالجة وضغط الصفحات الممسوحة ودمجها ───────────── */
+/* ───────────── معالجة الصفحات (تدوير، دمج، تحويل إلى PDF) ───────────── */
+
 const loadImg = (src: string) =>
   new Promise<HTMLImageElement>((res, rej) => {
     const im = new Image();
@@ -435,27 +321,26 @@ const loadImg = (src: string) =>
     im.src = src;
   });
 
-async function optimizeScannedPage(rawDataUrl: string, colorMode: ScanColor): Promise<string> {
-  const im = await loadImg(rawDataUrl);
-  const maxDim = 1750;
-  const scale = Math.min(1, maxDim / Math.max(im.width, im.height));
-  const w = Math.max(1, Math.round(im.width * scale));
-  const h = Math.max(1, Math.round(im.height * scale));
+export async function rotatePageImage(src: string, degrees = 90): Promise<string> {
+  if (src.startsWith('data:application/pdf')) return src;
+  const im = await loadImg(src);
+  const rad = ((degrees % 360) * Math.PI) / 180;
+  const swap = Math.abs(degrees % 180) === 90;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = swap ? im.height : im.width;
+  canvas.height = swap ? im.width : im.height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return rawDataUrl;
+  if (!ctx) return src;
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, w, h);
-  if (colorMode === 'gray') ctx.filter = 'grayscale(1) contrast(1.12)';
-  else if (colorMode === 'bw') ctx.filter = 'grayscale(1) contrast(1.45)';
-  ctx.drawImage(im, 0, 0, w, h);
-  return canvas.toDataURL('image/jpeg', 0.8);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(rad);
+  ctx.drawImage(im, -im.width / 2, -im.height / 2);
+  return canvas.toDataURL('image/jpeg', 0.82);
 }
 
-export async function stitchPages(pages: string[], quality = 0.76): Promise<string> {
-  const list = pages.slice(0, 15);
+export async function stitchPages(pages: string[], quality = 0.78): Promise<string> {
+  const list = pages.slice(0, 20);
   if (list.length === 0) return '';
   if (list.length === 1) return list[0];
   const imgs = await Promise.all(list.map(loadImg));
@@ -498,17 +383,17 @@ export async function pagesToPdf(pages: string[]): Promise<string> {
   return pdf.output('datauristring');
 }
 
-/** السحب المباشر الفوري من السكنر العامل (ويندوز أو ماك أو جسر الشبكة) */
+/* ───────────── المسح الضوئي المباشر عبر OPDC Scan Agent ───────────── */
+
 export async function directScanFromService(
   opts: ScanOptions = {},
   onPage?: (pageDataUrl: string, pageNumber: number, deviceName: string) => void
 ): Promise<ScanOutput> {
-  const savedPrefs = readScanPrefs();
-  const color: ScanColor = opts.color || savedPrefs.color || 'color';
-  const dpi = opts.dpi || savedPrefs.dpi || 200;
-  const feeder = typeof opts.feeder === 'boolean' ? opts.feeder : savedPrefs.feeder;
-  const preferShowUI = typeof opts.showUI === 'boolean' ? opts.showUI : savedPrefs.showUI;
-  const preferredDevice = opts.deviceName || savedPrefs.deviceName;
+  const saved = readScanPrefs();
+  const color: ScanColor = opts.color || saved.color || 'gray';
+  const dpi = opts.dpi || saved.dpi || 200;
+  const source: ScanSource =
+    opts.source || (opts.duplex ? 'duplex' : opts.feeder ? 'feeder' : saved.source || 'flatbed');
 
   const discovery = await listConnectedScanners();
   if (!discovery.ok || !discovery.serviceUrl || !discovery.bridgeKind) {
@@ -518,202 +403,79 @@ export async function directScanFromService(
     return { success: false, code: 'NO_SCANNER', error: SCAN_ERRORS.NO_SCANNER };
   }
 
-  const targetDevice = chooseBestDevice(discovery.devices, preferredDevice);
-  if (!targetDevice) {
-    return { success: false, code: 'NO_SCANNER', error: SCAN_ERRORS.NO_SCANNER };
-  }
+  const preferredName = opts.deviceName || saved.deviceName;
+  const preferredId = opts.deviceId || saved.deviceId;
+  const target =
+    discovery.devices.find((d) => preferredId && d.id === preferredId) ||
+    discovery.devices.find((d) => preferredName && d.productName === preferredName) ||
+    discovery.devices[0];
 
-  const serviceUrl = discovery.serviceUrl;
-  const deviceName = targetDevice.productName;
+  try {
+    const payload = {
+      deviceId: target.id,
+      deviceName: target.productName,
+      driver: opts.driver || target.driver,
+      dpi,
+      color,
+      source,
+      duplex: source === 'duplex',
+      includePdf: opts.includePdf !== false,
+    };
+    const res = await fetchJsonWithTimeout<{
+      success?: boolean;
+      deviceName?: string;
+      driver?: string;
+      count?: number;
+      pages?: string[];
+      pdf?: string;
+      code?: string;
+      error?: string;
+    }>(
+      `${discovery.serviceUrl}/scan`,
+      {
+        method: 'POST',
+        headers: agentHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      },
+      180000
+    );
 
-  // 1. السحب عبر برنامج سكنر الماك (ImageCaptureCore)
-  if (discovery.bridgeKind === 'mac_bridge') {
-    try {
-      const res = await fetchMacBridge<{ ok: boolean; pages?: string[]; deviceName?: string; error?: string }>(
-        serviceUrl,
-        '/scan',
-        'POST',
-        { deviceName, dpi, color, feeder },
-        150000
-      );
-      const rawPages = Array.isArray(res?.pages) ? res.pages : [];
-      if (!rawPages.length) {
-        return { success: false, code: 'NO_IMAGE', error: res?.error || SCAN_ERRORS.NO_IMAGE };
-      }
-      const optimizedPages: string[] = [];
-      for (let i = 0; i < rawPages.length; i++) {
-        const opt = await optimizeScannedPage(rawPages[i], color);
-        optimizedPages.push(opt);
-        onPage?.(opt, optimizedPages.length, res.deviceName || deviceName);
-      }
-      const image = await stitchPages(optimizedPages);
-      let pdf = '';
-      try { pdf = await pagesToPdf(optimizedPages); } catch { /* */ }
-      return {
-        success: true,
-        image,
-        pages: optimizedPages,
-        pdf,
-        count: optimizedPages.length,
-        deviceName: res.deviceName || deviceName,
-        method: 'mac_scanner_service',
-      };
-    } catch (e: any) {
-      return { success: false, code: 'SCAN_FAILED', error: scannerErrorMessage('SCAN_FAILED', e?.message) };
-    }
-  }
-
-  // 2. السحب عبر برنامج سكنر الويندوز (scanner_service.exe — VintaSoft Web TWAIN Service)
-  const isTwain2 = targetDevice.isTwain2 !== false;
-
-  const runAttempt = async (showUI: boolean): Promise<ScanOutput> => {
-    let sessionId = '';
-    let deviceOpened = false;
-    let keepAliveTimer: any = null;
-    const pages: string[] = [];
-
-    try {
-      const sess = await tryCreateSessionOnEndpoint(serviceUrl, isTwain2, 6000);
-      sessionId = sess.sessionId;
-
-      keepAliveTimer = setInterval(() => {
-        postTwainApi(serviceUrl, 'RefreshTwainSession', { twainSessionId: sessionId }, 4000).catch(() => {});
-      }, 25000);
-
-      await postTwainApi(serviceUrl, 'OpenDeviceManager', {
-        twainSessionId: sessionId,
-        applicationProductName: 'OPDC Coordination Scanner',
-        topMostUiWindow: true,
-      }, 8000);
-
-      await postTwainApi(serviceUrl, 'OpenDevice', {
-        deviceName,
-        twainSessionId: sessionId,
-        showUI,
-        showIndicators: true,
-      }, 20000);
-      deviceOpened = true;
-
-      const setCapSafe = async (capabilityId: number, capabilityValue: string | number) => {
-        try {
-          await postTwainApi(serviceUrl, 'SetDeviceCapability', {
-            twainSessionId: sessionId,
-            deviceName,
-            capabilityId,
-            capabilityValue: String(capabilityValue),
-          }, 4000);
-        } catch { /* */ }
-      };
-
-      await setCapSafe(1, -1);
-      await setCapSafe(257, color === 'bw' ? 0 : color === 'gray' ? 1 : 2);
-      await setCapSafe(4376, dpi);
-      await setCapSafe(4377, dpi);
-      if (feeder) await setCapSafe(4098, 'true');
-
-      let guard = 0;
-      let lastError = '';
-      while (guard < 80) {
-        guard += 1;
-        const step = await postTwainApi<{
-          acquireModalState: number;
-          imageId?: string;
-          errorMessage?: string;
-        }>(
-          serviceUrl,
-          'AcquireModal',
-          {
-            twainSessionId: sessionId,
-            deviceName,
-            isProgressResponseEnabled: false,
-          },
-          180000
-        );
-
-        const state = Number(step?.acquireModalState ?? 0);
-        if (state === 2 && step.imageId) {
-          const imgRes = await postTwainApi<{ imageAsBase64String?: string }>(
-            serviceUrl,
-            'GetImage',
-            {
-              twainSessionId: sessionId,
-              imageId: step.imageId,
-              imageEncoderName: 'PNG',
-            },
-            45000
-          );
-          if (imgRes?.imageAsBase64String) {
-            const rawSrc = `data:image/png;base64,${imgRes.imageAsBase64String}`;
-            const optimized = await optimizeScannedPage(rawSrc, color);
-            pages.push(optimized);
-            onPage?.(optimized, pages.length, deviceName);
-          }
-          await postTwainApi(serviceUrl, 'DeleteImage', {
-            twainSessionId: sessionId,
-            imageId: step.imageId,
-          }, 4000).catch(() => {});
-        } else if (state === 4) {
-          lastError = step?.errorMessage || '';
-          if (pages.length > 0) break;
-        } else if (state === 5 || state === 6) {
-          if (pages.length === 0) {
-            return { success: false, code: 'CANCELLED', error: SCAN_ERRORS.CANCELLED };
-          }
-          break;
-        } else if (state === 0 || state === 9) {
-          break;
-        }
-      }
-
-      if (pages.length === 0) {
-        return {
-          success: false,
-          code: lastError ? 'SCAN_FAILED' : 'NO_IMAGE',
-          error: scannerErrorMessage(lastError ? 'SCAN_FAILED' : 'NO_IMAGE', lastError),
-        };
-      }
-
-      const image = await stitchPages(pages);
-      let pdf = '';
-      try { pdf = await pagesToPdf(pages); } catch { /* */ }
-
-      return {
-        success: true,
-        image,
-        pages,
-        pdf,
-        count: pages.length,
-        deviceName,
-        method: 'scanner_service',
-      };
-    } catch (err: any) {
-      const msg = String(err?.message || '');
+    if (!res.success || !res.pages?.length) {
       return {
         success: false,
-        code: 'SCAN_FAILED',
-        error: scannerErrorMessage('SCAN_FAILED', msg),
+        code: res.code || 'SCAN_FAILED',
+        error: scannerErrorMessage(res.code || 'SCAN_FAILED', res.error),
       };
-    } finally {
-      if (keepAliveTimer) clearInterval(keepAliveTimer);
-      if (sessionId) {
-        await postTwainApi(serviceUrl, 'DeleteAllImages', { twainSessionId: sessionId }, 3000).catch(() => {});
-        if (deviceOpened) {
-          await postTwainApi(serviceUrl, 'CloseDevice', { twainSessionId: sessionId }, 4000).catch(() => {});
-        }
-        await postTwainApi(serviceUrl, 'CloseTwainSession', { twainSessionId: sessionId }, 3000).catch(() => {});
-      }
     }
-  };
 
-  const first = await runAttempt(preferShowUI);
-  if (!first.success && !preferShowUI && first.code !== 'CANCELLED') {
-    const retryWithUi = await runAttempt(true);
-    if (retryWithUi.success || retryWithUi.code === 'CANCELLED') return retryWithUi;
+    res.pages.forEach((p, idx) => onPage?.(p, idx + 1, res.deviceName || target.productName));
+    const image = await stitchPages(res.pages);
+    let pdf = res.pdf || '';
+    if (!pdf) {
+      try { pdf = await pagesToPdf(res.pages); } catch { /* ignore */ }
+    }
+    return {
+      success: true,
+      image,
+      pages: res.pages,
+      pdf,
+      count: res.pages.length,
+      deviceName: res.deviceName || target.productName,
+      driver: res.driver || target.driver,
+      method: 'opdc_scan_agent',
+    };
+  } catch (e: unknown) {
+    const err = e as Error & { code?: string };
+    return {
+      success: false,
+      code: err?.code || 'SCAN_FAILED',
+      error: scannerErrorMessage(err?.code || 'SCAN_FAILED', err?.message),
+    };
   }
-  return first;
 }
 
-/* ───────────── نافذة الإعداد والتنزيل الموحدة ───────────── */
+/* ───────────── نافذة الإعداد والمعاينة الموحدة ───────────── */
+
 type Pending = { resolve: (o: ScanOutput) => void; opts: ScanOptions };
 let pending: Pending | null = null;
 
@@ -738,16 +500,16 @@ export function finishScan(out: ScanOutput) {
 export function openScannerSetup(): void {
   try {
     window.dispatchEvent(new CustomEvent(SCANNER_SETUP_EVENT));
-  } catch { /* */ }
+  } catch { /* ignore */ }
 }
 
 /**
- * الدالة الموحّدة لكل أزرار «سحب من السكنر» في النظام (على كافة المتصفحات: ويندوز، ماك، تابلت، هاتف):
- *  1) تفحص تلقائياً اتصال برنامج السكنر النشط وتسحب منه فوراً وترفق الملف بنقرة واحدة!
- *  2) إذا لم يكن برنامج السكنر مثبّتاً/مشغّلاً بعد على الجهاز، تفتح نافذة السكنر وبرامج التثبيت المرفقة وتنتظر إتمام السحب أو الإرفاق!
+ * الدالة الموحّدة لكل أزرار «سحب من السكنر» في النظام:
+ * - في الوضع التفاعلي الافتراضي أو عند عدم تثبيت الأداة، تفتح نافذة المسح والمعاينة (للمعاينة، الترتيب، التدوير، الإضافة، أو تنزيل الأداة).
+ * - في الوضع المباشر (mode: 'direct')، تسحب فوراً بنقرة واحدة إذا كانت الأداة تعمل.
  */
 export async function scannerFetchScan(opts: ScanOptions = {}): Promise<Response> {
-  if (opts.mode !== 'dialog') {
+  if (opts.mode === 'direct') {
     const out = await directScanFromService(opts);
     if (out.success) {
       return new Response(JSON.stringify(out), {
@@ -756,7 +518,6 @@ export async function scannerFetchScan(opts: ScanOptions = {}): Promise<Response
       });
     }
     if (out.code === 'NOT_INSTALLED') {
-      // لم يُثبَّت البرنامج بعد على هذا الجهاز: نفتح النافذة التي تعرض برنامج التنصيب المرفق وتتيح الإرفاق مباشرة دون فشل المعاملة
       const dialogOut = await requestScan(opts);
       return new Response(JSON.stringify(dialogOut), {
         status: dialogOut.success ? 200 : 400,
@@ -769,6 +530,7 @@ export async function scannerFetchScan(opts: ScanOptions = {}): Promise<Response
     });
   }
 
+  // فتح نافذة السكنر التفاعلية (معاينة + إضافة صفحات + تدوير + حذف + إعادة ترتيب + حفظ PDF)
   const out = await requestScan(opts);
   return new Response(JSON.stringify(out), {
     status: out.success ? 200 : 400,

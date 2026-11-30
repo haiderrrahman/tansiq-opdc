@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- يسمح ببناء نسخة ويندوز من حاسوب ماك أو لينكس أيضاً -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>OPDC-Scan-Agent</AssemblyName>
+    <RootNamespace>OPDC.ScanAgent</RootNamespace>
+    <Version>2.1.0</Version>
+    <Product>OPDC Scan Agent</Product>
+    <Company>OPDC</Company>
+    <Description>OPDC local scanner bridge (WIA / TWAIN)</Description>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- NAPS2.Sdk مجانية ومفتوحة المصدر (LGPL): WIA + TWAIN -->
+    <PackageReference Include="NAPS2.Sdk" Version="1.6.1" />
+    <!-- GdiImageContext (System.Drawing) -->
+    <PackageReference Include="NAPS2.Images.Gdi" Version="1.6.1" />
+    <!-- عامل 32-bit لتعريفات TWAIN القديمة على ويندوز 64-bit -->
+    <PackageReference Include="NAPS2.Sdk.Worker.Win32" Version="1.6.1" />
+  </ItemGroup>
+</Project>

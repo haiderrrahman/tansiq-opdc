@@ -1,0 +1,41 @@
+name: Build Windows Scan Agent (OPDC-Scan-Agent)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scanner-agent/**'
+
+jobs:
+  build-windows-agent:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish OPDC-Scan-Agent (win-x64 self-contained)
+        run: |
+          dotnet publish scanner-agent/OPDC.ScanAgent.csproj -c Release -r win-x64 --self-contained true -o scanner-agent/dist/win-x64
+
+      - name: Package Portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "scanner-agent/dist/win-x64/*" -DestinationPath "OPDC-Scan-Agent-Win64.zip" -Force
+
+      - name: Build Inno Setup Installer (.exe)
+        shell: pwsh
+        run: |
+          iscc scanner-agent/installer.iss
+
+      - name: Upload Windows Agent Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OPDC-Scan-Agent-Windows
+          path: |
+            OPDC-Scan-Agent-Win64.zip
+            scanner-agent/dist/installer/OPDC-Scan-Agent-Setup.exe

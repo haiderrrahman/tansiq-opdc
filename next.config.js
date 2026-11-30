@@ -56,17 +56,17 @@ const nextConfig = {
         ],
       },
       {
-        source: '/scanner/scanner_service.exe',
+        source: '/scanner/OPDC-Scan-Agent-Win64.zip',
         headers: [
-          { key: 'Content-Type', value: 'application/octet-stream' },
-          { key: 'Content-Disposition', value: 'attachment; filename="scanner_service.exe"' },
+          { key: 'Content-Type', value: 'application/zip' },
+          { key: 'Content-Disposition', value: 'attachment; filename="OPDC-Scan-Agent-Win64.zip"' },
         ],
       },
       {
-        source: '/scanner/OPDC-Mac-Scanner.zip',
+        source: '/scanner/OPDC-Scan-Agent-Setup.exe',
         headers: [
-          { key: 'Content-Type', value: 'application/zip' },
-          { key: 'Content-Disposition', value: 'attachment; filename="OPDC-Mac-Scanner.zip"' },
+          { key: 'Content-Type', value: 'application/octet-stream' },
+          { key: 'Content-Disposition', value: 'attachment; filename="OPDC-Scan-Agent-Setup.exe"' },
         ],
       },
       {

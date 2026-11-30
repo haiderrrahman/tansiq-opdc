@@ -1,36 +1,38 @@
 'use client';
 
 /**
- * نافذة السحب المباشر من السكنر وبرامج التعريف المرفقة (تظهر على كافة المتصفحات: ويندوز، ماك، تابلت، وهواتف):
- *  - إذا كان برنامج السكنر مثبّتاً ويعمل على الجهاز (أو عبر الشبكة)، يتم السحب والإرفاق مباشرةً بنقرة واحدة دون فتح النافذة.
- *  - إذا لم يكن البرنامج مثبّتاً بعد على الجهاز، تفتح هذه النافذة وتعرض برامج الربط المرفقة للتنزيل والتنصيب الفوري:
- *      • لويندوز: scanner_service.exe
- *      • للماك: OPDC-Mac-Scanner.zip (Install-Mac-Scanner.command)
- *      • للتابلت والهواتف: الربط عبر شبكة المكتب أو المسح الضوئي بالكاميرا / ملفات الجهاز.
+ * نافذة المسح الضوئي المباشر وإدارة الصفحات — OPDC Scan Agent v2 (NAPS2.Sdk — WIA / TWAIN)
+ *
+ * تجمع بين أفضل ممارسات أنظمة الأرشفة الحديثة:
+ *  - الاتصال الآمن بـ OPDC-Scan-Agent على http://127.0.0.1:47321 (بدون شهادة SSL وبدون تراخيص مدفوعة)
+ *  - اختيار السكنر (WIA / TWAIN 32-bit & 64-bit) والمصدر (مسطح / ملقّم ADF / وجهين Duplex) والدقة (150/200/300 DPI)
+ *  - معاينة الصفحات الممسوحة + إضافة صفحات أخرى + تدوير 90° + إعادة ترتيب + حذف + تصدير PDF + إرفاق فوري بالمعاملة
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ScanLine, X, Download, Loader2, CheckCircle2, AlertTriangle, Trash2,
   ChevronLeft, ChevronRight, Plus, Paperclip, Camera, FileDown, RefreshCw,
-  Printer, ExternalLink, Laptop, Smartphone, Wifi,
+  RotateCw, Laptop, ShieldCheck, Layers,
 } from 'lucide-react';
 import {
   SCANNER_SETUP_EVENT,
   SCANNER_SESSION_EVENT,
-  SCANNER_SERVICE_EXE_URL,
-  SCANNER_MAC_ZIP_URL,
+  SCANNER_WIN_AGENT_URL,
+  LOCAL_AGENT_PORT,
   finishScan,
   scannerErrorMessage,
   stitchPages,
   pagesToPdf,
-  detectClientOS,
+  rotatePageImage,
   listConnectedScanners,
   directScanFromService,
   readScanPrefs,
   saveScanPrefs,
   type ScanColor,
+  type ScanSource,
   type ScanOptions,
+  type ScanPrefs,
   type ScannerDeviceInfo,
 } from '@/lib/scannerBridge';
 
@@ -63,14 +65,13 @@ async function compressPhoto(src: string, color: ScanColor): Promise<string> {
   if (color === 'gray') ctx.filter = 'grayscale(1) contrast(1.12)';
   else if (color === 'bw') ctx.filter = 'grayscale(1) contrast(1.4)';
   ctx.drawImage(im, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.78);
+  return c.toDataURL('image/jpeg', 0.8);
 }
 
 export default function ScannerSetupDialog() {
   const [open, setOpen] = useState(false);
   const [setupOnly, setSetupOnly] = useState(false);
-  const [prefs, setPrefs] = useState(readScanPrefs);
-  const [lanInput, setLanInput] = useState('');
+  const [prefs, setPrefs] = useState<ScanPrefs>(readScanPrefs);
   const [checking, setChecking] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [serviceOk, setServiceOk] = useState<boolean | null>(null);
@@ -80,13 +81,13 @@ export default function ScannerSetupDialog() {
   const [pages, setPages] = useState<Page[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const clientOS = typeof window !== 'undefined' ? detectClientOS() : 'windows';
-
-  const updatePrefs = (patch: Partial<typeof prefs>) => {
-    const next = { ...prefs, ...patch };
-    setPrefs(next);
-    saveScanPrefs(patch);
-  };
+  const updatePrefs = useCallback((patch: Partial<ScanPrefs>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveScanPrefs(patch);
+      return next;
+    });
+  }, []);
 
   const checkServiceAndDevices = useCallback(async () => {
     setChecking(true);
@@ -96,10 +97,14 @@ export default function ScannerSetupDialog() {
       setServiceOk(info.ok);
       setServiceVersion(info.serviceVersion || '');
       setDevices(info.devices || []);
-      if (info.ok && info.selectedDevice && !readScanPrefs().deviceName) {
-        updatePrefs({ deviceName: info.selectedDevice });
-      }
-      if (info.ok && info.devices.length === 0) {
+      if (info.ok && info.devices.length > 0) {
+        const cur = readScanPrefs();
+        const exists = info.devices.some((d) => d.id === cur.deviceId || d.productName === cur.deviceName);
+        if (!exists) {
+          const first = info.devices[0];
+          updatePrefs({ deviceId: first.id, deviceName: first.productName, driver: first.driver });
+        }
+      } else if (info.ok && info.devices.length === 0) {
         setErrMsg(scannerErrorMessage('NO_SCANNER'));
       }
     } catch {
@@ -107,8 +112,7 @@ export default function ScannerSetupDialog() {
     } finally {
       setChecking(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [updatePrefs]);
 
   useEffect(() => {
     const onScan = (e: Event) => {
@@ -117,14 +121,13 @@ export default function ScannerSetupDialog() {
       setErrMsg('');
       setSetupOnly(false);
       const cur = readScanPrefs();
-      const merged = {
+      const merged: ScanPrefs = {
         ...cur,
         ...(o.color ? { color: o.color } : {}),
         ...(o.dpi ? { dpi: o.dpi } : {}),
-        ...(typeof o.feeder === 'boolean' ? { feeder: o.feeder } : {}),
+        ...(o.source ? { source: o.source } : o.duplex ? { source: 'duplex' } : o.feeder ? { source: 'feeder' } : {}),
       };
       setPrefs(merged);
-      setLanInput(merged.lanHost || '');
       setOpen(true);
       void checkServiceAndDevices();
     };
@@ -132,9 +135,7 @@ export default function ScannerSetupDialog() {
       setPages([]);
       setErrMsg('');
       setSetupOnly(true);
-      const cur = readScanPrefs();
-      setPrefs(cur);
-      setLanInput(cur.lanHost || '');
+      setPrefs(readScanPrefs());
       setOpen(true);
       void checkServiceAndDevices();
     };
@@ -146,23 +147,29 @@ export default function ScannerSetupDialog() {
     };
   }, [checkServiceAndDevices]);
 
-  const handleDirectScanInModal = async () => {
+  const handleScanNow = async () => {
     setScanning(true);
     setErrMsg('');
     try {
-      const out = await directScanFromService(prefs, (pageUrl, num) => {
-        setPages((prev) => [...prev, { id: `scan_${Date.now()}_${num}`, src: pageUrl }]);
-      });
+      const out = await directScanFromService(
+        {
+          deviceId: prefs.deviceId || undefined,
+          deviceName: prefs.deviceName || undefined,
+          driver: prefs.driver || undefined,
+          dpi: prefs.dpi,
+          color: prefs.color,
+          source: prefs.source,
+          duplex: prefs.source === 'duplex',
+        },
+        (pageUrl, num) => {
+          setPages((prev) => [...prev, { id: `scan_${Date.now()}_${num}_${Math.random()}`, src: pageUrl }]);
+        }
+      );
       if (!out.success) {
         if (out.code !== 'CANCELLED') {
           setErrMsg(out.error || scannerErrorMessage(String(out.code || 'SCAN_FAILED')));
         }
         if (out.code === 'NOT_INSTALLED') setServiceOk(false);
-        return;
-      }
-      if (!setupOnly && out.image) {
-        finishScan(out);
-        setOpen(false);
       }
     } finally {
       setScanning(false);
@@ -176,18 +183,17 @@ export default function ScannerSetupDialog() {
     input.multiple = !capture;
     if (capture) input.setAttribute('capture', 'environment');
     input.onchange = async () => {
-      const files = Array.from(input.files || []).slice(0, 12);
+      const files = Array.from(input.files || []).slice(0, 15);
       const added: Page[] = [];
       for (const f of files) {
         try {
           const dataUrl = await readAsDataUrl(f);
           const src = await compressPhoto(dataUrl, prefs.color);
-          added.push({ id: `f${Date.now()}${Math.random()}`, src });
-        } catch { /* */ }
+          added.push({ id: `f_${Date.now()}_${Math.random()}`, src });
+        } catch { /* ignore */ }
       }
       if (added.length > 0) {
-        // إذا كان ملف PDF واحداً مرفوعاً من خارج وضع الإعداد نرفقه فوراً
-        if (!setupOnly && added.length === 1 && added[0].src.startsWith('data:application/pdf')) {
+        if (!setupOnly && added.length === 1 && added[0].src.startsWith('data:application/pdf') && pages.length === 0) {
           finishScan({
             success: true,
             image: added[0].src,
@@ -205,14 +211,23 @@ export default function ScannerSetupDialog() {
     input.click();
   };
 
-  const move = (i: number, d: number) =>
+  const movePage = (i: number, delta: number) =>
     setPages((p) => {
-      const j = i + d;
+      const j = i + delta;
       if (j < 0 || j >= p.length) return p;
       const n = [...p];
       [n[i], n[j]] = [n[j], n[i]];
       return n;
     });
+
+  const rotatePage = async (id: string) => {
+    const target = pages.find((p) => p.id === id);
+    if (!target || target.src.startsWith('data:application/pdf')) return;
+    try {
+      const rotated = await rotatePageImage(target.src, 90);
+      setPages((prev) => prev.map((p) => (p.id === id ? { ...p, src: rotated } : p)));
+    } catch { /* ignore */ }
+  };
 
   const cancel = () => {
     setOpen(false);
@@ -230,9 +245,17 @@ export default function ScannerSetupDialog() {
       let pdf = '';
       if (srcs[0].startsWith('data:application/pdf')) pdf = srcs[0];
       else {
-        try { pdf = await pagesToPdf(srcs); } catch { /* */ }
+        try { pdf = await pagesToPdf(srcs); } catch { /* ignore */ }
       }
-      finishScan({ success: true, image, pages: srcs, pdf, count: srcs.length, method: serviceOk ? 'scanner_service' : 'photo' });
+      finishScan({
+        success: true,
+        image,
+        pages: srcs,
+        pdf,
+        count: srcs.length,
+        deviceName: prefs.deviceName || undefined,
+        method: serviceOk ? 'opdc_scan_agent' : 'photo',
+      });
       setOpen(false);
     } finally {
       setBusy(false);
@@ -243,7 +266,9 @@ export default function ScannerSetupDialog() {
     if (!pages.length) return;
     setBusy(true);
     try {
-      const pdf = pages[0].src.startsWith('data:application/pdf') ? pages[0].src : await pagesToPdf(pages.map((p) => p.src));
+      const pdf = pages[0].src.startsWith('data:application/pdf')
+        ? pages[0].src
+        : await pagesToPdf(pages.map((p) => p.src));
       const a = document.createElement('a');
       a.href = pdf;
       a.download = `مستند_ممسوح_${new Date().toISOString().slice(0, 10)}.pdf`;
@@ -259,13 +284,13 @@ export default function ScannerSetupDialog() {
   const seg = (active: boolean) =>
     `h-9 px-3 rounded-xl text-xs font-black border transition ${
       active
-        ? 'bg-emerald-600 border-emerald-600 text-white'
+        ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
         : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-emerald-400'
     }`;
 
   return createPortal(
     <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/65 p-3" dir="rtl" role="dialog" aria-modal="true">
-      <div className="w-full max-w-3xl max-h-[94vh] flex flex-col rounded-3xl overflow-hidden bg-white dark:bg-[#0c1a13] border border-slate-200 dark:border-emerald-900/50 shadow-2xl">
+      <div className="w-full max-w-4xl max-h-[94vh] flex flex-col rounded-3xl overflow-hidden bg-white dark:bg-[#0c1a13] border border-slate-200 dark:border-emerald-900/50 shadow-2xl">
         {/* الترويسة */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 bg-emerald-700 text-white">
           <div className="flex items-center gap-3">
@@ -273,43 +298,52 @@ export default function ScannerSetupDialog() {
               <ScanLine className="w-5 h-5" />
             </span>
             <div>
-              <div className="text-lg font-black">السحب المباشر من السكنر وبرامج الربط المرفقة</div>
+              <div className="text-lg font-black">مركز المسح الضوئي المباشر (OPDC Scan Agent)</div>
               <div className="text-xs text-emerald-100">
-                يعمل تلقائياً على الويندوز والماك والتابلت والهواتف — يسحب المستند ويرفقه مباشرةً بالمعاملة
+                ربط مباشر وآمن مع سكنرات ويندوز (WIA / TWAIN 32-bit &amp; 64-bit) — مسطح، ملقّم ADF، ووجهين Duplex
               </div>
             </div>
           </div>
-          <button type="button" onClick={cancel} className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center" aria-label="إغلاق">
+          <button
+            type="button"
+            onClick={cancel}
+            className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
+            aria-label="إغلاق"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-5 overflow-y-auto space-y-4">
-          {/* 1. حالة الاتصال المباشر بالسكنر + برامج التنصيب المرفقة لكل الأنظمة */}
-          <div className={`rounded-2xl border p-4 space-y-3.5 ${
-            serviceOk
-              ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30'
-              : 'border-amber-300 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-900/15'
-          }`}>
+          {/* 1. حالة الاتصال بأداة السكنر المحلي */}
+          <div
+            className={`rounded-2xl border p-4 space-y-3 ${
+              serviceOk
+                ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30'
+                : 'border-amber-300 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-900/15'
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-black text-sm">
                 {checking ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-                    <span className="text-slate-700 dark:text-slate-200">جاري الفحص التلقائي لبرنامج السكنر والأجهزة الموصّلة...</span>
+                    <span className="text-slate-700 dark:text-slate-200">
+                      جاري فحص أداة السكنر المحلي (127.0.0.1:{LOCAL_AGENT_PORT})...
+                    </span>
                   </>
                 ) : serviceOk ? (
                   <>
                     <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                     <span className="text-emerald-800 dark:text-emerald-200">
-                      متصل ببرنامج السكنر بنجاح {serviceVersion ? `(${serviceVersion})` : ''} — السحب الأوتوماتيكي مفعل!
+                      متصل بأداة السكنر بنجاح {serviceVersion ? `(v${serviceVersion})` : ''} — جاهز للمسح الفوري
                     </span>
                   </>
                 ) : (
                   <>
                     <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
                     <span className="text-amber-900 dark:text-amber-200">
-                      للسحب المباشر بضغطة زر: نزّل وثبّت برنامج ربط السكنر المرفق أدناه (مرّة واحدة فقط)
+                      أداة السكنر المحلي غير مشغّلة على هذا الحاسوب — نزّلها وشغّلها مرة واحدة فقط
                     </span>
                   </>
                 )}
@@ -322,272 +356,313 @@ export default function ScannerSetupDialog() {
                 className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-black text-slate-700 dark:text-slate-200 hover:border-emerald-500 disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
-                <span>فحص الاتصال بالسكنر الآن</span>
+                <span>فحص الاتصال</span>
               </button>
             </div>
 
             {serviceOk ? (
-              <div className="space-y-2.5 pt-1">
+              <div className="space-y-3 pt-1">
                 {devices.length > 0 ? (
-                  <div>
-                    <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
-                      السكنر العامل المعتمد ({devices.length} جهاز مكتشف):
-                    </label>
-                    <select
-                      value={prefs.deviceName || devices[0]?.productName || ''}
-                      onChange={(e) => updatePrefs({ deviceName: e.target.value })}
-                      className="w-full h-10 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 px-3 text-sm font-bold text-slate-900 dark:text-white"
-                    >
-                      {devices.map((d) => (
-                        <option key={d.productName} value={d.productName}>
-                          {d.productName} {d.isDefault ? ' (الافتراضي)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mt-1">
-                      بمجرد الضغط على «سحب من السكنر» في أي شاشة بالنظام، سيسحب مباشرةً من هذا السكنر ويرفق الملف أوتوماتيكياً!
-                    </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1">
+                        جهاز السكنر المتصل ({devices.length} جهاز مكتشف):
+                      </label>
+                      <select
+                        value={prefs.deviceId || devices[0]?.id || ''}
+                        onChange={(e) => {
+                          const found = devices.find((d) => d.id === e.target.value);
+                          if (found) {
+                            updatePrefs({ deviceId: found.id, deviceName: found.productName, driver: found.driver });
+                          }
+                        }}
+                        className="w-full h-10 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 px-3 text-sm font-bold text-slate-900 dark:text-white"
+                      >
+                        {devices.map((d) => (
+                          <option key={`${d.driver}-${d.id}`} value={d.id}>
+                            {d.productName} [{d.driver.toUpperCase()}] {d.isDefault ? ' — الافتراضي' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 ) : (
                   <div className="text-xs font-bold text-rose-600 dark:text-rose-400">
-                    برنامج السكنر يعمل بنجاح، لكن لا يوجد سكنر مشغّل أو موصّل حالياً. شغّل السكنر وتأكد من السلك/الشبكة ثم اضغط «فحص الاتصال بالسكنر الآن».
+                    أداة السكنر تعمل، لكن لم يتم اكتشاف سكنر مشغّل. تأكد من توصيل السكنر بالـ USB وتشغيله ثم اضغط «فحص الاتصال».
                   </div>
                 )}
               </div>
             ) : (
-              /* بطاقات تحميل برامج ربط السكنر المرفقة (تظهر للجميع بوضوح للويندوز والماك والتابلت/الهاتف) */
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                {/* 1) حزمة الويندوز الرسمية */}
-                <div className={`rounded-2xl border p-3.5 space-y-2.5 bg-white dark:bg-slate-900/90 ${
-                  clientOS === 'windows' ? 'border-2 border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-700'
-                }`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-white">
-                      <Laptop className="w-4 h-4 text-emerald-600" />
-                      <span>برنامج السكنر للويندوز (Windows)</span>
-                    </div>
-                    {clientOS === 'windows' && (
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">جهازك الحالي</span>
-                    )}
+              /* بطاقة تحميل أداة السكنر لويندوز */
+              <div className="rounded-2xl border-2 border-emerald-500 ring-2 ring-emerald-500/15 p-4 space-y-2.5 bg-white dark:bg-slate-900/90">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-white">
+                    <Laptop className="w-4 h-4 text-emerald-600" />
+                    <span>أداة السكنر لويندوز (OPDC Scan Agent)</span>
                   </div>
-                  <p className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-                    يربط جميع أجهزة السكنر المعرّفة على ويندوز (TWAIN / WIA / USB / الشبكة) بالمتصفح مباشرةً. نزّله ونصّبه مرة واحدة فقط (Next ← Install).
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <a
-                      href={SCANNER_SERVICE_EXE_URL}
-                      download="scanner_service.exe"
-                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-sm"
-                    >
-                      <Download className="w-3.5 h-3.5" /> تنزيل scanner_service.exe
-                    </a>
-                    <a
-                      href="https://localhost:25329/api/VintasoftTwainApi"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 h-9 px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-black text-slate-700 dark:text-slate-200"
-                      title="اضغط مرة واحدة بعد التنصيب إذا طلب المتصفح السماح بالمنفذ المحلي"
-                    >
-                      <ExternalLink className="w-3 h-3" /> تفعيل المنفذ
-                    </a>
-                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
+                    Windows 10 / 11
+                  </span>
                 </div>
-
-                {/* 2) حزمة الماك الرسمية */}
-                <div className={`rounded-2xl border p-3.5 space-y-2.5 bg-white dark:bg-slate-900/90 ${
-                  clientOS === 'mac' ? 'border-2 border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-700'
-                }`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-white">
-                      <Laptop className="w-4 h-4 text-teal-600" />
-                      <span>برنامج السكنر للماك (macOS)</span>
-                    </div>
-                    {clientOS === 'mac' && (
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">جهازك الحالي</span>
-                    )}
-                  </div>
-                  <p className="text-[11.5px] font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-                    يربط سكنرات الـ USB والـ Wi-Fi AirScan بأجهزة الماك مباشرةً. نزّل الملف وفك ضغطه ثم افتح <b>Install-Mac-Scanner.command</b> مرة واحدة فقط.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <a
-                      href={SCANNER_MAC_ZIP_URL}
-                      download="OPDC-Mac-Scanner.zip"
-                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-black shadow-sm"
-                    >
-                      <Download className="w-3.5 h-3.5" /> تنزيل برنامج سكنر الماك (.zip)
-                    </a>
-                  </div>
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+                  مبنية على <b>NAPS2.Sdk</b> المجانية — تدعم جميع سكنرات ويندوز <b>WIA</b> و<b>TWAIN (32-bit / 64-bit)</b> وتعمل تلقائياً بجانب الساعة بدون الحاجة لشهادات SSL أو تراخيص.
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <a
+                    href={SCANNER_WIN_AGENT_URL}
+                    download="OPDC-Scan-Agent-Win64.zip"
+                    className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-sm"
+                  >
+                    <Download className="w-4 h-4" /> تنزيل أداة ويندوز (OPDC-Scan-Agent)
+                  </a>
                 </div>
-
-                {/* 3) ربط التابلت والهواتف عبر الشبكة المحلية */}
-                <div className={`md:col-span-2 rounded-2xl border p-3 bg-white/80 dark:bg-slate-900/70 space-y-2 ${
-                  clientOS === 'mobile' ? 'border-2 border-emerald-500' : 'border-slate-200 dark:border-slate-700'
-                }`}>
-                  <div className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-100">
-                    <Smartphone className="w-4 h-4 text-indigo-500" />
-                    <Wifi className="w-4 h-4 text-indigo-500" />
-                    <span>لأجهزة التابلت والهواتف: يمكنك السحب بالكاميرا الذكية أدناه، أو إدخال IP حاسوب المكتب المربوط بالسكنر على نفس الشبكة:</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      dir="ltr"
-                      value={lanInput}
-                      onChange={(e) => setLanInput(e.target.value)}
-                      placeholder="مثال: 192.168.1.25 (اختياري)"
-                      className="flex-1 min-w-[180px] h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-mono font-bold text-slate-900 dark:text-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        updatePrefs({ lanHost: lanInput.trim() });
-                        void checkServiceAndDevices();
-                      }}
-                      className="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black"
-                    >
-                      حفظ وفحص سكنر الشبكة
-                    </button>
-                  </div>
+                <ol className="list-decimal pr-5 space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  <li>نزّل الملف، ثم زر أيمن عليه ← <b>Extract All</b> (فك الضغط).</li>
+                  <li>افتح المجلد الناتج وشغّل <b>OPDC-Scan-Agent.exe</b> (إذا ظهر تحذير ويندوز: More info ← Run anyway).</li>
+                  <li>تثبّت نفسها تلقائياً وتظهر أيقونتها بجانب الساعة، وتعمل مع كل تشغيل للحاسوب — مرة واحدة فقط.</li>
+                  <li>ارجع هنا واضغط «فحص الاتصال» أو «سحب من السكنر».</li>
+                </ol>
+                <div className="flex items-start gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>في أول مرة على Chrome / Edge قد تظهر نافذة «السماح بالوصول للشبكة المحلية» — اضغط <b>سماح (Allow)</b>.</span>
                 </div>
               </div>
             )}
           </div>
 
-          {/* إعدادات السحب */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-black text-slate-500 ml-1">اللون:</span>
-              {([['color', 'ملوّن (للأختام)'], ['gray', 'رمادي'], ['bw', 'أبيض وأسود']] as [ScanColor, string][]).map(([v, l]) => (
-                <button key={v} type="button" className={seg(prefs.color === v)} onClick={() => updatePrefs({ color: v })}>
-                  {l}
-                </button>
-              ))}
+          {/* 2. إعدادات المسح الضوئي */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-4 space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {/* مصدر الورق */}
+              <div>
+                <div className="text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">مصدر الورق</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {([
+                    ['flatbed', 'مسطح'],
+                    ['feeder', 'ملقّم ADF'],
+                    ['duplex', 'وجهين'],
+                  ] as Array<[ScanSource, string]>).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => updatePrefs({ source: val })}
+                      className={seg(prefs.source === val)}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* اللون */}
+              <div>
+                <div className="text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">نوع اللون</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {([
+                    ['gray', 'رمادي (موصى به)'],
+                    ['color', 'ملون'],
+                    ['bw', 'أبيض وأسود'],
+                  ] as Array<[ScanColor, string]>).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => updatePrefs({ color: val })}
+                      className={seg(prefs.color === val)}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* الدقة */}
+              <div>
+                <div className="text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">الدقة (DPI)</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[150, 200, 300].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => updatePrefs({ dpi: d })}
+                      className={seg(prefs.dpi === d)}
+                    >
+                      {d} DPI
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-black text-slate-500 ml-1">الدقة:</span>
-              {[150, 200, 300].map((d) => (
-                <button key={d} type="button" className={seg(prefs.dpi === d)} onClick={() => updatePrefs({ dpi: d })}>
-                  {d}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-black text-slate-500 ml-1">المصدر:</span>
-              <button type="button" className={seg(!prefs.feeder)} onClick={() => updatePrefs({ feeder: false })}>
-                الزجاج / تلقائي
+
+            {/* أزرار التشغيل */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={handleScanNow}
+                disabled={scanning || !serviceOk || devices.length === 0}
+                className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black shadow-md disabled:opacity-50"
+              >
+                {scanning ? <Loader2 className="w-5 h-5 animate-spin" /> : pages.length > 0 ? <Plus className="w-5 h-5" /> : <ScanLine className="w-5 h-5" />}
+                <span>
+                  {scanning
+                    ? 'جاري سحب المستند من السكنر...'
+                    : pages.length > 0
+                      ? 'سحب صفحة إضافية من السكنر'
+                      : 'بدء المسح الضوئي الآن'}
+                </span>
               </button>
-              <button type="button" className={seg(prefs.feeder)} onClick={() => updatePrefs({ feeder: true })}>
-                المُلقّم (ADF عدة أوراق)
+
+              <button
+                type="button"
+                onClick={() => pickPhotos(true)}
+                className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 hover:border-emerald-500"
+              >
+                <Camera className="w-4 h-4 text-emerald-600" />
+                <span>تصوير بالكاميرا</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => pickPhotos(false)}
+                className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 hover:border-emerald-500"
+              >
+                <Paperclip className="w-4 h-4 text-emerald-600" />
+                <span>اختيار صورة / PDF</span>
               </button>
             </div>
-          </div>
-
-          {/* أزرار السحب الفوري والبدائل */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleDirectScanInModal}
-              disabled={scanning}
-              className="inline-flex items-center gap-2 h-12 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm sm:text-base font-black disabled:opacity-60 shadow-md"
-            >
-              {scanning ? <Loader2 className="w-5 h-5 animate-spin" /> : pages.length ? <Plus className="w-5 h-5" /> : <Printer className="w-5 h-5" />}
-              {scanning ? 'جارٍ السحب من السكنر…' : pages.length ? 'سحب صفحة أخرى من السكنر' : 'سحب مباشر من السكنر الآن'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => pickPhotos(true)}
-              className="inline-flex items-center gap-2 h-12 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-black hover:border-emerald-400"
-            >
-              <Camera className="w-4 h-4" /> تصوير / مسح بالكاميرا
-            </button>
-
-            <button
-              type="button"
-              onClick={() => pickPhotos(false)}
-              className="inline-flex items-center gap-2 h-12 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-black hover:border-emerald-400"
-            >
-              <Paperclip className="w-4 h-4" /> اختيار ملف PDF أو صورة
-            </button>
           </div>
 
           {errMsg && (
-            <div className="rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-900/20 p-3 text-sm font-bold text-rose-700 dark:text-rose-300 flex items-start gap-2">
-              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-              <span>{errMsg}</span>
+            <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 px-4 py-2.5 text-xs font-black text-rose-700 dark:text-rose-300">
+              {errMsg}
             </div>
           )}
 
-          {/* معاينة الصفحات */}
-          {pages.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-black text-slate-500">
-                <span>الصفحات الجاهزة للإرفاق ({pages.length}) — الحجم ≈ {sizeKb} ك.ب</span>
-                <button type="button" onClick={() => setPages([])} className="text-rose-600 hover:underline">
-                  مسح الكل
-                </button>
+          {/* 3. معاينة وإدارة صفحات المستند الممسوح */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-black text-slate-800 dark:text-slate-100">
+                <Layers className="w-4 h-4 text-emerald-600" />
+                <span>معاينة المستند ({pages.length} صفحة)</span>
+                {pages.length > 0 && (
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                    • الحجم التقريبي: {sizeKb} KB
+                  </span>
+                )}
               </div>
+              {pages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPages([])}
+                  className="text-xs font-black text-rose-600 hover:underline"
+                >
+                  مسح كل الصفحات
+                </button>
+              )}
+            </div>
+
+            {pages.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 py-8 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                ستظهر هنا صفحات الكتاب فور سحبها من السكنر — يمكنك إضافة صفحات أخرى، تدويرها، إعادة ترتيبها، أو حذفها قبل الحفظ.
+              </div>
+            ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                {pages.map((p, i) => (
-                  <div key={p.id} className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
-                    {p.src.startsWith('data:application/pdf') ? (
-                      <div className="w-full h-44 flex flex-col items-center justify-center bg-slate-100 dark:bg-slate-800 text-rose-600 font-black text-xs p-3 text-center">
-                        <FileDown className="w-8 h-8 mb-1" />
-                        ملف PDF جاهز للإرفاق
-                      </div>
-                    ) : (
-                      <img src={p.src} alt={`صفحة ${i + 1}`} className="w-full h-44 object-contain bg-white" />
-                    )}
-                    <div className="flex items-center justify-between px-2 py-1.5 bg-slate-900/80 text-white text-xs font-black">
-                      <span>صفحة {i + 1}</span>
-                      <div className="flex items-center gap-1">
-                        <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="p-1 disabled:opacity-30" title="تقديم">
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                        <button type="button" onClick={() => move(i, 1)} disabled={i === pages.length - 1} className="p-1 disabled:opacity-30" title="تأخير">
-                          <ChevronLeft className="w-3.5 h-3.5" />
-                        </button>
-                        <button type="button" onClick={() => setPages((x) => x.filter((y) => y.id !== p.id))} className="p-1 text-rose-300" title="حذف">
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                {pages.map((p, idx) => (
+                  <div
+                    key={p.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 overflow-hidden flex flex-col"
+                  >
+                    <div className="relative aspect-[3/4] bg-white dark:bg-slate-950 flex items-center justify-center overflow-hidden">
+                      {p.src.startsWith('data:application/pdf') ? (
+                        <div className="text-center p-3 text-xs font-black text-emerald-700 dark:text-emerald-400">
+                          ملف PDF جاهز
+                        </div>
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={p.src} alt={`صفحة ${idx + 1}`} className="w-full h-full object-contain" />
+                      )}
+                      <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-slate-900/75 text-white text-[10px] font-black">
+                        صفحة {idx + 1}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-1 p-1.5 bg-slate-100 dark:bg-slate-800/80">
+                      <button
+                        type="button"
+                        onClick={() => movePage(idx, -1)}
+                        disabled={idx === 0}
+                        title="تحريك لليمين"
+                        className="p-1 rounded-lg hover:bg-white dark:hover:bg-slate-700 disabled:opacity-30"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => rotatePage(p.id)}
+                        disabled={p.src.startsWith('data:application/pdf')}
+                        title="تدوير 90°"
+                        className="p-1 rounded-lg hover:bg-white dark:hover:bg-slate-700 disabled:opacity-30"
+                      >
+                        <RotateCw className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => movePage(idx, 1)}
+                        disabled={idx === pages.length - 1}
+                        title="تحريك لليسار"
+                        className="p-1 rounded-lg hover:bg-white dark:hover:bg-slate-700 disabled:opacity-30"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPages((prev) => prev.filter((x) => x.id !== p.id))}
+                        title="حذف الصفحة"
+                        className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        {/* التذييل */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
-          <button type="button" onClick={cancel} className="h-10 px-4 rounded-xl text-sm font-black text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800">
-            {setupOnly ? 'إغلاق' : 'إلغاء'}
+        {/* الشريط السفلي */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
+          <button
+            type="button"
+            onClick={cancel}
+            className="h-10 px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-black text-slate-700 dark:text-slate-200"
+          >
+            إغلاق
           </button>
-          {pages.length > 0 && (
-            <div className="flex items-center gap-2">
+
+          <div className="flex flex-wrap items-center gap-2">
+            {pages.length > 0 && (
               <button
                 type="button"
                 onClick={downloadPdf}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-black text-slate-700 dark:text-slate-200 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 text-xs font-black hover:bg-emerald-50 dark:hover:bg-emerald-950/30 disabled:opacity-50"
               >
-                <FileDown className="w-4 h-4" /> تنزيل PDF
+                <FileDown className="w-4 h-4" />
+                <span>تنزيل PDF</span>
               </button>
-              {!setupOnly && (
-                <button
-                  type="button"
-                  onClick={attach}
-                  disabled={busy}
-                  className="inline-flex items-center gap-2 h-11 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black disabled:opacity-40"
-                >
-                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  إرفاق بالمعاملة ({pages.length})
-                </button>
-              )}
-            </div>
-          )}
+            )}
+
+            {!setupOnly && (
+              <button
+                type="button"
+                onClick={attach}
+                disabled={busy || pages.length === 0}
+                className="inline-flex items-center gap-1.5 h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-sm disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                <span>حفظ وإرفاق المستند ({pages.length})</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>,
