@@ -138,10 +138,35 @@ export const toNumber = (value: any) => {
   const s = safeText(value).replace(/\s+/g, '').replace(/,/g, '');
   const cleaned = cleanArabicHeader(s);
   if (['لايوجد', 'لا_يوجد', 'لاتوجد', 'ــــــــ', '-', 'لايوجد.', 'لايوجد '].includes(cleaned)) return 0;
-  // convert eastern arabic numerals to western
-  const normalizedDigits = s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString()).replace(/%/g, '').replace(/٪/g, '');
-  const n = parseFloat(normalizedDigits);
-  return isNaN(n) ? 0 : n;
+  // الأرقام العربية (٠-٩) والفارسية (۰-۹) → لاتينية، ثم أول رقم داخل النص («١٢ سجل»، «عدد 7»...)
+  const normalizedDigits = s
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString())
+    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d).toString())
+    .replace(/٫/g, '.').replace(/[%٪]/g, '');
+  const direct = Number(normalizedDigits);
+  if (normalizedDigits !== '' && !isNaN(direct)) return direct;
+  const m = normalizedDigits.match(/-?\d+(?:\.\d+)?/);
+  if (m) return parseFloat(m[0]);
+  const word = NUMBER_WORDS[cleaned];
+  return word !== undefined ? word : 0;
+};
+
+/** أرقام مكتوبة بالحروف شائعة في المواقف */
+const NUMBER_WORDS: Record<string, number> = {
+  'صفر': 0, 'واحد': 1, 'واحده': 1, 'اثنان': 2, 'اثنين': 2, 'اثنتان': 2, 'ثلاثه': 3, 'ثلاث': 3, 'اربعه': 4, 'اربع': 4,
+  'خمسه': 5, 'خمس': 5, 'سته': 6, 'ست': 6, 'سبعه': 7, 'سبع': 7, 'ثمانيه': 8, 'ثمان': 8, 'تسعه': 9, 'تسع': 9, 'عشره': 10, 'عشر': 10,
+};
+
+/** هل الخلية نص بلا أي رقم (ملاحظة مكتوبة في عمود رقمي) — تُحفظ كما هي بدل تحويلها إلى صفر */
+export const isNonNumericText = (value: any) => {
+  if (value == null || typeof value === 'number') return false;
+  const s = safeText(value).trim();
+  if (!s) return false;
+  if (/[0-9٠-٩۰-۹]/.test(s)) return false;
+  const cleaned = cleanArabicHeader(s.replace(/\s+/g, ''));
+  if (['لايوجد', 'لا_يوجد', 'لاتوجد', '-', '--', 'ــــــــ', 'لايوجد.'].includes(cleaned) || /^[-ـ.\s]+$/.test(s)) return false;
+  if (NUMBER_WORDS[cleaned] !== undefined) return false;
+  return true;
 };
 
 export const sanitizeXlsxFileName = (name: string) =>
@@ -641,7 +666,7 @@ export async function readReportWorkbook(file: File | any, fields: XlsxField[]):
 }
 
 export function cellToFieldValue(value: any, type?: string) {
-  if (type === 'number') return toNumber(value);
+  if (type === 'number') return isNonNumericText(value) ? safeText(value).trim() : toNumber(value);
   return safeText(value).trim();
 }
 

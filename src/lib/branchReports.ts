@@ -225,7 +225,7 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
     dbCollection: 'rep_field_tours_monthly',
     fields: [
       branchField,
-      { name: 'stationsCount', label: 'عدد المحطات', type: 'number', total: true, aliases: ['عدد المحطات', 'المحطات', 'عدد سجلات الاشتغال', 'سجلات الاشتغال', 'عدد المواقع'] },
+      { name: 'stationsCount', label: 'عدد المحطات', type: 'number', total: true, aliases: ['عدد المحطات', 'المحطات', 'عدد المواقع'] },
       { name: 'siteName', label: 'اسم الموقع أو المنفذ', type: 'text', aliases: ['اسم الموقع أو المنفذ', 'اسم الموقع', 'الموقع', 'المنفذ', 'اسم المحطة'] },
       { name: 'visitorRole', label: 'مدير الفرع / الوكيل / المخول بالزيارة', type: 'text', aliases: ['مدير الفرع / الوكيل / المخول بالزيارة', 'المخول بالزيارة', 'الزائر', 'صفة الزائر', 'الجهة القائمة بالزيارة'] },
       { name: 'workLogsCount', label: 'عدد سجلات الاشتغال', type: 'number', total: true, aliases: ['عدد سجلات الاشتغال', 'سجلات الاشتغال'] },
