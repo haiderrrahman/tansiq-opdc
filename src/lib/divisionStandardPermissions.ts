@@ -451,14 +451,27 @@ export async function persistBulkUserPermissions(
   const nowMs = Date.now();
   const customPermsPayload: Record<string, any> = {};
 
-  // قراءة الوثائق الموجودة في users_login لضمان تحديث كل نسخة (uid و username) إن وُجدت
+  // قراءة كافة الوثائق الموجودة في users_login لضمان تحديث كل نسخة رديفة (UID و username و officialId والاسم) واستبدال خريطة الصلاحيات بالكامل
+  const existingDocsList: Array<{ id: string; data: any }> = [];
   const existingDocIds = new Set<string>();
   try {
     const snap = await getDocs(collection(db, 'users_login'));
-    snap.docs.forEach((d) => existingDocIds.add(d.id));
+    snap.docs.forEach((d) => {
+      existingDocIds.add(d.id);
+      existingDocsList.push({ id: d.id, data: d.data() || {} });
+    });
   } catch {
     // نكمل بالمعرّفات المعروفة
   }
+
+  const normUserKey = (x: any) =>
+    String(x || '')
+      .trim()
+      .toLowerCase()
+      .split('@')[0]
+      .replace(/--k[0-9a-z]+$/i, '')
+      .replace(/^ext_/, '')
+      .replace(/\./g, '_');
 
   // دفعات WriteBatch (حد Firestore هو 500 عملية للدفعة)
   const ops: Array<() => Promise<void>> = [];
@@ -484,28 +497,81 @@ export async function persistBulkUserPermissions(
     const uname = String(u?.username || '').trim().toLowerCase();
     const uid = String(u?.uid || '').trim();
     const id = String(u?.id || '').trim();
+    const officialId = String(u?.officialId || '').trim();
+    const uNormUser = normUserKey(uname || u?.email || officialId || id);
+    const uNormName = normalizeArabic(cleanPersonName(String(u?.name || u?.displayName || '')));
 
-    const targetDocIds = Array.from(
-      new Set([id, uid, uname].filter(Boolean))
-    ).filter((docId) => existingDocIds.size === 0 || existingDocIds.has(docId));
-    if (targetDocIds.length === 0 && (id || uid || uname)) {
-      targetDocIds.push(id || uid || uname);
+    const matchedIds = new Set<string>();
+    [id, uid, uname, uname.replace(/\./g, '_'), uname.replace(/_/g, '.'), officialId]
+      .map((x) => String(x || '').trim())
+      .filter(Boolean)
+      .forEach((cand) => {
+        if (existingDocIds.size === 0 || existingDocIds.has(cand)) matchedIds.add(cand);
+      });
+
+    for (const ed of existingDocsList) {
+      const d = ed.data;
+      const dNormUser = normUserKey(d.username || d.email || d.authEmail || d.officialId || ed.id);
+      const dNormName = normalizeArabic(cleanPersonName(String(d.name || d.displayName || '')));
+      if (
+        (uid && (ed.id === uid || d.uid === uid)) ||
+        (id && (ed.id === id || d.uid === id)) ||
+        (officialId && (ed.id === officialId || d.officialId === officialId)) ||
+        (uNormUser && dNormUser && uNormUser === dNormUser) ||
+        (uNormName && dNormName && !isExternalAccountStrict(d) && uNormName === dNormName)
+      ) {
+        matchedIds.add(ed.id);
+      }
     }
 
-    const docUpdate: Record<string, any> = {
+    const targetDocIds = Array.from(matchedIds);
+    if (targetDocIds.length === 0 && (id || uid || uname)) {
+      targetDocIds.push(uname || id || uid);
+    }
+
+    const cleanActionMap =
+      item.permissionActions && Object.keys(item.permissionActions).length > 0
+        ? item.permissionActions
+        : {};
+
+    const docUpdateExisting: Record<string, any> = {
       permissions: item.permissions,
       notifications: item.notifications,
-      permissionActions: item.permissionActions && Object.keys(item.permissionActions).length > 0
-        ? item.permissionActions
-        : deleteField(),
+      permissionActions: Object.keys(cleanActionMap).length > 0 ? cleanActionMap : deleteField(),
       permissionsCustomized: true,
       preservePermissions: true,
-      updatedAt: serverTimestamp(),
+      updatedAt: nowIso,
+      _localUpdated: nowMs,
+      adminUpdatedAt: nowMs,
+      updatedBy: actorUid || 'admin',
+    };
+
+    const docSetNew: Record<string, any> = {
+      ...(uname ? { username: uname } : {}),
+      ...(u?.name ? { name: u.name } : {}),
+      ...(u?.department ? { department: u.department, workplace: u.workplace || u.department } : {}),
+      role: u?.role || 'employee',
+      accountType: isExternalAccountStrict(u) ? 'external' : 'internal',
+      isExternalEntity: isExternalAccountStrict(u),
+      permissions: item.permissions,
+      notifications: item.notifications,
+      ...(Object.keys(cleanActionMap).length > 0 ? { permissionActions: cleanActionMap } : {}),
+      permissionsCustomized: true,
+      preservePermissions: true,
+      updatedAt: nowIso,
+      _localUpdated: nowMs,
+      adminUpdatedAt: nowMs,
       updatedBy: actorUid || 'admin',
     };
 
     for (const docId of targetDocIds) {
-      batch.set(doc(db, 'users_login', docId), docUpdate, { merge: true });
+      const docRef = doc(db, 'users_login', docId);
+      // update يستبدل خريطة permissions/notifications بالكامل فلا تبقى أي صلاحيات قديمة مدمجة
+      if (existingDocIds.has(docId)) {
+        batch.update(docRef, docUpdateExisting);
+      } else {
+        batch.set(docRef, docSetNew, { merge: true });
+      }
       batchOps++;
       if (batchOps >= 380) flushBatch();
     }
@@ -513,22 +579,27 @@ export async function persistBulkUserPermissions(
     const customEntry = {
       permissions: item.permissions,
       notifications: item.notifications,
-      permissionActions: item.permissionActions && Object.keys(item.permissionActions).length > 0 ? item.permissionActions : {},
+      permissionActions: cleanActionMap,
       permissionsCustomized: true,
       preservePermissions: true,
       role: u?.role || 'employee',
+      ...(u?.name ? { name: u.name } : {}),
+      ...(uname ? { username: uname } : {}),
+      ...(u?.department ? { department: u.department, workplace: u.workplace || u.department } : {}),
       updatedAt: nowIso,
       _localUpdated: nowMs,
+      adminUpdatedAt: nowMs,
     };
 
     const registryKeys = Array.from(
       new Set(
         [
+          ...targetDocIds,
           id,
           uid,
+          officialId,
           uname,
           uname.includes('.') ? uname.replace(/\./g, '_') : '',
-          uname.includes('_') ? uname.replace(/_/g, '.') : '',
           normalizeArabic(cleanPersonName(String(u?.name || u?.displayName || ''))),
         ]
           .map((k) => String(k || '').trim().toLowerCase())
@@ -542,7 +613,7 @@ export async function persistBulkUserPermissions(
     });
 
     if (typeof window !== 'undefined') {
-      [id, uid, uname].filter(Boolean).forEach((k) => {
+      [...targetDocIds, id, uid, uname].filter(Boolean).forEach((k) => {
         try { localStorage.removeItem(`opdc_profile_${k}`); } catch {}
       });
     }

@@ -12,6 +12,7 @@ import {
   sanitizeUserRoleAndPermissions,
 } from '@/lib/syncEngine';
 import { isProgrammerRole } from '@/lib/departments';
+import { expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { logActivity } from '@/lib/activityLog';
 import { pickProfileSource, candidateKeysFor, type ProfileSource } from '@/lib/profileResolver';
 import { readStaffCache, buildQualityStaffRoster } from '@/lib/qualityRoster';
@@ -90,7 +91,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         : null;
       if (cachedRaw) {
         try {
-          const cached = sanitizeUserRoleAndPermissions(JSON.parse(cachedRaw));
+          const cached = expandInternalDivisionPermissions(sanitizeUserRoleAndPermissions(JSON.parse(cachedRaw)));
           const cachedUser = { ...baseUser, ...cached, getIdToken: getTokenHelper };
           setUser(cachedUser);
           setProfile(cachedUser);
@@ -194,9 +195,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             }
           } catch {}
         }
+        const expandedRuntime = expandInternalDivisionPermissions(sanitized);
         const fullUser = {
           ...baseUser,
-          ...sanitized,
+          ...expandedRuntime,
           name: syncedRosterName || sanitized.name || '',
           displayName: syncedRosterName || sanitized.name || baseUser.displayName,
           uid: firebaseUser.uid,
@@ -218,6 +220,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           permissionActions: (sanitized as any).permissionActions || {},
           notifications: sanitized.notifications || {},
           permissionsCustomized: Boolean(sanitized.permissionsCustomized),
+          preservePermissions: Boolean((sanitized as any).preservePermissions || sanitized.permissionsCustomized),
+          adminUpdatedAt: (rawProfileData as any)?.adminUpdatedAt || (sanitized as any)?.adminUpdatedAt || 0,
+          _localUpdated: (rawProfileData as any)?._localUpdated || (sanitized as any)?._localUpdated || 0,
           accountType: sanitized.accountType || 'internal',
           externalType: sanitized.externalType || '',
           externalEntity: sanitized.externalEntity || '',

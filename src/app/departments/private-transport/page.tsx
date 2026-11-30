@@ -1,5 +1,5 @@
 "use client";
-import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { Briefcase, Award, Send, Mail, PenTool, ClipboardList, BookOpen, Users, Truck, ClipboardCheck, Plus, Trash2, Search, Building2, Ban, AlertTriangle, FileText, MapPin, ShieldAlert, CheckCircle, GraduationCap, TrendingUp, Plane, Calendar, Clock, X, Lightbulb, Archive, Download, Upload, FileDown, Activity } from 'lucide-react';
 
 import React, { Suspense, useEffect, useState, useRef } from 'react';
@@ -479,7 +479,7 @@ function PrivateTransportContent() {
     };
   }, [user]);
 
-  const dbUser = profile || user || {};
+  const dbUser = expandInternalDivisionPermissions(profile || user || {});
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
   const isSupervisory = isSupervisoryRole(dbUser?.role) || isLeadership;
   // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات

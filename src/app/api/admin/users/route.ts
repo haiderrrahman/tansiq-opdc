@@ -393,8 +393,9 @@ export async function POST(req: NextRequest) {
             await docRef.set({
               ...existing,
               ...data,
-              permissions: data.permissions || {},
-              notifications: data.notifications || {}
+              permissions: data.permissions !== undefined ? data.permissions : (existing.permissions || {}),
+              permissionActions: data.permissionActions !== undefined ? data.permissionActions : (existing.permissionActions || {}),
+              notifications: data.notifications !== undefined ? data.notifications : (existing.notifications || {}),
             }, { merge: false });
           } else {
             await docRef.set(data);
@@ -595,13 +596,19 @@ export async function POST(req: NextRequest) {
       }
 
       let resolvedAuthUid = uid;
+      const dotUsername = username.replace(/_/g, '.');
+      const underUsername = username.replace(/\./g, '_');
+      const candidateAuthEmails = Array.from(
+        new Set([email, dotUsername ? `${dotUsername}@opdc.local` : '', underUsername ? `${underUsername}@opdc.local` : ''].filter(Boolean))
+      );
       if (adminAuth) {
-        // البحث عن المعرف الحقيقي في التوثيق إن كان uid هو اسم المستخدم
-        if (email) {
+        // البحث عن المعرف الحقيقي في التوثيق بكافة صيغ البريد المحتملة (نقطة أو شرطة سفلية)
+        for (const candEmail of candidateAuthEmails) {
           try {
-            const authUser = await adminAuth.getUserByEmail(email);
+            const authUser = await adminAuth.getUserByEmail(candEmail!);
             if (authUser?.uid) {
               resolvedAuthUid = authUser.uid;
+              break;
             }
           } catch (_) {}
         }
@@ -650,8 +657,14 @@ export async function POST(req: NextRequest) {
           externalEntity: accurateWorkplace,
           externalEntities: accurateWorkplace ? [accurateWorkplace] : [],
         } : {}),
-        ...(body.permissions ? { permissions: body.permissions } : {}),
-        ...(body.notifications ? { notifications: body.notifications } : {}),
+        ...(body.permissions !== undefined ? { permissions: body.permissions } : {}),
+        ...(body.permissionActions !== undefined ? { permissionActions: body.permissionActions } : {}),
+        ...(body.notifications !== undefined ? { notifications: body.notifications } : {}),
+        ...(body.committeeEntities !== undefined ? { committeeEntities: body.committeeEntities } : {}),
+        ...(body.unit !== undefined ? { unit: body.unit } : {}),
+        ...(body.jobTitle !== undefined ? { jobTitle: body.jobTitle } : {}),
+        ...(body.education !== undefined ? { education: body.education } : {}),
+        ...(body.officialId ? { officialId: body.officialId } : {}),
         ...(body.role ? { role: body.role } : {}),
         ...(body.isActive !== undefined ? {
           isActive: Boolean(body.isActive),
@@ -667,8 +680,8 @@ export async function POST(req: NextRequest) {
         permissionsCustomized: true,
         preservePermissions: true,
         updatedAt: new Date().toISOString(),
-        _localUpdated: Date.now(),
-        adminUpdatedAt: body.adminUpdatedAt || Date.now()
+        _localUpdated: Number(body.adminUpdatedAt) || Date.now(),
+        adminUpdatedAt: Number(body.adminUpdatedAt) || Date.now()
       };
       if (body.name) updateData.name = body.name;
       if (username) {
@@ -687,41 +700,58 @@ export async function POST(req: NextRequest) {
       if (resolvedAuthUid) docIdsToUpdate.add(resolvedAuthUid);
       if (username) docIdsToUpdate.add(username);
       if (body.id) docIdsToUpdate.add(String(body.id));
+      if (body.officialId) docIdsToUpdate.add(String(body.officialId));
       if (Array.isArray(body.candidateDocIds)) {
         body.candidateDocIds.forEach((id: any) => id && docIdsToUpdate.add(String(id)));
       }
 
       if (adminDb && username) {
         try {
-          const qSnap = await adminDb.collection('users_login').where('username', '==', username).get();
-          for (const d of qSnap.docs) {
-            docIdsToUpdate.add(d.id);
+          const userVariants = Array.from(new Set([username, dotUsername, underUsername].filter(Boolean)));
+          for (const uv of userVariants) {
+            const qSnap = await adminDb.collection('users_login').where('username', '==', uv).get();
+            qSnap.docs.forEach((d) => docIdsToUpdate.add(d.id));
           }
-          if (email) {
-            const qEmail = await adminDb.collection('users_login').where('email', '==', email).get();
-            for (const d of qEmail.docs) {
-              docIdsToUpdate.add(d.id);
-            }
+          for (const ce of candidateAuthEmails) {
+            const qEmail = await adminDb.collection('users_login').where('email', '==', ce).get();
+            qEmail.docs.forEach((d) => docIdsToUpdate.add(d.id));
+          }
+          if (body.officialId) {
+            const qOff = await adminDb.collection('users_login').where('officialId', '==', String(body.officialId)).get();
+            qOff.docs.forEach((d) => docIdsToUpdate.add(d.id));
           }
         } catch (_) {}
       }
 
+      // تحديث الوثائق الموجودة فعلاً + وثيقة اسم المستخدم ووثيقة الـ UID الحقيقي
+      const existingIds = new Set<string>();
+      if (adminDb) {
+        await Promise.all(Array.from(docIdsToUpdate).map(async (dId) => {
+          try {
+            const s = await adminDb.collection('users_login').doc(dId).get();
+            if (s.exists) existingIds.add(dId);
+          } catch (_) {}
+        }));
+      }
       for (const dId of Array.from(docIdsToUpdate)) {
-        await saveUserDoc(dId, updateData);
+        if (existingIds.size === 0 || existingIds.has(dId) || dId === username || dId === resolvedAuthUid) {
+          await saveUserDoc(dId, updateData);
+        }
       }
 
       const keysPayload: Record<string, any> = {};
       docIdsToUpdate.forEach((k) => {
         const lower = String(k).trim().toLowerCase();
+        if (!lower || /[./#$\[\]]/.test(lower)) return;
         keysPayload[lower] = updateData;
-        if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = updateData;
-        if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = updateData;
       });
+      if (underUsername && !/[./#$\[\]]/.test(underUsername)) {
+        keysPayload[underUsername.toLowerCase()] = updateData;
+      }
       if (body.name) {
         const cleanN = cleanPersonName(body.name);
-        if (cleanN) keysPayload[cleanN] = updateData;
         const normN = normalizeArabic(cleanN);
-        if (normN) keysPayload[normN] = updateData;
+        if (normN && !/[./#$\[\]]/.test(normN)) keysPayload[normN] = updateData;
       }
 
       if (adminDb) {

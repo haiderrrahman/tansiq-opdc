@@ -1,6 +1,6 @@
 "use client";
 import { expandExternalPermissions } from '@/lib/departments';
-import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { 
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
   ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
@@ -161,7 +161,7 @@ function MiddleEuphratesContent() {
         permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized),
       }
     : (profile || user || {});
-  const effectiveUser = expandExternalPermissions(sanitizeUserRoleAndPermissions(rawEffectiveUser));
+  const effectiveUser = expandExternalPermissions(expandInternalDivisionPermissions(sanitizeUserRoleAndPermissions(rawEffectiveUser)));
 
   const isProgrammer = isProgrammerRole(effectiveUser);
   const isTopLeader = isTopDepartmentLeadership(effectiveUser);
@@ -169,8 +169,6 @@ function MiddleEuphratesContent() {
   const isSupervisory = isLeadership;
   // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
   const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(effectiveUser, 'middle_euphrates', t);
-
-  const canView = isProgrammer || isTopLeader || isLeadership || effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' || isWriteLevel(effectiveUser?.permissions?.[PERMISSION_KEY]) || effectiveUser?.permissions?.[PERMISSION_KEY] === true;
 
   const canViewTab = (key: string) => {
     if (isProgrammer) return true;
@@ -182,6 +180,15 @@ function MiddleEuphratesContent() {
     const p = perms[key];
     return p === 'view' || isWriteLevel(p) || p === true;
   };
+
+  const canView =
+    isProgrammer ||
+    isTopLeader ||
+    isLeadership ||
+    effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' ||
+    isWriteLevel(effectiveUser?.permissions?.[PERMISSION_KEY]) ||
+    effectiveUser?.permissions?.[PERMISSION_KEY] === true ||
+    ['u_depots_middle', 'u_tech_middle', 'middle_euphrates_positions', 'middle_euphrates_admin', 'middle_euphrates_products', 'middle_euphrates_factories', 'middle_euphrates_stations', 'middle_euphrates_incoming_mail', 'middle_euphrates_outgoing_mail', 'middle_euphrates_archive', 'middle_euphrates_stationery'].some((k) => canViewTab(k));
 
   const tabPermMap: Record<string, string> = {
     positions: 'middle_euphrates_positions',
@@ -304,7 +311,7 @@ function MiddleEuphratesContent() {
                       <HomeCard href="/departments/middle-euphrates?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
-                  {(canViewTab('middle_euphrates_admin') || canViewTab('middle_euphrates_products') || canViewTab('middle_euphrates_factories') || canViewTab('middle_euphrates_stations')) && (
+                  {(canViewTab('middle_euphrates_positions') || canViewTab('middle_euphrates_admin') || canViewTab('middle_euphrates_products') || canViewTab('middle_euphrates_factories') || canViewTab('middle_euphrates_stations')) && (
                       <HomeCard href="/departments/middle-euphrates?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={24} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
                   {(canViewTab('middle_euphrates_incoming_mail') || canViewTab('middle_euphrates_outgoing_mail') || canViewTab('middle_euphrates_archive') || canViewTab('middle_euphrates_admin')) && (

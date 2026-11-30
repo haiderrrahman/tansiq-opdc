@@ -1,5 +1,5 @@
 "use client";
-import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { 
   Briefcase, Send, Mail, PenTool, ClipboardList, BookOpen, Truck, 
   MessageSquare, AlertTriangle, Monitor, Clock, MapPin, FileSignature, 
@@ -64,19 +64,24 @@ function TankersContent() {
   const activeTab = searchParams.get('tab') || 'home';
   const theme = 'rose';
 
-  const dbUser = profile || user || {};
+  const dbUser = expandInternalDivisionPermissions(profile || user || {});
   const isAdmin = dbUser?.role === 'admin';
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(dbUser?.role);
   const isSupervisory = isSupervisoryRole(dbUser?.role) || isLeadership;
   // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
   const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(dbUser, 'tankers', t);
-  const canView = isLeadership || dbUser?.permissions?.['tankers_follow_up'] === 'view' || isWriteLevel(dbUser?.permissions?.['tankers_follow_up']);
 
   const canViewTab = (key: string) => {
     if (isLeadership) return true;
     const p = dbUser?.permissions?.[key];
     return p === 'view' || isWriteLevel(p);
   };
+
+  const canView =
+    isLeadership ||
+    dbUser?.permissions?.['tankers_follow_up'] === 'view' ||
+    isWriteLevel(dbUser?.permissions?.['tankers_follow_up']) ||
+    ['u_tankers_baghdad', 'u_tankers_middle', 'u_tankers_south', 'u_tankers_west', 'u_tankers_archive', 'tankers_system', 'tankers_chat', 'tankers_corrections', 'tankers_incoming_mail', 'tankers_outgoing_mail', 'tankers_stationery'].some((k) => canViewTab(k));
 
   const tabPermMap: Record<string, string> = {
     chat: 'tankers_chat',

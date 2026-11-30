@@ -269,7 +269,7 @@ function findSavedCustomPerms(u: any, persistentPerms: Record<string, any>) {
     for (const k of checkKeys) {
       const match = persistentPerms[k];
       if (match && typeof match === 'object') {
-        const t = match._localUpdated || (match.updatedAt?.seconds ? match.updatedAt.seconds * 1000 : (match.updatedAt ? new Date(match.updatedAt).getTime() : 0)) || 1;
+        const t = match.adminUpdatedAt || match._localUpdated || (match.updatedAt?.seconds ? match.updatedAt.seconds * 1000 : (match.updatedAt ? new Date(match.updatedAt).getTime() : 0)) || 1;
         if (t > bestTime) {
           bestTime = t;
           bestMatch = match;
@@ -324,7 +324,13 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
       const key = String(rd.username || rd.id || rd.uid || rd.name).toLowerCase().trim();
       const existing = rawDocsMap.get(key);
       if (!existing || getDocTimestamp(rd) >= getDocTimestamp(existing)) {
-        rawDocsMap.set(key, { ...(existing || {}), ...rd });
+        rawDocsMap.set(key, {
+          ...(existing || {}),
+          ...rd,
+          permissions: rd.permissions !== undefined ? rd.permissions : (existing?.permissions || {}),
+          permissionActions: rd.permissionActions !== undefined ? rd.permissionActions : (existing?.permissionActions || {}),
+          notifications: rd.notifications !== undefined ? rd.notifications : (existing?.notifications || {}),
+        });
       }
     }
   });
@@ -374,21 +380,26 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
 
     const isCustomizedDoc = rawDoc.permissionsCustomized === true || rawDoc.preservePermissions === true;
     const rawHasPerms = rawDoc.permissions && typeof rawDoc.permissions === 'object' && Object.keys(rawDoc.permissions).length > 0;
+    const savedIsCustom = Boolean(savedCustom && (savedCustom.permissionsCustomized === true || savedCustom.preservePermissions === true || (savedCustom.permissions && Object.keys(savedCustom.permissions).length > 0)));
 
-    let effectivePerms = rawDoc.permissions;
+    let effectivePerms = rawDoc.permissions || {};
+    let effectiveActions = rawDoc.permissionActions || {};
     let effectiveNotifs = rawDoc.notifications || {};
     let isCustom = isCustomizedDoc;
 
-    if (isRawDocNewer && rawHasPerms) {
-      effectivePerms = rawDoc.permissions;
-      effectiveNotifs = rawDoc.notifications || (savedCustom?.notifications || {});
+    if (isRawDocNewer && (isCustomizedDoc || rawHasPerms)) {
+      effectivePerms = (rawDoc.permissions && typeof rawDoc.permissions === 'object') ? rawDoc.permissions : {};
+      effectiveActions = (rawDoc.permissionActions && typeof rawDoc.permissionActions === 'object') ? rawDoc.permissionActions : {};
+      effectiveNotifs = (rawDoc.notifications && typeof rawDoc.notifications === 'object') ? rawDoc.notifications : {};
       isCustom = true;
-    } else if (savedCustom?.permissions && Object.keys(savedCustom.permissions).length > 0) {
-      effectivePerms = savedCustom.permissions;
-      effectiveNotifs = savedCustom.notifications || effectiveNotifs;
+    } else if (savedIsCustom) {
+      effectivePerms = (savedCustom.permissions && typeof savedCustom.permissions === 'object') ? savedCustom.permissions : {};
+      effectiveActions = (savedCustom.permissionActions && typeof savedCustom.permissionActions === 'object') ? savedCustom.permissionActions : effectiveActions;
+      effectiveNotifs = (savedCustom.notifications && typeof savedCustom.notifications === 'object') ? savedCustom.notifications : effectiveNotifs;
       isCustom = true;
-    } else if (rawHasPerms) {
-      effectivePerms = rawDoc.permissions;
+    } else if (rawHasPerms || isCustomizedDoc) {
+      effectivePerms = (rawDoc.permissions && typeof rawDoc.permissions === 'object') ? rawDoc.permissions : {};
+      effectiveActions = (rawDoc.permissionActions && typeof rawDoc.permissionActions === 'object') ? rawDoc.permissionActions : {};
       isCustom = true;
     } else {
       effectivePerms = getDefaultPermissionsForStaff(isActuallyExternal ? rawDoc : { ...(findOfficialStaffMember(rawDoc) || {}), ...rawDoc });
@@ -402,15 +413,18 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
     const effectiveSuspensionReason = effectiveIsActive
       ? ''
       : String((isRawDocNewer ? (rawDoc.suspensionReason ?? savedCustom?.suspensionReason) : (savedCustom?.suspensionReason ?? rawDoc.suspensionReason)) || '').trim();
+    const effectiveAdminStampVal = Math.max(adminStamp(rawDoc), adminStamp(savedCustom));
     const sanitized = {
       ...sanitizedBase,
       isActive: effectiveIsActive,
       accountSuspended: !effectiveIsActive,
       suspensionReason: effectiveSuspensionReason,
       permissions: effectivePerms,
+      permissionActions: effectiveActions,
       notifications: effectiveNotifs,
       permissionsCustomized: isCustom,
       preservePermissions: isCustom,
+      ...(effectiveAdminStampVal > 0 ? { adminUpdatedAt: effectiveAdminStampVal } : {}),
     };
 
     // LOCK_DYNAMIC_EXTERNAL_MERGE: الحفاظ على أي جهة خارجية يحددها المستخدم ديناميكياً مع ترجيح الأحدث
@@ -756,12 +770,14 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
           assignedBranch: (isExt && isBranchEnt) ? effectiveEntity : '',
           isActive: savedCustom.isActive !== false,
           permissions: savedCustom.permissions || {},
+          permissionActions: savedCustom.permissionActions || {},
           notifications: savedCustom.notifications || {},
           assignedReportKey: savedCustom.assignedReportKey || 'none',
           reportAccessLevel: savedCustom.reportAccessLevel || 'edit',
           assignedReports: savedCustom.assignedReports || [],
           permissionsCustomized: true,
           preservePermissions: true,
+          adminUpdatedAt: savedCustom.adminUpdatedAt || savedCustom._localUpdated || 0,
           _localUpdated: savedCustom._localUpdated || Date.now(),
           updatedAt: savedCustom.updatedAt || new Date().toISOString(),
         });
@@ -779,7 +795,12 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
     if (uid) return `id:${uid}`;
     return `n:${normalizeArabic(cleanPersonName(u?.name || ''))}`;
   };
-  const rankOf = (u: any) => [adminStamp(u), legacyStamp(u), Object.keys(u?.permissions || {}).length];
+  const rankOf = (u: any) => [
+    adminStamp(u),
+    legacyStamp(u),
+    u?.permissionsCustomized ? 1 : 0,
+    Object.keys(u?.permissions || {}).length,
+  ];
   const uniqueMap = new Map<string, any>();
   baseDocs.forEach((u) => {
     if (!u) return;
@@ -787,8 +808,18 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
     const prev = uniqueMap.get(key);
     if (!prev) { uniqueMap.set(key, u); return; }
     const a = rankOf(u), b = rankOf(prev);
-    const better = a[0] !== b[0] ? a[0] > b[0] : (a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2]);
+    const better = a[0] !== b[0]
+      ? a[0] > b[0]
+      : a[1] !== b[1]
+        ? a[1] > b[1]
+        : a[2] !== b[2]
+          ? a[2] > b[2]
+          : a[3] > b[3];
     if (better) uniqueMap.set(key, { ...u, uid: u.uid && String(u.uid).length >= 20 ? u.uid : (prev.uid || u.uid) });
+    else if (!prev.uid || String(prev.uid).length < 20) {
+      if (u.uid && String(u.uid).length >= 20) uniqueMap.set(key, { ...prev, uid: u.uid });
+      else if (u.id && String(u.id).length >= 20) uniqueMap.set(key, { ...prev, uid: u.id });
+    }
   });
   const uniqueDocs = Array.from(uniqueMap.values());
 
@@ -2780,6 +2811,8 @@ function UsersContent() {
     showToast('تم تصدير سجل العمليات إلى Excel بنجاح', 'success');
   };
 
+  const allRawRemoteDocsRef = React.useRef<any[]>([]);
+
   const fetchUsersFromServer = React.useCallback(async () => {
     try {
       let token = '';
@@ -2794,6 +2827,7 @@ function UsersContent() {
       if (res.ok) {
         const data = await res.json();
         if (data?.ok && Array.isArray(data.users) && data.users.length > 0) {
+          allRawRemoteDocsRef.current = data.users;
           setUsers(buildMergedUsersList(data.users));
           if (Array.isArray(data.logs) && data.logs.length > 0) {
             setAllRecentLogs(data.logs);
@@ -2875,6 +2909,7 @@ function UsersContent() {
           return bTime - aTime;
         });
         if (docs.length > 0) {
+          allRawRemoteDocsRef.current = docs;
           latestRemoteDocs = docs;
           scheduleMerge();
         }
@@ -3327,28 +3362,48 @@ function UsersContent() {
         if (officialStaff?.id) candidateDocIds.add(officialStaff.id);
         if (editingUser.officialId) candidateDocIds.add(editingUser.officialId);
 
-        // فحص ومطابقة كافة الحسابات المحلية التي تشترك في اسم المستخدم أو الاسم
-        users.forEach((u) => {
-          const uUser = u.username ? String(u.username).trim().toLowerCase() : '';
+        // فحص ومطابقة كافة الحسابات والوثائق الرديفة (UID الحقيقي + النقطة + الشرطة السفلية + officialId + الاسم)
+        const normUKey = (x: any) =>
+          String(x || '')
+            .trim()
+            .toLowerCase()
+            .split('@')[0]
+            .replace(/--k[0-9a-z]+$/i, '')
+            .replace(/^ext_/, '')
+            .replace(/\./g, '_');
+        const targetNormUser = normUKey(username);
+        const oldNormUser = normUKey(editingUser?.username || '');
+        const targetClean = normalizeArabic(cleanPersonName(name));
+        const dotUserVariant = username.toLowerCase().replace(/_/g, '.');
+        const underUserVariant = username.toLowerCase().replace(/\./g, '_');
+        if (dotUserVariant) candidateDocIds.add(dotUserVariant);
+        if (underUserVariant) candidateDocIds.add(underUserVariant);
+
+        const allKnownDocs = [...users, ...(allRawRemoteDocsRef.current || [])];
+        allKnownDocs.forEach((u) => {
+          if (!u) return;
+          const uNorm = normUKey(u.username || u.email || u.authEmail || u.officialId || '');
           const uOff = u.officialId ? String(u.officialId).trim().toLowerCase() : '';
           const uClean = normalizeArabic(cleanPersonName(u.name || u.displayName || ''));
-          const targetClean = normalizeArabic(cleanPersonName(name));
           if (
-            (uUser && uUser === username.toLowerCase()) ||
-            (uOff && uOff === username.toLowerCase()) ||
-            (uClean && uClean === targetClean)
+            (uNorm && (uNorm === targetNormUser || (oldNormUser && uNorm === oldNormUser))) ||
+            (uOff && (uOff === username.toLowerCase() || (officialStaff?.id && uOff === officialStaff.id.toLowerCase()))) ||
+            (isInternalAccount && uClean && targetClean && uClean === targetClean)
           ) {
-            if (u.id) candidateDocIds.add(u.id);
-            if (u.uid) candidateDocIds.add(u.uid);
+            if (u.id) candidateDocIds.add(String(u.id));
+            if (u.uid) candidateDocIds.add(String(u.uid));
           }
         });
 
-        // استعلام حي للبحث عن أي مستندات متطابقة باسم المستخدم في Firestore
+        // استعلام حي للبحث عن أي مستندات متطابقة باسم المستخدم أو البريد بكلا الصيغتين (. و _) في Firestore
         try {
-          // الاستعلامات الثلاثة بالتوازي بدل التتابع (كانت تضيف ثوانيَ لكل حفظ)
-          const qs = [query(collection(db, 'users_login'), where('username', '==', username))];
-          if (username.toLowerCase() !== username) qs.push(query(collection(db, 'users_login'), where('username', '==', username.toLowerCase())));
-          qs.push(query(collection(db, 'users_login'), where('email', '==', `${username.toLowerCase()}@opdc.local`)));
+          const userVariants = Array.from(new Set([username, username.toLowerCase(), dotUserVariant, underUserVariant].filter(Boolean)));
+          const qs = [
+            ...userVariants.map((uv) => query(collection(db, 'users_login'), where('username', '==', uv))),
+            ...Array.from(new Set([`${username.toLowerCase()}@opdc.local`, `${dotUserVariant}@opdc.local`, `${underUserVariant}@opdc.local`])).map((em) =>
+              query(collection(db, 'users_login'), where('email', '==', em))
+            ),
+          ];
           const snaps = await withSaveTimeout(Promise.all(qs.map((q) => getDocs(q).catch(() => null))), 15000);
           snaps.forEach((sn: any) => sn?.forEach?.((d: any) => candidateDocIds.add(d.id)));
         } catch (qErr) {
@@ -3361,6 +3416,8 @@ function UsersContent() {
           editingUser.id,
           editingUser.uid,
           username,
+          dotUserVariant,
+          underUserVariant,
           officialStaff?.id,
           editingUser.officialId,
           name,
@@ -3368,35 +3425,34 @@ function UsersContent() {
           editingUser.displayName
         ], customData);
 
-        // 2. الحفظ المركزي في وثيقة system_settings/custom_user_perms لضمان عدم تصفيرها أبداً عبر أي جهاز أو متصفح
+        // 2. الحفظ المركزي المتطابق في system_settings/custom_user_perms بنفس الختم الزمني لضمان التطابق 100% عبر كافة الأجهزة
         try {
           const sysPermsRef = doc(db, 'system_settings', 'custom_user_perms');
           const keysPayload: Record<string, any> = {};
-          const allKeyCandidates = new Set<string>([
-            ...Array.from(candidateDocIds),
-            editingUser.id,
-            editingUser.uid,
-            username,
-            officialStaff?.id,
-            editingUser.officialId
-          ]);
-
-          // نحذف النسخ القديمة لهذا الحساب من السجل المركزي بدل دمجها (الدمج كان يُبقي الصلاحيات المحذوفة)
-          // المصدر الوحيد للصلاحيات صار وثائق users_login التي تُكتب أدناه
-          allKeyCandidates.forEach((k) => {
-            if (k) {
-              const lower = String(k).trim().toLowerCase();
-              keysPayload[lower] = deleteField();
-              if (lower.includes('.')) keysPayload[lower.replace(/\./g, '_')] = deleteField();
-              if (lower.includes('_')) keysPayload[lower.replace(/_/g, '.')] = deleteField();
-            }
+          const safeSyncKeys = new Set<string>(
+            [
+              ...Array.from(candidateDocIds),
+              editingUser.id,
+              editingUser.uid,
+              underUserVariant,
+              officialStaff?.id,
+              editingUser.officialId,
+              targetClean,
+            ]
+              .map((k) => String(k || '').trim().toLowerCase())
+              .filter((k) => k && !/[./#$\[\]]/.test(k))
+          );
+          safeSyncKeys.forEach((k) => {
+            keysPayload[k] = customData;
           });
-          const cleanN = cleanPersonName(name);
-          if (cleanN) keysPayload[cleanN] = deleteField();
-          const normN = normalizeArabic(cleanN);
-          if (normN) keysPayload[normN] = deleteField();
-          // تنظيف النسخ القديمة بالخلفية — لا ينتظره الحفظ (المصدر الفعلي للصلاحيات وثائق users_login أدناه)
-          void setDoc(sysPermsRef, keysPayload, { merge: true }).catch((e) => console.warn('custom_user_perms cleanup:', e));
+          // إزالة أي مفاتيح قديمة باسم مختلف إن تغيّر الاسم
+          const oldCleanName = normalizeArabic(cleanPersonName(editingUser.name || ''));
+          if (oldCleanName && oldCleanName !== targetClean && !/[./#$\[\]]/.test(oldCleanName)) {
+            keysPayload[oldCleanName] = deleteField();
+          }
+          if (Object.keys(keysPayload).length > 0) {
+            await withSaveTimeout(setDoc(sysPermsRef, keysPayload, { merge: true }), 12000).catch((e) => console.warn('custom_user_perms sync:', e));
+          }
         } catch (sysErr) {
           console.warn('System settings custom perms save notice:', sysErr);
         }
@@ -3476,16 +3532,33 @@ function UsersContent() {
           }
         }
 
-        // تحديث الواجهة والكاش المحلي فورياً دون أي تأخير
+        // تحديث الواجهة والكاش المحلي ومرجع الوثائق الخام فورياً دون أي تأخير
         const updatedUserObj = {
           ...editingUser,
           ...directPayload,
           permissions: cleanPermissions as any,
+          permissionActions: cleanActions,
           notifications: cleanNotifications,
           permissionsCustomized: true,
+          preservePermissions: true,
           updatedAt: nowIso,
-          _localUpdated: Date.now(),
+          _localUpdated: adminStampNow,
+          adminUpdatedAt: adminStampNow,
         };
+
+        if (Array.isArray(allRawRemoteDocsRef.current) && allRawRemoteDocsRef.current.length > 0) {
+          allRawRemoteDocsRef.current = allRawRemoteDocsRef.current.map((rd) =>
+            candidateDocIds.has(String(rd?.id || ''))
+              ? {
+                  ...rd,
+                  ...cleanDirectPayload,
+                  permissions: cleanPermissions,
+                  permissionActions: cleanActions,
+                  notifications: cleanNotifications,
+                }
+              : rd
+          );
+        }
 
         setUsers((prev) => {
           const updatedList = prev.map((u) => {
@@ -3540,7 +3613,7 @@ function UsersContent() {
               token = await auth.currentUser?.getIdToken() || '';
             } catch (_) { }
 
-            // مزامنة حالة التفعيل / الإيقاف في Firebase Auth والخادم
+            // مزامنة شاملة في الخادم (تشمل الصلاحيات والأزرار والإشعارات وحالة الحساب والـ UID الحقيقي في Firebase Auth)
             await fetch('/api/admin/users', {
               method: 'POST',
               headers: {
@@ -3548,9 +3621,32 @@ function UsersContent() {
                 ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
               },
               body: JSON.stringify({
-                action: 'setActive',
+                action: 'update',
                 uid: editingUser.uid || editingUser.id || username,
+                id: editingUser.id,
+                officialId: officialStaff?.id || editingUser.officialId || '',
+                candidateDocIds: Array.from(candidateDocIds),
                 username,
+                name,
+                phone: formPhone.trim(),
+                role,
+                unit: isInternalAccount ? unit : '',
+                jobTitle,
+                education,
+                accountType: isInternalAccount ? 'internal' : 'external',
+                isExternalEntity: !isInternalAccount,
+                externalType: accurateExternalType,
+                externalEntity: targetEntity,
+                externalEntities: accurateEntitiesList,
+                assignedBranch: accurateBranchName,
+                department: accurateWorkplace,
+                workplace: accurateWorkplace,
+                assignedReportKey: assignedReportKey || 'none',
+                reportAccessLevel: reportAccessLevel || 'edit',
+                committeeEntities,
+                permissions: cleanPermissions,
+                permissionActions: cleanActions,
+                notifications: cleanNotifications,
                 isActive,
                 suspensionReason,
                 adminUpdatedAt: adminStampNow,

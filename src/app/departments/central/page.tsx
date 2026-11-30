@@ -1,6 +1,6 @@
 "use client";
 import { expandExternalPermissions } from '@/lib/departments';
-import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { 
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
   ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
@@ -171,7 +171,7 @@ function CentralContent() {
         permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized),
       }
     : (profile || user || {});
-  const effectiveUser = expandExternalPermissions(sanitizeUserRoleAndPermissions(rawEffectiveUser));
+  const effectiveUser = expandExternalPermissions(expandInternalDivisionPermissions(sanitizeUserRoleAndPermissions(rawEffectiveUser)));
 
   const isProgrammer = isProgrammerRole(effectiveUser);
   const isTopLeader = isTopDepartmentLeadership(effectiveUser);
@@ -212,7 +212,14 @@ function CentralContent() {
     }
   }, [isExternal, activeTab, router, dbUser]);
 
-  const canView = isLeadership || isExternal || effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' || isWriteLevel(effectiveUser?.permissions?.[PERMISSION_KEY]);
+  const canView =
+    isProgrammer ||
+    isTopLeader ||
+    isLeadership ||
+    isExternal ||
+    effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' ||
+    isWriteLevel(effectiveUser?.permissions?.[PERMISSION_KEY]) ||
+    ['u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans', 'central_positions', 'central_admin', 'central_products', 'central_factories', 'central_stations', 'central_incoming_mail', 'central_outgoing_mail', 'central_archive', 'central_stationery', 'central_inquiries'].some((k) => canViewTab(k));
 
   const tabPermMap: Record<string, string> = {
     positions: 'central_positions',
@@ -399,7 +406,7 @@ function CentralContent() {
                       <HomeCard href="/departments/central?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
-                  {(canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories')) && (
+                  {(canViewTab('central_positions') || canViewTab('central_admin') || canViewTab('central_products') || canViewTab('central_factories') || canViewTab('central_stations')) && (
                       <HomeCard href="/departments/central?tab=positions" theme={theme} badge="21 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={21} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل والدوائر" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
                   {(canViewTab('central_incoming_mail') || canViewTab('central_outgoing_mail') || canViewTab('central_archive') || canViewTab('u_central_archive') || canViewTab('central_admin')) && (

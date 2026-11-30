@@ -1,6 +1,6 @@
 "use client";
 
-import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import React, { Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import UnifiedHomeCard from '@/components/HomeCard';
@@ -273,7 +273,7 @@ function PerformanceContent() {
     };
   }, [user]);
 
-  const effectiveUser = profile || user || {};
+  const effectiveUser = expandInternalDivisionPermissions(profile || user || {});
   const isInternal = effectiveUser?.accountType !== 'external';
   const isLeadership = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager'].includes(effectiveUser?.role) || isSupervisoryRole(effectiveUser?.role);
   const isSupervisory = isSupervisoryRole(effectiveUser?.role) || ['branch_manager', 'deputy_branch_manager', 'unit_manager', 'deputy_unit_manager'].includes(effectiveUser?.role);

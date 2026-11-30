@@ -42,6 +42,7 @@ import { doc, onSnapshot, setDoc, collection } from 'firebase/firestore';
 import { globalShowAlert } from '@/components/UIProvider';
 import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/lib/orgChartData';
 import { syncHomepageCardChange, sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
+import { isPermGranted, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache, writeStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster } from '@/lib/qualityRoster';
 import { useOrgChartLive } from '@/lib/orgChartUnits';
@@ -330,13 +331,18 @@ export default function Home() {
         unsubs.push(u2);
       }
 
-      // استماع لحظي لسجل الصلاحيات المخصصة لضمان التحديث الفوري المباشر
+      // استماع لحظي لسجل الصلاحيات المخصصة بالختم الزمني الحقيقي المحفوظ (دون توليد ختم وهمي يغلب التعديلات الأحدث)
       const u3 = onSnapshot(doc(db, 'system_settings', 'custom_user_perms'), (snap) => {
         if (snap.exists()) {
           const sys = snap.data() || {};
           const saved = sys[user.uid] || sys[cleanUser] || sys[cleanUser.replace(/\./g, '_')] || sys[cleanUser.replace(/_/g, '.')];
           if (saved && typeof saved === 'object') {
-            setDbUserData((prev: any) => ({ ...(prev || {}), ...saved, _localUpdated: Date.now() }));
+            setDbUserData((prev: any) => {
+              const prevStamp = prev?.adminUpdatedAt || prev?._localUpdated || 0;
+              const savedStamp = saved?.adminUpdatedAt || saved?._localUpdated || 0;
+              if (prevStamp > savedStamp && prevStamp > 0) return prev;
+              return { ...(prev || {}), ...saved };
+            });
           }
         }
       }, () => {});
@@ -350,9 +356,8 @@ export default function Home() {
 
   const effectiveUser = useMemo(() => {
     // المصدر الوحيد للصلاحيات والجهة: الحساب المحلول في AuthContext (نفس منطق صفحة الدخول)
-    // لا ندمج النسخ القديمة من custom_user_perms أو وثائق أخرى حتى لا تعود صلاحيات محذوفة
     if (profile && profile.uid && !profile.isAnonymous && profile.permissions && typeof profile.permissions === 'object') {
-      return sanitizeUserRoleAndPermissions({ ...(user || {}), ...profile });
+      return expandInternalDivisionPermissions(sanitizeUserRoleAndPermissions({ ...(user || {}), ...profile }));
     }
     const profileTime = profile?._localUpdated || (profile?.updatedAt?.seconds ? profile.updatedAt.seconds * 1000 : (profile?.updatedAt ? new Date(profile.updatedAt).getTime() : 0)) || 0;
     const dbTime = dbUserData?._localUpdated || (dbUserData?.updatedAt?.seconds ? dbUserData.updatedAt.seconds * 1000 : (dbUserData?.updatedAt ? new Date(dbUserData.updatedAt).getTime() : 0)) || 0;
@@ -395,7 +400,7 @@ export default function Home() {
       notifications: resolvedNotifs,
       permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized || Object.keys(resolvedPerms || {}).length > 0),
     };
-    return sanitizeUserRoleAndPermissions(raw);
+    return expandInternalDivisionPermissions(sanitizeUserRoleAndPermissions(raw));
   }, [dbUserData, profile, user]);
 
   const isProgrammer = Boolean(isProgrammerRole(effectiveUser));
@@ -409,12 +414,9 @@ export default function Home() {
 
   // صلاحيات إدارة جدول الملاك لا تعني الدخول للشعبة نفسها (مثل مخولي وحدة الجودة بتحديث الملاك)
   const STAFF_MGMT_KEYS = ['fp_staff_table', 'central_staff', 'staff_table', 'staff', 'staff_directory'];
-  // الصلاحية تُحتسب فقط إذا كانت ممنوحة فعلاً (عرض/تعديل) ومحصنة بالكامل ضد null/undefined
+  // الصلاحية تُحتسب لأي مستوى ممنوح فعلاً (عرض / تعديل / حذف كامل) ومحصنة بالكامل ضد null/undefined
   const safePerms: Record<string, any> = (perms && typeof perms === "object") ? perms : {};
-  const isGranted = (k: string) => {
-    const v = safePerms[k];
-    return v === "view" || v === "edit" || v === "manager" || v === true;
-  };
+  const isGranted = (k: string) => isPermGranted(safePerms[k]);
   const hasGrantedKey = (match: (k: string) => boolean) =>
     Object.keys(safePerms).some(k => {
       const isStaffKey = Array.isArray(STAFF_MGMT_KEYS) ? STAFF_MGMT_KEYS.includes(k) : false;

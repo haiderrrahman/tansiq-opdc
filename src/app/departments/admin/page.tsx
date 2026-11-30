@@ -1,7 +1,7 @@
 "use client";
 
 import { scannerPing, scannerFetchScan, openScannerSetup } from '@/lib/scannerBridge';
-import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import React, { useState, useEffect, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
@@ -304,7 +304,7 @@ function AdminContent() {
         permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized),
       }
     : (profile || user || {});
-  const effectiveUser = sanitizeUserRoleAndPermissions(rawEffectiveUser);
+  const effectiveUser = expandInternalDivisionPermissions(sanitizeUserRoleAndPermissions(rawEffectiveUser));
 
   const currentRole = effectiveUser?.role || profile?.role || user?.role;
   const isProgrammer = isProgrammerRole(effectiveUser);

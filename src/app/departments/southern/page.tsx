@@ -1,6 +1,6 @@
 "use client";
 import { expandExternalPermissions } from '@/lib/departments';
-import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { 
   Briefcase, Search, Send, Mail, PenTool, ClipboardList, BookOpen, 
   ShieldCheck, Droplet, Factory, Zap, MapPin, FileDown, FileSpreadsheet, 
@@ -159,7 +159,7 @@ function SouthernContent() {
         permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized),
       }
     : (profile || user || {});
-  const effectiveUser = expandExternalPermissions(sanitizeUserRoleAndPermissions(rawEffectiveUser));
+  const effectiveUser = expandExternalPermissions(expandInternalDivisionPermissions(sanitizeUserRoleAndPermissions(rawEffectiveUser)));
 
   const isProgrammer = isProgrammerRole(effectiveUser);
   const isTopLeader = isTopDepartmentLeadership(effectiveUser);
@@ -167,8 +167,6 @@ function SouthernContent() {
   const isSupervisory = isLeadership;
   // أدوات متابعة الموظفين: للمسؤول تلقائياً، ولغيره حسب صلاحيات الصفحات
   const staffToolOk = (t: string) => isSupervisory || hasStaffToolPerm(effectiveUser, 'southern', t);
-
-  const canView = isProgrammer || isTopLeader || isLeadership || effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' || isWriteLevel(effectiveUser?.permissions?.[PERMISSION_KEY]) || effectiveUser?.permissions?.[PERMISSION_KEY] === true;
 
   const canViewTab = (key: string) => {
     if (isProgrammer) return true;
@@ -180,6 +178,15 @@ function SouthernContent() {
     const p = perms[key];
     return p === 'view' || isWriteLevel(p) || p === true;
   };
+
+  const canView =
+    isProgrammer ||
+    isTopLeader ||
+    isLeadership ||
+    effectiveUser?.permissions?.[PERMISSION_KEY] === 'view' ||
+    isWriteLevel(effectiveUser?.permissions?.[PERMISSION_KEY]) ||
+    effectiveUser?.permissions?.[PERMISSION_KEY] === true ||
+    ['u_depots_south', 'u_tech_south', 'southern_positions', 'southern_admin', 'southern_products', 'southern_factories', 'southern_stations', 'southern_incoming_mail', 'southern_outgoing_mail', 'southern_archive', 'southern_stationery'].some((k) => canViewTab(k));
 
   const tabPermMap: Record<string, string> = {
     positions: 'southern_positions',
@@ -302,7 +309,7 @@ function SouthernContent() {
                       <HomeCard href="/departments/southern?tab=staff_activity_log" theme={theme} badge="سجل النشاط" count={counts.staffActivity} countLabel="حركة يومية" title="سجل حركات موظفي الشعبة" desc="متابعة العمليات والحركات اليومية لكادر الشعبة" icon={<Activity className="w-8 h-8 sm:w-12 sm:h-12 text-cyan-400"/>} />
                     </>
                   )}
-                  {(canViewTab('southern_admin') || canViewTab('southern_products') || canViewTab('southern_factories') || canViewTab('southern_stations')) && (
+                  {(canViewTab('southern_positions') || canViewTab('southern_admin') || canViewTab('southern_products') || canViewTab('southern_factories') || canViewTab('southern_stations')) && (
                       <HomeCard href="/departments/southern?tab=positions" theme={theme} badge="24 موقف رسمي" badgeColor="bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/40" count={24} countLabel="موقف رسمي" title="المواقف" desc="الإدارة والأمن، حركة المنتجات، المعامل، المحطات" icon={<FileSpreadsheet className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>} />
                   )}
                   {(canViewTab('southern_incoming_mail') || canViewTab('southern_outgoing_mail') || canViewTab('southern_archive') || canViewTab('southern_admin')) && (

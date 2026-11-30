@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import React, { useState, Suspense, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -422,7 +422,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     // المصدر الوحيد للصلاحيات والجهة: الحساب المحلول في AuthContext (نفس منطق صفحة الدخول)
     // لا ندمج النسخ القديمة من custom_user_perms أو وثائق أخرى حتى لا تعود صلاحيات محذوفة
     if (profile && profile.uid && !profile.isAnonymous && profile.permissions && typeof profile.permissions === 'object') {
-      return sanitizeUserRoleAndPermissions({ ...(user || {}), ...profile });
+      return expandInternalDivisionPermissions(sanitizeUserRoleAndPermissions({ ...(user || {}), ...profile }));
     }
     const profileTime = profile?._localUpdated || (profile?.updatedAt?.seconds ? profile.updatedAt.seconds * 1000 : (profile?.updatedAt ? new Date(profile.updatedAt).getTime() : 0)) || 0;
     const dbTime = dbUserData?._localUpdated || (dbUserData?.updatedAt?.seconds ? dbUserData.updatedAt.seconds * 1000 : (dbUserData?.updatedAt ? new Date(dbUserData.updatedAt).getTime() : 0)) || 0;
@@ -465,7 +465,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       notifications: resolvedNotifs,
       permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUserData?.permissionsCustomized || Object.keys(resolvedPerms || {}).length > 0),
     };
-    return sanitizeUserRoleAndPermissions(raw);
+    return expandInternalDivisionPermissions(sanitizeUserRoleAndPermissions(raw));
   }, [dbUserData, profile, user]);
 
   const currentRole = effectiveUser?.role || profile?.role || user?.role;

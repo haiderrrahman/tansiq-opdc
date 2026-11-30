@@ -1,7 +1,7 @@
 "use client";
 import { expandExternalPermissions } from '@/lib/departments';
 
-import { isWriteLevel, hasStaffToolPerm } from '@/lib/permissionActions';
+import { isWriteLevel, hasStaffToolPerm, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import React, { useState, useEffect, Suspense } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -115,7 +115,12 @@ function LogisticsContent() {
         const sys = snap.data() || {};
         const saved = sys[user.uid] || sys[cleanUser] || sys[cleanUser.replace(/\./g, '_')] || sys[cleanUser.replace(/_/g, '.')];
         if (saved && typeof saved === 'object') {
-          setDbUser((prev: any) => ({ ...(prev || {}), ...saved, _localUpdated: Date.now() }));
+          setDbUser((prev: any) => {
+            const prevStamp = prev?.adminUpdatedAt || prev?._localUpdated || 0;
+            const savedStamp = saved?.adminUpdatedAt || saved?._localUpdated || 0;
+            if (prevStamp > savedStamp && prevStamp > 0) return prev;
+            return { ...(prev || {}), ...saved };
+          });
         }
       }
     });
@@ -164,7 +169,7 @@ function LogisticsContent() {
       notifications: resolvedNotifs,
       permissionsCustomized: Boolean(profile?.permissionsCustomized || dbUser?.permissionsCustomized || Object.keys(resolvedPerms || {}).length > 0),
     };
-    return expandExternalPermissions(sanitizeUserRoleAndPermissions(raw));
+    return expandExternalPermissions(expandInternalDivisionPermissions(sanitizeUserRoleAndPermissions(raw)));
   }, [dbUser, profile, user]);
 
   // الاشتراك الآمن بالعدادات الحية لكافة أقسام الشعبة
