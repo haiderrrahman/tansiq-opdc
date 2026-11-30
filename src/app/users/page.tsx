@@ -108,7 +108,7 @@ import {
   PROVINCIAL_BRANCHES, getDivisionForBranch, extractBranchFromWorkplace,
   getExactCoordinationDivision, isProgrammerRole
 } from '@/lib/departments';
-import { STAFF_DATA } from '@/lib/staffData';
+import { STAFF_DATA, getOfficialStaffUsername, findOfficialExternalAccount } from '@/lib/staffData';
 import { BRANCH_REPORTS, DIVISION_LABELS } from '@/lib/branchReports';
 import { logActivity, listenUnifiedActivityLogs, formatLogStamp, registerActivityActorDirectory } from '@/lib/activityLog';
 import ExposedPasswordsCleaner from '@/components/ExposedPasswordsCleaner';
@@ -282,6 +282,58 @@ function findSavedCustomPerms(u: any, persistentPerms: Record<string, any>) {
 }
 
 const DEFAULT_EXTERNAL_ACCOUNTS: any[] = [];
+
+/** التحقق من أن النص يمثل اسم مستخدم صالح للدخول (إنجليزي بدون عربي وبدون بادئة staff_ وليس معرّف Firebase UID عشوائياً) */
+function isValidLoginUsername(v: any): boolean {
+  const s = String(v || '').trim().toLowerCase();
+  if (!s || s === '-' || s === 'undefined' || s === 'null') return false;
+  if (/[\u0600-\u06FF]/.test(s)) return false;
+  if (s.startsWith('staff_') || s.startsWith('ext_name_')) return false;
+  if (/^[a-z0-9]{24,36}$/i.test(s) && !s.includes('.') && !s.includes('_') && !s.includes('-')) return false;
+  return /^[a-z0-9][a-z0-9._-]{1,50}$/.test(s);
+}
+
+function extractUsernameFromEmail(e: any): string {
+  const raw = String(e || '').trim().toLowerCase();
+  if (!raw || !raw.includes('@')) return '';
+  const local = raw.split('@')[0].replace(/--k[0-9a-z]+$/i, '').trim();
+  return isValidLoginUsername(local) ? local : '';
+}
+
+function resolveBestUsername(...sources: any[]): string {
+  for (const s of sources) {
+    if (!s || typeof s !== 'object') continue;
+    if (isValidLoginUsername(s.username)) return String(s.username).trim().toLowerCase();
+  }
+  for (const s of sources) {
+    if (!s || typeof s !== 'object') continue;
+    const fromEmail =
+      extractUsernameFromEmail(s.email) ||
+      extractUsernameFromEmail(s.authEmail) ||
+      (Array.isArray(s.authEmails) ? s.authEmails.map(extractUsernameFromEmail).find(Boolean) : '');
+    if (fromEmail) return fromEmail;
+  }
+  for (const s of sources) {
+    if (!s || typeof s !== 'object') continue;
+    if (isValidLoginUsername(s.id)) return String(s.id).trim().toLowerCase();
+    if (isValidLoginUsername(s.officialId)) return getOfficialStaffUsername(s.officialId);
+  }
+  for (const s of sources) {
+    if (!s || typeof s !== 'object') continue;
+    const isExt = s.accountType === 'external' || s.isExternalEntity === true || Boolean(s.externalEntity);
+    if (isExt) {
+      const extMatch = findOfficialExternalAccount(s);
+      if (extMatch && isValidLoginUsername(extMatch.username)) return extMatch.username.toLowerCase();
+    } else {
+      const off = findOfficialStaffMember(s);
+      if (off) {
+        const u = getOfficialStaffUsername(off);
+        if (isValidLoginUsername(u)) return u;
+      }
+    }
+  }
+  return '';
+}
 
 function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<string, any> = {}): any[] {
   let cachedUsers: any[] = [];
@@ -506,23 +558,44 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
         ? sanitizedAdminStamp > existingAdminStamp
         : getDocTimestamp(sanitized) >= getDocTimestamp(existing);
 
+      const keepLoginIdentity = (primary: any, fallback: any) => {
+        const bestUser = resolveBestUsername(primary, fallback);
+        const bestEmail = primary?.email || fallback?.email || (bestUser ? `${bestUser}@opdc.local` : '');
+        const bestAuthEmail = primary?.authEmail || fallback?.authEmail;
+        const bestOffId = primary?.officialId || fallback?.officialId;
+        return {
+          ...(bestUser ? { username: bestUser } : {}),
+          ...(bestEmail ? { email: bestEmail } : {}),
+          ...(bestAuthEmail ? { authEmail: bestAuthEmail } : {}),
+          ...(bestOffId ? { officialId: bestOffId } : {}),
+        };
+      };
+
       if (sanitizedAdminStamp > 0 || existingAdminStamp > 0) {
         const chosen = isSanitizedNewer ? sanitized : existing;
+        const other = isSanitizedNewer ? existing : sanitized;
         dedupedMap.set(canonicalKey, {
           ...chosen,
+          ...keepLoginIdentity(chosen, other),
           uid: combinedUid || chosen.uid,
           permissionsCustomized: true,
           preservePermissions: true,
         });
       } else if (sanitizedIsCustom && !existingIsCustom) {
-        dedupedMap.set(canonicalKey, { ...sanitized, uid: combinedUid || sanitized.uid });
+        dedupedMap.set(canonicalKey, {
+          ...sanitized,
+          ...keepLoginIdentity(sanitized, existing),
+          uid: combinedUid || sanitized.uid,
+        });
       } else if (existingIsCustom && !sanitizedIsCustom) {
         dedupedMap.set(canonicalKey, {
           ...sanitized,
+          ...keepLoginIdentity(existing, sanitized),
           isActive: existing.isActive,
           accountSuspended: existing.accountSuspended,
           uid: combinedUid || existing.uid,
           permissions: existing.permissions,
+          permissionActions: existing.permissionActions || sanitized.permissionActions,
           notifications: existing.notifications,
           permissionsCustomized: true,
           preservePermissions: true,
@@ -530,10 +603,12 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
       } else {
         // Both custom or both default: choose the newer record for all profile & department attributes
         const chosen = isSanitizedNewer ? sanitized : existing;
+        const other = isSanitizedNewer ? existing : sanitized;
         const bestPerms = isSanitizedNewer ? (sanitized.permissions || existing.permissions) : (existing.permissions || sanitized.permissions);
         const bestNotifs = { ...(existing.notifications || {}), ...(sanitized.notifications || {}) };
         dedupedMap.set(canonicalKey, {
           ...chosen,
+          ...keepLoginIdentity(chosen, other),
           uid: combinedUid || chosen.uid,
           permissions: bestPerms,
           notifications: bestNotifs,
@@ -815,13 +890,40 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
         : a[2] !== b[2]
           ? a[2] > b[2]
           : a[3] > b[3];
-    if (better) uniqueMap.set(key, { ...u, uid: u.uid && String(u.uid).length >= 20 ? u.uid : (prev.uid || u.uid) });
-    else if (!prev.uid || String(prev.uid).length < 20) {
-      if (u.uid && String(u.uid).length >= 20) uniqueMap.set(key, { ...prev, uid: u.uid });
-      else if (u.id && String(u.id).length >= 20) uniqueMap.set(key, { ...prev, uid: u.id });
+    if (better) {
+      const bestUser = resolveBestUsername(u, prev);
+      uniqueMap.set(key, {
+        ...u,
+        ...(bestUser ? { username: bestUser, email: u.email || prev.email || `${bestUser}@opdc.local` } : {}),
+        officialId: u.officialId || prev.officialId,
+        uid: u.uid && String(u.uid).length >= 20 ? u.uid : (prev.uid || u.uid),
+      });
+    } else {
+      const bestUser = resolveBestUsername(prev, u);
+      const nextUid = (!prev.uid || String(prev.uid).length < 20)
+        ? ((u.uid && String(u.uid).length >= 20) ? u.uid : ((u.id && String(u.id).length >= 20) ? u.id : prev.uid))
+        : prev.uid;
+      if (bestUser !== prev.username || nextUid !== prev.uid) {
+        uniqueMap.set(key, {
+          ...prev,
+          ...(bestUser ? { username: bestUser, email: prev.email || u.email || `${bestUser}@opdc.local` } : {}),
+          officialId: prev.officialId || u.officialId,
+          uid: nextUid,
+        });
+      }
     }
   });
-  const uniqueDocs = Array.from(uniqueMap.values());
+  const uniqueDocs = Array.from(uniqueMap.values()).map((u) => {
+    if (isValidLoginUsername(u.username)) return u;
+    const saved = findSavedCustomPerms(u, persistentPerms);
+    const recovered = resolveBestUsername(u, saved);
+    if (!recovered) return u;
+    return {
+      ...u,
+      username: recovered,
+      email: u.email || `${recovered}@opdc.local`,
+    };
+  });
 
   const finalDocs = uniqueDocs.filter((u) => !isDeletedUser(u));
 
@@ -2912,6 +3014,45 @@ function UsersContent() {
           allRawRemoteDocsRef.current = docs;
           latestRemoteDocs = docs;
           scheduleMerge();
+
+          // استعادة تلقائية لمرة واحدة بالجلسة لأي وثيقة users_login فُقد منها اسم المستخدم (دون المساس بالصلاحيات)
+          if (typeof window !== 'undefined' && !sessionStorage.getItem('opdc_usernames_repaired_v1')) {
+            sessionStorage.setItem('opdc_usernames_repaired_v1', '1');
+            (async () => {
+              try {
+                const byNormName = new Map<string, string>();
+                docs.forEach((d: any) => {
+                  const u = resolveBestUsername(d);
+                  const n = normalizeArabic(cleanPersonName(d?.name || d?.displayName || ''));
+                  if (u && n && !byNormName.has(n)) byNormName.set(n, u);
+                });
+                const missingDocs = docs.filter((d: any) => d?.id && d?.isDeleted !== true && !isValidLoginUsername(d?.username));
+                let needsServerAuthLookup = false;
+                for (const d of missingDocs) {
+                  const n = normalizeArabic(cleanPersonName(d?.name || d?.displayName || ''));
+                  const recovered = resolveBestUsername(d) || (n ? byNormName.get(n) || '' : '');
+                  if (recovered) {
+                    await updateDoc(doc(db, 'users_login', d.id), {
+                      username: recovered,
+                      ...(!d.email ? { email: `${recovered}@opdc.local` } : {}),
+                    }).catch(() => null);
+                  } else {
+                    needsServerAuthLookup = true;
+                  }
+                }
+                if (needsServerAuthLookup) {
+                  const token = await auth.currentUser?.getIdToken().catch(() => '');
+                  if (token) {
+                    await fetch('/api/admin/users', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                      body: JSON.stringify({ action: 'repairMissingUsernames' }),
+                    }).catch(() => null);
+                  }
+                }
+              } catch {}
+            })();
+          }
         }
       },
       (err) => {

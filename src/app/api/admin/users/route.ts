@@ -905,6 +905,74 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, isActive });
     }
 
+    if (action === 'repairMissingUsernames') {
+      if (!adminDb) {
+        return NextResponse.json({ ok: false, error: 'Admin DB unavailable' }, { status: 503 });
+      }
+      const isValidU = (v: any) => {
+        const s = String(v || '').trim().toLowerCase();
+        if (!s || s === '-' || /[\u0600-\u06FF]/.test(s) || s.startsWith('staff_') || s.startsWith('ext_name_')) return false;
+        if (/^[a-z0-9]{24,36}$/i.test(s) && !s.includes('.') && !s.includes('_') && !s.includes('-')) return false;
+        return /^[a-z0-9][a-z0-9._-]{1,50}$/.test(s);
+      };
+      const emailToU = (e: any) => {
+        const raw = String(e || '').trim().toLowerCase();
+        if (!raw.includes('@')) return '';
+        const local = raw.split('@')[0].replace(/--k[0-9a-z]+$/i, '').trim();
+        return isValidU(local) ? local : '';
+      };
+
+      const authByUid = new Map<string, string>();
+      const authByName = new Map<string, string>();
+      if (adminAuth) {
+        try {
+          const list = await adminAuth.listUsers(1000);
+          list.users.forEach((au) => {
+            const u = emailToU(au.email);
+            if (!u) return;
+            authByUid.set(au.uid, u);
+            const dn = normalizeArabic(cleanPersonName(au.displayName || ''));
+            if (dn && !authByName.has(dn)) authByName.set(dn, u);
+          });
+        } catch (_) {}
+      }
+
+      const snap = await adminDb.collection('users_login').get();
+      const byNormName = new Map<string, string>();
+      snap.docs.forEach((d) => {
+        const data = d.data() || {};
+        const u = (isValidU(data.username) ? String(data.username).trim().toLowerCase() : '') || emailToU(data.email) || emailToU(data.authEmail) || (isValidU(d.id) ? d.id.toLowerCase() : '');
+        const n = normalizeArabic(cleanPersonName(data.name || data.displayName || ''));
+        if (u && n && !byNormName.has(n)) byNormName.set(n, u);
+      });
+
+      let repairedCount = 0;
+      for (const d of snap.docs) {
+        const data = d.data() || {};
+        if (data.isDeleted === true || isValidU(data.username)) continue;
+        const n = normalizeArabic(cleanPersonName(data.name || data.displayName || ''));
+        const off = findOfficialStaffMember(data);
+        const ext = findOfficialExternalAccount(data);
+        const recovered =
+          emailToU(data.email) ||
+          emailToU(data.authEmail) ||
+          authByUid.get(d.id) ||
+          (data.uid ? authByUid.get(String(data.uid)) : '') ||
+          (isValidU(d.id) ? d.id.toLowerCase() : '') ||
+          (off ? getOfficialStaffUsername(off) : '') ||
+          (ext && isValidU(ext.username) ? ext.username.toLowerCase() : '') ||
+          (n ? (byNormName.get(n) || authByName.get(n) || '') : '');
+        if (recovered && isValidU(recovered)) {
+          await adminDb.collection('users_login').doc(d.id).update({
+            username: recovered,
+            ...(!data.email ? { email: `${recovered}@opdc.local` } : {}),
+          }).catch(() => null);
+          repairedCount++;
+        }
+      }
+      return NextResponse.json({ ok: true, repairedCount });
+    }
+
     if (action === 'delete') {
       const userId = String(body.userId || body.uid || body.id || '').trim();
       const username = normalizeUsername(body.username || body.userId || '');
