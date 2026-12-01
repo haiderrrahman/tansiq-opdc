@@ -1036,21 +1036,7 @@ export function isCoordinationDepartment(deptOrWorkplace?: any): boolean {
  * ويمنع أي خلط أو اختيار افتراضي خاطئ مثل شعبة المتابعة اللوجستية
  */
 export function getExactCoordinationDivision(dept?: any, workplace?: any, name?: string, username?: string): string {
-    // 1. فحص مباشر مع سجل الملاك الرسمي STAFF_DATA بالاسم واسم المستخدم
-    if (name || username) {
-        const cleanName = normalizeEntityString(name);
-        const cleanUser = String(username || '').toLowerCase().trim();
-        const staff = STAFF_DATA.find(s => 
-            (cleanName && normalizeEntityString(s.name) === cleanName) ||
-            (cleanUser && s.id.toLowerCase() === cleanUser)
-        );
-        if (staff && staff.department) {
-            const matchedStaffDept = matchSingleCoordinationDivision(staff.department);
-            if (matchedStaffDept) return matchedStaffDept;
-        }
-    }
-
-    // 2. فحص حقل department أولاً (لأنه الأكثر تحديداً)، ثم workplace
+    // 1. شعبة الحساب الحالية (department ثم workplace) — هي الأحدث؛ الموظف المنقول لا يُعاد لشعبته القديمة
     const deptStr = Array.isArray(dept) ? dept.join(' ') : String(dept || '');
     const wpStr = Array.isArray(workplace) ? workplace.join(' ') : String(workplace || '');
 
@@ -1060,11 +1046,23 @@ export function getExactCoordinationDivision(dept?: any, workplace?: any, name?:
     const fromWp = matchSingleCoordinationDivision(wpStr);
     if (fromWp) return fromWp;
 
-    // 3. فحص النص المدمج
     const combined = `${deptStr} ${wpStr}`.trim();
     if (combined) {
         const fromCombined = matchSingleCoordinationDivision(combined);
         if (fromCombined) return fromCombined;
+    }
+
+    // 2. احتياطي فقط: سجل الملاك الأولي STAFF_DATA باسم المستخدم، ثم بالاسم الكامل إذا كان وحيداً (لا تطابق جزئي)
+    const cleanUser = String(username || '').toLowerCase().trim();
+    const cleanName = normalizeEntityString(name);
+    let staff = cleanUser ? STAFF_DATA.find(s => s.id.toLowerCase() === cleanUser) : undefined;
+    if (!staff && cleanName) {
+        const byName = STAFF_DATA.filter(s => normalizeEntityString(s.name) === cleanName);
+        if (byName.length === 1) staff = byName[0];
+    }
+    if (staff && staff.department) {
+        const matchedStaffDept = matchSingleCoordinationDivision(staff.department);
+        if (matchedStaffDept) return matchedStaffDept;
     }
 
     // القيمة الافتراضية إذا تعذر التحديد

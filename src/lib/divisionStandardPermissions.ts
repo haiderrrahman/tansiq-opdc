@@ -366,6 +366,36 @@ export function isDivisionOrVerticalHeadOrDeputy(u: any, blueprint: DivisionPerm
   return false;
 }
 
+/**
+ * مطابقة حساب مع سجله في جدول الملاك بدقة — لمنع خلط موظفين متشابهي الأسماء:
+ * 1) اسم المستخدم / المعرّف  2) الاسم الكامل المطابق تماماً (وحيد)  3) بداية الاسم فقط إذا كان الاسم ثلاثياً فأكثر
+ *    وكان هناك مرشح واحد فقط. عند الالتباس لا تُرجع شيئاً (فتُعتمد شعبة الحساب نفسه).
+ */
+export function findRosterMatchStrict(u: any, roster: any[]): any | undefined {
+  const ids = [u?.username, u?.id, u?.uid, u?.officialId]
+    .map((x) => String(x || '').trim().toLowerCase())
+    .filter(Boolean);
+  if (ids.length) {
+    const byId = roster.find((s: any) =>
+      [s?.username, s?.id, s?.uid, s?.officialId, s?.firestoreDocId]
+        .map((x) => String(x || '').trim().toLowerCase())
+        .some((x) => x && ids.includes(x)));
+    if (byId) return byId;
+  }
+  const uName = normalizeArabic(cleanPersonName(String(u?.name || u?.displayName || '')));
+  if (!uName) return undefined;
+  const nameOf = (s: any) => normalizeArabic(cleanPersonName(String(s?.name || s?.fullName || '')));
+  const exact = roster.filter((s: any) => nameOf(s) === uName);
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return undefined;
+  if (uName.split(' ').filter(Boolean).length < 3) return undefined;
+  const prefix = roster.filter((s: any) => {
+    const sName = nameOf(s);
+    return sName && sName.split(' ').length >= 3 && (sName.startsWith(uName + ' ') || uName.startsWith(sName + ' '));
+  });
+  return prefix.length === 1 ? prefix[0] : undefined;
+}
+
 export function resolveBlueprintForUser(u: any, rosterMatch?: any): DivisionPermBlueprint | null {
   const exactDiv = getExactCoordinationDivision(
     rosterMatch?.department || u?.department,
@@ -518,7 +548,10 @@ export async function persistBulkUserPermissions(
         (id && (ed.id === id || d.uid === id)) ||
         (officialId && (ed.id === officialId || d.officialId === officialId)) ||
         (uNormUser && dNormUser && uNormUser === dNormUser) ||
-        (uNormName && dNormName && !isExternalAccountStrict(d) && uNormName === dNormName)
+        // الاسم وحده لا يكفي (موظفان بنفس الاسم يتبادلان الصلاحيات): يُقبل فقط لوثيقة يتيمة بلا اسم مستخدم/معرّف رسمي
+        (uNormName && dNormName && !isExternalAccountStrict(d) && uNormName === dNormName &&
+          uNormName.split(' ').filter(Boolean).length >= 3 &&
+          !String(d.username || d.officialId || d.authEmail || d.email || '').trim())
       ) {
         matchedIds.add(ed.id);
       }
@@ -650,15 +683,7 @@ export async function standardizeAllInternalStaffInFirestore(actorUid: string): 
   const snap = await getDocs(collection(db, 'users_login'));
   const roster = buildQualityStaffRoster(readStaffCache());
 
-  const findRoster = (u: any) => {
-    const uName = normalizeArabic(cleanPersonName(String(u?.name || u?.displayName || '')));
-    const uUser = String(u?.username || '').trim().toLowerCase();
-    return roster.find((s: any) => {
-      const sUser = String(s?.username || s?.id || '').trim().toLowerCase();
-      const sName = normalizeArabic(cleanPersonName(String(s?.name || '')));
-      return (uUser && sUser && uUser === sUser) || (uName && sName && (sName === uName || sName.startsWith(uName) || uName.startsWith(sName)));
-    });
-  };
+  const findRoster = (u: any) => findRosterMatchStrict(u, roster);
 
   const updates: Array<{ userObj: any; permissions: Record<string, any>; notifications: Record<string, boolean> }> = [];
 

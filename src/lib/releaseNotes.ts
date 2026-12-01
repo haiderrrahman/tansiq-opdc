@@ -8,6 +8,14 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.28',
+    date: '2026-12-01',
+    title: 'تحسينات وإصلاحات عامة',
+    items: [
+      { type: 'improve', text: 'تحسينات عامة في الأداء والاستقرار' },
+    ],
+  },
+  {
     version: '3.26.27',
     date: '2026-11-30',
     title: 'السكنر: أداة ويندوز جديدة تسحب من السكنر مباشرة إلى النظام',

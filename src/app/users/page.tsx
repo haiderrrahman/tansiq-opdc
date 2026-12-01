@@ -10,6 +10,7 @@ import {
   buildStandardPermissionsForInternalUser,
   persistBulkUserPermissions,
   resolveBlueprintForUser,
+  findRosterMatchStrict,
   isExternalAccountStrict,
 } from '@/lib/divisionStandardPermissions';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -1635,15 +1636,7 @@ function UsersContent() {
     setBulkApplying(true);
     try {
       const roster = buildQualityStaffRoster(readStaffCache());
-      const findRoster = (u: any) => {
-        const uName = normalizeArabic(cleanPersonName(String(u?.name || u?.displayName || '')));
-        const uUser = String(u?.username || '').trim().toLowerCase();
-        return roster.find((s: any) => {
-          const sUser = String(s?.username || s?.id || '').trim().toLowerCase();
-          const sName = normalizeArabic(cleanPersonName(String(s?.name || '')));
-          return (uUser && sUser && uUser === sUser) || (uName && sName && (sName === uName || sName.startsWith(uName) || uName.startsWith(sName)));
-        });
-      };
+      const findRoster = (u: any) => findRosterMatchStrict(u, roster);
 
       let targetUsers: any[] = [];
       if (bulkScope === 'selected') {
@@ -3529,7 +3522,7 @@ function UsersContent() {
           if (
             (uNorm && (uNorm === targetNormUser || (oldNormUser && uNorm === oldNormUser))) ||
             (uOff && (uOff === username.toLowerCase() || (officialStaff?.id && uOff === officialStaff.id.toLowerCase()))) ||
-            (isInternalAccount && uClean && targetClean && uClean === targetClean)
+            (isInternalAccount && uClean && targetClean && uClean === targetClean && targetClean.split(' ').filter(Boolean).length >= 3 && !String(u.username || u.officialId || u.authEmail || u.email || '').trim())
           ) {
             if (u.id) candidateDocIds.add(String(u.id));
             if (u.uid) candidateDocIds.add(String(u.uid));
