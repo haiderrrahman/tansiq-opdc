@@ -4424,24 +4424,93 @@ function UsersContent() {
                 onClick={async () => {
                   try {
                     const token = await auth.currentUser?.getIdToken().catch(() => '');
-                    if (!token) { showToast('يرجى تسجيل الدخول مجدداً', 'error'); return; }
-                    showToast('جاري استعادة أسماء الدخول الحقيقية من نظام المصادقة (Auth)...', 'success');
-                    const res = await fetch('/api/admin/users', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                      body: JSON.stringify({ action: 'syncUsernamesFromAuth' }),
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok || !data?.ok) {
-                      showToast(data?.error || 'تعذّر الاتصال بخادم المصادقة', 'error');
-                      return;
+                    showToast('جاري فحص واستعادة أسماء الدخول الأصلية...', 'success');
+
+                    // 1) محاولة الاستعادة عبر الخادم (Firebase Admin Auth) أولاً إن كان مفعّلاً
+                    let serverDone = false;
+                    if (token) {
+                      try {
+                        const res = await fetch('/api/admin/users', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                          body: JSON.stringify({ action: 'syncUsernamesFromAuth' }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data?.ok) {
+                          serverDone = true;
+                          try { localStorage.removeItem(USERS_ACCOUNTS_CACHE_KEY); } catch {}
+                          showToast(`تمت استعادة أسماء الدخول من Auth بنجاح (${data.repairedCount || 0} حساب محدّث دون تغيير أي صلاحية)`, 'success');
+                        }
+                      } catch {}
                     }
-                    showToast(`تمت استعادة أسماء الدخول الحقيقية بنجاح (${data.repairedCount || 0} حساب محدّث من أصل ${data.totalAuthUsers || 0} دون تغيير أي صلاحية)`, 'success');
-                  } catch {
-                    showToast('تعذّر تنفيذ الاستعادة', 'error');
+                    if (serverDone) return;
+
+                    // 2) بديل فوري من المتصفح (Client Firestore) لا يحتاج مفتاح الخادم الإداري
+                    const snap = await getDocs(collection(db, 'users_login'));
+                    const allDocs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+
+                    // بناء خريطة أسماء الدخول الحقيقية من وثائق الـ UID (أو authEmail / authEmails)
+                    const realUserByUid = new Map<string, { username: string; email: string }>();
+                    const realUserByName = new Map<string, { username: string; email: string }>();
+
+                    const extractRealFromDoc = (d: any): { username: string; email: string } | null => {
+                      const authE =
+                        extractUsernameFromEmail(d.authEmail) ||
+                        (Array.isArray(d.authEmails) ? d.authEmails.map(extractUsernameFromEmail).find(Boolean) : '');
+                      if (authE) return { username: authE, email: String(d.authEmail || `${authE}@opdc.local`).toLowerCase() };
+                      const isUidDoc = String(d.id || '').length >= 20 && !String(d.id || '').includes(' ');
+                      if (isUidDoc) {
+                        const fromE = extractUsernameFromEmail(d.email);
+                        if (fromE) return { username: fromE, email: String(d.email).toLowerCase() };
+                      }
+                      return null;
+                    };
+
+                    allDocs.forEach((d) => {
+                      if (d.isDeleted === true) return;
+                      const found = extractRealFromDoc(d);
+                      if (!found) return;
+                      if (String(d.id || '').length >= 20) realUserByUid.set(d.id, found);
+                      if (d.uid && String(d.uid).length >= 20) realUserByUid.set(String(d.uid), found);
+                      const normN = normalizeArabic(cleanPersonName(d.name || d.displayName || ''));
+                      if (normN && normN.split(' ').filter(Boolean).length >= 3 && !realUserByName.has(normN)) {
+                        realUserByName.set(normN, found);
+                      }
+                    });
+
+                    let repairedCount = 0;
+                    for (const d of allDocs) {
+                      if (d.isDeleted === true) continue;
+                      const normN = normalizeArabic(cleanPersonName(d.name || d.displayName || ''));
+                      const realInfo =
+                        extractRealFromDoc(d) ||
+                        realUserByUid.get(d.id) ||
+                        (d.uid ? realUserByUid.get(String(d.uid)) : undefined) ||
+                        (normN ? realUserByName.get(normN) : undefined);
+                      if (!realInfo) continue;
+
+                      const currentU = String(d.username || '').trim().toLowerCase();
+                      if (currentU !== realInfo.username) {
+                        await updateDoc(doc(db, 'users_login', d.id), {
+                          username: realInfo.username,
+                          email: realInfo.email,
+                          authEmail: realInfo.email,
+                        }).catch(() => null);
+                        repairedCount++;
+                      }
+                    }
+
+                    try { localStorage.removeItem(USERS_ACCOUNTS_CACHE_KEY); } catch {}
+                    if (repairedCount > 0) {
+                      showToast(`تمت استعادة أسماء الدخول الحقيقية من المتصفح (${repairedCount} وثيقة محدّثة دون المساس بأي صلاحية)`, 'success');
+                    } else {
+                      showToast('لم يُرصد تعارض في authEmail/email — لتغيير اسم دخول محدد افتح الحساب ← تبويب «الدخول والحالة» ← عدّل الاسم واحفظ', 'success');
+                    }
+                  } catch (err: any) {
+                    showToast(`تعذّر تنفيذ الاستعادة: ${err?.message || 'خطأ غير معروف'}`, 'error');
                   }
                 }}
-                title="يستعيد أسماء الدخول الأصلية (مثل omar.abd) من Firebase Auth مباشرةً دون المساس بأي صلاحية"
+                title="يستعيد أسماء الدخول الأصلية (مثل omar.abd) تلقائياً دون المساس بأي صلاحية"
                 className="h-12 px-4 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-md"
               >
                 <RefreshCw className="w-4 h-4" aria-hidden /> استعادة أسماء الدخول (Auth)
@@ -6575,7 +6644,7 @@ function UsersContent() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className={`fixed bottom-6 left-6 z-[10000] px-5 py-3 rounded-2xl text-xs font-black shadow-2xl flex items-center gap-2 border animate-in slide-in-from-bottom duration-300 ${toast.type === 'success'
+        <div className={`fixed top-20 left-1/2 -translate-x-1/2 z-[10060] max-w-[92vw] px-5 py-3.5 rounded-2xl text-sm font-black shadow-2xl flex items-center gap-2.5 border animate-in fade-in duration-200 ${toast.type === 'success'
           ? 'bg-emerald-500 text-white border-emerald-400 shadow-emerald-500/30'
           : 'bg-rose-500 text-white border-rose-400 shadow-rose-500/30'
           }`}>

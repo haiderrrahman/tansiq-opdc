@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.31',
+    date: '2026-12-01',
+    title: 'استعادة أسماء الدخول من المتصفح وتوضيح الإشعارات',
+    items: [
+      { type: 'fix', text: 'تفعيل استعادة أسماء الدخول الأصلية مباشرة من المتصفح (Client Firestore) تلقائياً في حال عدم توفر مفتاح الخادم الإداري' },
+      { type: 'improve', text: 'نقل رسائل الإشعارات والتنبيهات في صفحة الحسابات إلى أعلى المنتصف حتى لا تختفي خلف زر لوحة المبرمج' },
+    ],
+  },
+  {
     version: '3.26.30',
     date: '2026-12-01',
     title: 'تحسينات وإصلاحات عامة',
