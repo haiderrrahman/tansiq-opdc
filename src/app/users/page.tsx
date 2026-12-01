@@ -11,6 +11,7 @@ import {
   persistBulkUserPermissions,
   resolveBlueprintForUser,
   findRosterMatchStrict,
+  findForeignDivisionGrants,
   isExternalAccountStrict,
 } from '@/lib/divisionStandardPermissions';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -5300,6 +5301,31 @@ function UsersContent() {
 
                 {/* ===== التبويب الثاني: صلاحيات الصفحات والأزرار ===== */}
                 {modalTab === 'internal_perms' && (<div className="space-y-4">
+                  {accountType === 'internal' && (() => {
+                    const foreign = findForeignDivisionGrants(userPermissions, selectedDivision);
+                    if (!foreign.length) return null;
+                    return (
+                      <section className="rounded-2xl border-2 border-amber-500/60 bg-amber-50 dark:bg-amber-950/30 p-4 space-y-2" role="alert">
+                        <h3 className="text-base font-black text-amber-800 dark:text-amber-300">هذا الحساب يظهر له أكثر من شعبة</h3>
+                        <p className="text-sm font-bold text-amber-900/80 dark:text-amber-200/90">
+                          شعبته: <b>{selectedDivision}</b>، لكن لديه صلاحيات من: {foreign.map((f) => `${f.title} (${f.keys.length} صفحة)`).join('، ')}.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button"
+                            onClick={() => {
+                              const drop = new Set(foreign.flatMap((f) => f.keys));
+                              setUserPermissions((prev) => { const n: any = { ...prev }; drop.forEach((k) => { delete n[k]; }); return n; });
+                              setUserNotifications((prev) => { const n: any = { ...prev }; drop.forEach((k) => { delete n[k]; }); return n; });
+                              showToast('أُزيلت صلاحيات الشعب الأخرى — اضغط حفظ لتثبيت التعديل', 'success');
+                            }}
+                            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-black">
+                            إزالة صلاحيات الشعب الأخرى
+                          </button>
+                          <span className="text-xs font-bold text-amber-800/80 dark:text-amber-300/80 self-center">إذا كانت مقصودة (يعمل على شعبتين) اتركها كما هي.</span>
+                        </div>
+                      </section>
+                    );
+                  })()}
                   {/* نطاق اللجان التحقيقية: أي لجان (مقر/هيئات/فروع) تظهر لهذا الحساب وأين تُحفظ قضاياه */}
                   <section className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3" aria-labelledby="comm-scope-title">
                     <div className="flex items-start justify-between gap-3 flex-wrap">

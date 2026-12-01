@@ -8,6 +8,14 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.29',
+    date: '2026-12-01',
+    title: 'تحسينات وإصلاحات عامة',
+    items: [
+      { type: 'improve', text: 'تحسينات عامة في صفحة المستخدمين' },
+    ],
+  },
+  {
     version: '3.26.28',
     date: '2026-12-01',
     title: 'تحسينات وإصلاحات عامة',

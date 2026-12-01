@@ -396,6 +396,28 @@ export function findRosterMatchStrict(u: any, roster: any[]): any | undefined {
   return prefix.length === 1 ? prefix[0] : undefined;
 }
 
+/**
+ * صلاحيات ممنوحة لحساب داخلي من شعب/وحدات غير شعبته — سبب ظهور شعبتين للموظف.
+ * يُستثنى أي مفتاح موجود ضمن شعبته نفسها.
+ */
+export function findForeignDivisionGrants(
+  perms: Record<string, any> | null | undefined,
+  ownDivision: string
+): Array<{ divisionKey: string; title: string; keys: string[] }> {
+  const p = perms || {};
+  const granted = (v: any) => Boolean(v && v !== 'none' && v !== false);
+  const own = resolveBlueprintForUser({ department: ownDivision, workplace: ownDivision });
+  if (!own) return [];
+  const ownKeys = new Set([...own.standardKeys, ...own.headOnlyKeys]);
+  const out: Array<{ divisionKey: string; title: string; keys: string[] }> = [];
+  Object.values(DIVISION_PERM_BLUEPRINTS).forEach((bp) => {
+    if (bp.divisionKey === own.divisionKey) return;
+    const keys = [...bp.standardKeys, ...bp.headOnlyKeys].filter((k) => !ownKeys.has(k) && granted(p[k]));
+    if (keys.length) out.push({ divisionKey: bp.divisionKey, title: bp.title, keys: Array.from(new Set(keys)) });
+  });
+  return out;
+}
+
 export function resolveBlueprintForUser(u: any, rosterMatch?: any): DivisionPermBlueprint | null {
   const exactDiv = getExactCoordinationDivision(
     rosterMatch?.department || u?.department,
