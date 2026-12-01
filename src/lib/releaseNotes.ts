@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.32',
+    date: '2026-12-01',
+    title: 'تثبيت أسماء الحسابات وأسماء الدخول نهائياً ومنع إعادة التعيين',
+    items: [
+      { type: 'fix', text: 'منع جدول الملاك والمزامنة التلقائية (syncEngine و AuthContext) من استبدال أو إعادة تعيين أسماء المستخدمين أو أسماء الدخول المحفوظة' },
+      { type: 'improve', text: 'إزالة زر استعادة أسماء الدخول المؤقت بعد إتمام مهمته بنجاح' },
+    ],
+  },
+  {
     version: '3.26.31',
     date: '2026-12-01',
     title: 'استعادة أسماء الدخول من المتصفح وتوضيح الإشعارات',

@@ -1065,8 +1065,18 @@ export async function syncStaffMemberChange(
 
     const preservedAdminStamp = staffMember.adminUpdatedAt || existingDocWithPerms?.adminUpdatedAt || existingSuspendedDoc?.adminUpdatedAt;
 
+    const existingDocUsername = matchingDocs
+      .map((d: any) => String(d?.username || '').trim())
+      .find((u: string) => Boolean(u && !u.startsWith('staff_')));
+
     const userPayload: Record<string, any> = {
-      username: staffMember.username || staffMember.id || official?.id || targetDocId,
+      // حماية اسم الدخول (username): ممنوع تغييره من جدول الملاك أو تحديثات الإكسل أبداً!
+      // يُكتب فقط عند إنشاء حساب جديد لأول مرة أو عند الحفظ الصريح من صفحة الحسابات (/users).
+      ...(isNewDoc || staffMember.fromUsersAdmin
+        ? { username: existingDocUsername || staffMember.username || staffMember.id || official?.id || targetDocId }
+        : existingDocUsername
+          ? { username: existingDocUsername }
+          : {}),
       officialId: official?.id || staffMember.id || targetDocId,
       name: rawName,
       jobTitle: (staffMember.jobTitle !== undefined && staffMember.jobTitle !== null && staffMember.jobTitle !== '') ? staffMember.jobTitle : (official?.jobTitle || ''),

@@ -661,19 +661,19 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
 
   const baseDocs = Array.from(dedupedMap.values());
 
-  // مزامنة أسماء الموظفين الداخليين مع الأسماء الرسمية المعتمدة في جدول الملاك بوحدة الجودة
+  // الحفاظ على أسماء الحسابات المحفوظة كما هي — لا يُستبدل الاسم من جدول الملاك إلا إذا كان حقل الاسم فارغاً تماماً
   if (Array.isArray(staffCache) && staffCache.length > 0) {
     baseDocs.forEach((u) => {
       if (u.accountType === 'external' || u.isExternalEntity || u.externalEntity) return;
+      if (String(u.name || '').trim()) return;
       const uIds = new Set([u.id, u.uid, u.officialId, u.username].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean));
       const rosterHit = staffCache.find((sc: any) => {
         if (!sc || sc.isDeleted === true) return false;
         const scIds = [sc.id, sc.firestoreDocId, sc.uid, sc.officialId, sc.username].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean);
-        if (scIds.some((id) => uIds.has(id))) return true;
-        return Boolean(u.name && sc.name && isNameMatch(sc.fullName || sc.name, u.name));
+        return scIds.some((id) => uIds.has(id));
       });
       const canonicalName = String(rosterHit?.fullName || rosterHit?.name || '').trim();
-      if (canonicalName && canonicalName.length >= String(u.name || '').trim().length) {
+      if (canonicalName) {
         u.name = canonicalName;
       }
     });
@@ -4418,102 +4418,6 @@ function UsersContent() {
               >
                 <Users className="w-5 h-5" aria-hidden />
                 <span>تعميم الصلاحيات{bulkSelectedIds.length > 0 ? ` (${bulkSelectedIds.length})` : ''}</span>
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    const token = await auth.currentUser?.getIdToken().catch(() => '');
-                    showToast('جاري فحص واستعادة أسماء الدخول الأصلية...', 'success');
-
-                    // 1) محاولة الاستعادة عبر الخادم (Firebase Admin Auth) أولاً إن كان مفعّلاً
-                    let serverDone = false;
-                    if (token) {
-                      try {
-                        const res = await fetch('/api/admin/users', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                          body: JSON.stringify({ action: 'syncUsernamesFromAuth' }),
-                        });
-                        const data = await res.json().catch(() => ({}));
-                        if (res.ok && data?.ok) {
-                          serverDone = true;
-                          try { localStorage.removeItem(USERS_ACCOUNTS_CACHE_KEY); } catch {}
-                          showToast(`تمت استعادة أسماء الدخول من Auth بنجاح (${data.repairedCount || 0} حساب محدّث دون تغيير أي صلاحية)`, 'success');
-                        }
-                      } catch {}
-                    }
-                    if (serverDone) return;
-
-                    // 2) بديل فوري من المتصفح (Client Firestore) لا يحتاج مفتاح الخادم الإداري
-                    const snap = await getDocs(collection(db, 'users_login'));
-                    const allDocs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
-
-                    // بناء خريطة أسماء الدخول الحقيقية من وثائق الـ UID (أو authEmail / authEmails)
-                    const realUserByUid = new Map<string, { username: string; email: string }>();
-                    const realUserByName = new Map<string, { username: string; email: string }>();
-
-                    const extractRealFromDoc = (d: any): { username: string; email: string } | null => {
-                      const authE =
-                        extractUsernameFromEmail(d.authEmail) ||
-                        (Array.isArray(d.authEmails) ? d.authEmails.map(extractUsernameFromEmail).find(Boolean) : '');
-                      if (authE) return { username: authE, email: String(d.authEmail || `${authE}@opdc.local`).toLowerCase() };
-                      const isUidDoc = String(d.id || '').length >= 20 && !String(d.id || '').includes(' ');
-                      if (isUidDoc) {
-                        const fromE = extractUsernameFromEmail(d.email);
-                        if (fromE) return { username: fromE, email: String(d.email).toLowerCase() };
-                      }
-                      return null;
-                    };
-
-                    allDocs.forEach((d) => {
-                      if (d.isDeleted === true) return;
-                      const found = extractRealFromDoc(d);
-                      if (!found) return;
-                      if (String(d.id || '').length >= 20) realUserByUid.set(d.id, found);
-                      if (d.uid && String(d.uid).length >= 20) realUserByUid.set(String(d.uid), found);
-                      const normN = normalizeArabic(cleanPersonName(d.name || d.displayName || ''));
-                      if (normN && normN.split(' ').filter(Boolean).length >= 3 && !realUserByName.has(normN)) {
-                        realUserByName.set(normN, found);
-                      }
-                    });
-
-                    let repairedCount = 0;
-                    for (const d of allDocs) {
-                      if (d.isDeleted === true) continue;
-                      const normN = normalizeArabic(cleanPersonName(d.name || d.displayName || ''));
-                      const realInfo =
-                        extractRealFromDoc(d) ||
-                        realUserByUid.get(d.id) ||
-                        (d.uid ? realUserByUid.get(String(d.uid)) : undefined) ||
-                        (normN ? realUserByName.get(normN) : undefined);
-                      if (!realInfo) continue;
-
-                      const currentU = String(d.username || '').trim().toLowerCase();
-                      if (currentU !== realInfo.username) {
-                        await updateDoc(doc(db, 'users_login', d.id), {
-                          username: realInfo.username,
-                          email: realInfo.email,
-                          authEmail: realInfo.email,
-                        }).catch(() => null);
-                        repairedCount++;
-                      }
-                    }
-
-                    try { localStorage.removeItem(USERS_ACCOUNTS_CACHE_KEY); } catch {}
-                    if (repairedCount > 0) {
-                      showToast(`تمت استعادة أسماء الدخول الحقيقية من المتصفح (${repairedCount} وثيقة محدّثة دون المساس بأي صلاحية)`, 'success');
-                    } else {
-                      showToast('لم يُرصد تعارض في authEmail/email — لتغيير اسم دخول محدد افتح الحساب ← تبويب «الدخول والحالة» ← عدّل الاسم واحفظ', 'success');
-                    }
-                  } catch (err: any) {
-                    showToast(`تعذّر تنفيذ الاستعادة: ${err?.message || 'خطأ غير معروف'}`, 'error');
-                  }
-                }}
-                title="يستعيد أسماء الدخول الأصلية (مثل omar.abd) تلقائياً دون المساس بأي صلاحية"
-                className="h-12 px-4 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-md"
-              >
-                <RefreshCw className="w-4 h-4" aria-hidden /> استعادة أسماء الدخول (Auth)
               </button>
               <button
                 type="button"

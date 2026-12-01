@@ -180,15 +180,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           })
         };
         const sanitized = sanitizeUserRoleAndPermissions(rawResolved);
-        // مزامنة الاسم الرباعي واللقب من جدول الملاك في وحدة الجودة تلقائياً لحسابات القسم الداخلية
-        let syncedRosterName = sanitized.name || '';
-        if (!isExt) {
+        // الحفاظ على اسم الحساب المحفوظ في users_login دون استبداله تلقائياً من جدول الملاك (إلا إذا كان فارغاً)
+        let syncedRosterName = String(sanitized.name || '').trim();
+        if (!isExt && !syncedRosterName) {
           try {
             const roster = buildQualityStaffRoster(readStaffCache());
             const ids = new Set([firebaseUser.uid, sanitized.officialId, sanitized.username, cleanUsername].map((x) => String(x || '').trim()).filter(Boolean));
             const hit = roster.find((r: any) =>
-              [r.id, r.firestoreDocId, r.uid, r.officialId, r.username].some((k) => k && ids.has(String(k).trim())) ||
-              (syncedRosterName && isNameMatch(r.name || '', syncedRosterName))
+              [r.id, r.firestoreDocId, r.uid, r.officialId, r.username].some((k) => k && ids.has(String(k).trim()))
             );
             if (hit?.name && String(hit.name).trim()) {
               syncedRosterName = String(hit.name).trim();
