@@ -396,9 +396,29 @@ export function findRosterMatchStrict(u: any, roster: any[]): any | undefined {
   return prefix.length === 1 ? prefix[0] : undefined;
 }
 
+const DIVISION_PREFIX_RULES: Record<string, string[]> = {
+  admin_and_it: ['admin_', 'fp_', 'u_fingerprint', 'u_incoming', 'u_outgoing', 'u_archive', 'u_papers'],
+  logistics_follow_up: ['logistics_'],
+  southern_follow_up: ['southern_', 'u_depots_south', 'u_tech_south'],
+  middle_euphrates_follow_up: ['middle_euphrates_', 'middle_positions', 'u_depots_middle', 'u_tech_middle'],
+  central_follow_up: ['central_', 'u_tech_hq', 'u_tech_baghdad', 'u_elec_stations', 'u_depots_private_trans', 'u_heavy_trans'],
+  western_follow_up: ['western_', 'u_depots_west', 'u_tech_west'],
+  tankers_follow_up: ['tankers_', 'u_tankers_', 'tankers'],
+  private_transport: ['private_transport_', 'u_loading_sites', 'u_admin', 'u_stats'],
+  performance_spss: ['performance_'],
+  office_unit: ['office_unit', 'office_morning_status'],
+  department_followup: ['department_followup', 'director_', 'manager_mail', 'mail_tracking', 'national_center_reports'],
+};
+
+export function matchesDivisionKeyPrefix(permKey: string, divisionKey: string): boolean {
+  const rules = DIVISION_PREFIX_RULES[divisionKey];
+  if (!rules) return false;
+  return rules.some((r) => (r.endsWith('_') ? permKey.startsWith(r) : permKey === r));
+}
+
 /**
  * صلاحيات ممنوحة لحساب داخلي من شعب/وحدات غير شعبته — سبب ظهور شعبتين للموظف.
- * يُستثنى أي مفتاح موجود ضمن شعبته نفسها.
+ * تشمل المفاتيح القياسية وأي مفاتيح قديمة/مخفية تبدأ ببادئة شعبة أخرى (مثل tankers_archive أو u_tankers_ban).
  */
 export function findForeignDivisionGrants(
   perms: Record<string, any> | null | undefined,
@@ -409,13 +429,37 @@ export function findForeignDivisionGrants(
   const own = resolveBlueprintForUser({ department: ownDivision, workplace: ownDivision });
   if (!own) return [];
   const ownKeys = new Set([...own.standardKeys, ...own.headOnlyKeys]);
+  const allGrantedKeys = Object.keys(p).filter((k) => granted(p[k]));
   const out: Array<{ divisionKey: string; title: string; keys: string[] }> = [];
   Object.values(DIVISION_PERM_BLUEPRINTS).forEach((bp) => {
     if (bp.divisionKey === own.divisionKey) return;
-    const keys = [...bp.standardKeys, ...bp.headOnlyKeys].filter((k) => !ownKeys.has(k) && granted(p[k]));
+    const bpSet = new Set([...bp.standardKeys, ...bp.headOnlyKeys]);
+    const keys = allGrantedKeys.filter(
+      (k) =>
+        !ownKeys.has(k) &&
+        !matchesDivisionKeyPrefix(k, own.divisionKey) &&
+        (bpSet.has(k) || matchesDivisionKeyPrefix(k, bp.divisionKey))
+    );
     if (keys.length) out.push({ divisionKey: bp.divisionKey, title: bp.title, keys: Array.from(new Set(keys)) });
   });
   return out;
+}
+
+/**
+ * إرجاع أي صلاحيات مخفية/قديمة موجودة في سجل المستخدم ولا تظهر ضمن قائمة صفحات الواجهة المعتمدة.
+ */
+export function findHiddenLegacyPermissions(
+  perms: Record<string, any> | null | undefined,
+  knownUiKeys: Set<string>,
+  extraAllowedKeys: Set<string> = new Set()
+): string[] {
+  const p = perms || {};
+  return Object.keys(p).filter((k) => {
+    const v = p[k];
+    if (!v || v === 'none' || v === false) return false;
+    if (knownUiKeys.has(k) || extraAllowedKeys.has(k)) return false;
+    return true;
+  });
 }
 
 export function resolveBlueprintForUser(u: any, rosterMatch?: any): DivisionPermBlueprint | null {

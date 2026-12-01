@@ -289,11 +289,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             .filter(([, v]) => v && typeof v === 'object')
             .map(([k, v]) => ({ key: k.startsWith('doc:') ? k.slice(4) : k, data: v }));
 
+        // فشل القراءة (نفاد الحصة/انقطاع) يختلف عن «الحساب غير موجود»: عند الفشل لا يُنشأ أو يُكتب أي شيء على الحساب
+        let readFailed = false;
         const loadOnce = async () => {
           const [snaps, sysSnap] = await Promise.all([
-            fetchWithTimeout(Promise.all(docIds.map((id) => getDoc(doc(db, 'users_login', id)).catch(() => null))), 8000),
+            fetchWithTimeout(Promise.all(docIds.map((id) => getDoc(doc(db, 'users_login', id)).catch(() => { readFailed = true; return null; }))), 8000),
             fetchWithTimeout(getDoc(doc(db, 'system_settings', 'custom_user_perms')).catch(() => null), 8000),
           ]);
+          if (!Array.isArray(snaps)) readFailed = true;
           if (Array.isArray(snaps)) {
             snaps.forEach((s, i) => { if (s && s.exists()) sourceMap[`doc:${docIds[i]}`] = s.data(); });
           }
@@ -302,7 +305,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         };
 
         let loaded = await loadOnce();
-        if (!loaded) loaded = await loadOnce(); // إعادة محاولة واحدة عند ضعف الشبكة
+        if (!loaded || readFailed) { readFailed = false; loaded = await loadOnce(); } // إعادة محاولة واحدة عند ضعف الشبكة
 
         let picked = pickProfileSource(currentSources(), firebaseUser.uid);
         let data: any = picked ? finalizeData(picked.data) : null;
@@ -319,7 +322,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
 
         // احتياط: حساب لا يملك أي سجل في قاعدة البيانات إطلاقاً
-        if (!data && loaded && cleanUsername) {
+        if (!data && loaded && !readFailed && cleanUsername) {
           const matchedExt = findOfficialExternalAccount({ username: cleanUsername, email: profileEmail });
           if (matchedExt) {
             data = {
@@ -351,12 +354,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 email: profileEmail,
                 createdAt: new Date().toISOString()
               };
-              try {
-                await setDoc(doc(db, 'users_login', firebaseUser.uid), data, { merge: true });
-              } catch {}
+              // لا كتابة: بيانات الملاك الأولية تُستخدم للجلسة فقط. الكتابة هنا كانت تستبدل اسم المستخدم
+              // والشعبة والصلاحيات الحقيقية بقيم قديمة كلما تعذّرت قراءة الحساب لحظة الدخول
             }
           }
           if (data) data = finalizeData(data);
+        }
+
+        // تعذّرت القراءة: نُبقي آخر نسخة صحيحة محفوظة لهذا الحساب بدل حساب فارغ أو بيانات بديلة
+        if (!data && readFailed && cachedRaw) {
+          try { data = JSON.parse(cachedRaw); } catch {}
         }
 
         if (!data) {

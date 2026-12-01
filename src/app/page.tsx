@@ -456,10 +456,15 @@ export default function Home() {
     return isTopDirectorOrAdmin || (!isCustomized && (userDept.includes('الإدارة') || userDept.includes('الحاسبة'))) || hasAdminPerm;
   }, [isTopDirectorOrAdmin, isCustomized, userDept, perms]);
 
-  const canAccessTankers = useMemo(() => 
-    isTopDirectorOrAdmin || (!isCustomized && userDept.includes('الحوضيات')) || isGranted('tankers_follow_up') || hasGrantedKey(k => k.startsWith('tankers_') || k.startsWith('u_tankers_')),
-    [isTopDirectorOrAdmin, isCustomized, userDept, perms]
-  );
+  const canAccessTankers = useMemo(() => {
+    const tankersCanonicalKeys = [
+      'tankers_follow_up', 'tankers_morning_status', 'tankers_incoming_mail', 'tankers_outgoing_mail',
+      'u_tankers_archive', 'u_tankers_baghdad', 'u_tankers_middle', 'u_tankers_south', 'u_tankers_west',
+      'tankers_system', 'tankers_chat', 'tankers_corrections', 'tankers_stationery',
+      'tankers_staff_mail', 'tankers_staff_evaluations', 'tankers_staff_activity_log', 'tankers_suggestions',
+    ];
+    return isTopDirectorOrAdmin || (!isCustomized && userDept.includes('الحوضيات')) || tankersCanonicalKeys.some((k) => isGranted(k));
+  }, [isTopDirectorOrAdmin, isCustomized, userDept, perms]);
 
   const canAccessPrivateTrans = useMemo(() => 
     isTopDirectorOrAdmin || (!isCustomized && (userDept.includes('النقل الأهلي') || userDept.includes('النقل الاهلي'))) || isGranted('private_transport') || hasGrantedKey(k => k.startsWith('private_transport_') || ['u_loading_sites', 'u_admin', 'u_stats'].includes(k)),

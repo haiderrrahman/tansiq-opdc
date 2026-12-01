@@ -12,6 +12,7 @@ import {
   resolveBlueprintForUser,
   findRosterMatchStrict,
   findForeignDivisionGrants,
+  findHiddenLegacyPermissions,
   isExternalAccountStrict,
 } from '@/lib/divisionStandardPermissions';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -302,7 +303,28 @@ function extractUsernameFromEmail(e: any): string {
   return isValidLoginUsername(local) ? local : '';
 }
 
+function hasRealAuthIdentity(s: any): boolean {
+  if (!s || typeof s !== 'object') return false;
+  if (extractUsernameFromEmail(s.authEmail)) return true;
+  if (Array.isArray(s.authEmails) && s.authEmails.some((e: any) => Boolean(extractUsernameFromEmail(e)))) return true;
+  const uid = String(s.uid || '').trim();
+  const id = String(s.id || '').trim();
+  return (uid.length >= 20 && !uid.includes(' ')) || (id.length >= 20 && !id.includes(' '));
+}
+
 function resolveBestUsername(...sources: any[]): string {
+  // 1) الأولوية القصوى لاسم الدخول الحقيقي القادم من وثيقة Firebase Auth (uid >= 20 أو authEmail)
+  //    لمنع استبدال omar.abd بـ omar.abdulhafidh المشتق من STAFF_DATA
+  for (const s of sources) {
+    if (!hasRealAuthIdentity(s)) continue;
+    const fromAuthEmail =
+      extractUsernameFromEmail(s.authEmail) ||
+      (Array.isArray(s.authEmails) ? s.authEmails.map(extractUsernameFromEmail).find(Boolean) : '');
+    if (fromAuthEmail) return fromAuthEmail;
+    if (isValidLoginUsername(s.username)) return String(s.username).trim().toLowerCase();
+    const fromEmail = extractUsernameFromEmail(s.email);
+    if (fromEmail) return fromEmail;
+  }
   for (const s of sources) {
     if (!s || typeof s !== 'object') continue;
     if (isValidLoginUsername(s.username)) return String(s.username).trim().toLowerCase();
@@ -560,16 +582,32 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
         ? sanitizedAdminStamp > existingAdminStamp
         : getDocTimestamp(sanitized) >= getDocTimestamp(existing);
 
+      const collectMergedIds = (a: any, b: any) => Array.from(new Set([
+        ...(Array.isArray(a?._mergedDocIds) ? a._mergedDocIds : []),
+        ...(Array.isArray(b?._mergedDocIds) ? b._mergedDocIds : []),
+        a?.id, a?.uid, b?.id, b?.uid,
+      ].map((x) => String(x || '').trim()).filter(Boolean)));
+
+      const collectMergedUsernames = (a: any, b: any) => Array.from(new Set([
+        ...(Array.isArray(a?._mergedUsernames) ? a._mergedUsernames : []),
+        ...(Array.isArray(b?._mergedUsernames) ? b._mergedUsernames : []),
+        a?.username, b?.username,
+        extractUsernameFromEmail(a?.email), extractUsernameFromEmail(b?.email),
+        extractUsernameFromEmail(a?.authEmail), extractUsernameFromEmail(b?.authEmail),
+      ].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean)));
+
       const keepLoginIdentity = (primary: any, fallback: any) => {
         const bestUser = resolveBestUsername(primary, fallback);
-        const bestEmail = primary?.email || fallback?.email || (bestUser ? `${bestUser}@opdc.local` : '');
-        const bestAuthEmail = primary?.authEmail || fallback?.authEmail;
+        const bestEmail = (hasRealAuthIdentity(fallback) && !hasRealAuthIdentity(primary) ? fallback?.email : null) || primary?.email || fallback?.email || (bestUser ? `${bestUser}@opdc.local` : '');
+        const bestAuthEmail = (hasRealAuthIdentity(fallback) && !hasRealAuthIdentity(primary) ? fallback?.authEmail : null) || primary?.authEmail || fallback?.authEmail;
         const bestOffId = primary?.officialId || fallback?.officialId;
         return {
           ...(bestUser ? { username: bestUser } : {}),
           ...(bestEmail ? { email: bestEmail } : {}),
           ...(bestAuthEmail ? { authEmail: bestAuthEmail } : {}),
           ...(bestOffId ? { officialId: bestOffId } : {}),
+          _mergedDocIds: collectMergedIds(primary, fallback),
+          _mergedUsernames: collectMergedUsernames(primary, fallback),
         };
       };
 
@@ -892,6 +930,18 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
         : a[2] !== b[2]
           ? a[2] > b[2]
           : a[3] > b[3];
+    const mergedIds = Array.from(new Set([
+      ...(Array.isArray(u._mergedDocIds) ? u._mergedDocIds : []),
+      ...(Array.isArray(prev._mergedDocIds) ? prev._mergedDocIds : []),
+      u.id, u.uid, prev.id, prev.uid,
+    ].map((x) => String(x || '').trim()).filter(Boolean)));
+    const mergedUsernames = Array.from(new Set([
+      ...(Array.isArray(u._mergedUsernames) ? u._mergedUsernames : []),
+      ...(Array.isArray(prev._mergedUsernames) ? prev._mergedUsernames : []),
+      u.username, prev.username,
+      extractUsernameFromEmail(u.email), extractUsernameFromEmail(prev.email),
+      extractUsernameFromEmail(u.authEmail), extractUsernameFromEmail(prev.authEmail),
+    ].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean)));
     if (better) {
       const bestUser = resolveBestUsername(u, prev);
       uniqueMap.set(key, {
@@ -899,20 +949,22 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
         ...(bestUser ? { username: bestUser, email: u.email || prev.email || `${bestUser}@opdc.local` } : {}),
         officialId: u.officialId || prev.officialId,
         uid: u.uid && String(u.uid).length >= 20 ? u.uid : (prev.uid || u.uid),
+        _mergedDocIds: mergedIds,
+        _mergedUsernames: mergedUsernames,
       });
     } else {
       const bestUser = resolveBestUsername(prev, u);
       const nextUid = (!prev.uid || String(prev.uid).length < 20)
         ? ((u.uid && String(u.uid).length >= 20) ? u.uid : ((u.id && String(u.id).length >= 20) ? u.id : prev.uid))
         : prev.uid;
-      if (bestUser !== prev.username || nextUid !== prev.uid) {
-        uniqueMap.set(key, {
-          ...prev,
-          ...(bestUser ? { username: bestUser, email: prev.email || u.email || `${bestUser}@opdc.local` } : {}),
-          officialId: prev.officialId || u.officialId,
-          uid: nextUid,
-        });
-      }
+      uniqueMap.set(key, {
+        ...prev,
+        ...(bestUser ? { username: bestUser, email: prev.email || u.email || `${bestUser}@opdc.local` } : {}),
+        officialId: prev.officialId || u.officialId,
+        uid: nextUid,
+        _mergedDocIds: mergedIds,
+        _mergedUsernames: mergedUsernames,
+      });
     }
   });
   const uniqueDocs = Array.from(uniqueMap.values()).map((u) => {
@@ -1316,6 +1368,7 @@ const LEGACY_PERM_TITLES: Record<string, string> = {
 };
 
 const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap(g => g.permissions).filter(p => !(p as any).isHeader);
+const ALL_UI_PERM_KEY_SET = new Set<string>(ALL_PERMISSIONS.map((p: any) => String(p.key)));
 
 /* أنماط موحّدة لنافذة الحساب: حقول كبيرة وواضحة لضعاف البصر */
 const UX = {
@@ -3010,7 +3063,8 @@ function UsersContent() {
           scheduleMerge();
 
           // استعادة تلقائية لمرة واحدة بالجلسة لأي وثيقة users_login فُقد منها اسم المستخدم (دون المساس بالصلاحيات)
-          if (typeof window !== 'undefined' && !sessionStorage.getItem('opdc_usernames_repaired_v1')) {
+          // أُوقفت: كانت تكتب أسماء مستخدمين تلقائياً على الحسابات عند كل فتح للصفحة (وتطابق بالاسم) فتغيّر أسماء الدخول
+          if (false && typeof window !== 'undefined' && !sessionStorage.getItem('opdc_usernames_repaired_v1')) {
             sessionStorage.setItem('opdc_usernames_repaired_v1', '1');
             (async () => {
               try {
@@ -3257,11 +3311,15 @@ function UsersContent() {
       }
 
       // بناء مصفوفة الصلاحيات والإشعارات وفق اختيار المبرمج حصراً دون فرض صفحات إضافية
+      // وللحسابات الداخلية: نُزيل أي مفاتيح قديمة/مخفية غير موجودة في جدول الصلاحيات المعتمد (حتى لا تظهر شعبة أخرى كالحوضيات بالخطأ)
       const cleanPermissions: Record<string, any> = {};
       const cleanNotifications: Record<string, boolean> = {};
 
       Object.entries(userPermissions).forEach(([key, level]) => {
         if (level === 'view' || level === 'edit' || level === 'delete') {
+          if (accountType === 'internal' && !ALL_UI_PERM_KEY_SET.has(key) && key !== assignedReportKey) {
+            return;
+          }
           cleanPermissions[key] = level;
           if (userNotifications[key]) {
             cleanNotifications[key] = true;
@@ -3493,6 +3551,19 @@ function UsersContent() {
         }
         if (editingUser.id) candidateDocIds.add(editingUser.id);
         if (editingUser.uid) candidateDocIds.add(editingUser.uid);
+        if (Array.isArray(editingUser._mergedDocIds)) {
+          editingUser._mergedDocIds.forEach((mid: any) => { if (mid) candidateDocIds.add(String(mid).trim()); });
+        }
+        if (Array.isArray(editingUser._mergedUsernames)) {
+          editingUser._mergedUsernames.forEach((mu: any) => {
+            const s = String(mu || '').trim().toLowerCase();
+            if (s) {
+              candidateDocIds.add(s);
+              candidateDocIds.add(s.replace(/\./g, '_'));
+              candidateDocIds.add(s.replace(/_/g, '.'));
+            }
+          });
+        }
         if (username) candidateDocIds.add(username);
         if (officialStaff?.id) candidateDocIds.add(officialStaff.id);
         if (editingUser.officialId) candidateDocIds.add(editingUser.officialId);
@@ -3761,6 +3832,8 @@ function UsersContent() {
                 id: editingUser.id,
                 officialId: officialStaff?.id || editingUser.officialId || '',
                 candidateDocIds: Array.from(candidateDocIds),
+                mergedUsernames: Array.isArray(editingUser._mergedUsernames) ? editingUser._mergedUsernames : [],
+                previousUsername: editingUser.username || '',
                 username,
                 name,
                 phone: formPhone.trim(),
@@ -4345,6 +4418,33 @@ function UsersContent() {
               >
                 <Users className="w-5 h-5" aria-hidden />
                 <span>تعميم الصلاحيات{bulkSelectedIds.length > 0 ? ` (${bulkSelectedIds.length})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const token = await auth.currentUser?.getIdToken().catch(() => '');
+                    if (!token) { showToast('يرجى تسجيل الدخول مجدداً', 'error'); return; }
+                    showToast('جاري استعادة أسماء الدخول الحقيقية من نظام المصادقة (Auth)...', 'success');
+                    const res = await fetch('/api/admin/users', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                      body: JSON.stringify({ action: 'syncUsernamesFromAuth' }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data?.ok) {
+                      showToast(data?.error || 'تعذّر الاتصال بخادم المصادقة', 'error');
+                      return;
+                    }
+                    showToast(`تمت استعادة أسماء الدخول الحقيقية بنجاح (${data.repairedCount || 0} حساب محدّث من أصل ${data.totalAuthUsers || 0} دون تغيير أي صلاحية)`, 'success');
+                  } catch {
+                    showToast('تعذّر تنفيذ الاستعادة', 'error');
+                  }
+                }}
+                title="يستعيد أسماء الدخول الأصلية (مثل omar.abd) من Firebase Auth مباشرةً دون المساس بأي صلاحية"
+                className="h-12 px-4 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-md"
+              >
+                <RefreshCw className="w-4 h-4" aria-hidden /> استعادة أسماء الدخول (Auth)
               </button>
               <button
                 type="button"
@@ -5303,23 +5403,37 @@ function UsersContent() {
                 {modalTab === 'internal_perms' && (<div className="space-y-4">
                   {accountType === 'internal' && (() => {
                     const foreign = findForeignDivisionGrants(userPermissions, selectedDivision);
-                    if (!foreign.length) return null;
+                    const hiddenLegacy = findHiddenLegacyPermissions(
+                      userPermissions,
+                      ALL_UI_PERM_KEY_SET,
+                      new Set(assignedReportKey && assignedReportKey !== 'none' ? [assignedReportKey] : [])
+                    );
+                    if (!foreign.length && !hiddenLegacy.length) return null;
                     return (
                       <section className="rounded-2xl border-2 border-amber-500/60 bg-amber-50 dark:bg-amber-950/30 p-4 space-y-2" role="alert">
-                        <h3 className="text-base font-black text-amber-800 dark:text-amber-300">هذا الحساب يظهر له أكثر من شعبة</h3>
-                        <p className="text-sm font-bold text-amber-900/80 dark:text-amber-200/90">
-                          شعبته: <b>{selectedDivision}</b>، لكن لديه صلاحيات من: {foreign.map((f) => `${f.title} (${f.keys.length} صفحة)`).join('، ')}.
-                        </p>
+                        <h3 className="text-base font-black text-amber-800 dark:text-amber-300">
+                          {foreign.length ? 'هذا الحساب يظهر له أكثر من شعبة' : 'توجد صلاحيات قديمة/مخفية في هذا الحساب'}
+                        </h3>
+                        {foreign.length > 0 && (
+                          <p className="text-sm font-bold text-amber-900/80 dark:text-amber-200/90">
+                            شعبته: <b>{selectedDivision}</b>، لكن لديه صلاحيات من: {foreign.map((f) => `${f.title} (${f.keys.length} صفحة)`).join('، ')}.
+                          </p>
+                        )}
+                        {hiddenLegacy.length > 0 && (
+                          <p className="text-xs font-bold text-amber-900/80 dark:text-amber-200/90">
+                            صلاحيات مخفية/قديمة غير ظاهرة في القائمة ({hiddenLegacy.length}): <span dir="ltr" className="font-mono">{hiddenLegacy.join(', ')}</span> — سيتم إزالتها تلقائياً عند الحفظ.
+                          </p>
+                        )}
                         <div className="flex flex-wrap gap-2">
                           <button type="button"
                             onClick={() => {
-                              const drop = new Set(foreign.flatMap((f) => f.keys));
+                              const drop = new Set([...foreign.flatMap((f) => f.keys), ...hiddenLegacy]);
                               setUserPermissions((prev) => { const n: any = { ...prev }; drop.forEach((k) => { delete n[k]; }); return n; });
                               setUserNotifications((prev) => { const n: any = { ...prev }; drop.forEach((k) => { delete n[k]; }); return n; });
-                              showToast('أُزيلت صلاحيات الشعب الأخرى — اضغط حفظ لتثبيت التعديل', 'success');
+                              showToast('أُزيلت صلاحيات الشعب الأخرى والمخفية — اضغط حفظ لتثبيت التعديل', 'success');
                             }}
                             className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-black">
-                            إزالة صلاحيات الشعب الأخرى
+                            تنظيف وإزالة الصلاحيات الزائدة والمخفية
                           </button>
                           <span className="text-xs font-bold text-amber-800/80 dark:text-amber-300/80 self-center">إذا كانت مقصودة (يعمل على شعبتين) اتركها كما هي.</span>
                         </div>
