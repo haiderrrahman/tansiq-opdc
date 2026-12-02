@@ -8,6 +8,14 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.39',
+    date: '2026-12-02',
+    title: 'تسريع المسح الضوئي وإزالة القراءة البطيئة في المتصفح',
+    items: [
+      { type: 'fix', text: 'إزالة القراءة البطيئة غير الدقيقة داخل المتصفح (Tesseract) ليعود المسح والضغط والمعاينة فورياً، مع الإبقاء على القراءة الفورية عالية الدقة عبر Gemini 2.5 Flash فور إضافة GEMINI_API_KEY في Vercel' },
+    ],
+  },
+  {
     version: '3.26.38',
     date: '2026-12-02',
     title: 'تفعيل القراءة العربية المجانية المباشرة للكتب داخل المتصفح (OCR)',
