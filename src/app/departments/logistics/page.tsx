@@ -77,6 +77,10 @@ function LogisticsContent() {
     ministerReports: 0,
     deputyReports: 0,
     archives: 0,
+    incomingTotal: 0,
+    incomingUnread: 0,
+    outgoingTotal: 0,
+    outgoingPending: 0,
     staffMail: 0,
     staffEvaluations: 0,
     staffActivity: 0,
@@ -211,9 +215,75 @@ function LogisticsContent() {
       setCounts((prev) => ({ ...prev, archives: cnt }));
     }, () => {});
 
-    // 7. بريد موظفي الشعبة المحال
-    const unsubStaffMail = subscribeCount(collection(db, 'admin_mail'), (cnt) => {
-      setCounts((prev) => ({ ...prev, staffMail: cnt }));
+    // 7. البريد الوارد والصادر وبريد موظفي الشعبة المحال (عدادات حية: غير المقروء + الإجمالي)
+    const unsubStaffMail = onSnapshot(collection(db, 'admin_mail'), (snap) => {
+      const DEPT = 'شعبة المتابعة اللوجستية';
+      let incomingTotal = 0;
+      let incomingUnread = 0;
+      let outgoingTotal = 0;
+      let outgoingPending = 0;
+      let staffMail = 0;
+
+      snap.docs.forEach((docSnap) => {
+        const m: any = docSnap.data();
+        const forwards = Array.isArray(m.forwardedTo) ? m.forwardedTo : [];
+        const matchedForward = forwards.find((f: any) => {
+          const d = typeof f === 'string' ? f : f?.department;
+          return isSameDepartment(d || '', DEPT);
+        });
+        const isSourceDept = isSameDepartment(m.sourceDepartment || m.department || '', DEPT);
+        const isTargetDept = isSameDepartment(m.targetEmployeeDepartment || '', DEPT);
+
+        const isAwaitingDirectorMargin =
+          m.stage === 'awaiting_director_margin' ||
+          m.status === 'بانتظار تهميش الإدارة العليا' ||
+          (m.type === 'وارد' && !m.directorMargin && !m.stage);
+
+        // البريد الوارد للشعبة
+        if (!isAwaitingDirectorMargin && (matchedForward || (m.type === 'وارد' && isSourceDept))) {
+          incomingTotal++;
+          const isRead =
+            Boolean(typeof matchedForward === 'object' && matchedForward?.readAt) ||
+            Boolean(m.isReadByDivision);
+          if (!isRead) incomingUnread++;
+        }
+
+        // البريد الصادر ومسودات الإجراءات من الشعبة
+        const isOutgoingItem =
+          m.type === 'صادر' ||
+          m.stage === 'employee_draft_submitted' ||
+          m.stage === 'awaiting_manager_signature' ||
+          m.stage === 'ready_for_outgoing_issuance' ||
+          Boolean(m.outgoingProcedure);
+        if (isOutgoingItem && (isSourceDept || matchedForward || isTargetDept)) {
+          outgoingTotal++;
+          const isFinished = m.stage === 'completed' || m.status === 'منجز' || Boolean(m.isIssued);
+          if (!isFinished) outgoingPending++;
+        }
+
+        // بريد موظفي الشعبة المحال
+        const hasAssignments = Boolean(
+          typeof matchedForward === 'object' &&
+          Array.isArray(matchedForward?.assignments) &&
+          matchedForward.assignments.length > 0
+        );
+        if (
+          hasAssignments ||
+          ((m.targetEmployeeId || m.targetEmployeeName) && (matchedForward || isTargetDept || isSourceDept)) ||
+          (m.stage === 'employee_draft_submitted' && (isSourceDept || isTargetDept || matchedForward))
+        ) {
+          staffMail++;
+        }
+      });
+
+      setCounts((prev) => ({
+        ...prev,
+        incomingTotal,
+        incomingUnread,
+        outgoingTotal,
+        outgoingPending,
+        staffMail,
+      }));
     }, () => {});
 
     // 8. تقييم موظفي الشعبة
@@ -294,13 +364,39 @@ function LogisticsContent() {
 
   const visibleCards = [
     { 
-      id: 'archive', 
+      id: 'incoming_mail', 
       perm: 'archive_merged', 
-      title: 'البريد الوارد والصادر', 
-      desc: 'إدارة البريد المحول والأرشفة المحلية والكتب الرسمية', 
-      icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, 
+      title: 'البريد الوارد', 
+      desc: 'الكتب الواردة والمحالة إلى الشعبة مع الإحالة للموظفين والوحدات', 
+      icon: <Mail className="w-8 h-8 sm:w-12 sm:h-12 text-emerald-400"/>, 
       bg: theme === 'dark' ? 'bg-emerald-500/20' : 'bg-emerald-50', 
       borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200',
+      badge: counts.incomingUnread > 0 ? `${counts.incomingUnread} غير مقروء` : undefined,
+      badgeColor: 'bg-rose-500 text-white',
+      count: counts.incomingTotal,
+      countLabel: counts.incomingUnread > 0 ? `الإجمالي (${counts.incomingUnread} غير مقروء)` : 'إجمالي البريد الوارد'
+    },
+    { 
+      id: 'outgoing_mail', 
+      perm: 'archive_merged', 
+      title: 'البريد الصادر', 
+      desc: 'الكتب الصادرة ومسودات الإجراءات المرفوعة من الشعبة', 
+      icon: <Send className="w-8 h-8 sm:w-12 sm:h-12 text-sky-400"/>, 
+      bg: theme === 'dark' ? 'bg-sky-500/20' : 'bg-sky-50', 
+      borderC: theme === 'dark' ? 'border-sky-500/50' : 'border-sky-200',
+      badge: counts.outgoingPending > 0 ? `${counts.outgoingPending} غير مقروء` : undefined,
+      badgeColor: 'bg-amber-500 text-white',
+      count: counts.outgoingTotal,
+      countLabel: counts.outgoingPending > 0 ? `الإجمالي (${counts.outgoingPending} قيد المتابعة)` : 'إجمالي البريد الصادر'
+    },
+    { 
+      id: 'archive', 
+      perm: 'archive_merged', 
+      title: 'الأرشفة المحلية للشعبة', 
+      desc: 'سجل الأرشفة الداخلية والكتب المحفوظة في الشعبة', 
+      icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>, 
+      bg: theme === 'dark' ? 'bg-teal-500/20' : 'bg-teal-50', 
+      borderC: theme === 'dark' ? 'border-teal-500/50' : 'border-teal-200',
       count: counts.archives,
       countLabel: 'كتاب مؤرشف'
     },
@@ -667,6 +763,8 @@ function LogisticsContent() {
         {!unauthorizedTab && activeTab === 'electronic_systems' && <div className="rounded-3xl p-3 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><ElectronicSystemsTab dbUser={effectiveUser} user={user} theme={theme} /></div>}
         {!unauthorizedTab && activeTab === 'minister' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><ReportsTab dbUser={effectiveUser} DEPARTMENTS={DEPARTMENTS} type="minister" /></div>}
         {!unauthorizedTab && activeTab === 'deputy' && <div className="rounded-3xl p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><ReportsTab dbUser={effectiveUser} DEPARTMENTS={DEPARTMENTS} type="deputy" /></div>}
+        {!unauthorizedTab && activeTab === 'incoming_mail' && <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="incoming" theme={theme} allowAddIncoming={true} /></div>}
+        {!unauthorizedTab && activeTab === 'outgoing_mail' && <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><BranchMailSystem departmentName="شعبة المتابعة اللوجستية" mode="outgoing" theme={theme} allowAddIncoming={false} /></div>}
         {!unauthorizedTab && activeTab === 'archive' && <div className="rounded-3xl p-4 sm:p-6 shadow-xl border bg-white border-slate-200 dark:bg-[#0a1c13]/40 dark:border-slate-700/50"><ArchivesTab dbUser={effectiveUser} theme={theme} /></div>}
 
         {!unauthorizedTab && activeTab === 'stationery' && canViewTab('logistics_stationery') && (

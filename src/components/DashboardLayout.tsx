@@ -660,6 +660,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // ===== INBOX LOGIC =====
   const [inboxMail, setInboxMail] = useState<any[]>([]);
+  const [logisticsMailCounts, setLogisticsMailCounts] = useState({
+      incomingTotal: 0,
+      incomingUnread: 0,
+      outgoingTotal: 0,
+      outgoingPending: 0,
+  });
   const [mailAndScheduleNotifs, setMailAndScheduleNotifs] = useState<any[]>([]);
   const [broadcastNotifs, setBroadcastNotifs] = useState<any[]>([]);
   const [inquiryNotifs, setInquiryNotifs] = useState<any[]>([]);
@@ -1048,6 +1054,31 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             });
             setInboxMail(incomingForMe);
 
+            // حساب عدادات البريد الوارد والصادر لشعبة المتابعة اللوجستية (غير المقروء + الإجمالي)
+            {
+                const LOG_DEPT = 'شعبة المتابعة اللوجستية';
+                let incTotal = 0, incUnread = 0, outTotal = 0, outPending = 0;
+                allMail.forEach((m: any) => {
+                    const fwds = Array.isArray(m.forwardedTo) ? m.forwardedTo : [];
+                    const mFwd = fwds.find((f: any) => isSameDepartment(typeof f === 'string' ? f : f?.department || '', LOG_DEPT));
+                    const isSrc = isSameDepartment(m.sourceDepartment || m.department || '', LOG_DEPT);
+                    const isTgt = isSameDepartment(m.targetEmployeeDepartment || '', LOG_DEPT);
+                    const isAwait = m.stage === 'awaiting_director_margin' || m.status === 'بانتظار تهميش الإدارة العليا' || (m.type === 'وارد' && !m.directorMargin && !m.stage);
+                    if (!isAwait && (mFwd || (m.type === 'وارد' && isSrc))) {
+                        incTotal++;
+                        const isRd = Boolean(typeof mFwd === 'object' && mFwd?.readAt) || Boolean(m.isReadByDivision);
+                        if (!isRd) incUnread++;
+                    }
+                    const isOut = m.type === 'صادر' || m.stage === 'employee_draft_submitted' || m.stage === 'awaiting_manager_signature' || m.stage === 'ready_for_outgoing_issuance' || Boolean(m.outgoingProcedure);
+                    if (isOut && (isSrc || mFwd || isTgt)) {
+                        outTotal++;
+                        const isDone = m.stage === 'completed' || m.status === 'منجز' || Boolean(m.isIssued);
+                        if (!isDone) outPending++;
+                    }
+                });
+                setLogisticsMailCounts({ incomingTotal: incTotal, incomingUnread: incUnread, outgoingTotal: outTotal, outgoingPending: outPending });
+            }
+
             // Generate Notifications
             const notifs: any[] = [];
             
@@ -1097,30 +1128,64 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     if (!isNotificationEnabledForKeys(targetMailKeys)) return;
 
                     const noun = getEntityNoun(targetDept);
+                    const targetMeta = resolveDivisionNotifMeta(targetDept);
+                    const targetMailTab = targetMeta && (targetMeta.id === 'admin' || targetMeta.id === 'private-transport' || targetMeta.id === 'logistics') ? 'incoming_mail' : 'archive';
                     notifs.push({
                         id: `mail_${m.id}`,
                         type: 'mail',
                         title: 'بريد محول جديد',
                         message: `تم تحويل كتاب ${noun.toYour} (${m.subject || 'بدون عنوان'}) بانتظار الإجراء.`,
                         timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now(),
-                        dept: targetDept
+                        dept: targetDept,
+                        ...(targetMeta ? { targetUrl: `${targetMeta.route}?tab=${targetMailTab}` } : {})
+                    });
+                });
+
+                // إشعار لمسؤول الشعبة: مسودة إجراء مرفوعة من أحد موظفي الشعبة بانتظار المصادقة والتحويل لمدير القسم
+                const submittedDrafts = allMail.filter((m: any) =>
+                    (m.stage === 'employee_draft_submitted' || (m.outgoingProcedure && !m.branchHeadSignature)) &&
+                    !m.branchHeadSignature &&
+                    userDepts.some(d =>
+                        isSameDepartment(d, m.sourceDepartment || '') ||
+                        isSameDepartment(d, m.targetEmployeeDepartment || '') ||
+                        (Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => isSameDepartment(d, typeof f === 'string' ? f : f?.department || '')))
+                    )
+                );
+                submittedDrafts.forEach((m: any) => {
+                    const draftDept = m.sourceDepartment || m.targetEmployeeDepartment || userDept || 'الشعبة';
+                    const draftMeta = resolveDivisionNotifMeta(draftDept);
+                    notifs.push({
+                        id: `staff_draft_${m.id}`,
+                        type: 'staff_draft_submitted',
+                        title: '📝 إجراء موظف بانتظار مصادقتكم',
+                        message: `رفع الموظف (${m.outgoingProcedure?.submittedBy || m.targetEmployeeName || 'أحد كوادر الشعبة'}) إجراءً على الكتاب "${m.subject || 'بدون عنوان'}" بانتظار المصادقة والتحويل إلى مدير القسم.`,
+                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now(),
+                        dept: draftDept,
+                        ...(draftMeta ? { targetUrl: `${draftMeta.route}?tab=staff_mail` } : {})
                     });
                 });
             }
 
             // ✅ إشعار خاص بالموظف: كتاب رسمي محال إلى عهدته للمتابعة والإنجاز (حصراً عند تفعيل الإشعار)
             if (isNotificationEnabledForKeys(['employee_forwarded_mail', 'staff_mail', 'mail_tracking', 'my_mail', 'admin_archive', 'archive'])) {
+                const myUnit = String(dbUserData?.unit || profile?.unit || user?.unit || '').trim();
+                const myName = String(dbUserData?.name || profile?.name || user?.name || '').trim();
                 const myAssignedMails = allMail.filter((m: any) => {
                     const isAwaitingMargin = m.stage === 'awaiting_director_margin' || m.status === 'بانتظار تهميش الإدارة العليا' || (m.type === 'وارد' && !m.directorMargin && !m.stage);
                     if (isAwaitingMargin) return false;
 
-                    const isTargetDirectly = m.targetEmployeeId === user?.uid || (m.targetEmployeeName && profile?.name && m.targetEmployeeName.trim() === profile.name.trim());
+                    const isTargetDirectly =
+                        m.targetEmployeeId === user?.uid ||
+                        (myUnit && m.targetEmployeeId === `unit::${myUnit}`) ||
+                        (m.targetEmployeeName && myName && m.targetEmployeeName.trim() === myName);
                     const hasBranchAssignment = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) =>
                         Array.isArray(f.assignments) && f.assignments.some((a: any) => 
-                            (a.assignedToUid === user?.uid || (a.assignedToName && profile?.name && a.assignedToName.trim() === profile.name.trim())) && a.status !== 'منجز'
+                            (a.assignedToUid === user?.uid ||
+                             (myUnit && (a.assignedToUid === `unit::${myUnit}` || a.assignedToName === myUnit)) ||
+                             (a.assignedToName && myName && a.assignedToName.trim() === myName)) && a.status !== 'منجز'
                         )
                     );
-                    return (isTargetDirectly || hasBranchAssignment) && m.employeeStatus !== 'منجز';
+                    return (isTargetDirectly || hasBranchAssignment) && m.employeeStatus !== 'منجز' && m.stage !== 'employee_draft_submitted';
                 });
 
                 myAssignedMails.forEach((m: any) => {
@@ -1129,7 +1194,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         type: 'emp_assigned',
                         title: '📬 كتاب رسمي محال إلى عهدتك',
                         message: `تم تحويل الكتاب رقم (${m.number || 'بلا رقم'}) بخصوص "${m.subject || 'بدون موضوع'}" إلى عهدتك للمتابعة والإنجاز.`,
-                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now()
+                        timestamp: m.timestamp?.seconds ? m.timestamp.seconds * 1000 : Date.now(),
+                        targetUrl: '/employee-profile?tab=employee_forwarded_mail'
                     });
                 });
             }
@@ -1976,7 +2042,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                           {staffTool('suggestions') && <NavItem theme={theme} href="/departments/logistics?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات موظفي الشعبة" active={currentTab === 'suggestions'} />}
                        </>
                     )}
-                     {(canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail')) && <NavItem theme={theme} href="/departments/logistics?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
+                     {(canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail')) && (
+                        <>
+                           <NavItem theme={theme} href="/departments/logistics?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} unreadCount={logisticsMailCounts.incomingUnread} totalCount={logisticsMailCounts.incomingTotal} />
+                           <NavItem theme={theme} href="/departments/logistics?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} unreadCount={logisticsMailCounts.outgoingPending} totalCount={logisticsMailCounts.outgoingTotal} />
+                           <NavItem theme={theme} href="/departments/logistics?tab=archive" icon={<Archive className="w-5 h-5 text-teal-400"/>} label="الأرشفة المحلية" active={currentTab === 'archive'} />
+                        </>
+                     )}
                      {canView('logistics_stationery') && <NavItem theme={theme} href="/departments/logistics?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}
                     {canView('committees') && (
                           <NavItem theme={theme} href="/departments/logistics?tab=committees" icon={<ShieldCheck className="w-5 h-5"/>} label="وحدة متابعة اللجان التحقيقية" active={currentTab === 'committees'} />
@@ -3162,16 +3234,45 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   );
 }
 
-// نافذة الروابط الذكية للقائمة الجانبية (تدعم الليلي/النهاري)
-function NavItem({ href, icon, label, active, theme }: any) {
+// نافذة الروابط الذكية للقائمة الجانبية (تدعم الليلي/النهاري والعدادات الحية)
+function NavItem({ href, icon, label, active, theme, unreadCount, totalCount }: any) {
+   const showCounts = typeof totalCount === 'number' || typeof unreadCount === 'number';
    return (
-      <Link href={href} prefetch={true} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap ${
+      <Link href={href} prefetch={true} className={`flex items-center justify-between gap-2 px-4 py-3.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap ${
          active 
          ? 'bg-gradient-to-l from-cyan-600 to-blue-600 text-white shadow-md' 
          : 'text-slate-600 hover:bg-slate-100 hover:text-cyan-700 hover:-translate-x-1 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
       }`}>
-         <span className={active ? 'drop-shadow-[0_0_8px_rgba(255,255,255,0.4)]' : ''}>{icon}</span>
-         <span className="whitespace-normal">{label}</span>
+         <div className="flex items-center gap-3 min-w-0">
+            <span className={active ? 'drop-shadow-[0_0_8px_rgba(255,255,255,0.4)]' : ''}>{icon}</span>
+            <span className="whitespace-normal">{label}</span>
+         </div>
+         {showCounts && (
+            <div className="flex items-center gap-1 shrink-0">
+               {typeof unreadCount === 'number' && unreadCount > 0 && (
+                  <span
+                     title="غير مقروء"
+                     className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                        active ? 'bg-rose-500 text-white' : 'bg-rose-500 text-white shadow-sm'
+                     }`}
+                  >
+                     {unreadCount}
+                  </span>
+               )}
+               {typeof totalCount === 'number' && (
+                  <span
+                     title="المجموع الكلي"
+                     className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                        active
+                           ? 'bg-white/20 text-white'
+                           : 'bg-slate-200 text-slate-700 dark:bg-slate-700/80 dark:text-slate-200'
+                     }`}
+                  >
+                     {totalCount}
+                  </span>
+               )}
+            </div>
+         )}
       </Link>
    );
 }

@@ -376,18 +376,23 @@ export function resolveNotificationTarget(
   if (n.type === 'emp_assigned') {
     return { url: n.targetUrl || '/employee-profile?tab=employee_forwarded_mail' };
   }
+  if (n.type === 'staff_draft_submitted') {
+    if (n.targetUrl) return { url: n.targetUrl };
+    const meta = resolveDivisionNotifMeta(n.dept || n.department || userObj?.department || userObj?.workplace);
+    return { url: meta ? `${meta.route}?tab=staff_mail` : '/' };
+  }
   if (n.type === 'mail' || n.type === 'mail_theatrical') {
     if (n.targetUrl) return { url: n.targetUrl };
     if (String(n.id || '').startsWith('exec_mail_')) {
       return { url: '/departments/department-followup?tab=incoming_mail' };
     }
-    const meta = resolveDivisionNotifMeta(n.dept || n.department);
+    const meta = resolveDivisionNotifMeta(n.dept || n.department || userObj?.department || userObj?.workplace);
     if (meta) {
-      // شعبة الإدارة والنقل الأهلي تستخدم تبويب incoming_mail، بينما باقي الشعب تستخدم تبويب archive (البريد الوارد والصادر)
-      const mailTab = (meta.id === 'admin' || meta.id === 'private-transport') ? 'incoming_mail' : 'archive';
+      // شعب الإدارة والنقل الأهلي واللوجستية تستخدم تبويب incoming_mail، بينما باقي الشعب تستخدم تبويب archive
+      const mailTab = (meta.id === 'admin' || meta.id === 'private-transport' || meta.id === 'logistics') ? 'incoming_mail' : 'archive';
       return { url: `${meta.route}?tab=${mailTab}` };
     }
-    return { openInbox: true };
+    return { url: '/employee-profile?tab=employee_forwarded_mail' };
   }
 
   // 6. إشعارات مصادقة الإجازات (البصمة / الشعبة)

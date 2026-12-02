@@ -5,6 +5,8 @@ import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { isSameDepartment, getStaffForDepartment, isSupervisoryRole, isProgrammerRole, getEntityNoun } from '@/lib/departments';
+import { buildQualityStaffRoster, readStaffCache } from '@/lib/qualityRoster';
+import { isNameMatch } from '@/lib/syncEngine';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
 import { logActivity } from '@/lib/activityLog';
@@ -35,38 +37,71 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
     const [divisionHeadNote, setDivisionHeadNote] = useState('');
     const [updatingNote, setUpdatingNote] = useState(false);
 
-    // Official Staff list for this division
+    // كادر الشعبة الفعلي بدون أي تكرار أو أسطر فارغة (من جدول الملاك المعتمد)
     const divisionStaff = useMemo(() => {
-        return getStaffForDepartment(departmentName);
+        const rosterStaff = (() => {
+            try {
+                return buildQualityStaffRoster(readStaffCache()).filter((s: any) =>
+                    s?.isActive !== false && s?.department && isSameDepartment(s.department, departmentName)
+                );
+            } catch {
+                return [];
+            }
+        })();
+        const officialStaff = getStaffForDepartment(departmentName);
+        const deduped: any[] = [];
+        const upsert = (p: any) => {
+            const displayName = String(p?.name || p?.fullName || '').trim();
+            if (!displayName || displayName.length < 3) return;
+            if (p?.department && !isSameDepartment(p.department, departmentName)) return;
+            const idx = deduped.findIndex((e) =>
+                (e.uid && p.uid && e.uid === p.uid) || isNameMatch(e.name || '', displayName)
+            );
+            if (idx >= 0) {
+                const prev = deduped[idx];
+                deduped[idx] = {
+                    ...prev,
+                    ...p,
+                    name: displayName.length > String(prev.name || '').length ? displayName : prev.name,
+                    id: p.uid || prev.uid || p.id || prev.id,
+                    unit: prev.unit || p.unit || '',
+                };
+            } else {
+                deduped.push({ ...p, name: displayName, id: p.uid || p.id || displayName });
+            }
+        };
+        rosterStaff.forEach(upsert);
+        officialStaff.forEach(upsert);
+        return deduped;
     }, [departmentName]);
 
     useEffect(() => {
-        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
+        setLoading(true);
+        const q = query(collection(db, 'admin_mail'));
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const allMail = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-
-            // تصفية البريد المحال إلى أي موظف تابع لهذه الشعبة حصراً
-            const staffNames = new Set(divisionStaff.map(s => s.name.trim()));
-            const staffIds = new Set(divisionStaff.map(s => s.id));
-
-            const divisionStaffMail = allMail.filter((m: any) => {
-                // 1. إذا كان القسم المستهدف للشخص يطابق هذه الشعبة
-                const isTargetDept = m.targetEmployeeDepartment && isSameDepartment(m.targetEmployeeDepartment, departmentName);
-
-                // 2. إذا كان اسم أو معرّف الموظف يطابق كادر هذه الشعبة
-                const isTargetStaffMember = (m.targetEmployeeName && staffNames.has(m.targetEmployeeName.trim())) ||
-                                            (m.targetEmployeeId && staffIds.has(m.targetEmployeeId));
-
-                // 3. فحص الإحالات الداخلية ضمن forwardedTo
-                const hasInternalAssignment = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => {
-                    const fDept = typeof f === 'string' ? f : f.department;
-                    if (isSameDepartment(fDept, departmentName)) {
-                        return Array.isArray(f.assignments) && f.assignments.length > 0;
-                    }
-                    return false;
+            const allMail = snapshot.docs
+                .map(d => ({ id: d.id, ...d.data() } as any))
+                .sort((a, b) => {
+                    const ta = a.timestamp?.seconds ? a.timestamp.seconds * 1000 : new Date(a.lastActionAt || a.date || 0).getTime() || 0;
+                    const tb = b.timestamp?.seconds ? b.timestamp.seconds * 1000 : new Date(b.lastActionAt || b.date || 0).getTime() || 0;
+                    return tb - ta;
                 });
 
-                return isTargetDept || isTargetStaffMember || hasInternalAssignment;
+            const divisionStaffMail = allMail.filter((m: any) => {
+                const isTargetDept = m.targetEmployeeDepartment && isSameDepartment(m.targetEmployeeDepartment, departmentName);
+                const isTargetStaffMember = divisionStaff.some((s) =>
+                    (m.targetEmployeeId && (s.id === m.targetEmployeeId || s.uid === m.targetEmployeeId)) ||
+                    (m.targetEmployeeName && isNameMatch(s.name, m.targetEmployeeName))
+                );
+                const hasInternalAssignment = Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => {
+                    const fDept = typeof f === 'string' ? f : f.department;
+                    return isSameDepartment(fDept, departmentName) && Array.isArray(f.assignments) && f.assignments.length > 0;
+                });
+                const isDraftFromMyDept =
+                    (m.stage === 'employee_draft_submitted' || Boolean(m.outgoingProcedure)) &&
+                    m.sourceDepartment && isSameDepartment(m.sourceDepartment, departmentName);
+
+                return isTargetDept || isTargetStaffMember || hasInternalAssignment || isDraftFromMyDept;
             });
 
             setMailList(divisionStaffMail);
@@ -77,7 +112,37 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
         });
 
         return () => unsubscribe();
-    }, [departmentName, divisionStaff]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [departmentName]);
+
+    // مصادقة مسؤول الشعبة على إجراء/مسودة الموظف وتحويلها مباشرة لمدير القسم
+    const handleApproveAndForwardToDirector = async (mailItem: any) => {
+        if (!mailItem?.id) return;
+        try {
+            const supervisorName = profile?.name || user?.displayName || entityNoun.headTitle;
+            const nowIso = new Date().toISOString();
+            await updateDoc(doc(db, 'admin_mail', mailItem.id), {
+                branchHeadSignature: { name: supervisorName, role: profile?.role || 'branch_manager', timestamp: nowIso },
+                stage: 'awaiting_manager_signature',
+                status: 'بانتظار مصادقة وتوقيع مدير القسم',
+                isDraft: true,
+                requiresManagerSignature: true,
+                lastActionAt: nowIso,
+            });
+            soundEffects.playSuccessChime();
+            globalShowAlert('تمت المصادقة على إجراء الموظف وتحويله إلى السيد مدير القسم بنجاح ✓', 'success');
+            if (selectedMail?.id === mailItem.id) {
+                setSelectedMail({
+                    ...selectedMail,
+                    branchHeadSignature: { name: supervisorName, timestamp: nowIso },
+                    stage: 'awaiting_manager_signature',
+                    status: 'بانتظار مصادقة وتوقيع مدير القسم',
+                });
+            }
+        } catch (err: any) {
+            globalShowAlert(err?.message || 'تعذّرت المصادقة والتحويل', 'error');
+        }
+    };
 
     // الموظف قرأ الكتاب أم لا
     const getReadStatus = (m: any) => {
@@ -637,6 +702,18 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                                         <span className="px-3 py-1 rounded-xl text-xs font-black bg-slate-500/20 text-slate-400 border border-slate-500/30 inline-flex items-center gap-1">
                                             <Clock className="w-3.5 h-3.5" /> قيد المتابعة والإنجاز
                                         </span>
+                                    )}
+                                    {/* زر مصادقة مسؤول الشعبة وتحويل مسودة الموظف إلى مدير القسم */}
+                                    {(selectedMail.stage === 'employee_draft_submitted' || (selectedMail.outgoingProcedure && !selectedMail.branchHeadSignature)) && (
+                                        <div className="mt-3 pt-3 border-t border-emerald-500/20">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleApproveAndForwardToDirector(selectedMail)}
+                                                className="w-full h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-2 shadow-md"
+                                            >
+                                                <Send className="w-4 h-4" /> مصادقة وتحويل الإجراء إلى مدير القسم
+                                            </button>
+                                        </div>
                                     )}
                                 </div>
                             </div>
