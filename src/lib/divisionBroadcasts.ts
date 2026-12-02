@@ -363,7 +363,15 @@ export function resolveNotificationTarget(
 
   // 5. إشعارات البريد والتهميش والعهدة
   if (n.type === 'dept_margin') {
-    return { url: n.targetUrl || '/departments/department-followup?tab=manager_mail' };
+    const canSeeManagerMail =
+      isAdminOrProg ||
+      ['department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director'].includes(role) ||
+      Boolean(perms['manager_mail'] && perms['manager_mail'] !== 'none') ||
+      Boolean(perms['department_followup'] && perms['department_followup'] !== 'none');
+    if (canSeeManagerMail) {
+      return { url: n.targetUrl || '/departments/department-followup?tab=manager_mail' };
+    }
+    return { url: '/employee-profile?tab=employee_forwarded_mail' };
   }
   if (n.type === 'emp_assigned') {
     return { url: n.targetUrl || '/employee-profile?tab=employee_forwarded_mail' };

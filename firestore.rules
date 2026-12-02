@@ -354,11 +354,27 @@ service cloud.firestore {
     match /admin_mail/{docId} {
       allow read:   if isActiveUser();
       allow create: if isAdmin() || isDepartmentManager() || isBranchManager() || isActiveUser();
-      // update: المدير يعدّل أي حقل، الموظف النشط يعدّل forwardedTo فقط
+      // update: المدير ومسؤول الشعبة يعدّلان أي حقل، الموظف النشط يعدّل حقول التوجيه والقراءة وإجراء الموظف ومسودة الصادر فقط
       allow update: if isAdmin() || isDepartmentManager() || isBranchManager() ||
         (isActiveUser() &&
           request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['forwardedTo', 'managerSignature']));
+            .hasOnly([
+              'forwardedTo',
+              'managerSignature',
+              'readReceipts',
+              'lastReadByDivision',
+              'lastReadByDivisionAt',
+              'employeeActions',
+              'employeeStatus',
+              'status',
+              'stage',
+              'lastActionAt',
+              'outgoingProcedure',
+              'officialDocData',
+              'requiresBranchHeadSignature',
+              'requiresManagerSignature',
+              'isDraft'
+            ]));
       allow delete: if isAdmin();  // ✅ الحذف للـ Admin فقط
     }
 

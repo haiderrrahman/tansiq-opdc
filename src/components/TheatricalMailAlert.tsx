@@ -8,6 +8,7 @@ import { soundEffects } from '@/lib/soundEffects';
 import { Mail, Sparkles, X, ArrowLeft, Eye, Clock, Building, User, FileText, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { normalizeDepartmentName, isSameDepartment, getDepartmentPageRoute, isExecutiveMarginRole, getEntityNoun } from '@/lib/departments';
+import { isNameMatch } from '@/lib/syncEngine';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import {
     hasTheatricalShownOnce,
@@ -38,6 +39,16 @@ export default function TheatricalMailAlert() {
     const router = useRouter();
     const [activeAlertMail, setActiveAlertMail] = useState<any | null>(null);
     const [showAttachmentPreview, setShowAttachmentPreview] = useState(false);
+    const [reminderTick, setReminderTick] = useState(0);
+
+    // تذكير دوري مستمر كل 10 دقائق للموظف إذا كان لديه بريد محال غير منجز بعد
+    useEffect(() => {
+        if (!user) return;
+        const interval = window.setInterval(() => {
+            setReminderTick((t) => t + 1);
+        }, 10 * 60 * 1000);
+        return () => window.clearInterval(interval);
+    }, [user]);
 
     const effectiveUser = profile || user || {};
     const currentRole = profile?.role || user?.role || '';
@@ -67,10 +78,16 @@ export default function TheatricalMailAlert() {
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const allMail = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
 
-            // البحث عن بريد يستوجب إشعاراً مسرحياً للمستخدم الحالي (بشرط تفعيل الإشعار بالصلاحيات وظهوره لمرة واحدة فقط)
+            // البحث عن بريد يستوجب إشعاراً مسرحياً للمستخدم الحالي
             for (const m of allMail as any[]) {
-                // إذا ظهر سابقاً لمرة واحدة أو تمت قراءته نتخطاه نهائياً
-                if (isNotifRead(m.id)) continue; // التسجيل في الجرس آمن من التكرار؛ الظهور المنبثق يقرره الجرس مرة واحدة
+                // إذا ظهر سابقاً لمرة واحدة أو تمت قراءته نتخطاه (باستثناء البريد المحال للموظف غير المنجز فيستمر التأكيد عليه)
+                const isPotentialEmpMail =
+                    (m.targetEmployeeId && currentUid && m.targetEmployeeId === currentUid) ||
+                    (m.targetEmployeeName && currentName && isNameMatch(m.targetEmployeeName, currentName)) ||
+                    (Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) =>
+                        Array.isArray(f.assignments) && f.assignments.some((a: any) => a.status !== 'منجز' && (a.assignedToUid === currentUid || (a.assignedToName && currentName && isNameMatch(a.assignedToName, currentName))))
+                    ));
+                if (isNotifRead(m.id) && !isPotentialEmpMail) continue;
 
                 // ── المرحلة 1: بريد وارد جديد بوحدة الوارد بانتظار تهميش مدير القسم ──
                 const isAwaitingDeptMargin = 
@@ -120,26 +137,47 @@ export default function TheatricalMailAlert() {
                     continue;
                 }
 
-                // ── المرحلة 5: موظف محال إليه كتاب في ملفه الشخصي بعد التهميش ──
-                const isAssignedToMe = 
-                    m.targetEmployeeId === currentUid || 
-                    (m.targetEmployeeName && currentName && m.targetEmployeeName.trim() === currentName.trim()) ||
-                    (Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) => 
-                        Array.isArray(f.assignments) && f.assignments.some((a: any) => a.assignedToUid === currentUid && a.status !== 'منجز')
+                // ── المرحلة 5: موظف محال إليه كتاب في ملفه الشخصي أو وحدته (يظهر فوراً ويؤكد عليه باستمرار حتى الإنجاز) ──
+                const myUnit = String(profile?.unit || user?.unit || '').trim();
+                const isMyAssignment = (a: any) => {
+                    if (!a || a.status === 'منجز') return false;
+                    if (a.assignedToUid && currentUid && a.assignedToUid === currentUid) return true;
+                    if (a.assignedToName && currentName && isNameMatch(a.assignedToName, currentName)) return true;
+                    if (myUnit && (a.assignedToUid === `unit::${myUnit}` || a.assignedToName === myUnit)) return true;
+                    return false;
+                };
+                const isAssignedToMe =
+                    (m.targetEmployeeId && currentUid && m.targetEmployeeId === currentUid) ||
+                    (m.targetEmployeeName && currentName && isNameMatch(m.targetEmployeeName, currentName)) ||
+                    (myUnit && m.targetEmployeeId === `unit::${myUnit}`) ||
+                    (Array.isArray(m.forwardedTo) && m.forwardedTo.some((f: any) =>
+                        Array.isArray(f.assignments) && f.assignments.some(isMyAssignment)
                     ));
 
-                const myReadReceipt = Array.isArray(m.readReceipts) && m.readReceipts.some((r: any) => r.userId === currentUid);
+                const isEmployeeCompleted =
+                    m.stage === 'completed' ||
+                    m.employeeStatus === 'منجز' ||
+                    m.employeeStatus === 'مسودة إجراء مرفوعة لمسؤول الشعبة' ||
+                    m.stage === 'employee_draft_submitted';
 
-                if (
-                    isAssignedToMe &&
-                    !myReadReceipt &&
-                    m.stage !== 'completed' &&
-                    isUserNotificationEnabled(effectiveUser, [
-                        'employee_forwarded_mail', 'staff_mail', 'mail_tracking', 'my_mail', 'admin_archive', 'archive',
-                        ...getDeptMailNotifKeys(currentDept)
-                    ])
-                ) {
-                    triggerAlert(m, 'employee');
+                if (isAssignedToMe && !isEmployeeCompleted) {
+                    // يظهر فوراً للموظف ويتكرر التأكيد عليه كل 10 دقائق حتى يُنجز البريد
+                    const remindKey = `emp_mail_remind_${m.id}_${currentUid}`;
+                    const lastShown = Number(sessionStorage.getItem(remindKey) || '0');
+                    const nowMs = Date.now();
+                    if (!lastShown || (nowMs - lastShown) >= 9 * 60 * 1000) {
+                        try { sessionStorage.setItem(remindKey, String(nowMs)); } catch {}
+                        soundEffects.playTheatricalChime();
+                        setActiveAlertMail({ ...m, alertRole: 'employee' });
+                        logTheatricalToBell({
+                            id: `emp_assigned_${m.id}`,
+                            type: 'emp_assigned',
+                            title: '📬 بريد رسمي محال إلى عهدتك (بانتظار الإنجاز)',
+                            body: `الكتاب رقم (${m.number || 'بلا رقم'}) بخصوص "${m.subject || 'بدون موضوع'}" بانتظار اتخاذ اللازم.`,
+                            targetUrl: '/employee-profile?tab=employee_forwarded_mail',
+                        });
+                        return;
+                    }
                     continue;
                 }
 
@@ -178,11 +216,12 @@ export default function TheatricalMailAlert() {
         });
 
         return () => unsubscribe();
-    }, [user, currentUid, currentName, currentRole, currentDept, isDirectorOrDeputy, isBranchManager, profile, effectiveUser]);
+    }, [user, currentUid, currentName, currentRole, currentDept, isDirectorOrDeputy, isBranchManager, profile, effectiveUser, reminderTick]);
 
     const triggerAlert = (mailItem: any, alertType: string) => {
         // تحديد الوجهة الصحيحة الدقيقة للكتاب عند الضغط على الإشعار
         const deptRoute = getDepartmentPageRoute(currentDept) || '/';
+        const branchMailTab = (deptRoute === '/departments/admin' || deptRoute === '/departments/private-transport') ? 'incoming_mail' : 'archive';
         let targetUrl = '';
         if (alertType === 'director') targetUrl = '/departments/department-followup?tab=manager_mail';
         else if (alertType === 'director_outgoing_sign') targetUrl = '/departments/department-followup?tab=outgoing_mail';
@@ -190,7 +229,7 @@ export default function TheatricalMailAlert() {
         else if (alertType === 'archive_unit_copy') targetUrl = '/departments/admin?tab=archive';
         else if (alertType === 'employee') targetUrl = '/employee-profile?tab=employee_forwarded_mail';
         else if (alertType === 'supervisor_staff_mail') targetUrl = deptRoute !== '/' ? `${deptRoute}?tab=staff_mail` : '/';
-        else if (alertType === 'branch' || alertType === 'branch_employee_draft') targetUrl = deptRoute !== '/' ? `${deptRoute}?tab=incoming_mail` : '/';
+        else if (alertType === 'branch' || alertType === 'branch_employee_draft') targetUrl = deptRoute !== '/' ? `${deptRoute}?tab=${branchMailTab}` : '/';
 
         logTheatricalToBell({
             id: String(mailItem.id),
