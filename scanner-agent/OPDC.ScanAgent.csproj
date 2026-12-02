@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <UseWindowsForms>true</UseWindowsForms>
     <!-- يسمح ببناء نسخة ويندوز من حاسوب ماك أو لينكس أيضاً -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

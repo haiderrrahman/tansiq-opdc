@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.35',
+    date: '2026-12-02',
+    title: 'تضمين أداة السكنر المترجمة الجاهزة لويندوز (OPDC-Scan-Agent.exe)',
+    items: [
+      { type: 'fix', text: 'تضمين الملف التنفيذي الجاهز OPDC-Scan-Agent.exe مباشرةً داخل حزمة التنزيل (2.5 MB فقط) ليعمل بنقرة مزدوجة واحدة على ويندوز 10 و 11 بدون الحاجة لأي ملفات bat أو تنصيب .NET' },
+      { type: 'improve', text: 'تثبيت تلقائي وتشغيل في الخلفية مع بدء ويندوز ودعم كامل لسكنرات WIA (مسطح + ملقّم ADF + وجهين) وسكنرات TWAIN' },
+    ],
+  },
+  {
     version: '3.26.34',
     date: '2026-12-01',
     title: 'تطوير نغمات الإشعارات والرسائل لتكون أوضح وأكثر لفتاً للانتباه',
