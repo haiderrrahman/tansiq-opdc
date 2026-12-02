@@ -405,7 +405,7 @@ export default function ScannerSetupDialog() {
                   </span>
                 </div>
                 <p className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-                  مبنية على <b>NAPS2.Sdk</b> المجانية — تدعم جميع سكنرات ويندوز <b>WIA</b> و<b>TWAIN (32-bit / 64-bit)</b> وتعمل تلقائياً بجانب الساعة بدون الحاجة لشهادات SSL أو تراخيص.
+                  تعمل عبر <b>Windows PowerShell الموقّع من مايكروسوفت</b> (متوافقة 100% مع Windows 11 Smart App Control ولا تحتاج صلاحيات المدير أو شهادات SSL أو تراخيص).
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <a
@@ -413,9 +413,15 @@ export default function ScannerSetupDialog() {
                     download="OPDC-Scan-Agent-Win64.zip"
                     className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-sm"
                   >
-                    <Download className="w-4 h-4" /> تنزيل أداة ويندوز (OPDC-Scan-Agent)
+                    <Download className="w-4 h-4" /> تنزيل أداة ويندوز (OPDC-Scan-Agent v2.2)
                   </a>
                 </div>
+                <ol className="text-[11px] font-bold text-slate-600 dark:text-slate-300 space-y-1 list-decimal list-inside pt-1">
+                  <li>نزّل الملف وفك الضغط (زر أيمن ← <b>Extract All</b>).</li>
+                  <li>افتح المجلد واضغط نقرة مزدوجة على <b>Start-OPDC-Scanner.cmd</b> (لا تضغط «تشغيل كمسؤول» — تشغيل عادي فقط).</li>
+                  <li>تظهر رسالة تأكيد وتعمل الأداة تلقائياً في الخلفية ومع كل تشغيل لويندوز.</li>
+                  <li>ارجع هنا واضغط <b>«فحص الاتصال»</b> ثم <b>«بدء المسح الضوئي»</b>.</li>
+                </ol>
                 <ol className="list-decimal pr-5 space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                   <li>نزّل الملف، ثم زر أيمن عليه ← <b>Extract All</b> (فك الضغط).</li>
                   <li>افتح المجلد الناتج وشغّل <b>OPDC-Scan-Agent.exe</b> (إذا ظهر تحذير ويندوز: More info ← Run anyway).</li>

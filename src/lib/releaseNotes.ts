@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.36',
+    date: '2026-12-02',
+    title: 'أداة سكنر ويندوز متوافقة مع Smart App Control بدون حظر',
+    items: [
+      { type: 'fix', text: 'تحويل أداة السكنر المحلي إلى محرك PowerShell + TcpListener يعمل عبر بيئة مايكروسوفت الموقّعة رسمياً (Start-OPDC-Scanner.cmd) لتفادي حظر Windows 11 Smart App Control على الملفات التنفيذية غير الموقّعة' },
+      { type: 'improve', text: 'تشغيل فوري بدون الحاجة لصلاحيات المدير (UAC) وبدون شهادة SSL، مع تثبيت تلقائي للتشغيل مع بدء ويندوز' },
+    ],
+  },
+  {
     version: '3.26.35',
     date: '2026-12-02',
     title: 'تضمين أداة السكنر المترجمة الجاهزة لويندوز (OPDC-Scan-Agent.exe)',
