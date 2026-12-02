@@ -8,6 +8,14 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.40',
+    date: '2026-12-02',
+    title: 'تفعيل القراءة الذكية الفورية للكتب الرسمية عبر Gemini 3.5 Flash Lite',
+    items: [
+      { type: 'new', text: 'ربط وتفعيل نموذج Gemini 3.5 Flash Lite لقراءة الكتب الممسوحة بالسكنر خلال ثانية واحدة وتعبئة الجهة والعدد والتاريخ والموضوع تلقائياً في البريد الوارد والصادر' },
+    ],
+  },
+  {
     version: '3.26.39',
     date: '2026-12-02',
     title: 'تسريع المسح الضوئي وإزالة القراءة البطيئة في المتصفح',

@@ -108,13 +108,16 @@ export async function POST(req: NextRequest) {
 
   let parsed: any = null;
 
-  // 1) محاولة القراءة عبر Gemini إن وُجد المفتاح (سريع جداً وممتاز للعربية)
+  // 1) القراءة عبر Gemini 3.5 Flash Lite (فورية ودقيقة جداً للكتب العربية الرسمية)
   if (geminiKey) {
     try {
-      const model = process.env.GEMINI_OCR_MODEL || 'gemini-2.5-flash';
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`, {
+      const model = process.env.GEMINI_OCR_MODEL || 'gemini-3.5-flash-lite';
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': geminiKey,
+        },
         body: JSON.stringify({
           contents: [{
             parts: [
@@ -122,12 +125,17 @@ export async function POST(req: NextRequest) {
               { text: PROMPT },
             ],
           }],
-          generationConfig: { temperature: 0, maxOutputTokens: 400 },
+          generationConfig: {
+            temperature: 0,
+            maxOutputTokens: 500,
+            responseMimeType: 'application/json',
+          },
         }),
       });
       if (r.ok) {
         const j = await r.json();
-        const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parts = j?.candidates?.[0]?.content?.parts || [];
+        const txt = Array.isArray(parts) ? parts.map((p: any) => p?.text || '').join('\n') : '';
         parsed = parseJsonLoose(txt);
       }
     } catch {}
