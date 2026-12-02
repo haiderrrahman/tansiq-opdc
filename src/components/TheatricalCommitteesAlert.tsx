@@ -104,8 +104,7 @@ export default function TheatricalCommitteesAlert() {
     const isNotificationEnabled = Boolean(
       notifs['committees'] === true || notifs['committees'] === 'true' ||
       notifs['committees_alert'] === true || notifs['committees_alert'] === 'true' ||
-      notifs['u_investigative_committees'] === true || notifs['u_investigative_committees'] === 'true' ||
-      notifs['logistics_follow_up'] === true || notifs['logistics_follow_up'] === 'true'
+      notifs['u_investigative_committees'] === true || notifs['u_investigative_committees'] === 'true'
     );
 
     // إذا لم يكن الإشعار مفعلاً صراحة في الصلاحيات للمستخدم فلا يظهر التنبيه

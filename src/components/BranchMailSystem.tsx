@@ -2379,6 +2379,9 @@ export default function BranchMailSystem({
                                                                             {assignment.status}
                                                                         </span>
                                                                         {assignment.status !== 'منجز' && (
+                                                                            ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(profile?.role || user?.role) ||
+                                                                            isProgrammerRole(profile?.role || user?.role)
+                                                                        ) && (
                                                                             <>
                                                                                 <button
                                                                                     type="button"
@@ -2445,9 +2448,10 @@ export default function BranchMailSystem({
 
                                             {!isCompleted && !showCompleteForm && !showRerouteForm && !showAssignForm && (() => {
                                                 const currentRole = profile?.role || user?.role;
-                                                const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
-                                                const isDeptStaff = profile?.department && isSameDepartment(profile.department, departmentName);
-                                                const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission || isProgrammerRole(currentRole) || isDeptStaff;
+                                                // إحالة البريد وإعادة التوجيه محصورة بمسؤول الشعبة ووكيله ومدير القسم والمبرمج فقط (وليس للموظف العادي)
+                                                const canManageBranchMail =
+                                                    ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) ||
+                                                    isProgrammerRole(currentRole);
                                                 const uid = profile?.uid || user?.uid;
                                                 const assignments = safeArray(myForward.assignments);
                                                 const isAssignedToMe = assignments.some(a => a.assignedToUid === uid);

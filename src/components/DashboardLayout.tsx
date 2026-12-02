@@ -933,11 +933,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           : [n.reportKey, divMeta?.mainPermKey, divMeta?.positionsPermKey, 'national_center_reports'].filter(Boolean);
         return isNotificationEnabledForKeys(repKeys as string[]);
       }
-      if (n.broadcastType === 'committee_update' || n.type === 'committee_alert' || n.type === 'committee_reminder') {
-        const supMeta = resolveDivisionNotifMeta(n.supervisingDivisionKey);
+      if (n.broadcastType === 'committee_update' || n.type === 'committee_alert' || n.type === 'committee_reminder' || n.type === 'committees_theatrical') {
+        // إشعارات اللجان تظهر حصراً لمن فُعِّل له جرس اللجان نفسه، وليس لمجرد وجود جرس الشعبة العامة
         return isNotificationEnabledForKeys([
-          'committees', 'committees_alert', 'u_investigative_committees', 'logistics_follow_up',
-          ...(supMeta ? [supMeta.mainPermKey] : []),
+          'committees', 'committees_alert', 'u_investigative_committees',
         ]);
       }
       if (n.type === 'leave_approval_fp') return isNotificationEnabledForKeys(['u_fingerprint', 'fp_leaves', 'fp_morning_status', 'admin_and_it']);
