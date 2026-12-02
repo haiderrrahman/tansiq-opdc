@@ -13,6 +13,7 @@ import jsQR from 'jsqr';
 import { isSameDepartment, getStaffForDepartment, isProgrammerRole } from '@/lib/departments';
 import { soundEffects } from '@/lib/soundEffects';
 import { compressDocumentScan } from '@/lib/imageCompression';
+import { recognizeOfficialLetterInBrowser } from '@/lib/letterOcr';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { registerKnownParty } from '@/lib/knownParties';
@@ -1202,7 +1203,7 @@ export default function BranchMailSystem({
             return;
         }
 
-        // 2) قراءة نص الكتاب العربي تلقائياً عبر الذكاء الاصطناعي (OCR)
+        // 2) قراءة نص الكتاب العربي تلقائياً عبر الذكاء الاصطناعي (إن وُجد مفتاح API في Vercel)
         try {
             const token = await auth.currentUser?.getIdToken().catch(() => '');
             if (token) {
@@ -1219,9 +1220,31 @@ export default function BranchMailSystem({
                     return;
                 }
             }
-        } catch { /* ignore */ }
+        } catch { /* fallback to local OCR */ }
 
-        setOcrStatus('تم ضغط وإرفاق الكتاب بنجاح — يمكنك معاينته أو إكمال الحقول');
+        // 3) القراءة المجانية المباشرة داخل المتصفح (Tesseract Arabic OCR — لا تحتاج أي مفتاح API)
+        try {
+            setOcrStatus('جاري قراءة الكتاب العربي تلقائياً داخل المتصفح...');
+            const localFields = await recognizeOfficialLetterInBrowser(compressedImage, (pct) => {
+                setOcrStatus(`جاري قراءة الكتاب العربي تلقائياً... ${pct}%`);
+            });
+            if (applyExtractedLetterFields(localFields)) {
+                const filledParts = [
+                    localFields.party ? 'الجهة' : '',
+                    localFields.number ? 'العدد' : '',
+                    localFields.date ? 'التاريخ' : '',
+                    localFields.subject ? 'الموضوع' : '',
+                ].filter(Boolean);
+                setOcrStatus(`تمت القراءة وتعبئة (${filledParts.join('، ')}) تلقائياً ✓`);
+                globalShowAlert(`تم ضغط الكتاب وقراءته وتعبئة (${filledParts.join('، ')}) تلقائياً ✓`, 'success');
+                setOcrBusy(false);
+                return;
+            }
+        } catch (ocrErr) {
+            console.warn('Local OCR notice:', ocrErr);
+        }
+
+        setOcrStatus('تم ضغط وإرفاق الكتاب بنجاح — لم يُعثر على نص واضح للتعبئة التلقائية');
         setOcrBusy(false);
     };
 
