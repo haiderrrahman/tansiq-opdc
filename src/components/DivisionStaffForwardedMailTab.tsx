@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -578,8 +579,8 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
             </div>
 
             {/* Modal: Full Mail Inspection & Adding Supervisor Directive */}
-            {selectedMail && (
-                <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
+            {selectedMail && typeof document !== 'undefined' && createPortal(
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
                     <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-[2.5rem] shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 font-sans" dir="rtl">
                         {/* Header */}
                         <div className="p-5 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
@@ -755,7 +756,8 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                             </form>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );

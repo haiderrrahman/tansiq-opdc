@@ -3,6 +3,7 @@
 import { scannerPing, scannerFetchScan, openScannerSetup } from '@/lib/scannerBridge';
 import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, deleteDoc, serverTimestamp, where } from 'firebase/firestore';
 import { Mail, Eye, X, CheckCircle, Clock, Download, FileText, Send, AlertTriangle, Plus, PenTool, BookOpen, Printer, HelpCircle, Search, Trash2, Stamp } from 'lucide-react';
@@ -310,18 +311,33 @@ export default function BranchMailSystem({
         const currentRole = profile?.role || user?.role;
         const uid = profile?.uid || user?.uid;
         
-        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
+        const q = collection(db, 'admin_mail');
         const unsub = onSnapshot(q, (snap) => {
-            const allMail = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
+            const getTs = (d: any) => {
+                if (d?.timestamp?.seconds) return d.timestamp.seconds * 1000;
+                if (typeof d?.timestamp === 'number') return d.timestamp;
+                if (d?.createdAt?.seconds) return d.createdAt.seconds * 1000;
+                if (d?.date) { const t = Date.parse(d.date); if (!isNaN(t)) return t; }
+                return 0;
+            };
+            const allMail = snap.docs
+                .map(d => ({ id: d.id, ...d.data() } as any))
+                .sort((a, b) => getTs(b) - getTs(a));
             
             let filteredMail = [];
             if (mode === 'incoming') {
                 filteredMail = allMail.filter(m => {
+                    const isAwaitingDirectorMargin =
+                        m.stage === 'awaiting_director_margin' ||
+                        m.status === 'بانتظار تهميش الإدارة العليا' ||
+                        (m.type === 'وارد' && !m.directorMargin && !m.stage);
+                    if (isAwaitingDirectorMargin && departmentName !== 'الإدارة والحاسبة') return false;
+
                     const forwards = safeArray(m.forwardedTo);
                     const myForward = forwards.find(f => isSameDepartment(typeof f === 'string' ? f : f.department, departmentName));
                     const isForStaff = m.targetEmployeeDepartment && isSameDepartment(m.targetEmployeeDepartment, departmentName);
-                    const isFromMe = m.sourceDepartment && isSameDepartment(m.sourceDepartment, departmentName);
-                    if (!myForward && !isForStaff && !isFromMe) return false;
+                    const isFromMe = (m.sourceDepartment && isSameDepartment(m.sourceDepartment, departmentName)) || (m.department && isSameDepartment(m.department, departmentName));
+                    if (!myForward && !isForStaff && !(m.type === 'وارد' && isFromMe)) return false;
                     
                     const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
                     const isDeptStaff = profile?.department && isSameDepartment(profile.department, departmentName);
@@ -339,19 +355,38 @@ export default function BranchMailSystem({
                 if (departmentName === 'الإدارة والحاسبة') {
                     // وحدة الصادر المركزية للقسم — تستقبل كافة الكتب الصادرة الموقعة من المدير من كافة الشعب + كتب الإدارة
                     filteredMail = allMail.filter(m => {
-                        if (m.type !== 'صادر') return false;
-                        const isFromAdmin = m.sourceDepartment === 'الإدارة والحاسبة';
+                        const isOutgoingItem =
+                            m.type === 'صادر' ||
+                            m.stage === 'ready_for_outgoing_issuance' ||
+                            m.stage === 'awaiting_manager_signature' ||
+                            m.stage === 'archived_outgoing';
+                        if (!isOutgoingItem) return false;
+                        const isFromAdmin = isSameDepartment(m.sourceDepartment || '', 'الإدارة والحاسبة');
                         const isReadyForIssuance = m.stage === 'ready_for_outgoing_issuance' || m.status === 'موقع من مدير القسم - محال لوحدة الصادر' || m.status?.includes('لوحدة الصادر');
-                        const isForwardedToAdmin = safeArray(m.forwardedTo).some(f => (typeof f === 'string' ? f : f.department) === 'الإدارة والحاسبة');
+                        const isForwardedToAdmin = safeArray(m.forwardedTo).some(f => isSameDepartment(typeof f === 'string' ? f : f.department, 'الإدارة والحاسبة'));
                         const isAlreadyIssued = m.isIssued === true || m.stage === 'archived_outgoing';
                         const isDraftAwaitingSign = m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم';
                         return isFromAdmin || isReadyForIssuance || isForwardedToAdmin || isAlreadyIssued || isDraftAwaitingSign;
                     });
                 } else {
-                    // شعب القسم الأخرى ترى فقط ما رفعته من كتب صادر
+                    // شعب القسم الأخرى ترى كتبها الصادرة + مسودات الإجراءات المرفوعة من موظفي الشعبة
                     filteredMail = allMail.filter(m => {
-                        if (m.type !== 'صادر') return false;
-                        return m.sourceDepartment === departmentName || m.createdByEmployeeDept === departmentName;
+                        const isOutgoingItem =
+                            m.type === 'صادر' ||
+                            m.stage === 'employee_draft_submitted' ||
+                            m.stage === 'awaiting_manager_signature' ||
+                            m.stage === 'ready_for_outgoing_issuance' ||
+                            Boolean(m.outgoingProcedure);
+                        if (!isOutgoingItem) return false;
+                        const forwards = safeArray(m.forwardedTo);
+                        const hasDeptForward = forwards.some(f => isSameDepartment(typeof f === 'string' ? f : f.department, departmentName));
+                        return (
+                            isSameDepartment(m.sourceDepartment || '', departmentName) ||
+                            isSameDepartment(m.createdByEmployeeDept || '', departmentName) ||
+                            isSameDepartment(m.department || '', departmentName) ||
+                            isSameDepartment(m.targetEmployeeDepartment || '', departmentName) ||
+                            hasDeptForward
+                        );
                     });
                 }
             }
@@ -2020,10 +2055,13 @@ export default function BranchMailSystem({
                 </table>
             </div>
 
+            {/* Modals rendered via Portal on document.body so they always appear above the fixed navbar */}
+            {typeof document !== 'undefined' && createPortal(
+            <>
             {/* Create Outgoing Mail Modal */}
             <AnimatePresence>
                 {showCreateForm && (
-                    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
+                    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-xl overflow-hidden border border-slate-300/60 dark:border-slate-700">
                             <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
@@ -2144,7 +2182,7 @@ export default function BranchMailSystem({
             {/* View Mail Modal */}
             <AnimatePresence>
                 {viewMail && (
-                    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
+                    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_15px_40px_rgb(0,0,0,0.5)] w-full max-w-3xl overflow-hidden border border-slate-300/60 dark:border-slate-700 flex flex-col max-h-[90vh]">
                             <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2"><FileText className={`w-5 h-5 ${mode === 'incoming' ? 'text-indigo-400' : 'text-sky-400'}`}/> {mode === 'incoming' ? 'تفاصيل البريد الوارد' : 'تفاصيل البريد الصادر'}</h3>
@@ -2934,7 +2972,7 @@ export default function BranchMailSystem({
                 )}
 
                 {showIncomingMailForm && (
-                    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
+                    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_20px_50px_rgb(0,0,0,0.5)] w-full max-w-2xl overflow-hidden border border-slate-300/60 dark:border-slate-700 flex flex-col max-h-[92vh]">
                             <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40 shrink-0">
                                 <div className="flex items-center gap-2.5">
@@ -3142,7 +3180,7 @@ export default function BranchMailSystem({
 
             {/* ── Fullscreen Zoom Preview for Newly Scanned Attachment ── */}
             {previewAttachmentZoom && attachment && (
-                <div className="fixed inset-0 z-[500] flex items-center justify-center bg-black/85 p-4" dir="rtl" onClick={() => setPreviewAttachmentZoom(false)}>
+                <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/85 p-4" dir="rtl" onClick={() => setPreviewAttachmentZoom(false)}>
                     <div className="relative w-full max-w-4xl max-h-[92vh] bg-white dark:bg-slate-900 rounded-3xl overflow-hidden shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-between px-5 py-3 bg-emerald-700 text-white">
                             <span className="font-black text-sm">معاينة الكتاب الممسوح</span>
@@ -3164,7 +3202,7 @@ export default function BranchMailSystem({
             {/* ── Outgoing Issuance Modal (وحدة الصادر بشعبة الإدارة والحاسبة) ── */}
             <AnimatePresence>
                 {showIssueModal && issueMailTarget && (
-                    <div className="fixed inset-0 z-[350] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
+                    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
                         <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_20px_50px_rgb(0,0,0,0.5)] w-full max-w-lg overflow-hidden border border-slate-300/60 dark:border-slate-700">
                             <div className="px-6 py-4 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40">
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
@@ -3271,6 +3309,9 @@ export default function BranchMailSystem({
                     </div>
                 )}
             </AnimatePresence>
+            </>,
+            document.body
+            )}
 
 
             {/* مودال المحرر والمخاطبات الرسمية المعتمدة بنموذج Word كود IMS/04/F2 */}

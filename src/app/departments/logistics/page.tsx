@@ -374,7 +374,7 @@ function LogisticsContent() {
       badge: counts.incomingUnread > 0 ? `${counts.incomingUnread} غير مقروء` : undefined,
       badgeColor: 'bg-rose-500 text-white',
       count: counts.incomingTotal,
-      countLabel: counts.incomingUnread > 0 ? `الإجمالي (${counts.incomingUnread} غير مقروء)` : 'إجمالي البريد الوارد'
+      countLabel: 'كتاب وارد'
     },
     { 
       id: 'outgoing_mail', 
@@ -387,7 +387,7 @@ function LogisticsContent() {
       badge: counts.outgoingPending > 0 ? `${counts.outgoingPending} غير مقروء` : undefined,
       badgeColor: 'bg-amber-500 text-white',
       count: counts.outgoingTotal,
-      countLabel: counts.outgoingPending > 0 ? `الإجمالي (${counts.outgoingPending} قيد المتابعة)` : 'إجمالي البريد الصادر'
+      countLabel: 'كتاب صادر'
     },
     { 
       id: 'archive', 
