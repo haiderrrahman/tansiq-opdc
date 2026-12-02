@@ -11,6 +11,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import jsQR from 'jsqr';
 import { isSameDepartment, getStaffForDepartment, isProgrammerRole } from '@/lib/departments';
+import { buildQualityStaffRoster, readStaffCache } from '@/lib/qualityRoster';
 import { soundEffects } from '@/lib/soundEffects';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
@@ -163,10 +164,34 @@ export default function BranchMailSystem({
     const [assignUserUid, setAssignUserUid] = useState('');
     const [assignDirective, setAssignDirective] = useState('');
 
+    // فلاتر البحث الشاملة (للوارد والصادر)
+    const [mailSearch, setMailSearch] = useState('');
+    const [mailPartyFilter, setMailPartyFilter] = useState('');
+    const [mailDateFrom, setMailDateFrom] = useState('');
+    const [mailDateTo, setMailDateTo] = useState('');
+    const [mailStatusFilter, setMailStatusFilter] = useState<'all' | 'pending' | 'read' | 'completed'>('all');
+
+    const branchUnits = useMemo(() => {
+        const set = new Set<string>();
+        branchUsers.forEach((u) => {
+            const unit = String(u?.unit || '').trim();
+            if (unit) set.add(unit);
+        });
+        return Array.from(set);
+    }, [branchUsers]);
+
     useEffect(() => {
-        const qUsers = query(collection(db, 'users_login'), where('department', '==', departmentName), where('isActive', '==', true));
-        const unsubUsers = onSnapshot(qUsers, (snap) => {
-            const loginUsers = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
+        const buildMergedList = (loginUsers: any[] = []) => {
+            const rosterStaff = (() => {
+                try {
+                    return buildQualityStaffRoster(readStaffCache()).filter((s: any) =>
+                        s?.isActive !== false && isSameDepartment(s.department || '', departmentName)
+                    );
+                } catch {
+                    return [];
+                }
+            })();
+
             const officialStaff = getStaffForDepartment(departmentName).map(s => ({
                 id: s.id,
                 name: s.name,
@@ -177,17 +202,67 @@ export default function BranchMailSystem({
                 department: s.department
             }));
 
-            const mergedMap = new Map();
-            officialStaff.forEach(s => mergedMap.set(s.name.trim(), s));
+            const mergedMap = new Map<string, any>();
+            [...officialStaff, ...rosterStaff].forEach((s: any) => {
+                const key = String(s.name || s.id || '').trim();
+                if (!key) return;
+                mergedMap.set(key, { ...(mergedMap.get(key) || {}), ...s, id: s.uid || s.id || key });
+            });
             loginUsers.forEach((u: any) => {
-                const existing = u.name ? mergedMap.get(u.name.trim()) : null;
-                mergedMap.set(u.name ? u.name.trim() : u.id, { ...(existing || {}), ...u });
+                if (u.isActive === false || u.isDeleted === true) return;
+                if (u.department && !isSameDepartment(u.department, departmentName)) return;
+                const key = String(u.name || u.displayName || u.id || '').trim();
+                if (!key) return;
+                mergedMap.set(key, { ...(mergedMap.get(key) || {}), ...u, id: u.uid || u.id });
             });
 
             setBranchUsers(Array.from(mergedMap.values()));
-        });
+        };
+
+        // تعبئة فورية من جدول الملاك المحلي حتى لا تكون القائمة فارغة أبداً
+        buildMergedList([]);
+
+        const qUsers = query(collection(db, 'users_login'), where('isActive', '==', true));
+        const unsubUsers = onSnapshot(
+            qUsers,
+            (snap) => {
+                const loginUsers = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
+                buildMergedList(loginUsers);
+            },
+            () => {
+                // في حال قيود الصلاحيات نُبقي على قائمة الملاك المحلية جاهزة
+                buildMergedList([]);
+            }
+        );
         return () => unsubUsers();
     }, [departmentName]);
+
+    // تسجيل حالة «مقروء من قبل الشعبة» تلقائياً فور فتح الكتاب ليظهر للمدير
+    useEffect(() => {
+        if (!viewMail || mode !== 'incoming') return;
+        const forwards = safeArray(viewMail.forwardedTo);
+        const idx = forwards.findIndex((f: any) => isSameDepartment(typeof f === 'string' ? f : f.department, departmentName));
+        if (idx < 0) return;
+        const entry = forwards[idx];
+        if (typeof entry === 'object' && entry.readByDivisionAt) return;
+
+        const nowIso = new Date().toISOString();
+        const readerName = profile?.name || user?.displayName || 'مسؤول الشعبة';
+        const updatedForwards = forwards.map((f: any, i: number) => {
+            if (i !== idx) return f;
+            const base = typeof f === 'string' ? { department: f, status: 'قيد الإنجاز' } : { ...f };
+            return {
+                ...base,
+                readByDivisionAt: nowIso,
+                readByDivisionBy: readerName,
+            };
+        });
+        updateDoc(doc(db, 'admin_mail', viewMail.id), {
+            forwardedTo: updatedForwards,
+            lastReadByDivision: departmentName,
+            lastReadByDivisionAt: nowIso,
+        }).catch(() => {});
+    }, [viewMail?.id, mode, departmentName, profile?.name, user?.displayName]);
 
     useEffect(() => {
         if (!profile?.role && !user) return;
@@ -381,10 +456,16 @@ export default function BranchMailSystem({
         if (!viewMail || !assignUserUid) return;
 
         try {
-            const assignedUser = branchUsers.find(u => u.id === assignUserUid);
-            const employeeName = assignedUser?.name || assignedUser?.email || 'الموظف المعني';
-            const employeeId = assignedUser?.id || assignUserUid;
-            const employeeRole = assignedUser?.jobTitle || assignedUser?.position || assignedUser?.role || 'موظف';
+            const isUnitTarget = assignUserUid.startsWith('unit::');
+            const targetUnitName = isUnitTarget ? assignUserUid.slice(6) : '';
+            const assignedUser = isUnitTarget ? null : branchUsers.find(u => u.id === assignUserUid);
+            const employeeName = isUnitTarget
+                ? targetUnitName
+                : (assignedUser?.name || assignedUser?.email || 'الموظف المعني');
+            const employeeId = isUnitTarget ? `unit::${targetUnitName}` : (assignedUser?.id || assignUserUid);
+            const employeeRole = isUnitTarget
+                ? 'وحدة داخل الشعبة'
+                : (assignedUser?.jobTitle || assignedUser?.position || assignedUser?.role || 'موظف');
 
             const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
                 const fDept = typeof f === 'string' ? f : f.department;
@@ -1209,7 +1290,10 @@ export default function BranchMailSystem({
                 const res = await fetch('/api/mail/ocr-extract', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                    body: JSON.stringify({ image: compressedImage }),
+                    body: JSON.stringify({
+                        image: compressedImage,
+                        direction: showCreateForm ? 'outgoing' : 'incoming',
+                    }),
                 });
                 const j = await res.json().catch(() => null);
                 if (res.ok && j?.ok && j?.fields && applyExtractedLetterFields(j.fields)) {
@@ -1392,19 +1476,55 @@ export default function BranchMailSystem({
             filtered = filtered.filter(m => (m.stage === 'awaiting_manager_signature' || m.isDraft) && !m.managerSignature);
         }
 
-        if (outgoingSearchQuery.trim()) {
-            const q = outgoingSearchQuery.toLowerCase().trim();
+        const combinedSearch = (outgoingSearchQuery || mailSearch).toLowerCase().trim();
+        if (combinedSearch) {
             filtered = filtered.filter(m => 
-                (m.subject && m.subject.toLowerCase().includes(q)) ||
-                (m.number && m.number.toLowerCase().includes(q)) ||
-                (m.party && m.party.toLowerCase().includes(q)) ||
-                (m.sourceDepartment && m.sourceDepartment.toLowerCase().includes(q)) ||
-                (m.originMailNumber && m.originMailNumber.toLowerCase().includes(q))
+                (m.subject && m.subject.toLowerCase().includes(combinedSearch)) ||
+                (m.number && String(m.number).toLowerCase().includes(combinedSearch)) ||
+                (m.incomingNumber && String(m.incomingNumber).toLowerCase().includes(combinedSearch)) ||
+                (m.party && m.party.toLowerCase().includes(combinedSearch)) ||
+                (m.sourceDepartment && m.sourceDepartment.toLowerCase().includes(combinedSearch)) ||
+                (m.originMailNumber && String(m.originMailNumber).toLowerCase().includes(combinedSearch))
             );
         }
 
+        if (mailPartyFilter) {
+            filtered = filtered.filter(m => String(m.party || '').trim() === mailPartyFilter);
+        }
+
+        if (mailDateFrom || mailDateTo) {
+            filtered = filtered.filter(m => {
+                const rawDate = String(m.incomingDate || m.date || (m.timestamp?.seconds ? new Date(m.timestamp.seconds * 1000).toISOString().slice(0, 10) : '')).slice(0, 10);
+                if (!rawDate) return false;
+                if (mailDateFrom && rawDate < mailDateFrom) return false;
+                if (mailDateTo && rawDate > mailDateTo) return false;
+                return true;
+            });
+        }
+
+        if (mailStatusFilter !== 'all') {
+            filtered = filtered.filter(m => {
+                const myForward = safeArray(m.forwardedTo).find((f: any) => isSameDepartment(typeof f === 'string' ? f : f.department, departmentName));
+                const done = myForward?.status === 'منجز' || m.status === 'منجز' || m.isIssued;
+                const read = Boolean(myForward && typeof myForward === 'object' && myForward.readByDivisionAt);
+                if (mailStatusFilter === 'completed') return done;
+                if (mailStatusFilter === 'read') return read && !done;
+                if (mailStatusFilter === 'pending') return !done;
+                return true;
+            });
+        }
+
         return filtered;
-    }, [mail, isCentralOutgoingUnit, outgoingStatusFilter, outgoingSearchQuery]);
+    }, [mail, isCentralOutgoingUnit, outgoingStatusFilter, outgoingSearchQuery, mailSearch, mailPartyFilter, mailDateFrom, mailDateTo, mailStatusFilter, departmentName]);
+
+    const availableParties = useMemo(() => {
+        const set = new Set<string>();
+        mail.forEach((m) => {
+            const p = String(m.party || '').trim();
+            if (p) set.add(p);
+        });
+        return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar'));
+    }, [mail]);
 
     const isProgrammer = useMemo(() => isProgrammerRole(profile || user), [profile, user]);
 
@@ -1581,6 +1701,76 @@ export default function BranchMailSystem({
                 </div>
             )}
 
+            {/* شريط البحث والفلترة الشامل (الرقم / الموضوع / الجهة / التاريخ / الحالة) */}
+            <div className="bg-slate-100/70 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-200 dark:border-slate-700/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-center shadow-sm">
+                <div className="relative lg:col-span-2">
+                    <input
+                        type="text"
+                        value={mailSearch}
+                        onChange={e => setMailSearch(e.target.value)}
+                        placeholder="بحث برقم الكتاب، رقم الوارد، الموضوع، الجهة..."
+                        className="w-full h-9 pr-9 pl-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
+                    />
+                    <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
+                </div>
+
+                <select
+                    value={mailPartyFilter}
+                    onChange={e => setMailPartyFilter(e.target.value)}
+                    className="h-9 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500"
+                >
+                    <option value="">كل الجهات ({availableParties.length})</option>
+                    {availableParties.map((p) => (
+                        <option key={p} value={p}>{p}</option>
+                    ))}
+                </select>
+
+                <input
+                    type="date"
+                    value={mailDateFrom}
+                    onChange={e => setMailDateFrom(e.target.value)}
+                    title="من تاريخ"
+                    className="h-9 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500"
+                />
+
+                <input
+                    type="date"
+                    value={mailDateTo}
+                    onChange={e => setMailDateTo(e.target.value)}
+                    title="إلى تاريخ"
+                    className="h-9 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500"
+                />
+
+                <div className="flex items-center gap-1.5">
+                    <select
+                        value={mailStatusFilter}
+                        onChange={e => setMailStatusFilter(e.target.value as any)}
+                        className="flex-1 h-9 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500"
+                    >
+                        <option value="all">كل الحالات</option>
+                        <option value="pending">قيد الإنجاز</option>
+                        <option value="read">مقروء من الشعبة</option>
+                        <option value="completed">منجز</option>
+                    </select>
+                    {(mailSearch || mailPartyFilter || mailDateFrom || mailDateTo || mailStatusFilter !== 'all') && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setMailSearch('');
+                                setMailPartyFilter('');
+                                setMailDateFrom('');
+                                setMailDateTo('');
+                                setMailStatusFilter('all');
+                            }}
+                            title="مسح الفلاتر"
+                            className="h-9 px-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 text-xs font-black shrink-0"
+                        >
+                            مسح
+                        </button>
+                    )}
+                </div>
+            </div>
+
             <div className="overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a1c13]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                 <table className="w-full text-right text-sm">
                     <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
@@ -1603,14 +1793,22 @@ export default function BranchMailSystem({
                             const isReadyToIssue = (m.stage === 'ready_for_outgoing_issuance' || m.status?.includes('محال لوحدة الصادر') || (m.managerSignature && !m.isIssued)) && !m.isIssued;
 
                             if (mode === 'incoming') {
-                                const myForward = safeArray(m.forwardedTo).find(f => (typeof f === 'string' ? f : f.department) === departmentName);
+                                const myForward = safeArray(m.forwardedTo).find(f => isSameDepartment(typeof f === 'string' ? f : f.department, departmentName));
+                                const anyDivRead = safeArray(m.forwardedTo).some((f: any) => typeof f === 'object' && (f.readByDivisionAt || f.readAt));
+                                const anyDivDone = safeArray(m.forwardedTo).some((f: any) => typeof f === 'object' && f.status === 'منجز');
                                 const currentRole = profile?.role || user?.role;
                                 const hasIncomingPermission = hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]);
                                 const canManageBranchMail = ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'branch_manager', 'deputy_branch_manager'].includes(currentRole) || hasIncomingPermission;
                                 
                                 if (canManageBranchMail) {
-                                    isCompleted = myForward?.status === 'منجز';
-                                    statusText = isCompleted ? 'منجز' : 'قيد الإنجاز';
+                                    isCompleted = myForward?.status === 'منجز' || (Boolean(m.directorMargin) && isSameDepartment(departmentName, 'الإدارة والحاسبة') && !myForward);
+                                    if (isCompleted) {
+                                        statusText = anyDivDone ? 'منجز ✓' : (m.directorMargin && !myForward ? 'مؤرشف بعد هامش المدير ✓' : 'منجز ✓');
+                                    } else if (myForward?.readByDivisionAt || anyDivRead) {
+                                        statusText = 'مقروء من قبل الشعبة ✓';
+                                    } else {
+                                        statusText = 'قيد الإنجاز';
+                                    }
                                 } else {
                                     const uid = profile?.uid || user?.uid;
                                     const assignments = safeArray(myForward?.assignments);
@@ -1620,7 +1818,7 @@ export default function BranchMailSystem({
                                         statusText = isCompleted ? 'منجز (تم التنفيذ)' : 'مطلوب إنجازه';
                                     } else {
                                         isCompleted = myForward?.status === 'منجز';
-                                        statusText = isCompleted ? 'منجز' : 'قيد الإنجاز';
+                                        statusText = isCompleted ? 'منجز ✓' : (myForward?.readByDivisionAt ? 'مقروء من قبل الشعبة ✓' : 'قيد الإنجاز');
                                     }
                                 }
                             } else {
@@ -1641,7 +1839,7 @@ export default function BranchMailSystem({
                                     // Internal: check if target read it or completed it
                                     const targetForward = safeArray(m.forwardedTo).find(f => f.department !== 'الإدارة والحاسبة' || m.forwardedTo.length === 1);
                                     isCompleted = targetForward?.status === 'منجز';
-                                    statusText = isCompleted ? 'أنجزت من الجهة' : (targetForward?.readAt ? 'تمت القراءة' : 'تم الإرسال');
+                                    statusText = isCompleted ? 'أنجزت من الجهة ✓' : ((targetForward?.readByDivisionAt || targetForward?.readAt) ? 'مقروء من قبل الشعبة ✓' : 'تم الإرسال');
                                 }
                             }
                             
@@ -2327,15 +2525,28 @@ export default function BranchMailSystem({
 
                                             {showAssignForm && (
                                                 <form onSubmit={handleAssignToEmployee} className="mt-6 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-purple-200 dark:border-purple-800/50 shadow-inner animate-in fade-in slide-in-from-top-4 duration-300">
-                                                    <h5 className="text-sm font-black text-purple-600 dark:text-purple-400 mb-4 flex items-center gap-2"><Plus className="w-4 h-4"/> إحالة البريد إلى موظف</h5>
+                                                    <h5 className="text-sm font-black text-purple-600 dark:text-purple-400 mb-4 flex items-center gap-2"><Plus className="w-4 h-4"/> إحالة البريد إلى وحدة أو موظف داخل الشعبة</h5>
                                                     <div className="space-y-4">
                                                         <div>
-                                                            <label className="block text-xs font-bold text-purple-500 dark:text-purple-300 mb-1">الموظف المعني *</label>
-                                                            <select required value={assignUserUid} onChange={e => setAssignUserUid(e.target.value)} className="w-full h-10 rounded-xl border border-purple-200 dark:border-purple-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 appearance-none cursor-pointer">
-                                                                <option value="">اختر الموظف...</option>
-                                                                {branchUsers.map(u => (
-                                                                    <option key={u.id} value={u.id}>{u.name || u.email} {u.unit ? `(${u.unit} - ${u.jobTitle || u.role})` : `(${u.jobTitle || u.role})`}</option>
-                                                                ))}
+                                                            <label className="block text-xs font-bold text-purple-500 dark:text-purple-300 mb-1">الوحدة أو الموظف المعني *</label>
+                                                            <select required value={assignUserUid} onChange={e => setAssignUserUid(e.target.value)} className="w-full h-10 rounded-xl border border-purple-200 dark:border-purple-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500 cursor-pointer">
+                                                                <option value="">اختر الوحدة أو الموظف...</option>
+                                                                {branchUnits.length > 0 && (
+                                                                    <optgroup label="── وحدات الشعبة ──">
+                                                                        {branchUnits.map((unitName) => (
+                                                                            <option key={`unit::${unitName}`} value={`unit::${unitName}`}>
+                                                                                🏢 {unitName}
+                                                                            </option>
+                                                                        ))}
+                                                                    </optgroup>
+                                                                )}
+                                                                <optgroup label={`── موظفو الشعبة (${branchUsers.length}) ──`}>
+                                                                    {branchUsers.map(u => (
+                                                                        <option key={u.id} value={u.id}>
+                                                                            👤 {u.name || u.email} {u.unit ? `(${u.unit})` : (u.jobTitle ? `(${u.jobTitle})` : '')}
+                                                                        </option>
+                                                                    ))}
+                                                                </optgroup>
                                                             </select>
                                                         </div>
                                                         <div>

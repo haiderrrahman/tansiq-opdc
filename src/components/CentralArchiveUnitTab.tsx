@@ -46,6 +46,8 @@ export default function CentralArchiveUnitTab({
     const [allMail, setAllMail] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
+    const [dateFrom, setDateFrom] = useState('');
+    const [dateTo, setDateTo] = useState('');
     const [activeArchiveCategory, setActiveArchiveCategory] = useState<'all' | 'stage2_margin' | 'stage7_outgoing' | 'completed_incoming'>('all');
     const [selectedDeptFilter, setSelectedDeptFilter] = useState('all');
     const [viewItem, setViewItem] = useState<any | null>(null);
@@ -155,6 +157,17 @@ export default function CentralArchiveUnitTab({
                 if (!matchDept) return false;
             }
 
+            // Date range filter
+            if (dateFrom || dateTo) {
+                const rawDate = String(
+                    m.incomingDate || m.date || m.outgoingProcedure?.date ||
+                    (m.timestamp?.seconds ? new Date(m.timestamp.seconds * 1000).toISOString().slice(0, 10) : '')
+                ).slice(0, 10);
+                if (!rawDate) return false;
+                if (dateFrom && rawDate < dateFrom) return false;
+                if (dateTo && rawDate > dateTo) return false;
+            }
+
             // Search query
             if (searchQuery.trim()) {
                 const q = searchQuery.toLowerCase();
@@ -171,7 +184,7 @@ export default function CentralArchiveUnitTab({
 
             return true;
         });
-    }, [archiveItems, activeArchiveCategory, selectedDeptFilter, searchQuery]);
+    }, [archiveItems, activeArchiveCategory, selectedDeptFilter, searchQuery, dateFrom, dateTo]);
 
     const handleDownloadWord = async (docData: any, subjectName: string) => {
         try {
@@ -318,16 +331,16 @@ export default function CentralArchiveUnitTab({
                     </button>
                 </div>
 
-                {/* Search Bar & Dropdown Filter */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* Search Bar, Department & Date Range Filters */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                     <div className="sm:col-span-2 relative">
                         <Search className="w-5 h-5 absolute right-4 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="بحث برقم الصادر، رقم الوارد، الموضوع، الجهة، نص التهميش، أو اسم الموقّع..."
-                            className="w-full h-12 pr-12 pl-4 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-sm font-bold text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 shadow-sm"
+                            placeholder="بحث برقم الصادر، رقم الوارد، الموضوع، الجهة، نص التهميش..."
+                            className="w-full h-11 pr-12 pl-4 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-sm font-bold text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 shadow-sm"
                         />
                         {searchQuery && (
                             <button
@@ -343,13 +356,42 @@ export default function CentralArchiveUnitTab({
                         <select
                             value={selectedDeptFilter}
                             onChange={(e) => setSelectedDeptFilter(e.target.value)}
-                            className="w-full h-12 px-4 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 shadow-sm cursor-pointer"
+                            className="w-full h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 shadow-sm cursor-pointer"
                         >
-                            <option value="all">كل الشعب والجهات المعنية ({departments.length})</option>
+                            <option value="all">كل الشعب والجهات ({departments.length})</option>
                             {departments.map((dept, idx) => (
                                 <option key={idx} value={dept}>{dept}</option>
                             ))}
                         </select>
+                    </div>
+
+                    <div>
+                        <input
+                            type="date"
+                            value={dateFrom}
+                            onChange={(e) => setDateFrom(e.target.value)}
+                            title="من تاريخ"
+                            className="w-full h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 shadow-sm"
+                        />
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                        <input
+                            type="date"
+                            value={dateTo}
+                            onChange={(e) => setDateTo(e.target.value)}
+                            title="إلى تاريخ"
+                            className="flex-1 h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 shadow-sm"
+                        />
+                        {(searchQuery || selectedDeptFilter !== 'all' || dateFrom || dateTo) && (
+                            <button
+                                type="button"
+                                onClick={() => { setSearchQuery(''); setSelectedDeptFilter('all'); setDateFrom(''); setDateTo(''); }}
+                                className="h-11 px-3 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-xs font-black shrink-0"
+                            >
+                                مسح
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>

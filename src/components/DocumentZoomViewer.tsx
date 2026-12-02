@@ -150,27 +150,28 @@ export default function DocumentZoomViewer({
 
     if (stamp.type === 'incoming') {
       return (
-        <div className="absolute top-3 right-3 z-30 pointer-events-auto select-none bg-blue-50/95 dark:bg-slate-900/95 border-2 border-dashed border-blue-600 dark:border-blue-400 p-2.5 rounded-xl shadow-2xl backdrop-blur-md text-right font-sans min-w-[200px] max-w-[260px] transform -rotate-1 hover:rotate-0 transition-transform">
-          <div className="text-[10px] font-black text-blue-900 dark:text-blue-300 border-b border-blue-300 dark:border-blue-700/60 pb-1 mb-1 text-center leading-tight">
-            شركة توزيع المنتجات النفطية
-            <div className="text-[9px] font-bold text-blue-700 dark:text-blue-400">قسم التنسيق والمتابعة المركزي</div>
-            <div className="text-[8px] font-bold text-slate-500">وحدة الوارد / شعبة الإدارة</div>
+        <div
+          dir="rtl"
+          className="absolute bottom-14 right-6 z-30 pointer-events-auto select-none bg-white/35 border-[2.5px] border-blue-800/85 px-3.5 py-2 rounded-sm shadow-sm text-center font-sans min-w-[205px] max-w-[245px] transform -rotate-2 hover:rotate-0 transition-transform"
+          style={{ mixBlendMode: 'multiply' }}
+        >
+          <div className="flex items-center justify-between gap-2 text-[10px] font-black text-blue-900/90 leading-tight">
+            <span>وزارة</span>
+            <span className="w-5 h-5 rounded-full border-2 border-blue-800/80 flex items-center justify-center text-[7px] font-black text-blue-900">OPDC</span>
+            <span>النفط</span>
           </div>
-          <div className="space-y-0.5 text-[10px] font-black text-slate-800 dark:text-slate-100">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-blue-700 dark:text-blue-400">الواردة / الرقم:</span>
-              <span className="font-mono text-sm text-blue-950 dark:text-white font-black">{stamp.number}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500">التاريخ:</span>
-              <span className="font-mono text-[10px]">{stamp.date}</span>
-            </div>
-            {stamp.time && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500">الوقت:</span>
-                <span className="font-mono text-[10px]">{stamp.time}</span>
-              </div>
-            )}
+          <div className="text-[11px] font-black text-blue-900/90 mt-0.5 tracking-tight">
+            شركة توزيع المنتجات النفطية
+          </div>
+          <div className="my-1.5 py-0.5 text-sm font-mono font-black text-red-700/90 tracking-widest">
+            {stamp.date || ''}
+          </div>
+          <div className="text-[11px] font-black text-blue-900/90 leading-tight">
+            قسم التنسيق والمتابعة المركزي
+          </div>
+          <div className="mt-1 pt-0.5 border-t border-blue-800/40 flex items-center justify-center gap-2 text-[11px] font-black text-blue-900/90">
+            <span>الواردة / الرقم:</span>
+            <span className="font-mono text-base font-black text-blue-950 tracking-wider">{stamp.number}</span>
           </div>
         </div>
       );

@@ -374,7 +374,11 @@ export function resolveNotificationTarget(
       return { url: '/departments/department-followup?tab=incoming_mail' };
     }
     const meta = resolveDivisionNotifMeta(n.dept || n.department);
-    if (meta) return { url: `${meta.route}?tab=incoming_mail` };
+    if (meta) {
+      // شعبة الإدارة والنقل الأهلي تستخدم تبويب incoming_mail، بينما باقي الشعب تستخدم تبويب archive (البريد الوارد والصادر)
+      const mailTab = (meta.id === 'admin' || meta.id === 'private-transport') ? 'incoming_mail' : 'archive';
+      return { url: `${meta.route}?tab=${mailTab}` };
+    }
     return { openInbox: true };
   }
 
