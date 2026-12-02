@@ -56,8 +56,8 @@ export default function MailTrackingTab({ mail }: MailTrackingTabProps) {
                     replyNumber: isObj ? f.replyNumber : null,
                     completionDate: isObj ? f.completionDate : null,
                     directive: isObj ? f.directive : null,
-                    readAt: isObj ? f.readAt : null,
-                    readBy: isObj ? f.readBy : null,
+                    readAt: isObj ? (f.readAt || f.readByDivisionAt) : null,
+                    readBy: isObj ? (f.readBy || f.readByDivisionBy) : null,
                     reroutedFrom: isObj ? f.reroutedFrom : null,
                     signature: isObj ? f.signature : null,
                     assignments: isObj ? safeArray(f.assignments) : [],
@@ -72,7 +72,11 @@ export default function MailTrackingTab({ mail }: MailTrackingTabProps) {
 
             // حساب مسارات الإحالة للشعب الحقيقية (باستثناء أرشفة الإدارة والحاسبة التلقائية إذا أردنا تمييزها)
             const totalBranches = forwards.length;
-            const completedBranches = forwards.filter(f => f.status === 'منجز').length;
+            const completedBranches = forwards.filter(f =>
+                f.status === 'منجز' ||
+                f.status === 'مؤرشف بتهميش المدير' ||
+                Boolean(f.directive && String(f.directive).includes('للأرشفة'))
+            ).length;
 
             // هل أنجز الكتاب بالكامل
             const isFullyCompleted = totalBranches > 0 ? (completedBranches === totalBranches) : (m.status === 'منجز');
@@ -567,9 +571,33 @@ export default function MailTrackingTab({ mail }: MailTrackingTabProps) {
                                                                                     </p>
                                                                                 )}
                                                                                 {f.readAt && (
-                                                                                    <p className="text-[10px] text-slate-400">
-                                                                                        تم الاطلاع بواسطة: {f.readBy} في {new Date(f.readAt).toLocaleString('ar-IQ')}
+                                                                                    <p className="text-[10px] text-emerald-500 font-bold">
+                                                                                        تم الاطلاع والقراءة بواسطة: {f.readBy} في {new Date(f.readAt).toLocaleString('ar-IQ')}
                                                                                     </p>
+                                                                                )}
+                                                                                {Array.isArray(f.assignments) && f.assignments.length > 0 && (
+                                                                                    <div className="mt-2 space-y-1.5 pr-3 border-r-2 border-purple-500/50">
+                                                                                        {f.assignments.map((a: any, aIdx: number) => (
+                                                                                            <div key={aIdx} className="bg-purple-500/10 border border-purple-500/20 rounded-xl px-3 py-1.5 text-[11px]">
+                                                                                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                                                                    <span className="font-black text-purple-700 dark:text-purple-300">
+                                                                                                        ↳ محال داخل الشعبة إلى: {a.assignedToName} {a.assignedToRole ? `(${a.assignedToRole})` : ''}
+                                                                                                    </span>
+                                                                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-black ${a.status === 'منجز' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>
+                                                                                                        {a.status || 'قيد الإنجاز'}
+                                                                                                    </span>
+                                                                                                </div>
+                                                                                                <div className="text-slate-600 dark:text-slate-300 font-bold mt-0.5">
+                                                                                                    {a.assignedByName ? `بواسطة: ${a.assignedByName} • ` : ''}الهامش: {a.directive || 'اتخاذ اللازم'}
+                                                                                                </div>
+                                                                                                {a.actionTaken && (
+                                                                                                    <div className="text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">
+                                                                                                        الإجراء المتخذ: {a.actionTaken}
+                                                                                                    </div>
+                                                                                                )}
+                                                                                            </div>
+                                                                                        ))}
+                                                                                    </div>
                                                                                 )}
                                                                             </div>
 
@@ -590,6 +618,11 @@ export default function MailTrackingTab({ mail }: MailTrackingTabProps) {
                                                                                                 {new Date(f.completionDate).toLocaleString('ar-IQ')}
                                                                                             </p>
                                                                                         )}
+                                                                                    </div>
+                                                                                ) : (f.status === 'مؤرشف بتهميش المدير' || Boolean(f.directive && String(f.directive).includes('للأرشفة'))) ? (
+                                                                                    <div className="bg-emerald-50 dark:bg-emerald-950/20 p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800/40 text-xs text-emerald-700 dark:text-emerald-300 font-black flex items-center gap-1.5">
+                                                                                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                                                                        <span>تمت الأرشفة وانتهت مهمة الأرشفة ✓</span>
                                                                                     </div>
                                                                                 ) : (
                                                                                     <div className="bg-amber-50 dark:bg-amber-950/20 p-2.5 rounded-xl border border-amber-200 dark:border-amber-800/40 text-xs text-amber-700 dark:text-amber-400 font-bold flex items-center gap-1.5">

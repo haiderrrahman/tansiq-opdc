@@ -12,6 +12,8 @@ import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import jsQR from 'jsqr';
 import { isSameDepartment, getStaffForDepartment, isProgrammerRole } from '@/lib/departments';
 import { buildQualityStaffRoster, readStaffCache } from '@/lib/qualityRoster';
+import { OFFICIAL_CHART_DATA } from '@/lib/orgChartData';
+import { isNameMatch } from '@/lib/syncEngine';
 import { soundEffects } from '@/lib/soundEffects';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
@@ -163,6 +165,16 @@ export default function BranchMailSystem({
     const [showAssignForm, setShowAssignForm] = useState(false);
     const [assignUserUid, setAssignUserUid] = useState('');
     const [assignDirective, setAssignDirective] = useState('');
+    const [editingAssignmentIdx, setEditingAssignmentIdx] = useState<number | null>(null);
+
+    const QUICK_ASSIGN_MARGINS = [
+        'للاطلاع واتخاذ اللازم',
+        'للمتابعة وإعداد الإجابة',
+        'للعلم والعمل بموجبه',
+        'للإجراء العاجل وإعلامنا',
+        'للتدقيق وإبداء الرأي',
+        'للحفظ مع الأوليات',
+    ];
 
     // فلاتر البحث الشاملة (للوارد والصادر)
     const [mailSearch, setMailSearch] = useState('');
@@ -171,21 +183,23 @@ export default function BranchMailSystem({
     const [mailDateTo, setMailDateTo] = useState('');
     const [mailStatusFilter, setMailStatusFilter] = useState<'all' | 'pending' | 'read' | 'completed'>('all');
 
+    // استخراج الوحدات الرسمية المعتمدة للشعبة حصراً من الهيكلية التنظيمية (OFFICIAL_CHART_DATA)
     const branchUnits = useMemo(() => {
-        const set = new Set<string>();
-        branchUsers.forEach((u) => {
-            const unit = String(u?.unit || '').trim();
-            if (unit) set.add(unit);
-        });
-        return Array.from(set);
-    }, [branchUsers]);
+        const matchedBranch = (OFFICIAL_CHART_DATA?.branches || []).find((b: any) =>
+            isSameDepartment(b.name || '', departmentName)
+        );
+        if (matchedBranch && Array.isArray(matchedBranch.units) && matchedBranch.units.length > 0) {
+            return matchedBranch.units.map((u: any) => String(u.name || '').trim()).filter(Boolean);
+        }
+        return [];
+    }, [departmentName]);
 
     useEffect(() => {
         const buildMergedList = (loginUsers: any[] = []) => {
             const rosterStaff = (() => {
                 try {
                     return buildQualityStaffRoster(readStaffCache()).filter((s: any) =>
-                        s?.isActive !== false && isSameDepartment(s.department || '', departmentName)
+                        s?.isActive !== false && s?.department && isSameDepartment(s.department, departmentName)
                     );
                 } catch {
                     return [];
@@ -202,21 +216,49 @@ export default function BranchMailSystem({
                 department: s.department
             }));
 
-            const mergedMap = new Map<string, any>();
-            [...officialStaff, ...rosterStaff].forEach((s: any) => {
-                const key = String(s.name || s.id || '').trim();
-                if (!key) return;
-                mergedMap.set(key, { ...(mergedMap.get(key) || {}), ...s, id: s.uid || s.id || key });
-            });
+            // دمج ذكي يمنع تكرار الاسم (مثل حيدر رحمن خليف مع حيدر رحمن خليف غالي الدعم) ويمنع أي سطر فارغ أو موظف من خارج الشعبة
+            const mergedList: any[] = [];
+            const upsertPerson = (person: any) => {
+                const displayName = String(person?.name || person?.fullName || '').trim();
+                if (!displayName || displayName.length < 3) return;
+                if (!person?.department || !isSameDepartment(person.department, departmentName)) return;
+
+                const idx = mergedList.findIndex((existing) =>
+                    (existing.uid && person.uid && existing.uid === person.uid) ||
+                    isNameMatch(existing.name || '', displayName)
+                );
+                if (idx >= 0) {
+                    const prev = mergedList[idx];
+                    const bestName = displayName.length > String(prev.name || '').length ? displayName : prev.name;
+                    mergedList[idx] = {
+                        ...prev,
+                        ...person,
+                        name: bestName,
+                        id: person.uid || prev.uid || person.id || prev.id,
+                        unit: prev.unit || person.unit || '',
+                        jobTitle: prev.jobTitle || person.jobTitle || '',
+                    };
+                } else {
+                    mergedList.push({
+                        ...person,
+                        name: displayName,
+                        id: person.uid || person.id || displayName,
+                    });
+                }
+            };
+
+            // 1) جدول الملاك المعتمد للشعبة أولاً (الأسماء الرباعية الكاملة والوحدات الصحيحة)
+            rosterStaff.forEach(upsertPerson);
+            // 2) القائمة الأساسية للشعبة (إن كان هناك موظف غير مضاف بعد)
+            officialStaff.forEach(upsertPerson);
+            // 3) ربط UID الحقيقي من users_login لموظفي نفس الشعبة حصراً
             loginUsers.forEach((u: any) => {
-                if (u.isActive === false || u.isDeleted === true) return;
-                if (u.department && !isSameDepartment(u.department, departmentName)) return;
-                const key = String(u.name || u.displayName || u.id || '').trim();
-                if (!key) return;
-                mergedMap.set(key, { ...(mergedMap.get(key) || {}), ...u, id: u.uid || u.id });
+                if (u.isActive === false || u.isDeleted === true || u.accountType === 'external' || u.isExternalEntity) return;
+                if (!u.department || !isSameDepartment(u.department, departmentName)) return;
+                upsertPerson(u);
             });
 
-            setBranchUsers(Array.from(mergedMap.values()));
+            setBranchUsers(mergedList);
         };
 
         // تعبئة فورية من جدول الملاك المحلي حتى لا تكون القائمة فارغة أبداً
@@ -230,7 +272,6 @@ export default function BranchMailSystem({
                 buildMergedList(loginUsers);
             },
             () => {
-                // في حال قيود الصلاحيات نُبقي على قائمة الملاك المحلية جاهزة
                 buildMergedList([]);
             }
         );
@@ -467,20 +508,26 @@ export default function BranchMailSystem({
                 ? 'وحدة داخل الشعبة'
                 : (assignedUser?.jobTitle || assignedUser?.position || assignedUser?.role || 'موظف');
 
+            const assignedByName = profile?.name || user?.displayName || 'مسؤول الشعبة';
             const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
                 const fDept = typeof f === 'string' ? f : f.department;
                 if (isSameDepartment(fDept, departmentName)) {
                     const currentAssignments = safeArray(f.assignments);
+                    const newEntry = {
+                        assignedToUid: employeeId,
+                        assignedToName: employeeName,
+                        assignedToRole: employeeRole,
+                        assignedByName,
+                        directive: assignDirective || 'للاطلاع واتخاذ اللازم',
+                        status: 'قيد الإنجاز',
+                        timestamp: new Date().toISOString()
+                    };
+                    const nextAssignments = editingAssignmentIdx !== null && currentAssignments[editingAssignmentIdx]
+                        ? currentAssignments.map((a: any, i: number) => i === editingAssignmentIdx ? { ...a, ...newEntry } : a)
+                        : [...currentAssignments, newEntry];
                     return {
-                        ...f,
-                        assignments: [...currentAssignments, {
-                            assignedToUid: employeeId,
-                            assignedToName: employeeName,
-                            assignedToRole: employeeRole,
-                            directive: assignDirective || 'يرجى الاطلاع واتخاذ اللازم.',
-                            status: 'قيد الإنجاز',
-                            timestamp: new Date().toISOString()
-                        }]
+                        ...(typeof f === 'string' ? { department: f, status: 'قيد الإنجاز' } : f),
+                        assignments: nextAssignments,
                     };
                 }
                 return f;
@@ -491,9 +538,10 @@ export default function BranchMailSystem({
                 targetEmployeeId: employeeId,
                 targetEmployeeName: employeeName,
                 targetEmployeeDepartment: departmentName,
-                branchHeadMargin: assignDirective || 'يرجى الاطلاع واتخاذ اللازم.',
+                branchHeadMargin: assignDirective || 'للاطلاع واتخاذ اللازم',
+                branchHeadAssignedBy: assignedByName,
                 stage: 'assigned_to_employee',
-                status: `محال للموظف: ${employeeName}`
+                status: `محال إلى: ${employeeName}`
             });
 
             soundEffects.playSuccessChime();
@@ -503,12 +551,18 @@ export default function BranchMailSystem({
                 targetEmployeeId: employeeId,
                 targetEmployeeName: employeeName,
                 targetEmployeeDepartment: departmentName,
-                branchHeadMargin: assignDirective || 'يرجى الاطلاع واتخاذ اللازم.'
+                branchHeadMargin: assignDirective || 'للاطلاع واتخاذ اللازم'
             });
             setShowAssignForm(false);
+            setEditingAssignmentIdx(null);
             setAssignUserUid('');
             setAssignDirective('');
-            globalShowAlert(`تم إحالة البريد بنجاح إلى الزميل (${employeeName})`, 'success');
+            globalShowAlert(
+                editingAssignmentIdx !== null
+                    ? `تم تعديل الإحالة إلى (${employeeName}) بنجاح ✓`
+                    : `تم إحالة البريد بنجاح إلى (${employeeName}) ✓`,
+                'success'
+            );
             try {
                 await logActivity(
                     profile || user,
@@ -2316,11 +2370,54 @@ export default function BranchMailSystem({
                                                     <div className="space-y-3">
                                                         {myForward.assignments.map((assignment: any, idx: number) => (
                                                             <div key={idx} className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-xl border border-purple-100 dark:border-purple-800/30">
-                                                                <div className="flex justify-between items-center mb-2">
-                                                                    <p className="font-bold text-slate-800 dark:text-white text-sm">{assignment.assignedToName} <span className="text-xs text-slate-500">({assignment.assignedToRole})</span></p>
-                                                                    <span className={`px-2 py-1 rounded text-[10px] font-black ${assignment.status === 'منجز' ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}`}>
-                                                                        {assignment.status}
-                                                                    </span>
+                                                                <div className="flex justify-between items-center gap-2 mb-2 flex-wrap">
+                                                                    <p className="font-bold text-slate-800 dark:text-white text-sm">
+                                                                        {assignment.assignedToName} <span className="text-xs text-slate-500">({assignment.assignedToRole})</span>
+                                                                    </p>
+                                                                    <div className="flex items-center gap-1.5">
+                                                                        <span className={`px-2 py-1 rounded text-[10px] font-black ${assignment.status === 'منجز' ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}`}>
+                                                                            {assignment.status}
+                                                                        </span>
+                                                                        {assignment.status !== 'منجز' && (
+                                                                            <>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setEditingAssignmentIdx(idx);
+                                                                                        setAssignUserUid(assignment.assignedToUid || '');
+                                                                                        setAssignDirective(assignment.directive || '');
+                                                                                        setShowAssignForm(true);
+                                                                                    }}
+                                                                                    className="px-2 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 text-[10px] font-black"
+                                                                                >
+                                                                                    تعديل
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={async () => {
+                                                                                        try {
+                                                                                            const updatedForwards = safeArray(viewMail.forwardedTo).map((f: any) => {
+                                                                                                const fDept = typeof f === 'string' ? f : f.department;
+                                                                                                if (!isSameDepartment(fDept, departmentName)) return f;
+                                                                                                return {
+                                                                                                    ...f,
+                                                                                                    assignments: safeArray(f.assignments).filter((_: any, i: number) => i !== idx),
+                                                                                                };
+                                                                                            });
+                                                                                            await updateDoc(doc(db, 'admin_mail', viewMail.id), { forwardedTo: updatedForwards });
+                                                                                            setViewMail({ ...viewMail, forwardedTo: updatedForwards });
+                                                                                            globalShowAlert('تم حذف الإحالة بنجاح', 'success');
+                                                                                        } catch {
+                                                                                            globalShowAlert('تعذّر حذف الإحالة', 'error');
+                                                                                        }
+                                                                                    }}
+                                                                                    className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 text-[10px] font-black"
+                                                                                >
+                                                                                    حذف
+                                                                                </button>
+                                                                            </>
+                                                                        )}
+                                                                    </div>
                                                                 </div>
                                                                 <p className="text-xs text-slate-600 dark:text-slate-300 font-bold bg-purple-50 dark:bg-purple-900/10 p-2 rounded-lg mb-2">التوجيه: {assignment.directive}</p>
                                                                 {assignment.status === 'منجز' && (
@@ -2550,13 +2647,30 @@ export default function BranchMailSystem({
                                                             </select>
                                                         </div>
                                                         <div>
+                                                            <label className="block text-xs font-bold text-purple-500 dark:text-purple-300 mb-1.5">هوامش جاهزة سريعة (اضغط للاختيار):</label>
+                                                            <div className="flex flex-wrap gap-1.5 mb-2.5">
+                                                                {QUICK_ASSIGN_MARGINS.map((preset) => (
+                                                                    <button
+                                                                        key={preset}
+                                                                        type="button"
+                                                                        onClick={() => setAssignDirective(preset)}
+                                                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all ${
+                                                                            assignDirective === preset
+                                                                                ? 'bg-purple-600 border-purple-600 text-white'
+                                                                                : 'bg-purple-50 dark:bg-purple-950/30 border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/40'
+                                                                        }`}
+                                                                    >
+                                                                        {preset}
+                                                                    </button>
+                                                                ))}
+                                                            </div>
                                                             <label className="block text-xs font-bold text-purple-500 dark:text-purple-300 mb-1">هامش الإحالة (التوجيه) *</label>
-                                                            <input type="text" required value={assignDirective} onChange={e => setAssignDirective(e.target.value)} className="w-full h-10 rounded-xl border border-purple-200 dark:border-purple-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500" placeholder="مثال: يرجى الاطلاع وإعداد كتاب..." />
+                                                            <input type="text" required value={assignDirective} onChange={e => setAssignDirective(e.target.value)} className="w-full h-10 rounded-xl border border-purple-200 dark:border-purple-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500" placeholder="اختر من الهوامش الجاهزة أعلاه أو اكتب توجيهاً..." />
                                                         </div>
                                                         <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
-                                                            <button type="button" onClick={() => setShowAssignForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
+                                                            <button type="button" onClick={() => { setShowAssignForm(false); setEditingAssignmentIdx(null); }} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
                                                             <button type="submit" className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white font-black rounded-xl shadow-lg shadow-purple-500/30 transition-all flex items-center gap-2">
-                                                                <CheckCircle className="w-4 h-4"/> تأكيد الإحالة
+                                                                <CheckCircle className="w-4 h-4"/> {editingAssignmentIdx !== null ? 'حفظ تعديل الإحالة' : 'تأكيد الإحالة'}
                                                             </button>
                                                         </div>
                                                     </div>
