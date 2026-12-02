@@ -80,6 +80,7 @@ export default function ScannerSetupDialog() {
   const [errMsg, setErrMsg] = useState('');
   const [pages, setPages] = useState<Page[]>([]);
   const [busy, setBusy] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const updatePrefs = useCallback((patch: Partial<ScanPrefs>) => {
     setPrefs((prev) => {
@@ -393,148 +394,131 @@ export default function ScannerSetupDialog() {
                 )}
               </div>
             ) : (
-              /* بطاقة تحميل أداة السكنر لويندوز */
+              /* بطاقة التثبيت السريع بنقرة واحدة (ملف واحد بدون فك ضغط) */
               <div className="rounded-2xl border-2 border-emerald-500 ring-2 ring-emerald-500/15 p-4 space-y-2.5 bg-white dark:bg-slate-900/90">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-black text-sm text-slate-900 dark:text-white">
                     <Laptop className="w-4 h-4 text-emerald-600" />
-                    <span>أداة السكنر لويندوز (OPDC Scan Agent)</span>
+                    <span>تثبيت أداة السكنر السريع (ملف واحد — بدون فك ضغط)</span>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
                     Windows 10 / 11
                   </span>
                 </div>
-                <p className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-                  تعمل عبر <b>Windows PowerShell الموقّع من مايكروسوفت</b> (متوافقة 100% مع Windows 11 Smart App Control ولا تحتاج صلاحيات المدير أو شهادات SSL أو تراخيص).
-                </p>
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
                   <a
                     href={SCANNER_WIN_AGENT_URL}
-                    download="OPDC-Scan-Agent-Win64.zip"
-                    className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-sm"
+                    download="Install-OPDC-Scanner.cmd"
+                    className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black shadow-md"
                   >
-                    <Download className="w-4 h-4" /> تنزيل أداة ويندوز (OPDC-Scan-Agent v2.2)
+                    <Download className="w-4 h-4" /> 1. تنزيل أداة السكنر (Install-OPDC-Scanner.cmd)
                   </a>
                 </div>
-                <ol className="text-[11px] font-bold text-slate-600 dark:text-slate-300 space-y-1 list-decimal list-inside pt-1">
-                  <li>نزّل الملف وفك الضغط (زر أيمن ← <b>Extract All</b>).</li>
-                  <li>افتح المجلد واضغط نقرة مزدوجة على <b>Start-OPDC-Scanner.cmd</b> (لا تضغط «تشغيل كمسؤول» — تشغيل عادي فقط).</li>
-                  <li>تظهر رسالة تأكيد وتعمل الأداة تلقائياً في الخلفية ومع كل تشغيل لويندوز.</li>
-                  <li>ارجع هنا واضغط <b>«فحص الاتصال»</b> ثم <b>«بدء المسح الضوئي»</b>.</li>
-                </ol>
-                <ol className="list-decimal pr-5 space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  <li>نزّل الملف، ثم زر أيمن عليه ← <b>Extract All</b> (فك الضغط).</li>
-                  <li>افتح المجلد الناتج وشغّل <b>OPDC-Scan-Agent.exe</b> (إذا ظهر تحذير ويندوز: More info ← Run anyway).</li>
-                  <li>تثبّت نفسها تلقائياً وتظهر أيقونتها بجانب الساعة، وتعمل مع كل تشغيل للحاسوب — مرة واحدة فقط.</li>
-                  <li>ارجع هنا واضغط «فحص الاتصال» أو «سحب من السكنر».</li>
-                </ol>
+                <div className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+                  2. افتح الملف الذي نزل بنقرة مزدوجة عادية ← تظهر رسالة نجاح ويثبّت نفسه تلقائياً مع ويندوز ← 3. اضغط <b>«فحص الاتصال»</b> أعلاه.
+                </div>
                 <div className="flex items-start gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>في أول مرة على Chrome / Edge قد تظهر نافذة «السماح بالوصول للشبكة المحلية» — اضغط <b>سماح (Allow)</b>.</span>
+                  <span>آمن 100% عبر PowerShell الرسمي من مايكروسوفت — لا يحتاج فك ضغط ولا صلاحيات مدير. وإذا طلب المتصفح إذن الشبكة المحلية اضغط <b>سماح (Allow)</b>.</span>
                 </div>
               </div>
             )}
           </div>
 
-          {/* 2. إعدادات المسح الضوئي */}
+          {/* 2. أزرار المسح السريع + إعدادات مبسطة قابلة للفتح */}
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-4 space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {/* مصدر الورق */}
-              <div>
-                <div className="text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">مصدر الورق</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {([
-                    ['flatbed', 'مسطح'],
-                    ['feeder', 'ملقّم ADF'],
-                    ['duplex', 'وجهين'],
-                  ] as Array<[ScanSource, string]>).map(([val, lbl]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => updatePrefs({ source: val })}
-                      className={seg(prefs.source === val)}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleScanNow}
+                  disabled={scanning || !serviceOk || devices.length === 0}
+                  className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black shadow-md disabled:opacity-50"
+                >
+                  {scanning ? <Loader2 className="w-5 h-5 animate-spin" /> : pages.length > 0 ? <Plus className="w-5 h-5" /> : <ScanLine className="w-5 h-5" />}
+                  <span>
+                    {scanning
+                      ? 'جاري سحب المستند من السكنر...'
+                      : pages.length > 0
+                        ? 'سحب صفحة إضافية'
+                        : 'بدء المسح الضوئي الآن'}
+                  </span>
+                </button>
 
-              {/* اللون */}
-              <div>
-                <div className="text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">نوع اللون</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {([
-                    ['gray', 'رمادي (موصى به)'],
-                    ['color', 'ملون'],
-                    ['bw', 'أبيض وأسود'],
-                  ] as Array<[ScanColor, string]>).map(([val, lbl]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => updatePrefs({ color: val })}
-                      className={seg(prefs.color === val)}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                <button
+                  type="button"
+                  onClick={() => pickPhotos(true)}
+                  className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 hover:border-emerald-500"
+                >
+                  <Camera className="w-4 h-4 text-emerald-600" />
+                  <span>كاميرا</span>
+                </button>
 
-              {/* الدقة */}
-              <div>
-                <div className="text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">الدقة (DPI)</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {[150, 200, 300].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => updatePrefs({ dpi: d })}
-                      className={seg(prefs.dpi === d)}
-                    >
-                      {d} DPI
-                    </button>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => pickPhotos(false)}
+                  className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 hover:border-emerald-500"
+                >
+                  <Paperclip className="w-4 h-4 text-emerald-600" />
+                  <span>ملف</span>
+                </button>
               </div>
-            </div>
-
-            {/* أزرار التشغيل */}
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={handleScanNow}
-                disabled={scanning || !serviceOk || devices.length === 0}
-                className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black shadow-md disabled:opacity-50"
-              >
-                {scanning ? <Loader2 className="w-5 h-5 animate-spin" /> : pages.length > 0 ? <Plus className="w-5 h-5" /> : <ScanLine className="w-5 h-5" />}
-                <span>
-                  {scanning
-                    ? 'جاري سحب المستند من السكنر...'
-                    : pages.length > 0
-                      ? 'سحب صفحة إضافية من السكنر'
-                      : 'بدء المسح الضوئي الآن'}
-                </span>
-              </button>
 
               <button
                 type="button"
-                onClick={() => pickPhotos(true)}
-                className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 hover:border-emerald-500"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300 hover:border-emerald-500"
               >
-                <Camera className="w-4 h-4 text-emerald-600" />
-                <span>تصوير بالكاميرا</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => pickPhotos(false)}
-                className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 hover:border-emerald-500"
-              >
-                <Paperclip className="w-4 h-4 text-emerald-600" />
-                <span>اختيار صورة / PDF</span>
+                {showAdvanced
+                  ? 'إخفاء الإعدادات ▲'
+                  : `الإعدادات: ${prefs.source === 'duplex' ? 'وجهين' : prefs.source === 'feeder' ? 'ملقّم ADF' : 'مسطح'} • ${prefs.color === 'color' ? 'ملون' : prefs.color === 'bw' ? 'أبيض وأسود' : 'رمادي'} • ${prefs.dpi} DPI ▼`}
               </button>
             </div>
+
+            {showAdvanced && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <div>
+                  <div className="text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">مصدر الورق</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {([
+                      ['flatbed', 'مسطح'],
+                      ['feeder', 'ملقّم ADF'],
+                      ['duplex', 'وجهين'],
+                    ] as Array<[ScanSource, string]>).map(([val, lbl]) => (
+                      <button key={val} type="button" onClick={() => updatePrefs({ source: val })} className={seg(prefs.source === val)}>
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">نوع اللون</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {([
+                      ['gray', 'رمادي (موصى به)'],
+                      ['color', 'ملون'],
+                      ['bw', 'أبيض وأسود'],
+                    ] as Array<[ScanColor, string]>).map(([val, lbl]) => (
+                      <button key={val} type="button" onClick={() => updatePrefs({ color: val })} className={seg(prefs.color === val)}>
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-black text-slate-600 dark:text-slate-300 mb-1.5">الدقة (DPI)</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[150, 200, 300].map((d) => (
+                      <button key={d} type="button" onClick={() => updatePrefs({ dpi: d })} className={seg(prefs.dpi === d)}>
+                        {d} DPI
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {errMsg && (

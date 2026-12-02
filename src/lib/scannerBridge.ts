@@ -14,8 +14,8 @@
 export const SCANNER_SETUP_EVENT = 'opdc:scanner-setup';
 export const SCANNER_SESSION_EVENT = 'opdc:scanner-session';
 
-// رابط تنزيل أداة السكنر لويندوز
-export const SCANNER_WIN_AGENT_URL = '/scanner/OPDC-Scan-Agent-Win64.zip';
+// رابط تنزيل أداة السكنر لويندوز (ملف واحد بدون فك ضغط)
+export const SCANNER_WIN_AGENT_URL = '/scanner/Install-OPDC-Scanner.cmd';
 export const SCANNER_TOOL_URL = SCANNER_WIN_AGENT_URL;
 
 export const LOCAL_AGENT_PORT = 47321;

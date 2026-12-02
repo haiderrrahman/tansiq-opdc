@@ -56,6 +56,13 @@ const nextConfig = {
         ],
       },
       {
+        source: '/scanner/Install-OPDC-Scanner.cmd',
+        headers: [
+          { key: 'Content-Type', value: 'application/octet-stream' },
+          { key: 'Content-Disposition', value: 'attachment; filename="Install-OPDC-Scanner.cmd"' },
+        ],
+      },
+      {
         source: '/scanner/OPDC-Scan-Agent-Win64.zip',
         headers: [
           { key: 'Content-Type', value: 'application/zip' },
