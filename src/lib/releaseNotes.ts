@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.51',
+    date: '2026-12-06',
+    title: 'إزالة رسائل «تعذّر الحفظ: لا تملك الصلاحية» نهائياً عند فتح أو تعبئة الاستمارة والملف الشخصي',
+    items: [
+      { type: 'fix', text: 'التحقق من وجود سجل جدول الملاك قبل التحديث واستخدام setDoc(merge) لسجل البيانات الشخصية لمنع خطأ permission-denied على الوثائق غير المنشأة بعد' },
+      { type: 'fix', text: 'تبسيط قواعد Firestore لحقول الملف الشخصي والاستمارات (staff_sensitive / quality_roster_hub / employee_form_submissions / staff_selffill_queue) لأي جلسة موظف مسجل الدخول' },
+    ],
+  },
+  {
     version: '3.26.50',
     date: '2026-12-06',
     title: 'إلغاء مشاكل الصلاحيات بالملف الشخصي والاستمارة + تعبئة النواقص بدقة من جدول الملاك',

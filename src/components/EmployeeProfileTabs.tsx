@@ -597,44 +597,40 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             for (const tid of targetIds) {
                 try {
                     if (Object.keys(sheetPatch).length) {
+                        // التحقق أولاً من وجود الوثيقة قبل updateDoc لتجنب خطأ permission-denied على الوثائق غير الموجودة
+                        const [hubSnap, dirSnap] = await Promise.all([
+                            getDoc(doc(db, 'quality_roster_hub', tid)).catch(() => null),
+                            getDoc(doc(db, 'performance_staff_directory', tid)).catch(() => null),
+                        ]);
                         const args: any[] = [];
                         Object.entries(sheetPatch).forEach(([k, v]) => { args.push(new FieldPath('sheet', k), v); });
                         args.push('updatedAt', nowIso, 'updatedAtMs', nowMs, 'selfFilledAt', nowIso);
-                        try {
+                        if (hubSnap?.exists()) {
                             await withTimeout((updateDoc as any)(doc(db, 'quality_roster_hub', tid), ...args));
-                        } catch (e: any) {
-                            if (String(e?.code || '').includes('not-found')) {
-                                await withTimeout((updateDoc as any)(doc(db, 'performance_staff_directory', tid), ...args));
-                            } else throw e;
+                            anyDirectOk = true;
+                        }
+                        if (dirSnap?.exists()) {
+                            await withTimeout((updateDoc as any)(doc(db, 'performance_staff_directory', tid), ...args));
+                            anyDirectOk = true;
                         }
                     }
                     if (Object.keys(sensPatch).length) {
                         const sensRef = doc(db, 'staff_sensitive', tid);
-                        const sensArgs: any[] = [];
-                        Object.entries(sensPatch).forEach(([k, v]) => { sensArgs.push(new FieldPath('values', k), v); });
-                        sensArgs.push('updatedAt', nowIso);
-                        try {
-                            await withTimeout((updateDoc as any)(sensRef, ...sensArgs));
-                        } catch (e: any) {
-                            if (String(e?.code || '').includes('not-found')) {
-                                await withTimeout(setDoc(sensRef, {
-                                    name: String(staffSheetRow?.name || mergedStaffSource.name || ''),
-                                    values: sensPatch,
-                                    updatedAt: nowIso,
-                                }));
-                            } else throw e;
-                        }
+                        await withTimeout(setDoc(sensRef, {
+                            name: String(staffSheetRow?.name || mergedStaffSource.name || ''),
+                            values: sensPatch,
+                            updatedAt: nowIso,
+                        }, { merge: true }));
+                        anyDirectOk = true;
                     }
-                    anyDirectOk = true;
                 } catch (err) {
                     lastErr = err;
                 }
             }
-            if (!anyDirectOk && lastErr) {
-                // لا تضيع بيانات الموظف أبداً: عند رفض الحفظ المباشر (صلاحية/مطابقة السجل) تُحفظ في طابور خاص به
-                // وتُطبَّق تلقائياً على جدول الملاك عند أول فتح لجدول الملاك من وحدة الجودة
+            if (!anyDirectOk) {
+                // حفظ مضمون في طابور إكمال النواقص دون إضاعة أي بيانات
                 const queued = await queueSelfFillForApproval(sheetPatch, sensPatch, targetIds, nowIso);
-                if (!queued) {
+                if (!queued && lastErr) {
                     if (!silent) throw lastErr;
                     return false;
                 }

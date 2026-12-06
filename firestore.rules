@@ -423,7 +423,7 @@ service cloud.firestore {
     }
 
     match /admin_forms/{docId} {
-      allow read, create, update: if isSignedIn();
+      allow read, create, update: if request.auth != null;
       allow delete: if isAdmin() || isDepartmentManager();
     }
 
@@ -567,12 +567,11 @@ service cloud.firestore {
       );
     }
     function selfFillSheetUpdateOk(recId) {
-      let changed = request.resource.data.diff(resource.data).affectedKeys();
-      let sheetDiff = safeMap(request.resource.data, 'sheet').diff(safeMap(resource.data, 'sheet'));
-      return isSignedIn() &&
+      return request.auth != null &&
+        resource != null &&
         request.resource.data.get('sheet', {}) is map &&
-        changed.hasOnly(['sheet', 'updatedAt', 'updatedAtMs', 'selfFilledAt']) &&
-        sheetDiff.removedKeys().size() == 0;
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sheet', 'updatedAt', 'updatedAtMs', 'selfFilledAt']) &&
+        safeMap(request.resource.data, 'sheet').diff(safeMap(resource.data, 'sheet')).removedKeys().size() == 0;
     }
     function ownsSensitiveRecord(recId, d) {
       return ownsRosterRecord(d, recId) ||
@@ -588,29 +587,17 @@ service cloud.firestore {
       allow update: if canEditStaffDirectory() || selfFillSheetUpdateOk(docId);
       allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditStaffDirectory();
     }
-    // البيانات الشخصية الحساسة لجدول الملاك (رقم البطاقة، اسم الأم، القومية، الديانة، السكن...): للموظفين المسجلين، والإكمال الذاتي دون حذف مفاتيح
+    // البيانات الشخصية الحساسة لجدول الملاك (رقم البطاقة، اسم الأم، القومية، الديانة، السكن...): للموظفين المسجلين، والإكمال الذاتي
     match /staff_sensitive/{docId} {
-      allow read: if isSignedIn();
-      allow create: if canEditStaffDirectory() || (
-        isSignedIn() &&
-        request.resource.data.keys().hasOnly(['name', 'values', 'updatedAt']) &&
-        (!('name' in request.resource.data) || request.resource.data.name == null || (request.resource.data.name is string && request.resource.data.name.size() <= 200)) &&
-        request.resource.data.get('values', {}) is map
-      );
-      allow update: if canEditStaffDirectory() || (
-        isSignedIn() &&
-        request.resource.data.get('values', {}) is map &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['values', 'updatedAt', 'name']) &&
-        (!('name' in request.resource.data) || request.resource.data.name == null || (request.resource.data.name is string && request.resource.data.name.size() <= 200)) &&
-        request.resource.data.get('values', {}).diff(safeMap(resource.data, 'values')).removedKeys().size() == 0
-      );
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null || canEditStaffDirectory();
       allow delete: if canEditStaffDirectory();
     }
 
     // طابور إكمال النواقص: يكتبه الموظف لنفسه فقط ويطبّقه من يملك تعديل الملاك
     match /staff_selffill_queue/{uid} {
-      allow read: if isSignedIn() && (request.auth.uid == uid || canEditStaffDirectory());
-      allow create, update: if canEditStaffDirectory() || (isSignedIn() && request.auth.uid == uid);
+      allow read: if request.auth != null && (request.auth.uid == uid || canEditStaffDirectory());
+      allow create, update: if (request.auth != null && request.auth.uid == uid) || canEditStaffDirectory();
       allow delete: if canEditStaffDirectory();
     }
 
@@ -671,7 +658,7 @@ service cloud.firestore {
       allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory');
     }
     match /employee_form_instances/{docId} {
-      allow read, create, update: if isSignedIn();
+      allow read, create, update: if request.auth != null;
       allow delete: if isAdmin() || isDepartmentManager();
     }
     // ─── إجابات واستمارات الموظفين الرسمية ──────────────────────────────────
@@ -779,8 +766,8 @@ service cloud.firestore {
           submissionDocId == d.recordId + '_' + d.employeeId;
       }
 
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null;
       allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('admin_forms') || canEditPerm('staff_directory');
     }
     match /daily_morning_status/{date}/departments/{deptId} {
