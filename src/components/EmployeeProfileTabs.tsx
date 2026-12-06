@@ -32,6 +32,8 @@ import {
     getMissingDynamicFormFields,
     preferRosterName,
     formatIraqDateDisplay,
+    areSameEmployeeNames,
+    normalizeArabicPersonName,
 } from '@/lib/officialHrForms';
 import { columnKeyFromHeader, computeService, normHeader, SELF_FILL_FIELDS } from '@/lib/staffSheet';
 
@@ -166,15 +168,17 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
         const findInRoster = (rosterList: any[], nameHint?: string) => {
             if (!Array.isArray(rosterList) || rosterList.length === 0) return null;
+            // اسم الدخول بالنقطة أو الشرطة السفلية نفس الحساب (tariq.naji = tariq_naji)
+            const idKey = (x: any) => String(x || '').trim().toLowerCase().replace(/\./g, '_');
             const wantedIds = new Set(
                 [employeeId, profile?.uid, profile?.officialId, profile?.username, user?.uid]
-                    .map((x) => String(x || '').trim().toLowerCase())
+                    .map(idKey)
                     .filter(Boolean)
             );
             const byId = rosterList.find((s: any) => {
                 if (!s || s.isDeleted === true) return false;
                 const sIds = [s.id, s.firestoreDocId, s.uid, s.userUid, s.officialId, s.username]
-                    .map((x) => String(x || '').trim().toLowerCase())
+                    .map(idKey)
                     .filter(Boolean);
                 return sIds.some((id) => wantedIds.has(id));
             });
@@ -183,10 +187,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 .map((x) => String(x || '').trim())
                 .filter(Boolean);
             if (candidateNames.length === 0) return null;
-            return rosterList.find((s: any) => {
-                if (!s || s.isDeleted === true || !s.name) return false;
-                return candidateNames.some((cn) => isNameMatch(s.name, cn));
-            }) || null;
+            // بالاسم: المطابق تماماً أولاً، وإلا المطابقة التقريبية بشرط أن يكون مرشحاً واحداً فقط
+            // (حتى لا تُسحب بيانات موظف آخر يشبهه اسماً إلى ملفه واستماراته)
+            const live = rosterList.filter((s: any) => s && s.isDeleted !== true && s.name);
+            const exact = live.filter((s: any) => candidateNames.some((cn) => areSameEmployeeNames(s.name, cn) && normalizeArabicPersonName(s.name) === normalizeArabicPersonName(cn)));
+            if (exact.length === 1) return exact[0];
+            const fuzzy = live.filter((s: any) => candidateNames.some((cn) => isNameMatch(s.name, cn)));
+            return fuzzy.length === 1 ? fuzzy[0] : null;
         };
 
         // 1. استرجاع فوري من جدول الملاك الرسمي الموحّد (buildQualityStaffRoster)

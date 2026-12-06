@@ -12,7 +12,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { Download, Loader2 } from 'lucide-react';
 import { db } from '@/lib/firebase';
-import { OFFICIAL_HR_DATA_FIELDS, OFFICIAL_HR_DATA_FORM_ID, prefillDynamicFormValues, formatIraqDateDisplay } from '@/lib/officialHrForms';
+import { OFFICIAL_HR_DATA_FIELDS, OFFICIAL_HR_DATA_FORM_ID, prefillDynamicFormValues, formatIraqDateDisplay, normalizeArabicPersonName } from '@/lib/officialHrForms';
 import { exportReportXlsx } from '@/lib/xlsxReports';
 
 const SENSITIVE = new Set([
@@ -50,15 +50,22 @@ export default function StaffFullFormTable({ staff, canSeeSensitive }: { staff: 
     const byKey = new Map<string, any>();
     [...hubSubs, ...subs].forEach((x) => byKey.set(x.employeeId || x.id, x));
     const all = Array.from(byKey.values());
+    // مطابقة إجابة الاستمارة بصاحبها بدقة: بالمعرّفات أولاً، ثم بالاسم الكامل المطابق تماماً فقط إذا لم يشترك فيه غيره.
+    // (كانت مطابقة بداية الاسم تنسب استمارة موظف لآخر يشبهه اسماً فيظهر من لم يرسل «مُرسلة» وببيانات غيره)
+    const pn = (v: any) => normalizeArabicPersonName(norm(v));
+    const nameCount = new Map<string, number>();
+    staff.forEach((e) => { const k = pn(e.name); if (k) nameCount.set(k, (nameCount.get(k) || 0) + 1); });
     return staff.map((emp) => {
-      const empName = norm(emp.name);
-      const prev = norm(emp.previousName);
-      const sub = all.find((s) => {
-        if (s.employeeId && (s.employeeId === emp.id || s.employeeId === emp.uid || s.employeeId === emp.firestoreDocId)) return true;
-        if (s.employeeOfficialId && (s.employeeOfficialId === emp.id || s.employeeOfficialId === emp.officialId)) return true;
-        const sn = norm(s.employeeName || s.fullName);
-        return Boolean(sn && ((empName && (sn === empName || sn.startsWith(empName) || empName.startsWith(sn))) || (prev && (sn === prev || sn.startsWith(prev)))));
-      });
+      const ids = new Set([emp.id, emp.uid, emp.firestoreDocId, emp.officialId, emp.username].map((x: any) => String(x || '').trim()).filter(Boolean));
+      const empName = pn(emp.name);
+      const prev = pn(emp.previousName);
+      const sub = all.find((s) => [s.employeeId, s.employeeOfficialId, s.employeeUid, s.uid].some((x: any) => x && ids.has(String(x).trim())))
+        || all.find((s) => {
+          const sn = pn(s.employeeName || s.fullName);
+          if (!sn) return false;
+          if (empName && sn === empName && (nameCount.get(empName) || 0) === 1) return true;
+          return Boolean(prev && sn === prev);
+        });
       const base = prefillDynamicFormValues(fields, emp);
       const fromFile: Record<string, string> = emp.hrForm || {};
       const fromSub: Record<string, any> = sub?.dynamicValues || {};
@@ -73,7 +80,10 @@ export default function StaffFullFormTable({ staff, canSeeSensitive }: { staff: 
         if (f.type === 'date') v = formatIraqDateDisplay(v);
         values[f.key] = SENSITIVE.has(f.key) && !canSeeSensitive ? (v ? '••••' : '') : v;
       });
-      return { emp, submitted: Boolean(sub), values };
+      // الاستمارة «مكتملة» فقط إذا أرسلها الموظف بنفسه وكانت كل حقولها المطلوبة مملوءة؛ تعبئة الجدول لا تجعلها مُرسلة
+      const missing = fields.filter((f) => f.required && !String(values[f.key] || '').replace('••••', 'x').trim()).length;
+      const submitted = Boolean(sub && (sub.status === undefined || sub.status === 'submitted' || sub.status === 'approved' || sub.status === 'reviewed'));
+      return { emp, submitted, missing, values };
     });
   }, [staff, subs, hubSubs, fields, canSeeSensitive]);
 
@@ -83,9 +93,9 @@ export default function StaffFullFormTable({ staff, canSeeSensitive }: { staff: 
       await exportReportXlsx({
         fileName: `الجدول_الكامل_لملاك_القسم_${new Date().toISOString().split('T')[0]}`,
         title: 'قسم التنسيق والمتابعة المركزي - الجدول الكامل لملاك ومنتسبي وعقود القسم (حقول استمارة شؤون الموظفين)',
-        meta: `عدد المنتسبين: ${rows.length} | أرسلوا الاستمارة: ${rows.filter((r) => r.submitted).length}`,
+        meta: `عدد المنتسبين: ${rows.length} | أرسلوا الاستمارة: ${rows.filter((r) => r.submitted).length} | لم يرسلوا: ${rows.filter((r) => !r.submitted).length}`,
         fields: [{ name: '__seq', label: 'ت' }, ...fields.map((f) => ({ name: f.key, label: f.label })), { name: '__type', label: 'نوع التعيين' }, { name: '__sub', label: 'حالة الاستمارة' }],
-        rows: rows.map((r, i) => ({ __seq: i + 1, ...r.values, __type: r.emp.employmentType || '', __sub: r.submitted ? 'مُرسلة' : 'غير مُرسلة' })),
+        rows: rows.map((r, i) => ({ __seq: i + 1, ...r.values, __type: r.emp.employmentType || '', __sub: !r.submitted ? 'غير مُرسلة' : r.missing ? `مُرسلة — ناقصة (${r.missing})` : 'مُرسلة ومكتملة' })),
       });
     } finally { setExporting(false); }
   };
@@ -123,8 +133,8 @@ export default function StaffFullFormTable({ staff, canSeeSensitive }: { staff: 
                 ))}
                 <td className="p-2 whitespace-nowrap font-bold">{r.emp.employmentType || '—'}</td>
                 <td className="p-2 whitespace-nowrap">
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${r.submitted ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}`}>
-                    {r.submitted ? 'مُرسلة' : 'غير مُرسلة'}
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${r.submitted && !r.missing ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : r.submitted ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}`}>
+                    {!r.submitted ? 'غير مُرسلة' : r.missing ? `مُرسلة — ناقصة (${r.missing})` : 'مُرسلة ومكتملة'}
                   </span>
                 </td>
               </tr>
