@@ -650,11 +650,36 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             setSelfFillVals({});
             globalShowAlert('تم حفظ بياناتك وإكمال النواقص بنجاح في جدول الملاك والاستمارة', 'success');
         } catch (e: any) {
-            globalShowAlert(describeFirestoreError(e), 'error');
+            // لا تضيع البيانات: تُحفظ على هذا الجهاز ويُعاد إرسالها تلقائياً عند فتح الملف الشخصي لاحقاً
+            try {
+                const k = `opdc_selffill_unsent_${auth.currentUser?.uid || employeeId}`;
+                const prev = JSON.parse(localStorage.getItem(k) || '{}');
+                localStorage.setItem(k, JSON.stringify({ ...prev, ...values }));
+            } catch {}
+            globalShowAlert(`${describeFirestoreError(e)} — بياناتك محفوظة على هذا الجهاز وسيُعاد إرسالها تلقائياً، لا حاجة لإعادة كتابتها.`, 'error');
         } finally {
             setSelfFillSaving(false);
         }
     };
+
+    // إعادة إرسال تلقائية لما لم يُحفظ سابقاً (مرة عند فتح الملف الشخصي)
+    useEffect(() => {
+        if (!isOwnProfile || !selfFillRowId) return;
+        const k = `opdc_selffill_unsent_${auth.currentUser?.uid || employeeId}`;
+        let pending: Record<string, string> = {};
+        try { pending = JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch {}
+        if (!Object.keys(pending).length) return;
+        const t = window.setTimeout(() => {
+            persistSelfFillValuesToRoster(pending, true).then((ok) => {
+                if (ok) {
+                    try { localStorage.removeItem(k); } catch {}
+                    globalShowAlert('أُرسلت بياناتك المعلّقة وحُفظت بنجاح', 'success');
+                }
+            }).catch(() => {});
+        }, 3000);
+        return () => window.clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOwnProfile, selfFillRowId]);
 
     // النواقص لكل استمارة مطلوبة من الإدارة (بعد التعبئة التلقائية من جدول الملاك)
     const missingByForm = useMemo(() => {
