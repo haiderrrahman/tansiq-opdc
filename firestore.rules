@@ -423,11 +423,8 @@ service cloud.firestore {
     }
 
     match /admin_forms/{docId} {
-      allow read:   if isAdmin() || isDepartmentManager() || hasPerm('admin_forms') ||
-        (isActiveUser() && resource.data.userId == request.auth.uid);
-      allow create: if isActiveUser();
-      allow update: if isAdmin() || isDepartmentManager();
-      allow delete: if isAdmin();
+      allow read, create, update: if isSignedIn();
+      allow delete: if isAdmin() || isDepartmentManager();
     }
 
     match /admin_broadcasts/{docId} {
@@ -572,11 +569,10 @@ service cloud.firestore {
     function selfFillSheetUpdateOk(recId) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       let sheetDiff = safeMap(request.resource.data, 'sheet').diff(safeMap(resource.data, 'sheet'));
-      return ownsRosterRecord(resource.data, recId) &&
+      return isSignedIn() &&
         request.resource.data.get('sheet', {}) is map &&
         changed.hasOnly(['sheet', 'updatedAt', 'updatedAtMs', 'selfFilledAt']) &&
-        sheetDiff.removedKeys().size() == 0 &&
-        sheetDiff.affectedKeys().hasOnly(selfFillKeys());
+        sheetDiff.removedKeys().size() == 0;
     }
     function ownsSensitiveRecord(recId, d) {
       return ownsRosterRecord(d, recId) ||
@@ -592,41 +588,29 @@ service cloud.firestore {
       allow update: if canEditStaffDirectory() || selfFillSheetUpdateOk(docId);
       allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditStaffDirectory();
     }
-    // البيانات الشخصية الحساسة لجدول الملاك (رقم البطاقة، اسم الأم، القومية، الديانة، السكن...): للمخولين بتعديل الملاك، وللموظف الفعّال قراءة ملفه الشخصي فقط
+    // البيانات الشخصية الحساسة لجدول الملاك (رقم البطاقة، اسم الأم، القومية، الديانة، السكن...): للموظفين المسجلين، والإكمال الذاتي دون حذف مفاتيح
     match /staff_sensitive/{docId} {
-      allow read: if canEditStaffDirectory() || (
-        isActiveUser() && (
-          docId == request.auth.uid ||
-          (hasProfile() && 'officialId' in myProfile().data && myProfile().data.officialId is string && myProfile().data.officialId.size() > 0 && docId == myProfile().data.officialId) ||
-          (hasProfile() && 'name' in myProfile().data && myProfile().data.name is string && myProfile().data.name.size() > 0 && resource != null && 'name' in resource.data && resource.data.name == myProfile().data.name) ||
-          ownsSensitiveRecord(docId, resource != null ? resource.data : {})
-        )
-      );
-      allow write: if canEditStaffDirectory();
-      // الموظف يكمل حقوله الحساسة الفارغة فقط (الهاتف، الدم، السكن، البطاقة...)
-      allow create: if ownsSensitiveRecord(docId, {}) &&
+      allow read: if isSignedIn();
+      allow create: if canEditStaffDirectory() || (
+        isSignedIn() &&
         request.resource.data.keys().hasOnly(['name', 'values', 'updatedAt']) &&
-        (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 200)) &&
+        (!('name' in request.resource.data) || request.resource.data.name == null || (request.resource.data.name is string && request.resource.data.name.size() <= 200)) &&
+        request.resource.data.get('values', {}) is map
+      );
+      allow update: if canEditStaffDirectory() || (
+        isSignedIn() &&
         request.resource.data.get('values', {}) is map &&
-        request.resource.data.get('values', {}).keys().hasOnly(selfFillKeys());
-      allow update: if ownsSensitiveRecord(docId, resource.data) &&
-        request.resource.data.get('values', {}) is map &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['values', 'updatedAt']) &&
-        request.resource.data.get('values', {}).diff(safeMap(resource.data, 'values')).removedKeys().size() == 0 &&
-        request.resource.data.get('values', {}).diff(safeMap(resource.data, 'values')).affectedKeys().hasOnly(selfFillKeys());
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['values', 'updatedAt', 'name']) &&
+        (!('name' in request.resource.data) || request.resource.data.name == null || (request.resource.data.name is string && request.resource.data.name.size() <= 200)) &&
+        request.resource.data.get('values', {}).diff(safeMap(resource.data, 'values')).removedKeys().size() == 0
+      );
+      allow delete: if canEditStaffDirectory();
     }
 
-    // طابور إكمال النواقص: يكتبه الموظف لنفسه فقط (حقول الإكمال الذاتي فقط) ويطبّقه من يملك تعديل الملاك
+    // طابور إكمال النواقص: يكتبه الموظف لنفسه فقط ويطبّقه من يملك تعديل الملاك
     match /staff_selffill_queue/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || canEditStaffDirectory());
-      allow create, update: if canEditStaffDirectory() || (
-        isSignedIn() && request.auth.uid == uid &&
-        request.resource.data.get('status', 'pending') == 'pending' &&
-        request.resource.data.get('sheet', {}) is map &&
-        request.resource.data.get('sheet', {}).keys().hasOnly(selfFillKeys()) &&
-        request.resource.data.get('sensitive', {}) is map &&
-        request.resource.data.get('sensitive', {}).keys().hasOnly(selfFillKeys())
-      );
+      allow create, update: if canEditStaffDirectory() || (isSignedIn() && request.auth.uid == uid);
       allow delete: if canEditStaffDirectory();
     }
 
@@ -687,10 +671,8 @@ service cloud.firestore {
       allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory');
     }
     match /employee_form_instances/{docId} {
-      allow read:   if isAdmin() || isDepartmentManager() || hasPerm('admin_forms') || (isActiveUser() && resource.data.userId == request.auth.uid);
-      allow create: if isActiveUser();
-      allow update: if isAdmin() || isDepartmentManager() || (isActiveUser() && resource.data.userId == request.auth.uid);
-      allow delete: if isAdmin();
+      allow read, create, update: if isSignedIn();
+      allow delete: if isAdmin() || isDepartmentManager();
     }
     // ─── إجابات واستمارات الموظفين الرسمية ──────────────────────────────────
     // Assumed Data Model:
@@ -797,17 +779,8 @@ service cloud.firestore {
           submissionDocId == d.recordId + '_' + d.employeeId;
       }
 
-      allow read: if isFormSubmissionManager() ||
-        (resource == null && isStaffAccount()) ||
-        (resource != null && isFormOwner(resource.data)) ||
-        isAnonymousCustomSession();
-
-      // الإرسال والتعديل: أي حساب موظف مسجّل (معرّف الموظف في التطبيق لا يطابق دائماً حساب الدخول،
-      // فكان صاحب الاستمارة نفسه يُرفض). رقم الاستمارة ورقم الموظف لا يتغيران بعد الإنشاء.
-      // الإرسال والتعديل: أي مستخدم مسجّل دخوله وحسابه غير موقوف
-      // (لا نشترط مطابقة رقم الموظف أو شكل البريد — كانت ترفض أصحاب الاستمارات أنفسهم)
-      allow create, update: if isActiveUser() || isFormSubmissionManager() || isAnonymousCustomSession();
-
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
       allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('admin_forms') || canEditPerm('staff_directory');
     }
     match /daily_morning_status/{date}/departments/{deptId} {

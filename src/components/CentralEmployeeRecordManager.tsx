@@ -29,6 +29,7 @@ import {
     SmartFormField,
     SmartFormFieldType,
     prefillDynamicFormValues,
+    getMissingDynamicFormFields,
     parseColumnsTextToFields,
     exportFormResponsesToExcel,
     printFormResponsesToPdf,
@@ -1997,6 +1998,7 @@ export default function CentralEmployeeRecordManager({
                     employeeName: string;
                     department: string;
                     submitted: boolean;
+                    missingCount?: number;
                     submission?: any;
                     values: Record<string, any>;
                 }> = [];
@@ -2033,11 +2035,17 @@ export default function CentralEmployeeRecordManager({
                         if ('fullName' in values) values.fullName = preferRosterName(values.fullName, canonicalName);
                     }
 
+                    const missingCount = isDynamicForm
+                        ? getMissingDynamicFormFields(customFields, values).length
+                        : 0;
+                    const isCompletedSubmission = Boolean(sub) && (!isDynamicForm || missingCount === 0);
+
                     mergedRows.push({
                         key: emp.id || canonicalName,
                         employeeName: canonicalName || sub?.fullName || 'موظف',
                         department: normalizeDepartmentName(emp.department || sub?.employeeDepartment || ''),
-                        submitted: Boolean(sub),
+                        submitted: isCompletedSubmission,
+                        missingCount,
                         submission: sub,
                         values,
                     });
@@ -2069,7 +2077,11 @@ export default function CentralEmployeeRecordManager({
                                 if ('fullName' in existingRow.values) existingRow.values.fullName = preferRosterName(existingRow.values.fullName, existingRow.employeeName);
                             }
                         }
-                        existingRow.submitted = true;
+                        const updatedMissing = isDynamicForm
+                            ? getMissingDynamicFormFields(customFields, existingRow.values).length
+                            : 0;
+                        existingRow.submitted = !isDynamicForm || updatedMissing === 0;
+                        existingRow.missingCount = updatedMissing;
                         existingRow.submission = sub;
                         if (sub.id) matchedSubmissionIds.add(sub.id);
                         return;
@@ -2094,11 +2106,15 @@ export default function CentralEmployeeRecordManager({
                         if ('fullName4' in values) values.fullName4 = preferRosterName(values.fullName4, matchedAnyEmp.name);
                         if ('fullName' in values) values.fullName = preferRosterName(values.fullName, matchedAnyEmp.name);
                     }
+                    const unmatchedMissing = isDynamicForm
+                        ? getMissingDynamicFormFields(customFields, values).length
+                        : 0;
                     mergedRows.push({
                         key: matchedAnyEmp?.id || sub.id || sub.employeeId || rawSubName,
                         employeeName: matchedAnyEmp?.name || rawSubName,
                         department: normalizeDepartmentName(matchedAnyEmp?.department || sub.employeeDepartment || ''),
-                        submitted: true,
+                        submitted: !isDynamicForm || unmatchedMissing === 0,
+                        missingCount: unmatchedMissing,
                         submission: sub,
                         values,
                     });

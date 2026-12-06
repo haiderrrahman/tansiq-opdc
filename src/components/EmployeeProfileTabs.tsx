@@ -461,17 +461,60 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     };
 
     const isOwnProfile = Boolean(employeeId && (employeeId === user?.uid || employeeId === profile?.uid || employeeId === profile?.id));
-    const selfFillRowId = String(staffSheetRow?.sheetDocId || staffSheetRow?.firestoreDocId || staffSheetRow?.id || '');
+    const selfFillRowId = String(staffSheetRow?.sheetDocId || staffSheetRow?.firestoreDocId || staffSheetRow?.id || employeeId || '');
     const selfFillMissing = useMemo(() => {
         const sheet = mergedStaffSource.sheet || {};
         const sens = mergedStaffSource.sensitive || {};
+        const hrFile = mergedStaffSource.hrFile || {};
+        const hrForm = mergedStaffSource.hrForm || {};
+        const submittedHr = formSubmissions?.[OFFICIAL_HR_DATA_FORM_ID]?.dynamicValues || {};
         const empty = (v: any) => {
             if (v === undefined || v === null) return true;
             const s = String(v).trim();
             return s === '' || s === '#NULL!' || s === '-' || s === '—' || s === 'غير محدد' || s === 'غير مسجل';
         };
-        return SELF_FILL_FIELDS.filter((f) => empty(sens[f.key]) && empty(sheet[f.key]) && empty((mergedStaffSource as any)[f.key]));
-    }, [mergedStaffSource]);
+        const KEY_TO_EXTRA: Record<string, { headers?: string[]; formKeys?: string[]; topKeys?: string[] }> = {
+            [columnKeyFromHeader('اسم_الام_الثلاثي')]: { headers: ['اسم_الام_الثلاثي', 'اسم الأم الثلاثي'], formKeys: ['motherFullName3'] },
+            [columnKeyFromHeader('الجنس')]: { headers: ['الجنس'], formKeys: ['gender'] },
+            [columnKeyFromHeader('حالة_الاجتماعية')]: { headers: ['حالة_الاجتماعية', 'الحالة_الاجتماعية'], formKeys: ['maritalStatus'] },
+            [columnKeyFromHeader('رقم_البطاقة_الموحدة')]: { headers: ['رقم_البطاقة_الموحدة'], formKeys: ['unifiedCardNumber'], topKeys: ['nationalId'] },
+            [columnKeyFromHeader('القومية')]: { headers: ['القومية'] },
+            [columnKeyFromHeader('الديانة')]: { headers: ['الديانة'] },
+            f_phone: { headers: ['رقم_الهاتف', 'الهاتف'], formKeys: ['phone'], topKeys: ['phone', 'phoneNumber'] },
+            f_blood: { headers: ['فصيلة_الدم'], formKeys: ['bloodType'], topKeys: ['bloodType'] },
+            [columnKeyFromHeader('التحصيل_الدراسي')]: { headers: ['التحصيل_الدراسي'], formKeys: ['appointmentDegree'], topKeys: ['education'] },
+            [columnKeyFromHeader('الاختصاص_العام')]: { headers: ['الاختصاص_العام'] },
+            [columnKeyFromHeader('الاختصاص_الدقيق')]: { headers: ['الاختصاص_الدقيق'], formKeys: ['appointmentSpecialization'] },
+            [columnKeyFromHeader('اسم_الجامعة_المعهد')]: { headers: ['اسم_الجامعة_المعهد', 'الجهة_المانحة_للشهادة'] },
+            [columnKeyFromHeader('نوع_الدراسة')]: { headers: ['نوع_الدراسة'], formKeys: ['studyType'], topKeys: ['studyType'] },
+            f_inServiceDegree: { formKeys: ['inServiceDegree'] },
+            [columnKeyFromHeader('عنوان_السكن')]: { headers: ['عنوان_السكن'], formKeys: ['residenceAddress'] },
+            f_resGov: { headers: ['المحافظات', 'المحافظة'], formKeys: ['residenceGov'] },
+            f_resDistrict: { headers: ['القضاء'], formKeys: ['residenceDistrict'] },
+            f_resSub: { headers: ['الناحية'], formKeys: ['residenceSubdistrict'] },
+            [columnKeyFromHeader('محلة_زقاق_دار')]: { headers: ['محلة_زقاق_دار'] },
+            [columnKeyFromHeader('رقم_البطاقة_تموينية')]: { headers: ['رقم_البطاقة_تموينية'] },
+            [columnKeyFromHeader('اسم_المركز_التمويني')]: { headers: ['اسم_المركز_التمويني'] },
+            [columnKeyFromHeader('رقم_المركز_التمويني')]: { headers: ['رقم_المركز_التمويني'] },
+            [columnKeyFromHeader('جهة_الاصدار')]: { headers: ['جهة_الاصدار'], formKeys: ['civilIdIssuePlace'] },
+        };
+        const hasValueInRoster = (f: typeof SELF_FILL_FIELDS[number]) => {
+            if (!empty(sens[f.key]) || !empty(sheet[f.key]) || !empty((mergedStaffSource as any)[f.key])) return true;
+            const extra = KEY_TO_EXTRA[f.key];
+            if (extra?.topKeys?.some((tk) => !empty((mergedStaffSource as any)[tk]))) return true;
+            if (extra?.formKeys?.some((fk) => !empty(hrForm[fk]) || !empty(submittedHr[fk]))) return true;
+            const headersToCheck = [...(extra?.headers || []), f.label];
+            for (const h of headersToCheck) {
+                const ck = columnKeyFromHeader(h);
+                if (!empty(sens[ck]) || !empty(sheet[ck])) return true;
+                const nh = normHeader(h);
+                const hit = Object.entries(hrFile).find(([k]) => normHeader(k) === nh);
+                if (hit && !empty(hit[1])) return true;
+            }
+            return false;
+        };
+        return SELF_FILL_FIELDS.filter((f) => !hasValueInRoster(f));
+    }, [mergedStaffSource, formSubmissions]);
 
     // طابور إكمال النواقص: وثيقة واحدة لكل موظف (معرّفها UID دخوله) — يقرؤها هو ومن يملك تعديل الملاك فقط
     const queueSelfFillForApproval = async (
@@ -1929,13 +1972,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                     </button>
                                     </div>
                                 </div>
-                                {selfFillOpen && (
-                                    <div className="fixed inset-0 z-[10040] bg-black/50 flex items-center justify-center p-3" onClick={() => !selfFillSaving && setSelfFillOpen(false)}>
+                                {selfFillOpen && typeof document !== 'undefined' && createPortal(
+                                    <div className="fixed inset-0 z-[10040] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => !selfFillSaving && setSelfFillOpen(false)}>
                                         <div role="dialog" aria-modal="true" dir="rtl" onClick={(e) => e.stopPropagation()}
                                             className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 sm:p-6 shadow-2xl">
                                             <div className="flex items-start justify-between gap-3 mb-1">
                                                 <h3 className="text-lg font-black text-slate-900 dark:text-white">إكمال بياناتي الناقصة</h3>
-                                                <button type="button" onClick={() => setSelfFillOpen(false)} className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800" aria-label="إغلاق"><X className="w-4 h-4" /></button>
+                                                <button type="button" onClick={() => setSelfFillOpen(false)} className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" aria-label="إغلاق"><X className="w-4 h-4" /></button>
                                             </div>
                                             <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-4">تُحفظ في جدول الملاك مباشرة وتُستخدم في الاستمارات. الحقول المسجلة مسبقاً والبيانات الوظيفية الرسمية تعدّلها وحدة الجودة فقط.</p>
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1961,7 +2004,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 <button type="button" onClick={submitSelfFill} disabled={selfFillSaving} className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black disabled:opacity-60">{selfFillSaving ? 'جاري الحفظ...' : 'حفظ'}</button>
                                             </div>
                                         </div>
-                                    </div>
+                                    </div>,
+                                    document.body
                                 )}
                                 {showStaffSheetCard && (
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mt-3">

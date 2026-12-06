@@ -635,25 +635,35 @@ export function prefillDynamicFormValues(
       const best = preferRosterName(savedVal, rosterName);
       if (best) { result[f.key] = best; return; }
     }
-    if (savedVal !== undefined && savedVal !== null && String(savedVal).trim() !== '') {
-      result[f.key] = String(savedVal);
+    const isBlankOrPlaceholder = (v: any) => {
+      if (v === undefined || v === null) return true;
+      const s = String(v).trim();
+      return s === '' || s === '-' || s === '—' || s === '#NULL!' || s === 'غير محدد' || s === 'غير مسجل';
+    };
+    if (!isBlankOrPlaceholder(savedVal)) {
+      result[f.key] = String(savedVal).trim();
       return;
     }
 
     let prefilled = '';
-    // 1. بيانات ملف SPSS المضافة لجدول الملاك (بنفس مفاتيح الاستمارة)
-    const fromFile = empData?.hrForm?.[f.key];
-    if (fromFile !== undefined && fromFile !== null && String(fromFile).trim() !== '') {
-      prefilled = String(fromFile).trim();
+    // 1. بيانات جدول الملاك في وحدة الجودة (sheet + sensitive + hrFile) — المصدر المعتمد الأول لمنع تداخل البيانات
+    if (empData) {
+      const fromSheet = extractFieldFromStaffSheet(f, empData);
+      if (!isBlankOrPlaceholder(fromSheet)) {
+        prefilled = fromSheet.trim();
+      }
     }
-    // 2. بيانات جدول الملاك في وحدة الجودة (sheet + sensitive + hrFile)
-    if (!prefilled && empData) {
-      prefilled = extractFieldFromStaffSheet(f, empData);
+    // 2. بيانات ملف SPSS المضافة لجدول الملاك (بنفس مفاتيح الاستمارة) عند فراغ الحقل
+    if (!prefilled) {
+      const fromFile = empData?.hrForm?.[f.key];
+      if (!isBlankOrPlaceholder(fromFile)) {
+        prefilled = String(fromFile).trim();
+      }
     }
     // 3. الحقول الأساسية المربوطة في ملف الموظف
     if (!prefilled && f.prefillFrom && empData) {
       const raw = empData[f.prefillFrom];
-      if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+      if (!isBlankOrPlaceholder(raw)) {
         prefilled = String(raw).trim();
       }
     }
