@@ -8,6 +8,14 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.47',
+    date: '2026-12-06',
+    title: 'تحسينات وإصلاحات عامة',
+    items: [
+      { type: 'improve', text: 'تحسينات عامة في الاستقرار وحفظ البيانات' },
+    ],
+  },
+  {
     version: '3.26.46',
     date: '2026-12-02',
     title: 'إصلاح ظهور البريد الصادر بشعبة اللوجستية + عرض نافذة تفاصيل البريد بالكامل فوق الشريط العلوي',

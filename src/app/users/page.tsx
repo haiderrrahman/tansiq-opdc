@@ -1368,7 +1368,11 @@ const LEGACY_PERM_TITLES: Record<string, string> = {
 };
 
 const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap(g => g.permissions).filter(p => !(p as any).isHeader);
-const ALL_UI_PERM_KEY_SET = new Set<string>(ALL_PERMISSIONS.map((p: any) => String(p.key)));
+// كل مفاتيح الصلاحيات المعروضة: صفحات الشعب + المواقف (تبويب «المواقف») — المواقف صلاحيات حقيقية ولا تُحذف عند الحفظ
+const ALL_UI_PERM_KEY_SET = new Set<string>([
+  ...ALL_PERMISSIONS.map((p: any) => String(p.key)),
+  ...(BRANCH_REPORTS as any[]).map((r: any) => String(r.key)),
+]);
 
 /* أنماط موحّدة لنافذة الحساب: حقول كبيرة وواضحة لضعاف البصر */
 const UX = {

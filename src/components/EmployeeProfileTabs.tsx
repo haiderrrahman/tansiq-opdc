@@ -466,6 +466,38 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         return SELF_FILL_FIELDS.filter((f) => empty(sens[f.key]) && empty(sheet[f.key]) && empty((mergedStaffSource as any)[f.key]));
     }, [mergedStaffSource]);
 
+    // طابور إكمال النواقص: وثيقة واحدة لكل موظف (معرّفها UID دخوله) — يقرؤها هو ومن يملك تعديل الملاك فقط
+    const queueSelfFillForApproval = async (
+        sheetPatch: Record<string, string>,
+        sensPatch: Record<string, string>,
+        targetIds: string[],
+        nowIso: string
+    ): Promise<boolean> => {
+        const uid = auth.currentUser?.uid || user?.uid;
+        if (!uid) return false;
+        try {
+            await new Promise<void>((resolve, reject) => {
+                const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'deadline-exceeded' })), 25000);
+                setDoc(doc(db, 'staff_selffill_queue', uid), {
+                    uid,
+                    employeeId: String(employeeId || ''),
+                    username: String(profile?.username || user?.username || ''),
+                    officialId: String(profile?.officialId || ''),
+                    name: String(staffSheetRow?.name || mergedStaffSource.name || profile?.name || ''),
+                    targetIds,
+                    sheet: sheetPatch,
+                    sensitive: sensPatch,
+                    status: 'pending',
+                    updatedAt: nowIso,
+                }, { merge: true }).then(() => { clearTimeout(t); resolve(); }, (e) => { clearTimeout(t); reject(e); });
+            });
+            return true;
+        } catch (e) {
+            console.warn('self-fill queue failed:', e);
+            return false;
+        }
+    };
+
     const persistSelfFillValuesToRoster = async (values: Record<string, string>, silent = false): Promise<boolean> => {
         if (!Object.keys(values).length) return false;
         const withTimeout = <T,>(p: Promise<T>) => new Promise<T>((resolve, reject) => {
@@ -549,9 +581,17 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 }
             }
             if (!anyDirectOk && lastErr) {
-                if (!silent) throw lastErr;
-                return false;
+                // لا تضيع بيانات الموظف أبداً: عند رفض الحفظ المباشر (صلاحية/مطابقة السجل) تُحفظ في طابور خاص به
+                // وتُطبَّق تلقائياً على جدول الملاك عند أول فتح لجدول الملاك من وحدة الجودة
+                const queued = await queueSelfFillForApproval(sheetPatch, sensPatch, targetIds, nowIso);
+                if (!queued) {
+                    if (!silent) throw lastErr;
+                    return false;
+                }
             }
+        } else if (!savedViaServer && targetIds.length === 0) {
+            const queued = await queueSelfFillForApproval(sheetPatch, sensPatch, targetIds, nowIso);
+            if (!queued) return false;
         }
 
         // 3. تثبيت فوري في الذاكرة والكاش المحلي وكاش جدول الملاك لمنع رجوع الحقول لناقص بعد الحفظ أو التحديث
@@ -833,14 +873,26 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             };
 
             try {
-                await setDoc(doc(db, 'employee_form_submissions', subDocId), submissionPayload, { merge: true });
+                // مهلة 30 ثانية: عند نفاد الحصة اليومية يعيد SDK المحاولة بصمت فيبقى «جاري الإرسال» بلا نهاية
+                await new Promise<void>((resolve, reject) => {
+                    const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'deadline-exceeded' })), 30000);
+                    setDoc(doc(db, 'employee_form_submissions', subDocId), submissionPayload, { merge: true })
+                        .then(() => { clearTimeout(t); resolve(); }, (e) => { clearTimeout(t); reject(e); });
+                });
             } catch (primaryErr: any) {
                 console.error('Primary employee_form_submissions write failed:', primaryErr);
-                const code = primaryErr?.code || '';
+                const code = String(primaryErr?.code || '').replace('firestore/', '');
+                const msg = String(primaryErr?.message || '');
                 if (code === 'permission-denied') {
                     throw new Error('تعذر الإرسال بسبب صلاحيات الحساب في قاعدة البيانات (permission-denied). يرجى تحديث الصفحة والمحاولة مجدداً.');
                 }
-                if (code === 'invalid-argument' || code === 'resource-exhausted' || String(primaryErr?.message || '').includes('exceeds the maximum allowed size')) {
+                if (code === 'resource-exhausted' && /quota/i.test(msg)) {
+                    throw new Error('تعذر الإرسال الآن: الحصة اليومية لقاعدة البيانات نفدت. لم يُحفظ شيء — أعد الإرسال لاحقاً.');
+                }
+                if (code === 'deadline-exceeded' || code === 'unavailable') {
+                    throw new Error('لم يؤكد الخادم الحفظ خلال المهلة (ضعف الاتصال أو نفاد الحصة اليومية). لم يُحفظ شيء — أعد المحاولة.');
+                }
+                if (code === 'invalid-argument' || code === 'resource-exhausted' || msg.includes('exceeds the maximum allowed size')) {
                     throw new Error('حجم المرفقات تجاوز الحد المسموح؛ يرجى إعادة رفع الصور أو إزالتها والمحاولة مجدداً.');
                 }
                 throw primaryErr;
