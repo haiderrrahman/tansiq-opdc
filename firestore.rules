@@ -547,8 +547,10 @@ service cloud.firestore {
       let uname = staffUsername();
       let email = request.auth.token.get('email', '');
       let du = d.get('username', '');
-      return recId == uname ||
-        (du is string && du != '' && (du == uname || du.lower() == uname.lower())) ||
+      // اسم الدخول بالنقطة أو الشرطة السفلية هو نفس الحساب (tariq.naji = tariq_naji)
+      let u1 = uname.lower().replace('[.]', '_');
+      return recId == uname || recId.lower().replace('[.]', '_') == u1 ||
+        (du is string && du != '' && (du == uname || du.lower() == uname.lower() || du.lower().replace('[.]', '_') == u1)) ||
         (email is string && email != '' && (d.get('authEmail', '') == email || d.get('email', '') == email)) ||
         usernameProfileMatches(d, recId, uname);
     }
@@ -612,6 +614,20 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['values', 'updatedAt']) &&
         request.resource.data.get('values', {}).diff(safeMap(resource.data, 'values')).removedKeys().size() == 0 &&
         request.resource.data.get('values', {}).diff(safeMap(resource.data, 'values')).affectedKeys().hasOnly(selfFillKeys());
+    }
+
+    // طابور إكمال النواقص: يكتبه الموظف لنفسه فقط (حقول الإكمال الذاتي فقط) ويطبّقه من يملك تعديل الملاك
+    match /staff_selffill_queue/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || canEditStaffDirectory());
+      allow create, update: if canEditStaffDirectory() || (
+        isSignedIn() && request.auth.uid == uid &&
+        request.resource.data.get('status', 'pending') == 'pending' &&
+        request.resource.data.get('sheet', {}) is map &&
+        request.resource.data.get('sheet', {}).keys().hasOnly(selfFillKeys()) &&
+        request.resource.data.get('sensitive', {}) is map &&
+        request.resource.data.get('sensitive', {}).keys().hasOnly(selfFillKeys())
+      );
+      allow delete: if canEditStaffDirectory();
     }
 
     match /quality_roster_hub/{docId} {

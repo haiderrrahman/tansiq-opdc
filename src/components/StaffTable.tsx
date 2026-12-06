@@ -34,6 +34,7 @@ import {
   isExternalEntityUser 
 } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
+import { applyPendingSelfFills } from '@/lib/selfFillQueue';
 import { 
   syncStaffMemberChange, 
   runFullSystemSync, 
@@ -129,6 +130,24 @@ const STAFF_EXPORT_FIELDS: XlsxField[] = [
 ];
 
 export default function StaffTable({ canEdit = true, canDelete = false, hideTotalRegister = false }: { canEdit?: boolean, canDelete?: boolean, hideTotalRegister?: boolean }) {
+  // تطبيق إكمالات الموظفين المعلّقة (التي رُفض حفظها المباشر) على جدول الملاك — مرة كل 10 دقائق لمن يملك التعديل
+  useEffect(() => {
+    if (!canEdit) return;
+    let last = 0;
+    try { last = Number(sessionStorage.getItem('opdc_selffill_apply_at') || 0) || 0; } catch {}
+    if (Date.now() - last < 10 * 60 * 1000) return;
+    try { sessionStorage.setItem('opdc_selffill_apply_at', String(Date.now())); } catch {}
+    const t = window.setTimeout(() => {
+      applyPendingSelfFills().then((r) => {
+        if (r.applied > 0) {
+          try { window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { selfFillApplied: r.applied } })); } catch {}
+          globalShowAlert(`طُبّقت بيانات ${r.applied} موظف أكملوا نواقصهم من ملفاتهم الشخصية على جدول الملاك`, 'success');
+        }
+      }).catch(() => {});
+    }, 4000);
+    return () => window.clearTimeout(t);
+  }, [canEdit]);
+
   const [showSpssImport, setShowSpssImport] = useState(false);
   const [hrFileStaff, setHrFileStaff] = useState<any | null>(null);
   // الجدول القديم (الحسابات والإجراءات) مخفي: جدول الملاك بأعمدة الملف هو المعتمد
