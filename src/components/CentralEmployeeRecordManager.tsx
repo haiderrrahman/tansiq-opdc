@@ -2038,7 +2038,8 @@ export default function CentralEmployeeRecordManager({
                     const missingCount = isDynamicForm
                         ? getMissingDynamicFormFields(customFields, values).length
                         : 0;
-                    const isCompletedSubmission = Boolean(sub) && (!isDynamicForm || missingCount === 0);
+                    // من أرسل الاستمارة فعلياً يُقرأ «مكتمل ✓»، ومن لم يرسلها يبقى «بانتظار الإرسال» حتى لو مُلئت بياناته من جدول الملاك
+                    const isCompletedSubmission = Boolean(sub);
 
                     mergedRows.push({
                         key: emp.id || canonicalName,
@@ -2080,7 +2081,7 @@ export default function CentralEmployeeRecordManager({
                         const updatedMissing = isDynamicForm
                             ? getMissingDynamicFormFields(customFields, existingRow.values).length
                             : 0;
-                        existingRow.submitted = !isDynamicForm || updatedMissing === 0;
+                        existingRow.submitted = true;
                         existingRow.missingCount = updatedMissing;
                         existingRow.submission = sub;
                         if (sub.id) matchedSubmissionIds.add(sub.id);
@@ -2113,7 +2114,7 @@ export default function CentralEmployeeRecordManager({
                         key: matchedAnyEmp?.id || sub.id || sub.employeeId || rawSubName,
                         employeeName: matchedAnyEmp?.name || rawSubName,
                         department: normalizeDepartmentName(matchedAnyEmp?.department || sub.employeeDepartment || ''),
-                        submitted: !isDynamicForm || unmatchedMissing === 0,
+                        submitted: true,
                         missingCount: unmatchedMissing,
                         submission: sub,
                         values,
