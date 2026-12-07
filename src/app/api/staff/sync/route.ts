@@ -33,6 +33,10 @@ interface QualityRosterMemoryStore {
 
 const globalForRoster = globalThis as unknown as {
   __qualityRosterMemoryStore?: QualityRosterMemoryStore;
+  __staffSyncGetCache?: { at: number; payload: { success: true; users: any[]; deletedStaff: any[] } } | null;
+};
+const GET_CACHE_HEADERS = {
+  'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
 };
 
 function getRosterMemoryStore(): QualityRosterMemoryStore {
@@ -175,6 +179,12 @@ export async function GET(req: NextRequest) {
   try {
     const authHeader = req.headers.get('authorization') || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+
+    // إرجاع فوري من الذاكرة المؤقتة (60 ثانية) لتخفيض استهلاك CPU عند تعدد المستخدمين
+    const cached = globalForRoster.__staffSyncGetCache;
+    if (!token && cached && Date.now() - cached.at < 60_000) {
+      return NextResponse.json(cached.payload, { headers: GET_CACHE_HEADERS });
+    }
 
     let adminDb: any = null;
     let adminAuth: any = null;
@@ -371,13 +381,16 @@ export async function GET(req: NextRequest) {
       }
     );
 
+    const responsePayload = {
+      success: true as const,
+      users,
+      deletedStaff: deletedStaffList,
+    };
+    globalForRoster.__staffSyncGetCache = { at: Date.now(), payload: responsePayload };
+
     return NextResponse.json(
-      { 
-        success: true, 
-        users,
-        deletedStaff: deletedStaffList,
-      },
-      { headers: NO_CACHE_HEADERS }
+      responsePayload,
+      { headers: GET_CACHE_HEADERS }
     );
   } catch (err: any) {
     console.error('staff fetch api error:', err);
@@ -386,6 +399,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  globalForRoster.__staffSyncGetCache = null;
   try {
     const authHeader = req.headers.get('authorization') || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';

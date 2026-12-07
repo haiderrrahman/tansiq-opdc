@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
-import { getAdminDb } from '@/lib/firebaseAdmin';
+import { getAdminDb, hasAdminCredentials } from '@/lib/firebaseAdmin';
 import { db as clientDb, storage as clientStorage } from '@/lib/firebase';
 import {
   collection as clientCollection,
@@ -101,9 +101,21 @@ function sanitizeForJson(obj: Record<string, any>): Record<string, any> {
   return clean;
 }
 
+const GET_CACHE_HEADERS = {
+  'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120',
+};
+
 export async function GET() {
   try {
     const store = getActivityMemoryStore();
+    if (store.lastHydratedAt > 0 && Date.now() - store.lastHydratedAt < 60_000 && Object.keys(store.logs).length > 0) {
+      const cachedList = Object.values(store.logs).sort((a: any, b: any) => {
+        const tA = new Date(a.createdAt || a.updatedAt || a.date || 0).getTime() || 0;
+        const tB = new Date(b.createdAt || b.updatedAt || b.date || 0).getTime() || 0;
+        return tB - tA;
+      });
+      return NextResponse.json({ success: true, count: cachedList.length, logs: cachedList }, { headers: GET_CACHE_HEADERS });
+    }
     const merged: Record<string, any> = { ...store.logs };
 
     // 1. Read from Cloud Storage archive
@@ -133,18 +145,20 @@ export async function GET() {
     } catch (_) {}
 
     // 3. Read from adminDb if available
-    try {
-      const adminDb = getAdminDb();
-      if (adminDb) {
-        const snap = await adminDb.collection('activity_logs').limit(1500).get();
-        snap.forEach((d: any) => {
-          const data = d.data();
-          if (data && (data.action || data.activity)) {
-            merged[d.id] = { ...(merged[d.id] || {}), ...data, id: d.id };
-          }
-        });
-      }
-    } catch (_) {}
+    if (hasAdminCredentials()) {
+      try {
+        const adminDb = getAdminDb();
+        if (adminDb) {
+          const snap = await adminDb.collection('activity_logs').limit(1500).get();
+          snap.forEach((d: any) => {
+            const data = d.data();
+            if (data && (data.action || data.activity)) {
+              merged[d.id] = { ...(merged[d.id] || {}), ...data, id: d.id };
+            }
+          });
+        }
+      } catch (_) {}
+    }
 
     store.logs = merged;
     store.lastHydratedAt = Date.now();
@@ -155,7 +169,7 @@ export async function GET() {
       return tB - tA;
     });
 
-    return NextResponse.json({ success: true, count: list.length, logs: list }, { headers: NO_CACHE_HEADERS });
+    return NextResponse.json({ success: true, count: list.length, logs: list }, { headers: GET_CACHE_HEADERS });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, logs: [], error: err?.message || 'Error reading activity logs' },

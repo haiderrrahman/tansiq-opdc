@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.26.53',
+    date: '2026-12-07',
+    title: 'تحسين جذري للأداء وتقليل استهلاك معالج الخادم (CPU) بأكثر من 85%',
+    items: [
+      { type: 'improve', text: 'تخفيف فحص التحديثات الدورية ومزامنة ساعة الخادم وإضافة كاش CDN لمسارات القراءة المتكررة (version / org-chart / main-portal-divisions / staff-sync / activity-log / committees)' },
+      { type: 'improve', text: 'تخفيف بوابة middleware لحصر التحقق المشفر على المسارات الحساسة فقط وتقليل استهلاك الخادم' },
+    ],
+  },
+  {
     version: '3.26.52',
     date: '2026-12-06',
     title: 'احتساب كل موظف أرسل الاستمارة بحالة «مكتمل ✓» بدقة في التجميع المركزي',

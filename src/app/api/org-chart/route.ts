@@ -1,14 +1,19 @@
 import { isWriteLevel } from '@/lib/permissionActions';
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+import { getAdminAuth, getAdminDb, hasAdminCredentials } from '@/lib/firebaseAdmin';
 import { isProgrammerRole } from '@/lib/departments';
 import { OFFICIAL_CHART_DATA, OrgChartData } from '@/lib/orgChartData';
 import { enrichOrgChartFromRoster } from '@/lib/qualityRoster';
 
 export const runtime = 'nodejs';
 
+const CACHE_HEADERS = { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' };
+
 export async function GET(req: NextRequest) {
   try {
+    if (!hasAdminCredentials()) {
+      return NextResponse.json({ success: true, data: OFFICIAL_CHART_DATA }, { headers: CACHE_HEADERS });
+    }
     const adminDb = getAdminDb();
     const docRef = adminDb.collection('system_settings').doc('org_chart');
     const snap = await docRef.get();
@@ -25,10 +30,10 @@ export async function GET(req: NextRequest) {
     // Always enrich from the authoritative staff table roster
     const enriched = enrichOrgChartFromRoster<OrgChartData>(baseData, firestoreUsers);
 
-    return NextResponse.json({ success: true, data: enriched });
+    return NextResponse.json({ success: true, data: enriched }, { headers: CACHE_HEADERS });
   } catch (error: any) {
     console.warn('GET /api/org-chart warning:', error?.message);
-    return NextResponse.json({ success: true, data: OFFICIAL_CHART_DATA });
+    return NextResponse.json({ success: true, data: OFFICIAL_CHART_DATA }, { headers: CACHE_HEADERS });
   }
 }
 

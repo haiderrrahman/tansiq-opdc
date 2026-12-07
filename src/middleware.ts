@@ -22,6 +22,16 @@ function deny(status: number, error: string) {
   return NextResponse.json({ ok: false, success: false, error }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
+// مسارات تحتاج التحقق المشفر عبر Middleware (أما المسارات الأخرى فتحميها قواعد Firestore مباشرةً)
+const VERIFY_PREFIXES = [
+  '/api/admin/',
+  '/api/staff/my-sheet',
+  '/api/mail/ocr-extract',
+  '/api/reports/ai-extract',
+  '/api/forms/extract-schema',
+  '/api/upload-image',
+];
+
 export async function middleware(req: NextRequest) {
   if (req.method === 'OPTIONS') return NextResponse.next();
 
@@ -32,13 +42,14 @@ export async function middleware(req: NextRequest) {
 
   if (isPublic(req)) return NextResponse.next({ request: { headers } });
 
+  const pathname = req.nextUrl.pathname;
+  const needsVerify = VERIFY_PREFIXES.some((p) => pathname.startsWith(p));
+  if (!needsVerify) return NextResponse.next({ request: { headers } });
+
   const token = bearerFrom(req.headers.get('authorization'));
   const verified = token ? await verifyFirebaseIdToken(token) : null;
-  const isAdminRoute = req.nextUrl.pathname.startsWith('/api/admin/');
+  const isAdminRoute = pathname.startsWith('/api/admin/');
 
-  // مسارات الإدارة (الحسابات والصلاحيات والتهيئة) تتطلب دائماً حساباً موثّقاً.
-  // باقي المسارات تكتب في قاعدة البيانات بلا حساب خدمة، فقواعد Firestore هي الحماية الفعلية لها؛
-  // نسمح بها حتى للأجهزة التي ما زالت تعمل بنسخة قديمة من النظام لا ترسل رمز الدخول (كانت تُرفض فتظهر «لا تملك الصلاحية»).
   if (!verified || verified.anonymous) {
     if (isAdminRoute) {
       return deny(401, 'غير مصرح: انتهت الجلسة أو لم يتم تسجيل الدخول — حدّث الصفحة وأعد تسجيل الدخول');

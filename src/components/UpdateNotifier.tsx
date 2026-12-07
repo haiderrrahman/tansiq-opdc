@@ -14,7 +14,8 @@ import { db } from '@/lib/firebase';
 import { waitForPendingWrites } from 'firebase/firestore';
 
 const CURRENT = process.env.NEXT_PUBLIC_BUILD_ID || '';
-const CHECK_EVERY_MS = 3 * 60 * 1000;
+const CHECK_EVERY_MS = 20 * 60 * 1000;
+const MIN_CHECK_GAP_MS = 10 * 60 * 1000;
 const IDLE_MS = 60 * 1000;
 
 // هل يوجد عمل جارٍ قد يضيع بالتحديث؟ (نافذة/نموذج مفتوح، حقل قيد الكتابة، أو تحديد نص)
@@ -76,11 +77,14 @@ export default function UpdateNotifier() {
 
   useEffect(() => {
     if (!CURRENT) return;
-    const check = async () => {
+    let lastCheckedAt = 0;
+    const check = async (force = false) => {
       if (busy.current || !navigator.onLine) return;
+      if (!force && Date.now() - lastCheckedAt < MIN_CHECK_GAP_MS) return;
       busy.current = true;
+      lastCheckedAt = Date.now();
       try {
-        const res = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch('/api/version');
         if (res.ok) {
           const data = await res.json();
           const v = data?.v;
@@ -92,16 +96,14 @@ export default function UpdateNotifier() {
         }
       } catch { /* بلا اتصال */ } finally { busy.current = false; }
     };
-    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
-    const t0 = window.setTimeout(check, 1200);
-    const timer = window.setInterval(check, CHECK_EVERY_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') check(false); };
+    const t0 = window.setTimeout(() => check(true), 8000);
+    const timer = window.setInterval(() => check(true), CHECK_EVERY_MS);
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', check);
     return () => {
       window.clearTimeout(t0);
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', check);
     };
   }, []);
 

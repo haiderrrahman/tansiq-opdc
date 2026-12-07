@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
-import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+import { getAdminAuth, getAdminDb, hasAdminCredentials } from '@/lib/firebaseAdmin';
 import { db as clientDb } from '@/lib/firebase';
 import { 
   collection as clientCollection, 
@@ -633,9 +633,11 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     let adminDb: any = null;
-    try {
-      adminDb = getAdminDb();
-    } catch (_) {}
+    if (hasAdminCredentials()) {
+      try {
+        adminDb = getAdminDb();
+      } catch (_) {}
+    }
 
     let committeesDocs: any[] = [];
     let configsDocs: any[] = [];
@@ -717,7 +719,7 @@ export async function GET(req: NextRequest) {
         deletedIds,
         deletedPermanentKeys,
       },
-      { headers: { 'Cache-Control': 'no-store' } }
+      { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120' } }
     );
   } catch (err: any) {
     console.error('GET /api/committees/save error:', err);

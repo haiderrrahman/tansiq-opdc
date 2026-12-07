@@ -39,8 +39,18 @@ export function baghdadDateString(ms: number = nowMs()): string {
   }
 }
 
+const SYNC_AT_KEY = 'opdc_clock_synced_at';
+const CLOCK_SYNC_TTL_MS = 60 * 60 * 1000; // مزامنة واحدة كل ساعة لتقليل استهلاك الخادم
+
 export function syncServerClock(): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve();
+  try {
+    const lastSync = Number(sessionStorage.getItem(SYNC_AT_KEY) || '0');
+    if (lastSync && Date.now() - lastSync < CLOCK_SYNC_TTL_MS) {
+      synced = true;
+      return Promise.resolve();
+    }
+  } catch { /* */ }
   if (syncing) return syncing;
   syncing = (async () => {
     try {
@@ -54,15 +64,15 @@ export function syncServerClock(): Promise<void> {
         offsetMs = Math.abs(off) >= 120000 ? Math.round(off) : 0;
         synced = true;
         try { localStorage.setItem(KEY, String(offsetMs)); } catch { /* */ }
+        try { sessionStorage.setItem(SYNC_AT_KEY, String(Date.now())); } catch { /* */ }
         try { window.dispatchEvent(new CustomEvent('opdc_clock_synced', { detail: { offsetMs } })); } catch { /* */ }
       }
     } catch { /* بلا اتصال: نبقى على آخر فرق معروف */ }
-    finally { setTimeout(() => { syncing = null; }, 5 * 60000); }
+    finally { setTimeout(() => { syncing = null; }, CLOCK_SYNC_TTL_MS); }
   })();
   return syncing;
 }
 
 if (typeof window !== 'undefined') {
   syncServerClock();
-  window.addEventListener('focus', () => { if (!syncing) syncServerClock(); });
 }

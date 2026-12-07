@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
+import { getAdminAuth, getAdminDb, hasAdminCredentials } from '@/lib/firebaseAdmin';
 import { isProgrammerRole } from '@/lib/departments';
 
 export const runtime = 'nodejs';
 
+const CACHE_HEADERS = { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' };
+
 export async function GET() {
   try {
+    if (!hasAdminCredentials()) {
+      return NextResponse.json({ success: true, data: null }, { headers: CACHE_HEADERS });
+    }
     const adminDb = getAdminDb();
     const docRef = adminDb.collection('system_settings').doc('main_portal_divisions');
     const snap = await docRef.get();
@@ -31,12 +36,12 @@ export async function GET() {
         await docRef.set(data, { merge: true }).catch(() => {});
       }
 
-      return NextResponse.json({ success: true, data });
+      return NextResponse.json({ success: true, data }, { headers: CACHE_HEADERS });
     }
-    return NextResponse.json({ success: true, data: null });
+    return NextResponse.json({ success: true, data: null }, { headers: CACHE_HEADERS });
   } catch (error: any) {
     console.warn('GET /api/main-portal-divisions warning:', error?.message);
-    return NextResponse.json({ success: false, error: error?.message }, { status: 500 });
+    return NextResponse.json({ success: true, data: null }, { headers: CACHE_HEADERS });
   }
 }
 
