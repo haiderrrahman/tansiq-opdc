@@ -64,13 +64,23 @@ export function isChatMuted(): boolean {
   try { return localStorage.getItem('opdc_chat_sound_muted') === 'true'; } catch { return false; }
 }
 
-export function playChatTone(kind: 'received' | 'sent' | 'pop') {
+export function playChatTone(kind: 'received' | 'sent' | 'pop' | 'support') {
   if (isChatMuted()) return;
   const c = getCtx();
   if (!c) return;
   const now = c.currentTime + 0.01;
   try {
-    if (kind === 'received') {
+    if (kind === 'support') {
+      // نغمة مميزة وفريدة لرسائل محادثة الموظفين والدعم (تختلف تماماً عن الإشعارات العادية ودردشة القسم)
+      // E5 -> G#5 -> B5 -> E6 بنبرة واضحة وسريعة
+      glassTone(c, 659.25, now, 0.16, 0.30);
+      glassTone(c, 830.61, now + 0.08, 0.18, 0.32);
+      glassTone(c, 987.77, now + 0.16, 0.22, 0.34);
+      glassTone(c, 1318.51, now + 0.25, 0.42, 0.36);
+      if (typeof navigator !== 'undefined' && typeof (navigator as any).vibrate === 'function') {
+        (navigator as any).vibrate([60, 40, 80]);
+      }
+    } else if (kind === 'received') {
       // نغمة رسالة واردة عصرية ومميزة عن نغمة الإشعارات الرسمية (F#5 -> B5 -> D#6)
       glassTone(c, 739.99, now, 0.24, 0.28);
       glassTone(c, 987.77, now + 0.09, 0.28, 0.32);

@@ -28,7 +28,9 @@ import {
   getTheatricalBellLog,
   THEATRICAL_BELL_EVENT,
   makeReadChecker,
+  logTheatricalToBell,
 } from '@/lib/notificationReadState';
+import { playChatTone } from '@/lib/chatSound';
 import { soundEffects } from '@/lib/soundEffects';
 // بيانات اللجان الأولية (ملف كبير) تُحمَّل فقط عند الحاجة وليس مع كل صفحة
 const loadSeedCommittees = (): Promise<any[]> => import('@/data/committees_2026_seed.json').then((m: any) => (m.default || m) as any[]).catch(() => []);
@@ -146,6 +148,19 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [supportUnreadCount, setSupportUnreadCount] = useState<number>(0);
+  const [supportTheatricalAlert, setSupportTheatricalAlert] = useState<{
+    id: string;
+    sender: string;
+    text: string;
+    unreadCount: number;
+  } | null>(null);
+  const prevSupportUnreadRef = useRef<number>(-1);
+  const lastSupportMsgKeyRef = useRef<string>('');
+  const isChatOpenRef = useRef<boolean>(false);
+  useEffect(() => {
+    isChatOpenRef.current = isChatOpen;
+    if (isChatOpen) setSupportTheatricalAlert(null);
+  }, [isChatOpen]);
   const [showSupportPrompt, setShowSupportPrompt] = useState<boolean>(false);
   const [dbUserData, setDbUserData] = useState<any>(() => profile || user || null);
   const [rosterNameTick, setRosterNameTick] = useState<number>(0);
@@ -610,35 +625,91 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }
   }, [user]);
 
-  // استماع لرسائل الدعم الفني والمبرمج لتحديث شارة الزر العائم والنبض التفاعلي
+  // استماع فوري وسريع لرسائل محادثة الموظفين والدعم مع إشعار مسرحي وصوت مميز وإشعار في الجرس
   useEffect(() => {
-    if (!bootIdle) return; // يبدأ بعد ظهور الصفحة
     if (!user?.uid) return;
+    const EXCLUDED_HUBS = new Set(['quality_roster_hub', 'employee_form_submissions_hub', 'activity_logs_hub']);
+    const triggerSupportAlert = (alertId: string, sender: string, text: string, unreadCount: number) => {
+      if (isChatOpenRef.current) return;
+      loadDeveloperSupportChat().catch(() => {});
+      playChatTone('support');
+      setSupportTheatricalAlert({ id: alertId, sender, text, unreadCount });
+      logTheatricalToBell({
+        id: alertId,
+        type: 'dev_chat',
+        title: isProgrammer ? `💬 رسالة جديدة من ${sender}` : `💬 رد جديد من ${sender}`,
+        body: text || 'رسالة جديدة في محادثة الدعم والموظفين — اضغط للفتح والرد.',
+      });
+    };
+
     try {
       if (isProgrammer) {
         const q = query(collection(db, 'developer_chats'));
         const unsub = onSnapshot(q, (snap) => {
-          const totalUnread = snap.docs.reduce((sum, d) => {
-            const data = d.data();
-            return sum + (Number(data.unreadByProgrammer) || 0);
-          }, 0);
+          let totalUnread = 0;
+          let latestUnread: any = null;
+          let latestTs = 0;
+          snap.docs.forEach((d) => {
+            if (EXCLUDED_HUBS.has(d.id)) return;
+            const data = d.data() || {};
+            const cnt = Number(data.unreadByProgrammer) || 0;
+            if (cnt > 0) {
+              totalUnread += cnt;
+              const ts = data.lastMessageAt?.seconds
+                ? data.lastMessageAt.seconds * 1000
+                : (data.updatedAt?.seconds ? data.updatedAt.seconds * 1000 : Date.now());
+              if (ts >= latestTs) {
+                latestTs = ts;
+                latestUnread = { id: d.id, ...data };
+              }
+            }
+          });
           setSupportUnreadCount(totalUnread);
+
+          const prev = prevSupportUnreadRef.current;
+          prevSupportUnreadRef.current = totalUnread;
+          if (totalUnread > 0 && latestUnread) {
+            const msgKey = `${latestUnread.id}_${totalUnread}_${String(latestUnread.lastMessage || '').slice(0, 40)}`;
+            if ((prev !== -1 && totalUnread > prev) || (prev === -1 && totalUnread > 0 && lastSupportMsgKeyRef.current !== msgKey)) {
+              if (lastSupportMsgKeyRef.current !== msgKey) {
+                lastSupportMsgKeyRef.current = msgKey;
+                const sender = String(latestUnread.employeeName || latestUnread.userName || 'أحد الموظفين');
+                const text = String(latestUnread.lastMessage || 'رسالة جديدة في محادثات الموظفين');
+                triggerSupportAlert(`dev_chat_${latestUnread.id}_${latestTs || Date.now()}`, sender, text, totalUnread);
+              }
+            }
+          }
         }, () => {});
         return () => unsub();
       } else {
         const docRef = doc(db, 'developer_chats', user.uid);
         const unsub = onSnapshot(docRef, (docSnap) => {
           if (docSnap.exists()) {
-            const data = docSnap.data();
-            setSupportUnreadCount(Number(data.unreadByEmployee) || 0);
+            const data = docSnap.data() || {};
+            const unread = Number(data.unreadByEmployee) || 0;
+            setSupportUnreadCount(unread);
+            const prev = prevSupportUnreadRef.current;
+            prevSupportUnreadRef.current = unread;
+            if (unread > 0) {
+              const ts = data.lastMessageAt?.seconds
+                ? data.lastMessageAt.seconds * 1000
+                : (data.updatedAt?.seconds ? data.updatedAt.seconds * 1000 : Date.now());
+              const msgKey = `${user.uid}_${unread}_${String(data.lastMessage || '').slice(0, 40)}`;
+              if (((prev !== -1 && unread > prev) || prev === -1) && lastSupportMsgKeyRef.current !== msgKey) {
+                lastSupportMsgKeyRef.current = msgKey;
+                const text = String(data.lastMessage || 'رد جديد من الدعم الفني والمبرمج');
+                triggerSupportAlert(`dev_chat_${user.uid}_${ts || Date.now()}`, 'المبرمج حيدر رحمن (الدعم الفني)', text, unread);
+              }
+            }
           } else {
             setSupportUnreadCount(0);
+            prevSupportUnreadRef.current = 0;
           }
         }, () => {});
         return () => unsub();
       }
     } catch (e) {}
-  }, [user, isProgrammer, bootIdle]);
+  }, [user, isProgrammer]);
 
   // صفحة المستخدمين والصلاحيات: لإدارة النظام ومدير القسم فقط (كانت تُفتح لأي موظف يكتب الرابط)
   useEffect(() => {
@@ -2628,19 +2699,28 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  {staffChatUnread > 0 && <span className="absolute -top-1 -left-1 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-[#25d366] text-white text-[10px] font-black flex items-center justify-center">{staffChatUnread}</span>}
               </button>
               <button 
-                 onClick={() => setIsChatOpen(true)} 
-                 aria-label="محادثة الدعم"
-                 className={`hidden sm:flex p-1.5 sm:px-3 sm:py-1.5 rounded-full transition-transform duration-200 items-center gap-1.5 border shadow-sm ${
-                   isProgrammer 
-                     ? 'bg-gradient-to-r from-purple-600/20 via-indigo-600/20 to-cyan-600/20 border-purple-500/40 text-purple-700 dark:text-cyan-300 hover:bg-purple-500/30' 
-                     : 'bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 text-purple-600 dark:text-cyan-400 hover:bg-purple-50/80'
+                 onClick={() => { setIsChatOpen(true); setSupportTheatricalAlert(null); }} 
+                 onMouseEnter={() => { loadDeveloperSupportChat().catch(() => {}); }}
+                 onTouchStart={() => { loadDeveloperSupportChat().catch(() => {}); }}
+                 aria-label={isProgrammer ? "محادثات الموظفين" : "محادثة الدعم"}
+                 className={`relative flex p-2 sm:px-3 sm:py-1.5 rounded-full transition-transform duration-200 items-center gap-1.5 border shadow-sm ${
+                   supportUnreadCount > 0
+                     ? 'bg-gradient-to-r from-purple-600/30 via-indigo-600/30 to-cyan-600/30 border-rose-400/70 text-purple-700 dark:text-cyan-200 ring-2 ring-rose-500/30'
+                     : isProgrammer 
+                       ? 'bg-gradient-to-r from-purple-600/20 via-indigo-600/20 to-cyan-600/20 border-purple-500/40 text-purple-700 dark:text-cyan-300 hover:bg-purple-500/30' 
+                       : 'bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 text-purple-600 dark:text-cyan-400 hover:bg-purple-50/80'
                  } hover:scale-105 active:scale-95`} 
-                 title={isProgrammer ? "لوحة حيدر رحمن: الرد على استفسارات ومشاكل الموظفين" : "محادثة خاصة مع حيدر رحمن والمساعد الذكي لتشخيص المشاكل والأخطاء"}
+                 title={isProgrammer ? "محادثات الموظفين • الرد الفوري على الاستفسارات" : "محادثة الدعم الفني • المبرمج حيدر رحمن"}
               >
-                 <MessageSquareCode className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-600 dark:text-cyan-400 shrink-0" />
+                 <MessageSquareCode className="w-4 h-4 text-indigo-600 dark:text-cyan-400 shrink-0" />
                  <span className="hidden lg:inline text-xs font-black">
                     {isProgrammer ? "محادثات الموظفين" : "محادثة الدعم"}
                  </span>
+                 {supportUnreadCount > 0 && (
+                   <span className="absolute -top-1 -left-1 min-w-[1.15rem] h-[1.15rem] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center animate-bounce shadow-md">
+                     {supportUnreadCount}
+                   </span>
+                 )}
               </button>
 
 
@@ -2693,7 +2773,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                       <button type="button" role="menuitem" onClick={() => { setIsChatOpen(true); setMobileMoreOpen(false); }}
                          className="w-full h-12 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white">
                          <MessageSquareCode className="w-5 h-5 text-petrol-700 dark:text-petrol-300" aria-hidden />
-                         {isProgrammer ? 'محادثات الموظفين' : 'محادثة الدعم مع المبرمج'}
+                         {isProgrammer ? 'محادثات الموظفين' : 'محادثة الدعم مع المبرمج'}{supportUnreadCount > 0 ? ` (${supportUnreadCount})` : ''}
                       </button>
                       <button type="button" role="menuitem" onClick={() => window.location.reload()}
                          className="w-full h-12 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white">
@@ -2886,6 +2966,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                setToastNotif(null);
                if (n.isSummary) { setShowNotifications(true); return; }
                markAsRead(n.id);
+               if (n.type === 'dev_chat') { setIsChatOpen(true); setSupportTheatricalAlert(null); return; }
                const dest = resolveNotificationTarget(n, effectiveUser);
                if (dest.openInbox) setShowInbox(true);
                else if (dest.url) router.push(dest.url);
@@ -2980,6 +3061,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                              <div key={n.id || idx} onClick={() => { 
                                  setShowNotifications(false); 
                                  markAsRead(n.id);
+                                 if (n.type === 'dev_chat') { setIsChatOpen(true); setSupportTheatricalAlert(null); return; }
                                  const dest = resolveNotificationTarget(n, effectiveUser);
                                  if (dest.openInbox) setShowInbox(true);
                                  else if (dest.url) router.push(dest.url);
@@ -3117,112 +3199,70 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
       </AnimatePresence>
 
-      {/* محادثة المبرمج والدعم الفني المطورة - تأثير النبض والرادار والأمواج المشعة لمختلف الأجهزة */}
-      {!isChatOpen && pathname !== '/dev-chat' && !isExternalUser && (
-        <div className={`fixed ${isDesktopView ? 'bottom-4 lg:bottom-6 left-[max(0.75rem,env(safe-area-inset-left,0px))] sm:left-4 lg:left-6' : 'top-[45%] left-[max(0.25rem,env(safe-area-inset-left,0px))]'} z-40 no-print print:hidden flex flex-col items-start gap-1.5 select-none`}>
-          {/* بالموبايل: زر دائري صغير على حافة الشاشة بالمنتصف حتى لا يغطي أزرار الأعلى أو الأسفل */}
-          
-          {/* فقاعة التوجيه واللفْت الذكية النابضة فوق الزر */}
-          {showSupportPrompt && isDesktopView && (
-            <div 
-              onClick={() => setIsChatOpen(true)}
-              className="animate-support-bounce cursor-pointer group/prompt relative flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-900/95 dark:bg-slate-900/95 backdrop-blur-md border border-emerald-500/50 text-white shadow-xl shadow-emerald-950/40 transition-all hover:scale-105 active:scale-95 max-w-[260px] sm:max-w-xs"
-            >
-              {/* سهم المؤشر إلى الأسفل نحو الزر */}
-              <div className="absolute -bottom-1.5 left-5 sm:left-8 w-3 h-3 bg-slate-900 border-b border-l border-emerald-500/50 rotate-[-45deg]" />
-              
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-
-              <div className="flex flex-col text-right min-w-0">
-                <span className="text-[11px] sm:text-[12px] font-black text-emerald-300 leading-tight truncate">
-                  {supportUnreadCount > 0 
-                    ? `لديك (${supportUnreadCount}) رسائل غير مقروءة 💬` 
-                    : isProgrammer 
-                    ? 'لوحة المبرمج • استفسارات الموظفين' 
-                    : 'هل تحتاج مساعدة بالنظام؟ 💬'}
-                </span>
-                <span className="text-[9.5px] sm:text-[10px] text-slate-300 font-medium leading-tight truncate">
-                  {isProgrammer ? 'انقر للرد المباشر على المحادثات' : 'المبرمج متاح للرد الفوري 🟢'}
-                </span>
-              </div>
-
-              {/* زر إغلاق صغير للفقاعة */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowSupportPrompt(false);
-                }}
-                className="mr-auto -ml-1 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors"
-                title="إخفاء التنبيه"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-          )}
-
-          {/* الزر الرئيسي مع النبض 3 نبضات عند الدخول أو التحديث ثم التوقف واختفاء النبضات */}
-          <div key={`dev-badge-${pulseKey}`} className="relative">
-            {/* حلقات النبض والرادار المشعة تظهر فقط خلال النبضات الثلاث وتختفي تماماً بعدها */}
-            {isDevBadgePulsing && (
-              <>
-                <span className="absolute -inset-1 sm:-inset-1.5 rounded-full bg-emerald-500/35 animate-ping-3 pointer-events-none duration-1000" />
-                <span className="absolute -inset-2 rounded-full bg-emerald-400/20 blur-sm animate-pulse pointer-events-none" />
-              </>
-            )}
-
-            <button
-              onClick={() => {
-                setIsChatOpen(true);
-                setShowSupportPrompt(false);
-              }}
-              className={`relative group flex items-center gap-2 ${isDesktopView ? 'px-3.5 py-2.5 sm:px-4 sm:py-3' : 'p-2 opacity-90'} rounded-full bg-gradient-to-r from-emerald-600 via-[#00a884] to-teal-700 text-white shadow-lg shadow-emerald-950/40 hover:shadow-emerald-500/50 hover:scale-105 active:scale-95 transition-all duration-300 border-2 border-emerald-300/60 backdrop-blur-sm cursor-pointer ${
-                isDevBadgePulsing ? 'animate-support-pulse-3' : ''
-              }`}
-              title={isProgrammer ? 'لوحة المبرمج حيدر رحمن للرد على الموظفين' : 'مراسلة الدعم الفني • حيدر رحمن'}
-            >
-              {/* أيقونة المحادثة أو لوحة المبرمج */}
-              <div className="relative flex items-center justify-center shrink-0">
-                <div className="p-1 rounded-full bg-white/10 group-hover:bg-white/20 transition-colors">
-                  {isProgrammer ? (
-                    <Wrench className={`w-5 h-5 text-white ${isDevBadgePulsing ? 'animate-pulse' : ''}`} />
-                  ) : (
-                    <MessageSquareCode className="w-5 h-5 text-white" />
+      {/* إشعار مسرحي فوري عند وصول رسالة جديدة في محادثات الموظفين / الدعم (بدون زر عائم في الأسفل) */}
+      <AnimatePresence>
+        {supportTheatricalAlert && !isChatOpen && pathname !== '/dev-chat' && !isExternalUser && (
+          <motion.div
+            key={supportTheatricalAlert.id}
+            initial={{ y: -90, opacity: 0, scale: 0.94 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: -90, opacity: 0, scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+            dir="rtl"
+            className="fixed z-[9998] top-[calc(env(safe-area-inset-top,0px)+4.25rem)] left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md print:hidden"
+          >
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-indigo-950 via-slate-900 to-purple-950 border-2 border-cyan-400/60 text-white shadow-[0_20px_50px_rgba(0,0,0,0.65)] p-3.5">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/30 relative">
+                  <MessageSquareCode className="w-6 h-6 text-white" />
+                  {supportTheatricalAlert.unreadCount > 0 && (
+                    <span className="absolute -top-1.5 -left-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-slate-900">
+                      {supportTheatricalAlert.unreadCount}
+                    </span>
                   )}
                 </div>
-
-                {/* شارة عدد الرسائل غير المقروءة */}
-                {supportUnreadCount > 0 && (
-                  <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center border-2 border-slate-900 shadow-md animate-bounce">
-                    {supportUnreadCount}
-                  </span>
-                )}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-cyan-300 truncate">
+                      {isProgrammer ? `رسالة جديدة من: ${supportTheatricalAlert.sender}` : `رد جديد من: ${supportTheatricalAlert.sender}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSupportTheatricalAlert(null)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+                      aria-label="إغلاق"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-sm font-bold text-white/95 line-clamp-2 mt-0.5 leading-snug">
+                    {supportTheatricalAlert.text}
+                  </p>
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSupportTheatricalAlert(null);
+                        setIsChatOpen(true);
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white text-xs font-black shadow-md transition-all active:scale-95"
+                    >
+                      فتح المحادثة والرد الآن
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSupportTheatricalAlert(null)}
+                      className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-bold transition-all"
+                    >
+                      إخفاء
+                    </button>
+                  </div>
+                </div>
               </div>
-
-              {/* نص الزر: يظهر بوضوح وبحجم مناسب جداً على الموبايل والتابلت والحاسوب */}
-              <div className={`${isDesktopView ? 'flex' : 'hidden'} flex-col text-right leading-none`}>
-                <span className="text-[12px] sm:text-[13px] font-black tracking-wide whitespace-nowrap drop-shadow-sm flex items-center gap-1.5">
-                  <span>{isProgrammer ? '👨‍💻 لوحة المبرمج' : '💬 مراسلة الدعم'}</span>
-                </span>
-                <span className="text-[9px] sm:text-[10px] text-emerald-100/90 font-medium mt-0.5 whitespace-nowrap">
-                  {isProgrammer ? 'استفسارات الموظفين' : 'المبرمج متاح 🟢'}
-                </span>
-              </div>
-
-              {/* نقطة الاتصال الحية: تنبض خلال النبضات الـ 3 ثم تستقر كنقطة خضراء أنيقة وثابتة */}
-              <span className={`relative ${isDesktopView ? 'flex' : 'hidden'} h-2.5 w-2.5 shrink-0 mr-1`}>
-                {isDevBadgePulsing && (
-                  <span className="animate-ping-3 absolute inline-flex h-full w-full rounded-full bg-emerald-200 opacity-75"></span>
-                )}
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-300 shadow-[0_0_8px_#6ee7b7]"></span>
-              </span>
-            </button>
-          </div>
-        </div>
-      )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* دردشة القسم: تعمل دائماً لاستقبال الإشعارات */}
       <StaffChat />
