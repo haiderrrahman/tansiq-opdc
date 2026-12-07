@@ -10,3 +10,6 @@ coverage/
 tsconfig.tsbuildinfo
 scratch/
 .vercel
+
+# Local Netlify folder
+.netlify
