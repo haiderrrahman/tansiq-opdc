@@ -2705,19 +2705,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                  aria-label={isProgrammer ? "محادثات الموظفين" : "محادثة الدعم"}
                  className={`relative flex p-2 sm:px-3 sm:py-1.5 rounded-full transition-transform duration-200 items-center gap-1.5 border shadow-sm ${
                    supportUnreadCount > 0
-                     ? 'bg-gradient-to-r from-purple-600/30 via-indigo-600/30 to-cyan-600/30 border-rose-400/70 text-purple-700 dark:text-cyan-200 ring-2 ring-rose-500/30'
-                     : isProgrammer 
-                       ? 'bg-gradient-to-r from-purple-600/20 via-indigo-600/20 to-cyan-600/20 border-purple-500/40 text-purple-700 dark:text-cyan-300 hover:bg-purple-500/30' 
-                       : 'bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 text-purple-600 dark:text-cyan-400 hover:bg-purple-50/80'
+                     ? 'bg-gradient-to-r from-rose-600/35 via-red-600/35 to-rose-700/35 border-rose-400 text-rose-700 dark:text-rose-200 ring-2 ring-rose-500/50'
+                     : 'bg-gradient-to-r from-rose-600/20 via-red-600/20 to-rose-700/20 border-rose-500/60 text-rose-700 dark:text-rose-300 hover:bg-rose-600/30'
                  } hover:scale-105 active:scale-95`} 
                  title={isProgrammer ? "محادثات الموظفين • الرد الفوري على الاستفسارات" : "محادثة الدعم الفني • المبرمج حيدر رحمن"}
               >
-                 <MessageSquareCode className="w-4 h-4 text-indigo-600 dark:text-cyan-400 shrink-0" />
+                 <MessageSquareCode className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                  <span className="hidden lg:inline text-xs font-black">
                     {isProgrammer ? "محادثات الموظفين" : "محادثة الدعم"}
                  </span>
                  {supportUnreadCount > 0 && (
-                   <span className="absolute -top-1 -left-1 min-w-[1.15rem] h-[1.15rem] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center animate-bounce shadow-md">
+                   <span className="absolute -top-1 -left-1 min-w-[1.15rem] h-[1.15rem] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center animate-bounce shadow-md border border-white/40">
                      {supportUnreadCount}
                    </span>
                  )}
@@ -2771,8 +2769,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                          دردشة القسم{staffChatUnread > 0 ? ` (${staffChatUnread})` : ''}
                       </button>
                       <button type="button" role="menuitem" onClick={() => { setIsChatOpen(true); setMobileMoreOpen(false); }}
-                         className="w-full h-12 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white">
-                         <MessageSquareCode className="w-5 h-5 text-petrol-700 dark:text-petrol-300" aria-hidden />
+                         className="w-full h-12 px-4 rounded-xl border-2 border-rose-500/50 bg-rose-500/10 flex items-center gap-3 text-base font-bold text-rose-700 dark:text-rose-300">
+                         <MessageSquareCode className="w-5 h-5 text-rose-600 dark:text-rose-400" aria-hidden />
                          {isProgrammer ? 'محادثات الموظفين' : 'محادثة الدعم مع المبرمج'}{supportUnreadCount > 0 ? ` (${supportUnreadCount})` : ''}
                       </button>
                       <button type="button" role="menuitem" onClick={() => window.location.reload()}
@@ -3211,19 +3209,19 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             dir="rtl"
             className="fixed z-[9998] top-[calc(env(safe-area-inset-top,0px)+4.25rem)] left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md print:hidden"
           >
-            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-indigo-950 via-slate-900 to-purple-950 border-2 border-cyan-400/60 text-white shadow-[0_20px_50px_rgba(0,0,0,0.65)] p-3.5">
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-rose-950 via-slate-900 to-red-950 border-2 border-rose-500/70 text-white shadow-[0_20px_50px_rgba(0,0,0,0.65)] p-3.5">
               <div className="flex items-start gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/30 relative">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 flex items-center justify-center shrink-0 shadow-lg shadow-rose-500/30 relative">
                   <MessageSquareCode className="w-6 h-6 text-white" />
                   {supportTheatricalAlert.unreadCount > 0 && (
-                    <span className="absolute -top-1.5 -left-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-slate-900">
+                    <span className="absolute -top-1.5 -left-1.5 min-w-[20px] h-5 px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center border-2 border-slate-900">
                       {supportTheatricalAlert.unreadCount}
                     </span>
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-cyan-300 truncate">
+                    <span className="text-xs font-black text-rose-300 truncate">
                       {isProgrammer ? `رسالة جديدة من: ${supportTheatricalAlert.sender}` : `رد جديد من: ${supportTheatricalAlert.sender}`}
                     </span>
                     <button
@@ -3245,7 +3243,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         setSupportTheatricalAlert(null);
                         setIsChatOpen(true);
                       }}
-                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white text-xs font-black shadow-md transition-all active:scale-95"
+                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-400 hover:to-red-500 text-white text-xs font-black shadow-md transition-all active:scale-95"
                     >
                       فتح المحادثة والرد الآن
                     </button>

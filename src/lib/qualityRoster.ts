@@ -1742,6 +1742,8 @@ export function getDivisionManagerFromRoster(
     const pos = String(s.position || '');
     if (role === 'deputy_branch_manager' || role === 'deputy_unit_manager') return false;
     if (pos.includes('وكيل') || pos.includes('معاون')) return false;
+    // استبعاد وكيل شعبة النقل الأهلي (علاء محسن علي) من احتسابه كمسؤول أصيل للشعبة
+    if (normDivId === 'private-transport' && isNameMatch(s.name, 'علاء محسن علي')) return false;
 
     return (
       role === 'branch_manager' ||
@@ -1752,12 +1754,16 @@ export function getDivisionManagerFromRoster(
     );
   });
 
-  // معالجة خاصة للوكلاء القياديين الذين يديرون شعبة في نفس الوقت:
-  if (!manager) {
+  // معالجة خاصة لمسؤولي الشعب الأصيلين لضمان عدم ظهور الوكيل بدلاً من المسؤول الأصيل في الهيكلية:
+  if (!manager || (normDivId === 'private-transport' && isNameMatch(manager.name, 'علاء محسن علي'))) {
     if (normDivId === 'middle-euphrates') {
       manager = divStaff.find(s => s.role === 'deputy_manager_1' || String(s.position || '').includes('مسؤول شعبة الفرات') || isNameMatch(s.name, 'محمد محسن هاشم'));
     } else if (normDivId === 'central') {
       manager = divStaff.find(s => s.role === 'deputy_manager_2' || String(s.position || '').includes('مسؤول شعبة المتابعة المركزية') || isNameMatch(s.name, 'حازم عامر جعفر'));
+    } else if (normDivId === 'private-transport') {
+      manager =
+        divStaff.find(s => isNameMatch(s.name, 'ياسر مهدي صادق')) ||
+        roster.find(s => isStaffActive(s) && isNameMatch(s.name, 'ياسر مهدي صادق'));
     }
   }
 

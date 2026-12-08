@@ -829,6 +829,91 @@ service cloud.firestore {
       }
     }
 
+    // ─── دردشة كادر القسم (المحادثات الفردية والمجموعات وحالة القراءة) ───
+    // Assumed Data Model:
+    //   Collection: staff_chats/{chatId}
+    //     - type: string ('dm' | 'group', required, immutable on update)
+    //     - lastMessage: string (required, <= 500 chars)
+    //     - lastSenderId: string (required, == request.auth.uid)
+    //     - lastSenderName: string (required, <= 150 chars)
+    //     - lastAtMs: number (required)
+    //     - updatedAt: timestamp (optional)
+    //     - createdAt: timestamp (optional)
+    //     - title: string (optional, <= 200 chars)
+    //     - divisionKey: string (optional, <= 200 chars)
+    //     - members: list (optional, <= 100 items)
+    //     - memberNames: map (optional, <= 100 entries)
+    //   Subcollection: staff_chats/{chatId}/messages/{msgId}
+    //     - text: string (required, <= 10000 chars)
+    //     - image: string (optional, <= 950000 chars)
+    //     - senderId: string (required, == request.auth.uid, immutable)
+    //     - senderName: string (required, <= 150 chars)
+    //     - createdAt: timestamp (required, immutable)
+    //     - clientAt: number (required)
+    //   Collection: staff_chat_reads/{uid}
+    //     - <chatId>: number (map of last-read timestamps, <= 500 entries)
+    match /staff_chats/{chatId} {
+      function isValidStaffChat(data) {
+        return data.keys().hasOnly([
+            'type', 'title', 'members', 'memberNames', 'divisionKey',
+            'lastMessage', 'lastSenderId', 'lastSenderName', 'lastAtMs',
+            'updatedAt', 'createdAt'
+          ]) &&
+          data.keys().hasAll(['type', 'lastMessage', 'lastSenderId', 'lastSenderName', 'lastAtMs']) &&
+          data.type is string && data.type in ['dm', 'group'] &&
+          data.lastMessage is string && data.lastMessage.size() <= 500 &&
+          data.lastSenderId is string && data.lastSenderId == request.auth.uid &&
+          data.lastSenderName is string && data.lastSenderName.size() <= 150 &&
+          (data.lastAtMs is int || data.lastAtMs is float) &&
+          (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+          (!('createdAt' in data) || data.createdAt is timestamp) &&
+          (!('title' in data) || (data.title is string && data.title.size() <= 200)) &&
+          (!('divisionKey' in data) || (data.divisionKey is string && data.divisionKey.size() <= 200)) &&
+          (!('members' in data) || (data.members is list && data.members.size() <= 100)) &&
+          (!('memberNames' in data) || (data.memberNames is map && data.memberNames.size() <= 100));
+      }
+
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidStaffChat(request.resource.data);
+      allow update: if isSignedIn() &&
+        isValidStaffChat(request.resource.data) &&
+        request.resource.data.type == resource.data.type;
+      allow delete: if isAdmin() || isDepartmentManager();
+
+      match /messages/{msgId} {
+        function isValidStaffChatMessage(data) {
+          return data.keys().hasOnly(['text', 'image', 'senderId', 'senderName', 'createdAt', 'clientAt']) &&
+            data.keys().hasAll(['text', 'senderId', 'senderName', 'createdAt', 'clientAt']) &&
+            data.text is string && data.text.size() <= 10000 &&
+            (!('image' in data) || (data.image is string && data.image.size() <= 950000)) &&
+            data.senderId is string && data.senderId == request.auth.uid &&
+            data.senderName is string && data.senderName.size() <= 150 &&
+            data.createdAt is timestamp &&
+            (data.clientAt is int || data.clientAt is float);
+        }
+
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && isValidStaffChatMessage(request.resource.data);
+        allow update: if isSignedIn() &&
+          resource.data.senderId == request.auth.uid &&
+          isValidStaffChatMessage(request.resource.data) &&
+          request.resource.data.senderId == resource.data.senderId &&
+          request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isAdmin() || isDepartmentManager() ||
+          (isSignedIn() && resource.data.senderId == request.auth.uid);
+      }
+    }
+
+    match /staff_chat_reads/{uid} {
+      function isValidStaffChatReads(data) {
+        return data.size() <= 500;
+      }
+
+      allow read, delete: if isSignedIn() && request.auth.uid == uid;
+      allow create, update: if isSignedIn() && request.auth.uid == uid &&
+        isValidStaffChatReads(request.resource.data);
+    }
+
     // ─── ملفات SPSS/Excel المرفوعة مؤقتاً (جدول الملاك) — فيها بيانات شخصية ───
     match /staff_import_files/{fileId} {
       allow create: if isStaffAccount() && request.resource.data.createdByUid == request.auth.uid;
