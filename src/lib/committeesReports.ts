@@ -220,10 +220,19 @@ export function normalizePermanentKey(key: string | undefined, c?: any): string 
 }
 
 export function resolveCanonicalPermanentKey(c: any): string | undefined {
+  if (!c) return undefined;
+  // الالتزام التام باختيار المستخدم الصريح للجنة الدائمية — لا يجوز نقله أو إعادة تصنيفه تلقائياً إلا عند التعديل اليدوي من المستخدم
+  if (c.isManuallyTransferred === true || c._manuallyAssignedPermKey === true) {
+    const lockedKey = String(c.permanentKey || '').trim();
+    if (lockedKey) return lockedKey;
+  }
   const k = normalizePermanentKey(resolveCanonicalPermanentKeyRaw(c), c);
-  if (!k || !c) return k;
-  // القضايا الأصلية المستوردة من شيتات لجان المقر (معرّف البذرة) والمنقولة يدوياً تبقى كما هي
-  if (c.isManuallyTransferred === true || c._manuallyAssignedPermKey) return k;
+  if (!k) return k;
+  // إذا كان لدى القضية مفتاح دائم صريح ومعتمد (مثل perm_nazaha_6) نلتزم به ولا نحوّله للجنة أخرى
+  const explicitKey = String(c.permanentKey || '').trim();
+  if (explicitKey && (PERM_COMMITTEE_DEFINITIONS.some((d) => d.key === explicitKey) || explicitKey.startsWith('custom_') || explicitKey.startsWith('perm_') || explicitKey.startsWith('br_'))) {
+    return explicitKey;
+  }
   if (SEED_ID_RE.test(String(c.seedId || c.id || ''))) return k;
   return scopeToBranch(c, k);
 }
@@ -246,24 +255,24 @@ function resolveCanonicalPermanentKeyRaw(c: any): string | undefined {
     if (manualKey) return manualKey;
   }
 
-  // 1. فحص المعرف الأصلي غير القابل للتغيير للبذرة مثل comm_perm_perm_nazaha_3_1
-  // يضمن هذا عدم انتقال أي قضية من لجنتها الأصلية مهما تغير اسمها أو رئيسها
-  const idStr = String(c.seedId || c.id || '');
-  const idMatch = idStr.match(SEED_ID_RE);
-  if (idMatch && idMatch[1]) {
-    return idMatch[1];
-  }
-
-  // 2. المفتاح الدائم الأصيل المعتمد المسجل في بيانات القضية
+  // 1. المفتاح الدائم الأصيل المعتمد المسجل صراحةً في بيانات القضية (أولوية قصوى لمنع تداخل القضايا بين اللجان الدائمية)
   if (c.permanentKey && typeof c.permanentKey === 'string') {
     const rawKey = c.permanentKey.trim();
     if (
       PERM_COMMITTEE_DEFINITIONS.some((d) => d.key === rawKey) ||
       rawKey.startsWith('custom_') ||
-      rawKey.startsWith('perm_')
+      rawKey.startsWith('perm_') ||
+      rawKey.startsWith('br_')
     ) {
       return rawKey;
     }
+  }
+
+  // 2. فحص المعرف الأصلي للبذرة مثل comm_perm_perm_nazaha_3_1 فقط إذا لم يكن هناك مفتاح صريح
+  const idStr = String(c.seedId || c.id || '');
+  const idMatch = idStr.match(SEED_ID_RE);
+  if (idMatch && idMatch[1]) {
+    return idMatch[1];
   }
 
   // 3. فحص اسم الشيت الأصلي الدائم

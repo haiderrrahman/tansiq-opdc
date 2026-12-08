@@ -1988,7 +1988,15 @@ export default function CommitteesTab({
 
     const repaired = firestoreCommittees.map((c) => {
       if (!isPermanentCommitteeItem(c)) return c;
-      if (c.isManuallyTransferred === true) return c;
+      // احترام اختيار المستخدم بالكامل: أي قضية لها مفتاح لجنة دائمية صريح أو مُضاف/منقول يدوياً لا يُغيَّر مكانها أبداً
+      if (c.isManuallyTransferred === true || (c as any)._manuallyAssignedPermKey === true) return c;
+      const existingPermKey = String(c.permanentKey || '').trim();
+      if (
+        existingPermKey &&
+        (existingPermKey.startsWith('perm_') || existingPermKey.startsWith('custom_') || existingPermKey.startsWith('br_'))
+      ) {
+        return c;
+      }
       const canonicalKey = resolveCanonicalPermanentKey(c);
       if (canonicalKey && c.permanentKey !== canonicalKey) {
         hasMisaligned = true;
@@ -5752,6 +5760,8 @@ export default function CommitteesTab({
       subject: caseSubject,
       type: 'دائمية',
       _typeManuallySet: true,
+      _manuallyAssignedPermKey: true,
+      isManuallyTransferred: true,
       permanentKey: permKey,
       permanentTitle: targetPerm?.title || getCanonicalPermanentTitle(permKey) || 'لجنة تحقيقية دائمية',
       sheetName: getCanonicalPermanentSheet(permKey) || targetPerm?.title || 'لجنة دائمية',
@@ -5855,16 +5865,28 @@ export default function CommitteesTab({
         logActivityEvent(caseLogPayload),
       ]).catch(() => {});
 
-      const caseConfirmed = apiCaseRes.status === 'fulfilled' || fsCaseRes.status === 'fulfilled';
+      const caseConfirmed = fsCaseRes.status === 'fulfilled';
       if (caseConfirmed) {
-        showToast(`تمت إضافة القضية بنجاح إلى "${targetPerm?.title || 'اللجنة الدائمية'}" وتفعيل إشعار المتابعة للنظام.`, 'success');
+        showToast(`تمت إضافة القضية بنجاح إلى "${targetPerm?.title || 'اللجنة الدائمية'}" وحفظها في قاعدة البيانات المركزية.`, 'success');
         globalShowAlert(
           `تم إرسال وحفظ القضية (${caseSubject}) ضمن (${targetPerm?.title || 'اللجنة الدائمية'}) وتم الاعتماد عليها رسمياً في قاعدة البيانات المركزية.`,
           'success',
           'تم إرسال القضية وتم الاعتماد عليها رسمياً'
         );
       } else {
-        globalShowAlert('لم يتأكد وصول القضية إلى قاعدة البيانات المركزية بعد — يرجى التحقق من الاتصال.', 'warning');
+        // محاولة حفظ ثانية فورية في Firestore لضمان عدم ضياع القضية
+        let retriedOk = false;
+        try {
+          await setDoc(doc(db, 'committees', docId), newCaseDoc, { merge: true });
+          retriedOk = true;
+        } catch (retryErr) {
+          console.error('Firestore committee case save retry failed:', retryErr);
+        }
+        if (retriedOk) {
+          showToast(`تم حفظ القضية بنجاح ضمن "${targetPerm?.title || 'اللجنة الدائمية'}".`, 'success');
+        } else {
+          globalShowAlert('تعذر تأكيد حفظ القضية في قاعدة البيانات المركزية — يرجى التحقق من الاتصال وإعادة المحاولة حتى لا تضيع القضية.', 'error');
+        }
       }
 
       notifyCommitteeAction({
@@ -9903,6 +9925,7 @@ export default function CommitteesTab({
                     const fullItem: CommitteeItem = {
                       ...(effectiveBaseItem || {}),
                       ...payload,
+                      ...(chosenAsPermanent && payload.permanentKey ? { _manuallyAssignedPermKey: true, isManuallyTransferred: true } : {}),
                       id: docId,
                       seedId,
                       firestoreDocId: docId,
