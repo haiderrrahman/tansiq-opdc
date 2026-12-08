@@ -4514,8 +4514,15 @@ export default function CommitteesTab({
         if (normStatus !== 'ملغاة') return false;
       }
 
-      // 3. فلتر الحالة
-      if (statusFilter !== 'all' && normStatus !== statusFilter) {
+      // 3. فلتر الحالة (يدعم الفلترة داخل الفئة المختارة مثل أوامر تحقيقية + قيد الإجراء)
+      if (statusFilter === '__uncompleted__') {
+        if (normStatus === 'منجز' || normStatus === 'ملغاة') return false;
+      } else if (statusFilter === '__pending_approval__') {
+        const isPending =
+          normStatus.includes('مصادقة') ||
+          Boolean(c.legalRecommendations?.includes('رفع التوصيات') && !c.dgApproval);
+        if (!isPending) return false;
+      } else if (statusFilter !== 'all' && normStatus !== statusFilter) {
         return false;
       }
 
@@ -4545,9 +4552,31 @@ export default function CommitteesTab({
     });
   }, [scopedCommittees, committeesViewMode, selectedYear, selectedMonthSection, selectedPermanentKey, searchQuery, activeSheetFilter, smartCategory, statusFilter, entityFilter, typeFilter, onlyIntegrity, onlyDelayed, isPermanentCommitteeItem, matchesEntityFilter]);
 
-  // إحصائيات عامة ذكية تتحدث فوراً عند اختيار الجهة المعنية لتحديث المخططات والبطاقات
+  // اللجان ضمن الفئة المختارة في الصف الأول (أوامر تحقيقية، دائمية، نزاهة، نقوصات...) لتحديث الصف الثاني والمخططات ديناميكياً
+  const categoryScopedCommittees = useMemo(() => {
+    const topCategories = new Set(['permanent', 'investigative', 'integrity', 'shortages', 'transport', 'gprs', 'central_baghdad']);
+    return entityScopedCommittees.filter((c) => {
+      if (activeSheetFilter !== 'all' && (c.sheetName || '').trim() !== activeSheetFilter) {
+        return false;
+      }
+      if (!topCategories.has(smartCategory)) return true;
+      const cat = c.category || '';
+      const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '') + ' ' + (c.sheetName || '')).toLowerCase();
+      if (smartCategory === 'permanent') return isPermanentCommitteeItem(c);
+      if (smartCategory === 'investigative') return !isPermanentCommitteeItem(c);
+      if (smartCategory === 'integrity') return cat === 'integrity' || isIntegrityCase(c);
+      if (smartCategory === 'shortages') return cat === 'shortages' || combined.includes('نقوص');
+      if (smartCategory === 'transport') return cat === 'transport' || combined.includes('نقل');
+      if (smartCategory === 'gprs') return cat === 'gprs' || combined.includes('gprs') || combined.includes('تعقب');
+      if (smartCategory === 'central_baghdad') return cat === 'central_baghdad' || combined.includes('مركزية') || combined.includes('توزيع بغداد');
+      return true;
+    });
+  }, [entityScopedCommittees, activeSheetFilter, smartCategory, isPermanentCommitteeItem]);
+
+  // إحصائيات عامة ذكية: الصف الأول يعرض إجمالي الفئات، والصف الثاني والمخططات والتنبيهات تتحدث فوراً حسب الفئة المختارة
   const stats = useMemo(() => {
-    let total = entityScopedCommittees.length;
+    const total = entityScopedCommittees.length;
+    const categoryTotal = categoryScopedCommittees.length;
     let permanent = 0;       // دائمية
     let investigative = 0;   // تحقيقية
     let integrity = 0;       // نزاهة
@@ -4563,7 +4592,6 @@ export default function CommitteesTab({
     let inProgress = 0;      // مستمرة
 
     entityScopedCommittees.forEach((c) => {
-      const s = normalizeStatus(c.status || c.statusRaw, c);
       const cat = c.category || '';
       const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '') + ' ' + (c.sheetName || '')).toLowerCase();
 
@@ -4577,7 +4605,11 @@ export default function CommitteesTab({
       if (cat === 'transport' || combined.includes('نقل')) transport++;
       if (cat === 'gprs' || combined.includes('gprs') || combined.includes('تعقب')) gprs++;
       if (cat === 'central_baghdad' || combined.includes('مركزية') || combined.includes('توزيع بغداد')) centralBaghdad++;
+    });
 
+    // حساب حالات الصف الثاني (منجزة / قيد الإجراء / متأخرة / قيد المصادقة / ملغاة) من الفئة المختارة حالياً
+    categoryScopedCommittees.forEach((c) => {
+      const s = normalizeStatus(c.status || c.statusRaw, c);
       if (s === 'منجز') {
         completed++;
       } else if (s === 'ملغاة') {
@@ -4596,6 +4628,7 @@ export default function CommitteesTab({
 
     return {
       total,
+      categoryTotal,
       permanent,
       investigative,
       integrity,
@@ -4610,13 +4643,14 @@ export default function CommitteesTab({
       delayed,
       inProgress,
     };
-  }, [entityScopedCommittees, isPermanentCommitteeItem]);
+  }, [entityScopedCommittees, categoryScopedCommittees, isPermanentCommitteeItem]);
 
-  const completedPct = useMemo(() => (stats.total ? Math.round((stats.completed / stats.total) * 100) : 0), [stats.total, stats.completed]);
-  const uncompletedPct = useMemo(() => (stats.total ? Math.round((stats.uncompleted / stats.total) * 100) : 0), [stats.total, stats.uncompleted]);
-  const delayedPct = useMemo(() => (stats.total ? Math.round((stats.delayed / stats.total) * 100) : 0), [stats.total, stats.delayed]);
-  const pendingPct = useMemo(() => (stats.total ? Math.round((stats.pendingApproval / stats.total) * 100) : 0), [stats.total, stats.pendingApproval]);
-  const cancelledPct = useMemo(() => (stats.total ? Math.round((stats.cancelled / stats.total) * 100) : 0), [stats.total, stats.cancelled]);
+  const pctBase = stats.categoryTotal || 0;
+  const completedPct = useMemo(() => (pctBase ? Math.round((stats.completed / pctBase) * 100) : 0), [pctBase, stats.completed]);
+  const uncompletedPct = useMemo(() => (pctBase ? Math.round((stats.uncompleted / pctBase) * 100) : 0), [pctBase, stats.uncompleted]);
+  const delayedPct = useMemo(() => (pctBase ? Math.round((stats.delayed / pctBase) * 100) : 0), [pctBase, stats.delayed]);
+  const pendingPct = useMemo(() => (pctBase ? Math.round((stats.pendingApproval / pctBase) * 100) : 0), [pctBase, stats.pendingApproval]);
+  const cancelledPct = useMemo(() => (pctBase ? Math.round((stats.cancelled / pctBase) * 100) : 0), [pctBase, stats.cancelled]);
 
   // بيانات المخطط الدائري (ممحفظة لتفادي إعادة الحساب مع التغييرات غير المرتبطة)
   const statusPieData = useMemo(() => {
@@ -4629,10 +4663,10 @@ export default function CommitteesTab({
     ].filter((x) => x.value > 0);
   }, [stats.completed, stats.inProgress, stats.delayed, stats.pendingApproval, stats.cancelled]);
 
-  // بيانات الهيئات والأفرع الأكثر نشاطاً (تتحدث فوراً وفق الفلتر المختار)
+  // بيانات الهيئات والأفرع الأكثر نشاطاً (تتحدث فوراً وفق الفئة والفلتر المختار)
   const topEntitiesList = useMemo(() => {
     const map: Record<string, { total: number; inProgress: number; completed: number; delayed: number }> = {};
-    const listToScan = entityScopedCommittees;
+    const listToScan = categoryScopedCommittees;
 
     listToScan.forEach((c) => {
       const entity = String(resolveCommitteeWorkplace(c) || 'مقر الشركة').trim();
@@ -4658,7 +4692,7 @@ export default function CommitteesTab({
       }))
       .sort((a, b) => b.total - a.total)
       .slice(0, 8);
-  }, [entityScopedCommittees]);
+  }, [categoryScopedCommittees]);
 
   const topEntitiesBarData = useMemo(() => {
     return topEntitiesList.map((e) => ({
@@ -6306,7 +6340,6 @@ export default function CommitteesTab({
                 type="button"
                 onClick={() => {
                   setOnlyDelayed(!onlyDelayed);
-                  setSmartCategory('all');
                   setStatusFilter('all');
                 }}
                 className={`px-4 py-2 rounded-xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-95 ${
@@ -6323,19 +6356,17 @@ export default function CommitteesTab({
 
             <button
               onClick={() => {
-                setSmartCategory(smartCategory === 'uncompleted' ? 'all' : 'uncompleted');
-                setStatusFilter('all');
-                setOnlyIntegrity(false);
+                setStatusFilter(statusFilter === '__uncompleted__' ? 'all' : '__uncompleted__');
                 setOnlyDelayed(false);
               }}
               className={`px-4 py-2 rounded-xl font-black text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-95 ${
-                smartCategory === 'uncompleted'
+                statusFilter === '__uncompleted__' || smartCategory === 'uncompleted'
                   ? 'bg-amber-500 text-slate-950 ring-2 ring-white/50'
                   : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40'
               }`}
             >
               <Clock className="w-4 h-4" />
-              <span>{smartCategory === 'uncompleted' ? 'عرض الكل' : `تصفية اللجان غير المكتملة (${stats.uncompleted})`}</span>
+              <span>{statusFilter === '__uncompleted__' || smartCategory === 'uncompleted' ? 'عرض الكل' : `تصفية اللجان غير المكتملة (${stats.uncompleted})`}</span>
             </button>
 
             {canNotifyComms && (
@@ -6559,12 +6590,11 @@ export default function CommitteesTab({
             {/* منجزة */}
             <div
               onClick={() => {
-                setSmartCategory(smartCategory === 'completed' ? 'all' : 'completed');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
+                setStatusFilter(statusFilter === 'منجز' ? 'all' : 'منجز');
+                setOnlyDelayed(false);
               }}
               className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-emerald-600 to-green-700 text-white shadow-md shadow-emerald-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
-                smartCategory === 'completed' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                statusFilter === 'منجز' || smartCategory === 'completed' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
               }`}
             >
               <div className="relative z-10">
@@ -6578,12 +6608,11 @@ export default function CommitteesTab({
             {/* غير منجزة */}
             <div
               onClick={() => {
-                setSmartCategory(smartCategory === 'uncompleted' ? 'all' : 'uncompleted');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
+                setStatusFilter(statusFilter === '__uncompleted__' ? 'all' : '__uncompleted__');
+                setOnlyDelayed(false);
               }}
               className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-amber-600 to-orange-700 text-white shadow-md shadow-amber-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
-                smartCategory === 'uncompleted' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                statusFilter === '__uncompleted__' || smartCategory === 'uncompleted' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
               }`}
             >
               <div className="relative z-10">
@@ -6598,7 +6627,6 @@ export default function CommitteesTab({
             <div
               onClick={() => {
                 setOnlyDelayed(!onlyDelayed);
-                setActiveSheetFilter('all');
                 setStatusFilter('all');
               }}
               className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-rose-600 to-red-700 text-white shadow-md shadow-rose-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
@@ -6616,12 +6644,11 @@ export default function CommitteesTab({
             {/* قيد المصادقة */}
             <div
               onClick={() => {
-                setSmartCategory(smartCategory === 'pending_approval' ? 'all' : 'pending_approval');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
+                setStatusFilter(statusFilter === '__pending_approval__' ? 'all' : '__pending_approval__');
+                setOnlyDelayed(false);
               }}
               className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-indigo-600 to-sky-700 text-white shadow-md shadow-indigo-500/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
-                smartCategory === 'pending_approval' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                statusFilter === '__pending_approval__' || smartCategory === 'pending_approval' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
               }`}
             >
               <div className="relative z-10">
@@ -6635,12 +6662,11 @@ export default function CommitteesTab({
             {/* ملغاة */}
             <div
               onClick={() => {
-                setSmartCategory(smartCategory === 'cancelled' ? 'all' : 'cancelled');
-                setActiveSheetFilter('all');
-                setStatusFilter('all');
+                setStatusFilter(statusFilter === 'ملغاة' ? 'all' : 'ملغاة');
+                setOnlyDelayed(false);
               }}
               className={`cursor-pointer rounded-2xl p-2.5 sm:p-3 bg-gradient-to-br from-slate-600 to-gray-700 text-white shadow-md shadow-slate-600/20 relative overflow-hidden transition-all hover:scale-[1.03] flex flex-col justify-between min-h-[82px] sm:min-h-[88px] ${
-                smartCategory === 'cancelled' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
+                statusFilter === 'ملغاة' || smartCategory === 'cancelled' ? 'ring-4 ring-white/70 scale-[1.02]' : 'opacity-90 hover:opacity-100'
               }`}
             >
               <div className="relative z-10">
