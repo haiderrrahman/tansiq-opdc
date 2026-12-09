@@ -3757,10 +3757,10 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                       {/* البطاقات الإحصائية الرئيسية */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         {/* 1. إجمالي الكمية المجهزة ونسبة النمو */}
-                        <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-400">إجمالي الكميات المجهزة</span>
-                            <div className={`flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-lg border ${executiveStats.growthPercent >= 0
+                        <div className="min-w-0 overflow-hidden p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-400 truncate">إجمالي الكميات المجهزة</span>
+                            <div className={`shrink-0 flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-lg border ${executiveStats.growthPercent >= 0
                               ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                               : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
                               }`}>
@@ -3768,44 +3768,44 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                               <span>{executiveStats.growthPercent > 0 ? '+' : ''}{executiveStats.growthPercent.toFixed(1)}%</span>
                             </div>
                           </div>
-                          <div className="mt-3">
-                            <span className="text-2xl sm:text-3xl font-black text-cyan-300 font-mono">
-                              {executiveStats.currentTotal.toLocaleString()}
+                          <div className="mt-3 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+                            <span className="text-xl xl:text-2xl font-black text-cyan-300 font-mono tabular-nums tracking-tight break-all">
+                              {Math.round(executiveStats.currentTotal).toLocaleString()}
                             </span>
-                            <span className="text-xs font-bold text-slate-400 mr-1.5">لتر / وحدة</span>
+                            <span className="text-[11px] font-bold text-slate-400 shrink-0">لتر / وحدة</span>
                           </div>
-                          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
-                            <span>الفترة السابقة:</span>
-                            <span className="font-mono text-slate-300 font-bold">{executiveStats.previousTotal > 0 ? executiveStats.previousTotal.toLocaleString() : 'غير مسجلة'}</span>
+                          <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
+                            <span className="shrink-0">الفترة السابقة:</span>
+                            <span className="font-mono tabular-nums text-slate-300 font-bold truncate">{executiveStats.previousTotal > 0 ? Math.round(executiveStats.previousTotal).toLocaleString() : 'غير مسجلة'}</span>
                           </div>
                         </div>
 
                         {/* 2. المعدل اليومي */}
-                        <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-400">المعدل اليومي للتجهيز</span>
-                            <Gauge className="w-4 h-4 text-blue-400" />
+                        <div className="min-w-0 overflow-hidden p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-400 truncate">المعدل اليومي للتجهيز</span>
+                            <Gauge className="w-4 h-4 text-blue-400 shrink-0" />
                           </div>
-                          <div className="mt-3">
-                            <span className="text-2xl sm:text-3xl font-black text-blue-400 font-mono">
-                              {executiveStats.dailyAvgTotal > 0 ? executiveStats.dailyAvgTotal.toLocaleString() : Math.round(executiveStats.currentTotal / (isWeekly ? 7 : 30)).toLocaleString()}
+                          <div className="mt-3 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+                            <span className="text-xl xl:text-2xl font-black text-blue-400 font-mono tabular-nums tracking-tight break-all">
+                              {Math.round(executiveStats.dailyAvgTotal > 0 ? executiveStats.dailyAvgTotal : executiveStats.currentTotal / (isWeekly ? 7 : 30)).toLocaleString()}
                             </span>
-                            <span className="text-xs font-bold text-slate-400 mr-1.5">لتر / يوم</span>
+                            <span className="text-[11px] font-bold text-slate-400 shrink-0">لتر / يوم</span>
                           </div>
-                          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
-                            <span>متوسط التدفق اليومي:</span>
-                            <span className="text-blue-300 font-bold">{isWeekly ? 'على مدار 7 أيام' : 'شهري تراكمي'}</span>
+                          <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
+                            <span className="shrink-0">متوسط التدفق اليومي:</span>
+                            <span className="text-blue-300 font-bold truncate">{isWeekly ? 'على مدار 7 أيام' : 'شهري تراكمي'}</span>
                           </div>
                         </div>
 
                         {/* 3. توزيع التجهيز حكومي vs أهلي */}
-                        <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-400">حصة التجهيز (حكومي / مشيد)</span>
-                            <PieChart className="w-4 h-4 text-purple-400" />
+                        <div className="min-w-0 overflow-hidden p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-400 truncate">حصة التجهيز (حكومي / مشيد)</span>
+                            <PieChart className="w-4 h-4 text-purple-400 shrink-0" />
                           </div>
                           <div className="mt-2.5 space-y-1.5">
-                            <div className="flex justify-between text-xs font-bold">
+                            <div className="flex justify-between gap-2 text-xs font-bold">
                               <span className="text-emerald-400">حكومي: {executiveStats.govShare.toFixed(1)}%</span>
                               <span className="text-amber-400">مشيد: {executiveStats.privateShare.toFixed(1)}%</span>
                             </div>
@@ -3814,23 +3814,23 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                               <div
                                 style={{ width: `${Math.max(executiveStats.govShare, 5)}%` }}
                                 className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
-                                title={`حكومي: ${executiveStats.govTotal.toLocaleString()}`}
+                                title={`حكومي: ${Math.round(executiveStats.govTotal).toLocaleString()}`}
                               />
                               <div
                                 style={{ width: `${Math.max(executiveStats.privateShare, 5)}%` }}
                                 className="h-full bg-gradient-to-r from-amber-500 to-orange-400 transition-all duration-500"
-                                title={`مشيد: ${executiveStats.privateTotal.toLocaleString()}`}
+                                title={`مشيد: ${Math.round(executiveStats.privateTotal).toLocaleString()}`}
                               />
                             </div>
                           </div>
-                          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
-                            <span>حكومي: <strong className="text-slate-200">{executiveStats.govTotal.toLocaleString()}</strong></span>
-                            <span>مشيد: <strong className="text-slate-200">{executiveStats.privateTotal.toLocaleString()}</strong></span>
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-400 border-t border-slate-700/50 pt-2 font-medium">
+                            <span className="whitespace-nowrap">حكومي: <strong className="text-slate-200 font-mono tabular-nums">{Math.round(executiveStats.govTotal).toLocaleString()}</strong></span>
+                            <span className="whitespace-nowrap">مشيد: <strong className="text-slate-200 font-mono tabular-nums">{Math.round(executiveStats.privateTotal).toLocaleString()}</strong></span>
                           </div>
                         </div>
 
                         {/* 4. البنية التحتية والمنافذ */}
-                        <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
+                        <div className="min-w-0 overflow-hidden p-4 rounded-2xl bg-slate-800/60 border border-slate-700/80 hover:border-cyan-500/40 transition-all shadow-md">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-bold text-slate-400">المحطات والمنافذ التوزيعية</span>
                             <Fuel className="w-4 h-4 text-amber-400" />
