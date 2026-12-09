@@ -3,7 +3,32 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb, hasAdminCredentials } from '@/lib/firebaseAdmin';
 import { isProgrammerRole } from '@/lib/departments';
 import { OFFICIAL_CHART_DATA, OrgChartData } from '@/lib/orgChartData';
-import { enrichOrgChartFromRoster } from '@/lib/qualityRoster';
+import { enrichOrgChartFromRoster, mergeQualityRosterOverrides } from '@/lib/qualityRoster';
+
+async function loadMergedRosterUsers(adminDb: FirebaseFirestore.Firestore): Promise<any[]> {
+  const [usersSnap, hubColSnap, hubMsgSnap] = await Promise.all([
+    adminDb.collection('users_login').get().catch(() => null),
+    adminDb.collection('quality_roster_hub').get().catch(() => null),
+    adminDb.collection('developer_chats').doc('quality_roster_hub').collection('messages').get().catch(() => null),
+  ]);
+  const baseUsers = usersSnap ? usersSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
+  const overridesMap: Record<string, any> = {};
+  const ingest = (snap: FirebaseFirestore.QuerySnapshot | null) => {
+    if (!snap) return;
+    snap.docs.forEach(d => {
+      const data = { id: d.id, firestoreDocId: d.id, ...d.data(), isQualityRosterOverride: true };
+      const prev = overridesMap[d.id];
+      const inTs = new Date((data as any).updatedAt || (data as any).sheetImportAt || 0).getTime() || 0;
+      const prTs = prev ? (new Date((prev as any).updatedAt || (prev as any).sheetImportAt || 0).getTime() || 0) : -1;
+      if (!prev || inTs >= prTs) {
+        overridesMap[d.id] = data;
+      }
+    });
+  };
+  ingest(hubMsgSnap);
+  ingest(hubColSnap);
+  return mergeQualityRosterOverrides(baseUsers, overridesMap);
+}
 
 export const runtime = 'nodejs';
 
@@ -18,9 +43,8 @@ export async function GET(req: NextRequest) {
     const docRef = adminDb.collection('system_settings').doc('org_chart');
     const snap = await docRef.get();
 
-    // Fetch users from users_login to enrich with current staff roster
-    const usersSnap = await adminDb.collection('users_login').get().catch(() => null);
-    const firestoreUsers = usersSnap ? usersSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
+    // Fetch users_login + quality_roster_hub so new employees & managers reflect immediately
+    const firestoreUsers = await loadMergedRosterUsers(adminDb);
 
     let baseData: any = snap.exists ? snap.data() : null;
     if (!baseData || !Array.isArray(baseData.branches) || baseData.branches.length === 0) {
@@ -78,9 +102,8 @@ export async function POST(req: NextRequest) {
     // Check if this is a reset to official roster request
     const isReset = body.action === 'reset' || body.reset === true;
 
-    // Fetch users from users_login to ensure latest staff table synchronization
-    const usersSnap = await adminDb.collection('users_login').get().catch(() => null);
-    const firestoreUsers = usersSnap ? usersSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
+    // Fetch users_login + quality_roster_hub to ensure latest staff table synchronization
+    const firestoreUsers = await loadMergedRosterUsers(adminDb);
 
     let targetData: any = isReset ? OFFICIAL_CHART_DATA : (body.chartData || body);
     if (!targetData || !Array.isArray(targetData.branches)) {

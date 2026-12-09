@@ -181,8 +181,28 @@ export function caseBranchOwner(c: any): string {
     const owner = singleBranchOf(String(c.enteredByEntity || c.ownerEntity || c.workplace || '').trim(), c);
     if (owner) return owner;
   }
-  // لجنة اسمها يحدد فرعاً صراحةً (مثل «الدائمية الأولى فرع واسط») لا تُدمج مع لجنة مقر الشركة بنفس الاسم
-  const title = [c.name, c.permanentTitle, c.committeeName].map((x) => String(x || '')).join(' ');
+  // إذا كان رئيس اللجنة (أو مقر عمل اللجنة الصريح) يتبع مقر الشركة أو هيأة/قسماً مركزياً غير فرعي،
+  // فلا يجوز نسب القضية لفرع توزيعي لمجرد ورود اسم الفرع في نص الموضوع أو العنوان
+  try {
+    const headEnt = detectEntityFromHeadLineOnly(
+      extractHeadMemberLine(c.headAndMembers || c._members || c.headName || '')
+    );
+    if (headEnt && !isRealBranchEntity(headEnt)) return '';
+    const wpRaw = String(c.workplace || '').trim();
+    if (!headEnt && wpRaw && wpRaw !== '-' && wpRaw !== 'غير محدد' && !isRealBranchEntity(wpRaw)) {
+      return '';
+    }
+  } catch { /* */ }
+  // لجنة اسمها الصريح يحدد فرعاً (مثل «الدائمية الأولى فرع واسط») لا تُدمج مع لجنة مقر الشركة بنفس الاسم
+  // نستثني نص موضوع القضية الطويل (مثل «التحقيق بموضوع ... التابعة لفرع نينوى») حتى لا تُنسب قضايا المقر للفروع
+  const shortName = String(c.name || '').trim();
+  const isCommitteeTitleName =
+    Boolean(shortName) &&
+    shortName.length <= 65 &&
+    !/^(?:التحقيق|موضوع|شكوى|قضية|إحالة|احالة|كتاب)\b/.test(shortName);
+  const title = [c.permanentTitle, c.committeeName, isCommitteeTitleName ? shortName : '']
+    .map((x) => String(x || ''))
+    .join(' ');
   if (title && !/عدا/.test(title)) {
     const m = title.match(BRANCH_IN_TEXT_RE);
     if (m && isRealBranchEntity(m[0])) return m[0].replace(/\s+/g, ' ').trim();
@@ -202,13 +222,22 @@ function scopeToBranch(c: any, key: string | undefined): string | undefined {
 
 /**
  * مفتاح لجنة فرع لا يخص فرعاً حقيقياً (أُنشئ خطأً من جهة رئيس اللجنة) يعود للجنة المقر الأصلية.
- * ومفتاح لجنة فرع لقضية لم يُدخلها موظف ذلك الفرع يعود كذلك للجنة المقر.
+ * ومفتاح لجنة فرع لقضية لم يُدخلها موظف ذلك الفرع ورئيس لجنتها من مقر الشركة يعود كذلك للجنة المقر.
  */
 export function normalizePermanentKey(key: string | undefined, c?: any): string | undefined {
   if (!key) return key;
   const br = parseBranchPermKey(key);
   if (!br) return key;
   if (!isRealBranchEntity(br.entity)) return br.baseKey;
+  // إذا لم يُدخل القضية موظف فرع مقيد وكان رئيس اللجنة من مقر الشركة/هيأة مركزية، نعيدها للجنة المقر الأصلية
+  if (c && c.enteredByRestrictedEntity !== true) {
+    try {
+      const headEnt = detectEntityFromHeadLineOnly(
+        extractHeadMemberLine(c.headAndMembers || c._members || c.headName || '')
+      );
+      if (headEnt && !isRealBranchEntity(headEnt)) return br.baseKey;
+    } catch { /* */ }
+  }
   // مفتاح قديم حُفظ بجهة مركّبة (مثل «فرع كربلاء المقدسة، فرع المثنى») كان يُظهر القضية بفلتر الفرعين: يُصحَّح لفرع واحد
   const provinceHits = (br.entity.match(new RegExp(PROVINCE_RE.source, 'g')) || []).length;
   if (provinceHits > 1) {
@@ -224,14 +253,14 @@ export function resolveCanonicalPermanentKey(c: any): string | undefined {
   // الالتزام التام باختيار المستخدم الصريح للجنة الدائمية — لا يجوز نقله أو إعادة تصنيفه تلقائياً إلا عند التعديل اليدوي من المستخدم
   if (c.isManuallyTransferred === true || c._manuallyAssignedPermKey === true) {
     const lockedKey = String(c.permanentKey || '').trim();
-    if (lockedKey) return lockedKey;
+    if (lockedKey) return normalizePermanentKey(lockedKey, c) || lockedKey;
   }
   const k = normalizePermanentKey(resolveCanonicalPermanentKeyRaw(c), c);
   if (!k) return k;
   // إذا كان لدى القضية مفتاح دائم صريح ومعتمد (مثل perm_nazaha_6) نلتزم به ولا نحوّله للجنة أخرى
   const explicitKey = String(c.permanentKey || '').trim();
   if (explicitKey && (PERM_COMMITTEE_DEFINITIONS.some((d) => d.key === explicitKey) || explicitKey.startsWith('custom_') || explicitKey.startsWith('perm_') || explicitKey.startsWith('br_'))) {
-    return explicitKey;
+    return normalizePermanentKey(explicitKey, c) || explicitKey;
   }
   if (SEED_ID_RE.test(String(c.seedId || c.id || ''))) return k;
   return scopeToBranch(c, k);

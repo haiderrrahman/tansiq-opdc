@@ -44,7 +44,7 @@ import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/lib/orgCh
 import { syncHomepageCardChange, sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import { isPermGranted, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { STAFF_DATA } from '@/lib/staffData';
-import { readStaffCache, writeStaffCache, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster } from '@/lib/qualityRoster';
+import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, mergeQualityRosterOverrides, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster } from '@/lib/qualityRoster';
 import { useOrgChartLive } from '@/lib/orgChartUnits';
 
 interface DivisionItem {
@@ -199,10 +199,35 @@ export default function Home() {
     };
     const applyUsers = (users: any[]) => {
       if (!isSubscribed || users.length === 0) return;
-      idle(() => { if (isSubscribed) writeStaffCache(users); });
+      idle(() => {
+        if (!isSubscribed) return;
+        writeStaffCache(users);
+        setCachedStaff(readStaffCache());
+      });
     };
 
-    // الصفحة تظهر فوراً من الكاش المحفوظ؛ إن كان الكاش فارغاً فقط نجلبه بهدوء بالخلفية دون فتح مستمع ثقيل لـ 141 مستنداً بالصور على الرئيسية
+    // استماع لحظي خفيف لمجموعة quality_roster_hub فقط (تعديلات جدول الملاك والموظفين/المسؤولين الجدد) بدون تحميل صور الحسابات
+    try {
+      unsubStaff = onSnapshot(collection(db, 'quality_roster_hub'), (snap) => {
+        if (!isSubscribed || snap.empty) return;
+        const nextOverrides: Record<string, any> = { ...readStaffOverridesCache() };
+        snap.docs.forEach((d) => {
+          const incoming: any = { id: d.id, firestoreDocId: d.id, ...d.data(), isQualityRosterOverride: true };
+          const prev = nextOverrides[d.id];
+          const inTs = new Date(incoming.updatedAt || incoming.sheetImportAt || 0).getTime() || 0;
+          const prTs = prev ? (new Date(prev.updatedAt || prev.sheetImportAt || 0).getTime() || 0) : -1;
+          if (!prev || inTs >= prTs) {
+            nextOverrides[d.id] = incoming;
+          }
+        });
+        writeStaffOverridesCache(nextOverrides);
+        const merged = mergeQualityRosterOverrides(readStaffCache(), nextOverrides);
+        writeStaffCache(merged);
+        setCachedStaff(readStaffCache());
+      }, () => {});
+    } catch {}
+
+    // مزامنة هادئة فقط عند خلو الكاش (توفيراً لرصيد Netlify، بينما يغطي الاستماع اللحظي لـ quality_roster_hub أي تحديث فوري بدون استهلاك خادم)
     const start = window.setTimeout(() => {
       if (!isSubscribed) return;
       if (readStaffCache().length >= 50) return;
@@ -213,7 +238,7 @@ export default function Home() {
           if (resData.success && Array.isArray(resData.users)) applyUsers(resData.users);
         })
         .catch(() => {});
-    }, 4000);
+    }, 3000);
 
     const handleStaffUpdate = () => {
       setCachedStaff(readStaffCache());
@@ -239,19 +264,9 @@ export default function Home() {
 
   // (أُلغي التحميل المسبق لكل الصفحات هنا: كان يتكرر مع كل فتح للرئيسية وينافسها؛ صار مرة واحدة بالجلسة من الإطار العام)
 
-  // Load custom portal division titles / heads from Firestore & API
+  // Load custom portal division titles / heads directly from Firestore (zero Netlify function/bandwidth usage)
   useEffect(() => {
     let isSubscribed = true;
-
-    fetch('/api/main-portal-divisions')
-      .then(res => res.json())
-      .then(resData => {
-        if (!isSubscribed) return;
-        if (resData.success && resData.data && typeof resData.data === 'object') {
-          setDivisionOverrides(resData.data);
-        }
-      })
-      .catch(err => console.warn("API main_portal_divisions read warning:", err?.message));
 
     let unsubOverrides = () => {};
     let unsubOrgChart = () => {};
@@ -273,16 +288,6 @@ export default function Home() {
     }
 
     // استماع ومزامنة لحظية مباشرة مع الهيكلية التنظيمية في وحدة الجودة
-    fetch('/api/org-chart')
-      .then(res => res.json())
-      .then(resData => {
-        if (!isSubscribed) return;
-        if (resData.success && resData.data) {
-          setOrgChartData(resData.data);
-        }
-      })
-      .catch(() => {});
-
     try {
       unsubOrgChart = onSnapshot(doc(db, 'system_settings', 'org_chart'), (snap) => {
         if (!isSubscribed) return;

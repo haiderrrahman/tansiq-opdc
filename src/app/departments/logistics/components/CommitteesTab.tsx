@@ -1558,53 +1558,6 @@ export default function CommitteesTab({
     return detectEntityFromHeadLineOnly(headLine);
   }, []);
 
-  // دالة فحص إتاحة السجل للمستخدم الخارجي بناءً على نقطتين حصراً:
-  // 1) الأشياء واللجان التي قام هو أو مدخل بيانات جهته بإدخالها بنفسه
-  // 2) تبعية رئيس اللجنة للجهة / الفرع / الهيأة / القسم المعني حصراً (ولا يعتمد على الموضوع أو رقم كتاب الإحالة)
-  const isItemAccessibleToUser = useCallback((c: Partial<CommitteeItem> | null | undefined): boolean => {
-    if (!isUserRestrictedToEntity) return true;
-    if (!c) return false;
-
-    const permK = resolveCanonicalPermanentKey(c) || (c as any).permanentKey;
-    const cfg = permK ? permanentConfigs[permK] : undefined;
-
-    // النقطة الأولى: ما قام المستخدم أو مدخل بيانات جهته بإدخاله بنفسه
-    const enteredByCurrentUser = Boolean(
-      (user?.uid && (c.createdBy === user.uid || c.userId === user.uid)) ||
-      (user?.email && (c.createdBy === user.email || (c as any).userEmail === user.email)) ||
-      (currentDataEntrantName && (c.createdByName === currentDataEntrantName || c.dataEntryName === currentDataEntrantName))
-    );
-    if (enteredByCurrentUser) return true;
-
-    if (
-      ((c as any).enteredByRestrictedEntity === true || (c as any).createdByExternalEntity === true) &&
-      (c as any).enteredByEntity &&
-      matchesUserEntity((c as any).enteredByEntity)
-    ) {
-      return true;
-    }
-
-    // لجان الفرع الدائمية المخصصة لهذا الفرع (perm_br_<الفرع>__...)
-    const br = permK ? parseBranchPermKey(permK) : null;
-    if (br) {
-      return matchesUserEntity(br.entity);
-    }
-
-    // النقطة الثانية: تبعية رئيس اللجنة حصراً للجهة التي يتبع لها المستخدم
-    const headEntity = getCommitteeHeadEntity(c, cfg);
-    if (headEntity) {
-      // إذا كان سطر رئيس اللجنة يحدد جهة عمل الرئيس، فالعبرة بتبعية رئيس اللجنة حصراً (وليس الأعضاء ولا الموضوع ولا كتاب الإحالة)
-      return matchesUserEntity(headEntity);
-    }
-
-    // فقط في حال عدم ذكر أي جهة في سطر رئيس اللجنة: التحقق من الجهة المباشرة الصريحة دون مقر الشركة العام
-    const explicitWp = String(cfg?.entity || c.workplace || '').trim();
-    if (explicitWp && explicitWp !== '-' && !isHqEntity(explicitWp)) {
-      return matchesUserEntity(explicitWp);
-    }
-
-    return false;
-  }, [isUserRestrictedToEntity, user?.uid, user?.email, currentDataEntrantName, matchesUserEntity, permanentConfigs, getCommitteeHeadEntity]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     if (type === 'error') message = enrichErrorMessage(message);
@@ -2708,6 +2661,59 @@ export default function CommitteesTab({
     return entity ? `${name || 'حساب'} — ${entity}` : name;
   }, [entrantInfoOf]);
 
+  // دالة فحص إتاحة السجل للمستخدم المقيد بجهة/فرع/هيأة بناءً على القاعدة الحاكمة:
+  // 1) ما أدخله المستخدم نفسه أو موظفون تابعون لنفس مقر عمله/جهته → يظهر له دائماً
+  // 2) تبعية رئيس اللجنة لمقر عمله (فرع أو هيأة) → يظهر له؛ وإذا كان رئيس اللجنة من مقر الشركة أو جهة أخرى وأدخلتها اللوجستية → يُحجب عنه نهائياً
+  // 3) في حال عدم تحديد جهة في سطر رئيس اللجنة فقط → يُعتمد مقر العمل الصريح للجنة
+  const isItemAccessibleToUser = useCallback((c: Partial<CommitteeItem> | null | undefined): boolean => {
+    if (!isUserRestrictedToEntity) return true;
+    if (!c) return false;
+
+    const permK = resolveCanonicalPermanentKey(c) || (c as any).permanentKey;
+    const cfg = permK ? permanentConfigs[permK] : undefined;
+
+    // 1. ما أدخله المستخدم نفسه
+    const enteredByCurrentUser = Boolean(
+      (user?.uid && (c.createdBy === user.uid || c.userId === user.uid)) ||
+      (user?.email && (c.createdBy === user.email || (c as any).userEmail === user.email)) ||
+      (currentDataEntrantName && (c.createdByName === currentDataEntrantName || c.dataEntryName === currentDataEntrantName))
+    );
+    if (enteredByCurrentUser) return true;
+
+    // 2. ما أدخله موظفون تابعون لنفس مقر العمل/الجهة (من الحقل الصريح أو من خريطة حسابات الموظفين)
+    const explicitEntrantEnt =
+      ((c as any).enteredByRestrictedEntity === true || (c as any).createdByExternalEntity === true) && (c as any).enteredByEntity
+        ? String((c as any).enteredByEntity).trim()
+        : '';
+    if (explicitEntrantEnt && matchesUserEntity(explicitEntrantEnt)) {
+      return true;
+    }
+    const mappedEntrantEnt = entrantInfoOf(c).entity;
+    if (mappedEntrantEnt && matchesUserEntity(mappedEntrantEnt)) {
+      return true;
+    }
+
+    // 3. تبعية رئيس اللجنة حصراً (الأولوية العليا: إذا كان رئيس اللجنة من مقر الشركة أو جهة أخرى وأدخلتها اللوجستية لا تظهر للفرع حتى لو ذُكر الفرع في الموضوع أو المفتاح)
+    const headEntity = getCommitteeHeadEntity(c, cfg);
+    if (headEntity) {
+      return matchesUserEntity(headEntity);
+    }
+
+    // 4. فقط عند خلو سطر رئيس اللجنة من جهة صريحة: التحقق من مقر عمل اللجنة الصريح
+    const explicitWp = String((cfg?.entity && cfg.entity !== '-' ? cfg.entity : '') || c.workplace || '').trim();
+    if (explicitWp && explicitWp !== '-' && explicitWp !== 'غير محدد') {
+      return matchesUserEntity(explicitWp);
+    }
+
+    // 5. احتياط أخير فقط إن لم يتوفر رئيس لجنة ولا مقر عمل صريح: مفتاح لجنة الفرع الدائمية
+    const br = permK ? parseBranchPermKey(permK) : null;
+    if (br) {
+      return matchesUserEntity(br.entity);
+    }
+
+    return false;
+  }, [isUserRestrictedToEntity, user?.uid, user?.email, currentDataEntrantName, matchesUserEntity, permanentConfigs, getCommitteeHeadEntity, entrantInfoOf]);
+
   // دوال مقارنة الفروع بدقة لمنع دمج أو تداخل لجان وقضايا فرع مع فرع آخر
   const branchCoreKeyword = useCallback((v: any): string => {
     const clean = String(v ?? '')
@@ -2803,11 +2809,14 @@ export default function CommitteesTab({
 
     // 1. خيار: مقر الشركة (كافة الهيئات والأقسام في بغداد)
     if (filter === 'hq_all' || filter === 'مقر الشركة (كافة الهيئات في بغداد)') {
-      if (parseBranchPermKey(String(permKey || ''))) return false;
       if (entrantOwner) return false;
+      if (headEntity) {
+        if (isRealBranchEntity(headEntity)) return false;
+        if (isHQEntityName(headEntity) || isHqEntity(headEntity)) return true;
+      }
+      if (parseBranchPermKey(String(permKey || ''))) return false;
       if (hqCanonicalEntrant || isCanonicalPerm) return true;
       if (explicitBranchWp) return false;
-      if (headEntity && /^فرع\s/.test(headEntity.trim())) return false;
       if (isHQEntityName(wp)) return true;
       if (isPermItem && !headEntity) {
         if (!wp.startsWith('فرع ') && !wp.includes('فرع البصرة') && !wp.includes('فرع واسط') && !wp.includes('فرع النجف')) {
@@ -2820,26 +2829,29 @@ export default function CommitteesTab({
     // 2. خيار: هيأة توزيعية إقليمية (مثل: هيأة توزيع الفرات الأوسط)
     const regionalBranches = REGIONAL_DIVISIONS_MAP[filter];
     if (regionalBranches) {
-      if (parseBranchPermKey(String(permKey || ''))) {
-        const brEnt = parseBranchPermKey(String(permKey || ''))!.entity;
-        const nb = normalizeEntityString(brEnt);
-        return regionalBranches.some((b) => { const n = normalizeEntityString(b); return nb.includes(n) || n.includes(nb); });
-      }
-      if (entrantOwner) {
-        const no = normalizeEntityString(entrantOwner);
-        return regionalBranches.some((b) => { const n = normalizeEntityString(b); return no.includes(n) || n.includes(no); });
+      const hitRegional = (v: string) => {
+        const nv = normalizeEntityString(v);
+        return Boolean(nv) && (nv.includes(normalizeEntityString(filter)) || regionalBranches.some((b) => {
+          const n = normalizeEntityString(b);
+          return nv.includes(n) || n.includes(nv);
+        }));
+      };
+      // 1) أدخلها موظف فرع تابع للهيأة الإقليمية
+      if (entrantOwner && hitRegional(entrantOwner)) return true;
+      // 2) تبعية رئيس اللجنة: إذا كان رئيس اللجنة من مقر الشركة/هيأة مركزية أخرى فلا تتبع الهيأة الإقليمية
+      if (headEntity) {
+        if (!isRealBranchEntity(headEntity)) return false;
+        return hitRegional(headEntity);
       }
       // قاعدة حاسمة مطلقة: اللجان الدائمية المركزية الـ 16 لمقر الشركة لا تتبع الهيئات الإقليمية
       if (isCanonicalPerm || hqCanonicalEntrant) return false;
-      if (explicitBranchWp) {
-        const nb = normalizeEntityString(explicitBranchWp);
-        return regionalBranches.some((b) => { const n = normalizeEntityString(b); return nb.includes(n) || n.includes(nb); });
+      if (explicitWpRaw && explicitWpRaw !== '-' && explicitWpRaw !== 'غير محدد') {
+        if (isRealBranchEntity(explicitWpRaw)) return hitRegional(explicitWpRaw);
+        return false;
       }
-      if (normWp.includes(normalizeEntityString(filter))) return true;
-      return regionalBranches.some((b) => {
-        const normB = normalizeEntityString(b);
-        return normWp.includes(normB) || (enteredByEntNorm && enteredByEntNorm.includes(normB));
-      });
+      const brReg = parseBranchPermKey(String(permKey || ''));
+      if (brReg) return hitRegional(brReg.entity);
+      return Boolean(enteredByEntNorm && hitRegional(enteredByEntNorm));
     }
 
     // 3. فلترة لفروع المحافظات التوزيعية (خارج مقر الشركة)
@@ -2857,18 +2869,24 @@ export default function CommitteesTab({
       const normFilter = normalizeEntityString(cleanFilter);
 
       const hitBranch = (v: string) => { const n = normalizeEntityString(v); return Boolean(n) && !n.includes('عدا') && (n === normFilter || n.includes(normKeyword)); };
-      // 0) لجنة دائمية خاصة بفرع (perm_br_<الفرع>)
+      // 1) جهة المُدخِل: إذا أدخلها موظف تابع لنفس الفرع ← تظهر للفرع ولزملائه في نفس المقر دائماً
+      if (entrantOwner && hitBranch(entrantOwner)) return true;
+      if (enteredByEntNorm && hitBranch(enteredByEntNorm)) return true;
+      // 2) تبعية رئيس اللجنة هي الحاسمة: إذا كان رئيس اللجنة من مقر الشركة (مثل هيأة التجهيز/المواد/القانونية) أو فرع آخر
+      // وأدخلتها شعبة اللوجستية ← لا تظهر للفرع المعني نهائياً حتى لو ذُكر اسمه في الموضوع أو مفتاح اللجنة
+      if (headEntity) return hitBranch(headEntity);
+      // 3) اللجان الدائمية المركزية الـ 16 لمقر الشركة (التي لم يدخلها موظف فرع) لا تظهر بفلاتر الفروع
+      if (isCanonicalPerm || hqCanonicalEntrant) return false;
+      // 4) عند عدم ذكر جهة في سطر رئيس اللجنة: فحص مقر العمل الصريح للجنة
+      if (explicitWpRaw && explicitWpRaw !== '-' && explicitWpRaw !== 'غير محدد') {
+        if (isRealBranchEntity(explicitWpRaw)) return hitBranch(explicitWpRaw);
+        // مقر العمل صراحةً من مقر الشركة أو هيأة مركزية غير هذا الفرع ← تُحجب عن الفرع
+        return false;
+      }
+      // 5) احتياط أخير فقط إن لم يُحدد رئيس لجنة ولا مقر عمل صريح: مفتاح لجنة الفرع الدائمية
       const brKey0 = parseBranchPermKey(String(permKey || ''));
       if (brKey0) return hitBranch(brKey0.entity);
-      // 1) جهة المُدخِل: موظف فرع ← فرعه حصراً
-      if (entrantOwner) return hitBranch(entrantOwner);
-      // 2) اللجان الدائمية المركزية الـ 16 لمقر الشركة (التي لم يدخلها موظف فرع) لا تظهر بفلاتر الفروع
-      if (isCanonicalPerm || hqCanonicalEntrant) return false;
-      // 3) مقر العمل الصريح للجنة (مثل لجنة مخصصة لفرع النجف أدخلتها اللوجستية) ثم جهة رئيس اللجنة
-      if (explicitBranchWp) return hitBranch(explicitBranchWp);
-      if (headEntity) return hitBranch(headEntity);
 
-      // احتياط فقط إذا لم يُحدد رئيس لجنة أو جهة عمله إطلاقاً
       if (!normWp.includes('عدا') && (normWp === normFilter || normWp === normKeyword)) {
         return true;
       }
@@ -3136,34 +3154,43 @@ export default function CommitteesTab({
       if (!cfg || !cfg.title) return;
       if (deletedPermSet.has(k)) return;
       if (map.has(k)) return;
-      // إعدادات محفوظة لمفتاح «لجنة فرع» أُنشئ خطأً لجهة ليست فرعاً حقيقياً: لا تُعرض كلجنة مستقلة
+      // إعدادات محفوظة لمفتاح «لجنة فرع» أُنشئ خطأً لجهة ليست فرعاً حقيقياً أو لرئيس لجنة من مقر الشركة: لا تُعرض كلجنة فرع
       const brCfg = parseBranchPermKey(k);
       if (brCfg && !isRealBranchEntity(brCfg.entity)) return;
-      const ent = (brCfg?.entity && isRealBranchEntity(brCfg.entity) ? brCfg.entity : '') || cfg.entity || '';
+      const cfgHeadLine0 = extractHeadMemberLine(cfg.members || cfg.headName || '');
+      const cfgHeadEnt0 = detectEntityFromHeadLineOnly(cfgHeadLine0);
+      const cfgUpdaterEnt = cfg.updatedBy ? (entrantEntityMap[String(cfg.updatedBy).trim()] || '') : '';
+      const cfgIsHqChairedByLogistics = Boolean(
+        brCfg &&
+        !cfgUpdaterEnt &&
+        ((cfgHeadEnt0 && !isRealBranchEntity(cfgHeadEnt0)) ||
+          (!cfgHeadEnt0 && cfg.entity && cfg.entity !== '-' && !isRealBranchEntity(cfg.entity)))
+      );
+      if (cfgIsHqChairedByLogistics) return;
+      const ent = cfgHeadEnt0 || (cfg.entity && cfg.entity !== '-' ? cfg.entity : '') || (brCfg?.entity && isRealBranchEntity(brCfg.entity) ? brCfg.entity : '') || '';
       if (hasTitleInBucket(cfg.title, ent)) return;
 
       let isAllowed = false;
       if (isUserRestrictedToEntity) {
-        if (ent && isRealBranchEntity(ent) && !matchesUserEntity(ent)) {
-          isAllowed = false;
-        } else {
-          const createdByCurrent = Boolean(
-            (currentDataEntrantName && cfg.updatedBy === currentDataEntrantName) ||
-            (user?.email && cfg.updatedBy === user.email)
-          );
-          const cfgHeadLine = extractHeadMemberLine(cfg.members || cfg.headName || '');
-          const cfgHeadEnt = detectEntityFromHeadLineOnly(cfgHeadLine);
-          if (createdByCurrent) {
-            isAllowed = true;
-          } else if (cfgHeadEnt) {
-            isAllowed = matchesUserEntity(cfgHeadEnt);
-          } else if (ent && !isHqEntity(ent)) {
-            isAllowed = matchesUserEntity(ent);
-          }
+        const createdByCurrent = Boolean(
+          (currentDataEntrantName && cfg.updatedBy === currentDataEntrantName) ||
+          (user?.email && cfg.updatedBy === user.email)
+        );
+        const createdBySameWorkplace = Boolean(cfgUpdaterEnt && matchesUserEntity(cfgUpdaterEnt));
+        if (createdByCurrent || createdBySameWorkplace) {
+          isAllowed = true;
+        } else if (cfgHeadEnt0) {
+          isAllowed = matchesUserEntity(cfgHeadEnt0);
+        } else if (ent && !isHqEntity(ent)) {
+          isAllowed = matchesUserEntity(ent);
         }
       } else if (isDivisionView && normDivisionScope !== 'logistics') {
-        isAllowed = divisionBranches.some(b => ent.includes(b) || cfg.title.includes(b)) ||
-                    isCommitteeInDivision({ workplace: ent, name: cfg.title }, normDivisionScope);
+        if (cfgHeadEnt0 && !isRealBranchEntity(cfgHeadEnt0)) {
+          isAllowed = false;
+        } else {
+          isAllowed = divisionBranches.some(b => ent.includes(b) || cfg.title.includes(b)) ||
+                      isCommitteeInDivision({ workplace: ent, name: cfg.title, headAndMembers: cfg.members, headName: cfg.headName }, normDivisionScope);
+        }
       } else {
         isAllowed = true;
       }
@@ -3192,7 +3219,17 @@ export default function CommitteesTab({
 
       let matchedKey = resolveCanonicalPermanentKey(c) || normalizePermanentKey(c.permanentKey, c);
       const { entrantOwner } = getEntrantBranchInfo(c);
-      const caseBranch = entrantOwner || caseBranchOwner(c) || '';
+      const caseHeadEnt = getCommitteeHeadEntity(c, matchedKey ? permanentConfigs[matchedKey] : undefined);
+      const isHqChairedLogisticsCase = !entrantOwner && Boolean(
+        (caseHeadEnt && !isRealBranchEntity(caseHeadEnt)) ||
+        (!caseHeadEnt && c.workplace && c.workplace !== '-' && !isRealBranchEntity(c.workplace) && isHQEntityName(c.workplace))
+      );
+      // إذا أُدخلت قضية من شعبة اللوجستية وكان رئيس لجنتها من مقر الشركة، نعيد أي مفتاح فرعي قديم (perm_br_...) إلى اللجنة المركزية الأصلية
+      if (matchedKey && isHqChairedLogisticsCase) {
+        const brOld = parseBranchPermKey(matchedKey);
+        if (brOld) matchedKey = brOld.baseKey;
+      }
+      const caseBranch = entrantOwner || (isHqChairedLogisticsCase ? '' : (caseBranchOwner(c) || ''));
       // قضية أدخلها موظف فرع لا تُطابق بالاسم على لجان مقر الشركة
       const caseIsBranch = Boolean(caseBranch);
       if (!matchedKey && !caseIsBranch) {
@@ -3448,14 +3485,19 @@ export default function CommitteesTab({
           if (isBranchFilter || isRegionalFilter) {
             // اللجان التحقيقية الدائمية الـ 16 لمقر الشركة لا تتبع فروع المحافظات
             if (CANONICAL_PERM_KEY_SET.has(perm.key)) return perm.cases.length > 0;
+            // إذا كان رئيس اللجنة من مقر الشركة (مثل هيأة التجهيز/المواد) ولم توجد قضايا مطابقة للفرع ← لا تظهر للفرع
+            const permHeadEnt = detectEntityFromHeadLineOnly(extractHeadMemberLine(perm.members || perm.headName || ''));
+            if (permHeadEnt && !isRealBranchEntity(permHeadEnt)) {
+              return perm.cases.length > 0;
+            }
             // حماية حاسمة: لجنة مقر عملها فرع آخر مختلف (مثل فرع النجف) لا تظهر أبداً تحت فلتر فرع آخر (مثل فرع كربلاء)
             if (isBranchFilter && isRealBranchEntity(perm.entity) && !sameRealBranch(perm.entity, entityFilter)) {
               return false;
             }
-            return perm.cases.length > 0 || matchesEntityFilter({ workplace: perm.entity, name: perm.title, permanentKey: perm.key }, entityFilter);
+            return perm.cases.length > 0 || matchesEntityFilter({ workplace: perm.entity, name: perm.title, permanentKey: perm.key, headName: perm.headName, headAndMembers: perm.members }, entityFilter);
           }
           // إذا كان الفلتر هيأة أو قسماً مركزياً في بغداد
-          return perm.cases.length > 0 || matchesEntityFilter({ workplace: perm.entity, name: perm.title, permanentKey: perm.key }, entityFilter);
+          return perm.cases.length > 0 || matchesEntityFilter({ workplace: perm.entity, name: perm.title, permanentKey: perm.key, headName: perm.headName, headAndMembers: perm.members }, entityFilter);
         });
     }
 
@@ -3463,10 +3505,10 @@ export default function CommitteesTab({
     // أ) إذا كان المستخدم محصوراً بجهة خارجية، تظهر له فقط اللجان الدائمية التي تتبع فرعه أو تحتوي قضايا متاحة له (ولا تظهر أبداً لجنة مقرها فرع آخر)
     if (isUserRestrictedToEntity) {
       return filteredList.filter((perm) => {
+        if (perm.cases.length > 0) return true;
         if (perm.entity && isRealBranchEntity(perm.entity) && !matchesUserEntity(perm.entity)) {
           return false;
         }
-        if (perm.cases.length > 0) return true;
         const permHeadLine = extractHeadMemberLine(perm.members || perm.headName || '');
         const permHeadEnt = detectEntityFromHeadLineOnly(permHeadLine);
         if (permHeadEnt) return matchesUserEntity(permHeadEnt);
@@ -3478,20 +3520,23 @@ export default function CommitteesTab({
     // ب) إذا كان العرض داخل شعبة معينة (مثل شعبة الجنوبية)، تظهر فقط اللجان الخاصة بفروع تلك الشعبة
     if (isDivisionView && normDivisionScope !== 'logistics') {
       return filteredList.filter((perm) => {
+        // فحص قضايا اللجنة إن كانت تتبع فروع الشعبة
+        if (perm.cases.some((cs) => isCommitteeInDivision(cs, normDivisionScope))) return true;
+        // إذا كان رئيس اللجنة من مقر الشركة/هيأة مركزية وليست له قضايا تابعة للشعبة ← لا تظهر
+        const permHeadEnt = detectEntityFromHeadLineOnly(extractHeadMemberLine(perm.members || perm.headName || ''));
+        if (permHeadEnt && !isRealBranchEntity(permHeadEnt)) return false;
         // فحص مكان عمل اللجنة أو عنوانها مع فروع الشعبة
         const isBranchMatch = divisionBranches.some((b) => {
           const cleanB = b.replace(/^فرع\s+/, '').trim();
           return perm.entity.includes(b) || perm.entity.includes(cleanB) || perm.title.includes(b) || perm.title.includes(cleanB);
         });
         if (isBranchMatch) return true;
-        // فحص قضايا اللجنة إن كانت تتبع فروع الشعبة
-        if (perm.cases.some((cs) => isCommitteeInDivision(cs, normDivisionScope))) return true;
         return false;
       });
     }
 
     return filteredList;
-  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity, isDivisionView, normDivisionScope, divisionBranches, userExternalEntity, deletedCommitteeIds, deletedPermanentKeys, entityFilter, matchesEntityFilter, entityBucket, getEntrantBranchInfo, sameRealBranch]);
+  }, [scopedCommittees, permanentConfigs, isUserRestrictedToEntity, matchesUserEntity, isDivisionView, normDivisionScope, divisionBranches, userExternalEntity, deletedCommitteeIds, deletedPermanentKeys, entityFilter, matchesEntityFilter, entityBucket, getEntrantBranchInfo, sameRealBranch, entrantEntityMap, getCommitteeHeadEntity, currentDataEntrantName, user?.email]);
 
   // إيجاد القضايا المشتقة التابعة للجنة (سواء مخزنة بـ subCases أو مشتقة عبر الأمر)
   const getSubCasesForCommittee = (item: CommitteeItem) => {

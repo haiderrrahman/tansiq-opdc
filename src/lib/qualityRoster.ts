@@ -721,7 +721,7 @@ export async function syncQualityRosterFromServer(authToken?: string): Promise<a
     }
 
     const [apiRes, storageOverrides, storageDeleted] = await Promise.all([
-      fetch(`/api/staff/sync?t=${Date.now()}`, { headers, cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch('/api/staff/sync', { headers }).then(r => r.ok ? r.json() : null).catch(() => null),
       (async () => {
         try {
           const url = await getDownloadURL(storageRef(storage, QUALITY_ROSTER_STORAGE_PATH));
@@ -1621,6 +1621,36 @@ export const CANONICAL_UNIT_DEFAULTS: Record<string, string> = {
   u_tech_south: 'لؤي شايع شبرم',
 };
 
+const getManagerPosText = (s: any): string => {
+  if (!s) return '';
+  const sheetVals = s.sheet && typeof s.sheet === 'object'
+    ? Object.entries(s.sheet)
+        .filter(([k]) => /المنصب|المسؤوليه|المسؤولية|المهمة|التكليف/.test(k))
+        .map(([, v]) => v)
+    : [];
+  return [s.position, s.jobTitle, ...sheetVals].map((v) => String(v || '').trim()).filter(Boolean).join(' ');
+};
+
+const getManagerRecencyScore = (s: any): number => {
+  if (!s) return 0;
+  const t = Math.max(
+    tsMillis(s.updatedAt, s),
+    tsMillis(s._updatedAt),
+    tsMillis(s.lastModified),
+    tsMillis(s.sheetImportAt),
+    Number(s.updatedAtMs) || 0,
+    Number(s._localUpdated) || 0
+  );
+  // إعطاء أولوية واضحة لسجلات جدول الملاك المحدّثة فعلياً على السجلات الثابتة القديمة
+  return t + (s.isQualityRosterOverride || s.addedViaRoster ? 1_000_000 : 0);
+};
+
+const pickBestManager = (candidates: any[]): any => {
+  if (!candidates || candidates.length === 0) return undefined;
+  if (candidates.length === 1) return candidates[0];
+  return [...candidates].sort((a, b) => getManagerRecencyScore(b) - getManagerRecencyScore(a))[0];
+};
+
 /**
  * استخراج المسؤول المعتمد للشعبة أو الوحدة حصرياً من جدول الملاك الرسمي المحدث بوحدة الجودة
  */
@@ -1638,12 +1668,13 @@ export function getDivisionManagerFromRoster(
 
   // 1. معالجة خاصة لمدير القسم المركزي العام
   if (normDivId === 'department-followup') {
-    const director = roster.find(s => {
+    const directors = roster.filter(s => {
       if (!isStaffActive(s)) return false;
       const role = String(s.role || '').toLowerCase();
-      const pos = String(s.position || '');
+      const pos = getManagerPosText(s);
       return role === 'department_manager' || role === 'director' || pos.includes('مدير قسم') || pos.includes('مدير القسم');
     });
+    const director = pickBestManager(directors);
 
     const rawName = director?.name || 'علي صباح حسن';
     const polite = formatPolitePersonName(rawName) || `السيد ${rawName}`;
@@ -1671,15 +1702,17 @@ export function getDivisionManagerFromRoster(
     // البحث عن مسؤول وحدة المكتب (مدير القسم مستبعد نهائياً حتى بالاحتياط)
     const isDirector = (s: any) => {
       const role = String(s.role || '').toLowerCase();
-      const pos = String(s.position || '');
+      const pos = getManagerPosText(s);
       return role === 'department_manager' || role === 'director' || pos.includes('مدير قسم') || pos.includes('مدير القسم') || isNameMatch(s.name, 'علي صباح حسن');
     };
     const candidates = officeStaff.filter((s) => !isDirector(s));
-    // المنصب من جدول الملاك (عمودا «المنصب» و«اسم المسؤولية» من ملف الملاك) أو منصب النظام
-    const posText = (s: any) => [s.position, ...Object.entries(s.sheet || {}).filter(([k]) => /المنصب|المسؤوليه|المسؤولية/.test(k)).map(([, v]) => v)].map((v) => String(v || '')).join(' ');
-    const oHead = candidates.find((s) => String(s.role || '').toLowerCase() === 'unit_manager')
-      || candidates.find((s) => /مسؤول/.test(posText(s)) && /مكتب/.test(posText(s)))
-      || candidates.find((s) => /مسؤول/.test(posText(s)))
+    const explicitManagers = candidates.filter((s) => {
+      const role = String(s.role || '').toLowerCase();
+      const pos = getManagerPosText(s);
+      if (pos.includes('وكيل') || pos.includes('معاون') || pos.includes('سابق') || pos.includes('منقول')) return false;
+      return role === 'unit_manager' || role === 'branch_manager' || /مسؤول/.test(pos);
+    });
+    const oHead = pickBestManager(explicitManagers)
       || candidates.find((s) => isNameMatch(s.name, 'محمود تركي'))
       || candidates[0];
 
@@ -1706,13 +1739,14 @@ export function getDivisionManagerFromRoster(
       )
     );
 
-    // البحث عن المسؤول الصريح لوحدة الجودة في جدول الملاك حصراً
-    const qHead = qualityStaff.find(s => {
+    // البحث عن المسؤول الصريح لوحدة الجودة في جدول الملاك حصراً (بأسبقية أحدث تحديث)
+    const qHeadCandidates = qualityStaff.filter(s => {
       const role = String(s.role || '').toLowerCase();
-      const pos = String(s.position || '');
-      if (pos.includes('سابق') || pos.includes('منقول')) return false;
+      const pos = getManagerPosText(s);
+      if (pos.includes('سابق') || pos.includes('منقول') || pos.includes('وكيل')) return false;
       return role === 'unit_manager' || role === 'branch_manager' || pos.includes('مسؤول وحدة') || pos.includes('مسؤول الوحدة') || pos.includes('مسؤول');
     });
+    const qHead = pickBestManager(qHeadCandidates);
 
     const rawName = qHead?.name || CANONICAL_DIVISION_DEFAULTS.performance.head;
     const polite = rawName === 'بدون مسؤول' ? 'بدون مسؤول' : (formatPolitePersonName(rawName) || `السيد ${rawName}`);
@@ -1736,12 +1770,12 @@ export function getDivisionManagerFromRoster(
     )
   );
 
-  // الأولوية 1: مسؤول الشعبة الفعلي الأصيل (مع استبعاد الوكلاء والمعاونين ومسؤولي الوحدات صراحة)
-  let manager = divStaff.find(s => {
+  // الأولوية 1: مسؤول الشعبة الفعلي الأصيل (مع استبعاد الوكلاء والمعاونين ومسؤولي الوحدات صراحة وبأسبقية أحدث تحديث في جدول الملاك)
+  const primaryManagers = divStaff.filter(s => {
     const role = String(s.role || '').toLowerCase();
-    const pos = String(s.position || '');
+    const pos = getManagerPosText(s);
     if (role === 'deputy_branch_manager' || role === 'deputy_unit_manager') return false;
-    if (pos.includes('وكيل') || pos.includes('معاون')) return false;
+    if (pos.includes('وكيل') || pos.includes('معاون') || pos.includes('سابق') || pos.includes('منقول')) return false;
     // استبعاد وكيل شعبة النقل الأهلي (علاء محسن علي) من احتسابه كمسؤول أصيل للشعبة
     if (normDivId === 'private-transport' && isNameMatch(s.name, 'علاء محسن علي')) return false;
 
@@ -1750,16 +1784,17 @@ export function getDivisionManagerFromRoster(
       role === 'division_head' ||
       pos.includes('مسؤول شعبة') ||
       pos.includes('مسؤول الشعبة') ||
-      (pos.startsWith('مسؤول') && !pos.includes('وحدة') && !pos.includes('قسم'))
+      (pos.includes('مسؤول') && !pos.includes('وحدة') && !pos.includes('قسم'))
     );
   });
+  let manager = pickBestManager(primaryManagers);
 
-  // معالجة خاصة لمسؤولي الشعب الأصيلين لضمان عدم ظهور الوكيل بدلاً من المسؤول الأصيل في الهيكلية:
+  // معالجة خاصة لمسؤولي الشعب الأصيلين عند عدم وجود مسؤول أصيل محدد في جدول الملاك:
   if (!manager || (normDivId === 'private-transport' && isNameMatch(manager.name, 'علاء محسن علي'))) {
     if (normDivId === 'middle-euphrates') {
-      manager = divStaff.find(s => s.role === 'deputy_manager_1' || String(s.position || '').includes('مسؤول شعبة الفرات') || isNameMatch(s.name, 'محمد محسن هاشم'));
+      manager = divStaff.find(s => s.role === 'deputy_manager_1' || getManagerPosText(s).includes('مسؤول شعبة الفرات') || isNameMatch(s.name, 'محمد محسن هاشم'));
     } else if (normDivId === 'central') {
-      manager = divStaff.find(s => s.role === 'deputy_manager_2' || String(s.position || '').includes('مسؤول شعبة المتابعة المركزية') || isNameMatch(s.name, 'حازم عامر جعفر'));
+      manager = divStaff.find(s => s.role === 'deputy_manager_2' || getManagerPosText(s).includes('مسؤول شعبة المتابعة المركزية') || isNameMatch(s.name, 'حازم عامر جعفر'));
     } else if (normDivId === 'private-transport') {
       manager =
         divStaff.find(s => isNameMatch(s.name, 'ياسر مهدي صادق')) ||
@@ -1769,11 +1804,12 @@ export function getDivisionManagerFromRoster(
 
   // الأولوية 2: إذا لم يوجد مسؤول أصيل، البحث عن وكيل مسؤول الشعبة
   if (!manager) {
-    manager = divStaff.find(s => {
+    const deputies = divStaff.filter(s => {
       const role = String(s.role || '').toLowerCase();
-      const pos = String(s.position || '');
+      const pos = getManagerPosText(s);
       return role === 'deputy_branch_manager' || pos.includes('وكيل مسؤول الشعبة') || pos.includes('وكيل شعبة');
     });
+    manager = pickBestManager(deputies);
   }
 
   const defaultInfo = CANONICAL_DIVISION_DEFAULTS[normDivId] || { head: 'مسؤول الشعبة', title: 'مسؤول الشعبة' };
@@ -1793,6 +1829,7 @@ export function getDivisionManagerFromRoster(
 
 /**
  * استخراج المسؤول المعتمد للوحدة داخل الشعبة من جدول الملاك الرسمي المحدث
+ * (أولوية مطلقة للمسؤول المعيّن فعلياً في جدول الملاك قبل القيم الافتراضية الثابتة)
  */
 export function getUnitManagerFromRoster(
   unitId: string,
@@ -1818,7 +1855,35 @@ export function getUnitManagerFromRoster(
     )
   );
 
-  // 1. فحص الاسم المعياري المعتمد أولاً والتحقق من وجوده في الكادر الفعلي
+  // 1. البحث الفوري والأول في جدول الملاك المحدث عن المسؤول المعيّن حالياً لهذه الوحدة (بأسبقية أحدث تحديث)
+  const liveUnitManagers = divStaff.filter(s => {
+    const sUnit = normalizeArabicText(s.unit || '');
+    const sPos = normalizeArabicText(getManagerPosText(s));
+    const sRole = String(s.role || '').toLowerCase();
+
+    if (sPos.includes('سابق') || sPos.includes('منقول')) return false;
+
+    // تمييز دقيق للوحدات الفنية التي قد تشترك بجزء من الاسم
+    if (normUnitName.includes('بغداد') && !sPos.includes('بغداد') && !sUnit.includes('بغداد')) return false;
+    if (normUnitName.includes('تكبيل') && !sPos.includes('تكبيل') && !sUnit.includes('تكبيل') && !sPos.includes('نقل')) return false;
+
+    const unitMatch = 
+      (sUnit && normUnitName && (sUnit.includes(normUnitName) || normUnitName.includes(sUnit))) ||
+      (normUnitId && s.unit && String(s.unit).toLowerCase().includes(normUnitId));
+
+    const posMatch = normUnitName && sPos.includes(normUnitName);
+
+    if (unitMatch || posMatch) {
+      if (sRole === 'unit_manager' || sRole === 'deputy_branch_manager' || sPos.includes('مسؤول') || sPos.includes('تولي مهام')) {
+        return true;
+      }
+    }
+    return false;
+  });
+
+  let matchedStaff: any = pickBestManager(liveUnitManagers) || null;
+
+  // 2. الاحتياط فقط عند عدم وجود مسؤول معيّن للوحدة في جدول الملاك المحدث: القيم المعيارية الافتراضية
   let fallbackName = CANONICAL_UNIT_DEFAULTS[normUnitId];
   if (!fallbackName) {
     for (const [k, v] of Object.entries(CANONICAL_UNIT_DEFAULTS)) {
@@ -1829,40 +1894,6 @@ export function getUnitManagerFromRoster(
     }
   }
 
-  // 2. إذا وُجد اسم معتمد للوحدة في CANONICAL_UNIT_DEFAULTS وهو موجود في كادر الشعبة أو كادر القسم
-  let matchedStaff: any = null;
-  if (fallbackName) {
-    matchedStaff = divStaff.find(s => isNameMatch(s.name, fallbackName)) ||
-                   roster.find(s => isStaffActive(s) && isNameMatch(s.name, fallbackName));
-  }
-
-  // 3. إذا لم يطابق المعياري، البحث الذكي في أعضاء الشعبة
-  if (!matchedStaff) {
-    matchedStaff = divStaff.find(s => {
-      const sUnit = normalizeArabicText(s.unit || '');
-      const sPos = normalizeArabicText(s.position || '');
-      const sRole = String(s.role || '').toLowerCase();
-
-      // تمييز دقيق للوحدات الفنية التي قد تشترك بجزء من الاسم
-      if (normUnitName.includes('بغداد') && !sPos.includes('بغداد') && !sUnit.includes('بغداد')) return false;
-      if (normUnitName.includes('تكبيل') && !sPos.includes('تكبيل') && !sUnit.includes('تكبيل') && !sPos.includes('نقل')) return false;
-
-      const unitMatch = 
-        (sUnit && normUnitName && (sUnit.includes(normUnitName) || normUnitName.includes(sUnit))) ||
-        (normUnitId && s.unit && s.unit.toLowerCase().includes(normUnitId));
-
-      const posMatch = normUnitName && sPos.includes(normUnitName);
-
-      if (unitMatch || posMatch) {
-        if (sRole === 'unit_manager' || sRole === 'deputy_branch_manager' || sPos.includes('مسؤول') || sPos.includes('تولي مهام')) {
-          return true;
-        }
-      }
-      return false;
-    });
-  }
-
-  // 4. فحص الكلمات الدلالية لاسم الوحدة إذا لم يوجد تطابق سابق
   if (!fallbackName && normUnitName) {
     if (normUnitName.includes('بصم')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_fingerprint;
     else if (normUnitName.includes('وارد') || normUnitName.includes('صادر')) fallbackName = CANONICAL_UNIT_DEFAULTS.u_incoming_outgoing;
@@ -1877,7 +1908,8 @@ export function getUnitManagerFromRoster(
   }
 
   if (!matchedStaff && fallbackName) {
-    matchedStaff = roster.find(s => isStaffActive(s) && isNameMatch(s.name, fallbackName));
+    matchedStaff = divStaff.find(s => isNameMatch(s.name, fallbackName)) ||
+                   roster.find(s => isStaffActive(s) && isNameMatch(s.name, fallbackName));
   }
 
   const finalRawName = matchedStaff?.name || fallbackName || 'مسؤول الوحدة';
