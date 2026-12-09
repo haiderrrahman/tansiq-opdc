@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useDeferredValue } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { db } from '@/lib/firebase';
+import { db, storage } from '@/lib/firebase';
+import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   collection,
   doc,
@@ -515,13 +516,32 @@ const ChatComposer = React.memo(function ChatComposer({
         setAttachmentName(file.name);
         setAttachmentType('image');
       } else {
-        const reader = new FileReader();
-        reader.onload = () => {
-          setAttachmentImage(reader.result as string);
+        // رفع ملفات PDF / Excel / Word إلى Firebase Storage لتجنب حد Firestore (1MB) الذي يسبب خطأ «بيانات ناقصة أو غير صحيحة»
+        let uploadedUrl = '';
+        try {
+          const safeName = file.name.replace(/[^a-zA-Z0-9._\-\u0600-\u06FF]/g, '_');
+          const fileRef = storageRef(storage, `dev_chat_attachments/${Date.now()}_${safeName}`);
+          await uploadBytes(fileRef, file, { contentType: file.type || 'application/octet-stream' });
+          uploadedUrl = await getDownloadURL(fileRef);
+        } catch (storageErr) {
+          console.warn('Dev chat storage upload fallback:', storageErr);
+        }
+        if (uploadedUrl) {
+          setAttachmentImage(uploadedUrl);
           setAttachmentName(file.name);
           setAttachmentType('file');
-        };
-        reader.readAsDataURL(file);
+        } else if (file.size <= 650 * 1024) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            setAttachmentImage(reader.result as string);
+            setAttachmentName(file.name);
+            setAttachmentType('file');
+          };
+          reader.readAsDataURL(file);
+        } else {
+          globalShowAlert('حجم الملف كبير وتعذر رفعه إلى السحابة حالياً — يرجى تقليل حجم الملف أو إعادة المحاولة.', 'warning');
+          return;
+        }
       }
       playChatTone('pop');
     } catch { /* */ } finally {

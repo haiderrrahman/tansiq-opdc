@@ -1057,14 +1057,38 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return map;
   }, [previousPeriodInfo, rawDocs, report.period, report.key, isRestrictedBranch, cleanUserBranch]);
 
-  // احتساب ورصد الفروقات الكبيرة بين الفترة الحالية والسابقة لإظهار رسم تحذيري وتبليغ للشعبة
-  const { variancesByRowField, allVarianceAlerts } = useMemo(() => {
+  // حساب عدد أيام الأسبوع بدقة (الأسبوع 1-3 = 7 أيام، والأسبوع 4 = من يوم 22 حتى نهاية الشهر: 7 إلى 10 أيام)
+  const getWeekDaysCount = (monthStr: string | undefined, weekVal: number | string | undefined): number => {
+    const w = Number(weekVal);
+    if (!monthStr || !monthStr.includes('-') || !w || w < 1 || w > 4) return 7;
+    if (w < 4) return 7;
+    const [y, m] = monthStr.split('-').map(Number);
+    if (!y || !m) return 7;
+    const daysInMonth = new Date(y, m, 0).getDate();
+    return Math.max(7, daysInMonth - 21);
+  };
+
+  // احتساب ورصد الفروقات الكبيرة بين الفترة الحالية والسابقة مع مراعاة فرق عدد الأيام بين الأسابيع (مثل الأسبوع الرابع 9-10 أيام مقابل الأسبوع الأول 7 أيام)
+  const { variancesByRowField, allVarianceAlerts, varianceDaysNote } = useMemo(() => {
     const byRowField = new Map<string, any>();
     const alerts: any[] = [];
 
     if (!previousPeriodInfo || rows.length === 0 || previousPeriodRowsMap.size === 0) {
-      return { variancesByRowField: byRowField, allVarianceAlerts: alerts };
+      return { variancesByRowField: byRowField, allVarianceAlerts: alerts, varianceDaysNote: '' };
     }
+
+    const curDays = isWeekly && selectedWeek !== 'all' ? getWeekDaysCount(selectedMonth, selectedWeek) : 7;
+    const prevDays = isWeekly && previousPeriodInfo.targetWeek && previousPeriodInfo.targetWeek !== 'all'
+      ? getWeekDaysCount(previousPeriodInfo.targetMonth, previousPeriodInfo.targetWeek)
+      : 7;
+    const adjustForDays = isWeekly && selectedWeek !== 'all' && curDays !== prevDays;
+    const daysNote = adjustForDays ? `تمت المقارنة على أساس المعدل اليومي (مراعاة فرق الأيام: ${curDays} أيام مقابل ${prevDays} أيام)` : '';
+
+    // حقول عددية ثابتة (أعداد محطات ومنافذ أو معدلات يومية أصلاً) لا تُقسَّم على عدد الأيام
+    const nonCumulativeFields = new Set([
+      'dailyAverage', 'govStations', 'privateStations', 'gasOutlets', 'gasOilOutlets', 'whiteOilOutlets',
+      'stationsCount', 'outletsCount', 'previousWeekQty'
+    ]);
 
     const nonMetricFields = ['branch', 'notes', 'date', 'month', 'week', 'id', 'updatedAt', 'timestamp', 'periodKey', 'periodMonth', 'periodDate', 'weekId', 'weekNumber'];
     const numericFields = fields.filter(f => f.type === 'number' || f.total || !nonMetricFields.includes(f.name));
@@ -1082,8 +1106,12 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         const prevV = toNumber(getReportRowValue(prevRow, f));
 
         if (prevV > 0 && curV !== prevV) {
+          // عند اختلاف عدد أيام الأسبوعين، نقارن الكميات التراكمية بالمعدل اليومي حتى لا تظهر فروقات وهمية
+          const useDailyNorm = adjustForDays && !nonCumulativeFields.has(f.name);
+          const compCur = useDailyNorm ? curV / curDays : curV;
+          const compPrev = useDailyNorm ? prevV / prevDays : prevV;
           const diff = curV - prevV;
-          const diffPct = Math.round((diff / prevV) * 100);
+          const diffPct = compPrev > 0 ? Math.round(((compCur - compPrev) / compPrev) * 100) : 0;
 
           // عتبة الفرق الكبير: تفاوت ±25% وفارق رقمي لا يقل عن 5
           if (Math.abs(diffPct) >= 25 && Math.abs(diff) >= 5) {
@@ -1107,8 +1135,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       });
     });
 
-    return { variancesByRowField: byRowField, allVarianceAlerts: alerts };
-  }, [rows, previousPeriodRowsMap, fields, previousPeriodInfo]);
+    return { variancesByRowField: byRowField, allVarianceAlerts: alerts, varianceDaysNote: daysNote };
+  }, [rows, previousPeriodRowsMap, fields, previousPeriodInfo, isWeekly, selectedMonth, selectedWeek]);
 
   // حفظ محلي فوري للكاش
   useEffect(() => {
@@ -4041,6 +4069,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                         </div>
                         <p className="text-xs text-amber-300/80 mt-1 font-semibold leading-relaxed">
                           توجد تغيرات حادة تتجاوز ±25% في الكميات أو الأرقام المدخلة عن الفترة السابقة المماثلة. يرجى تدقيق الأسباب وتأكيد سلامة الموقف قبل الاعتماد.
+                          {varianceDaysNote && <span className="block text-[11px] text-amber-300 font-black mt-1">{varianceDaysNote}</span>}
                         </p>
                       </div>
                     </div>
