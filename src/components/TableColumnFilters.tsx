@@ -165,11 +165,14 @@ export default function TableColumnFilters() {
     return () => { mo.disconnect(); window.clearTimeout(t); };
   }, [scan]);
 
-  // إغلاق بالـ Esc وعند تغيير حجم الشاشة
+  // إغلاق بالـ Esc أو عند تدوير الشاشة أفقياً فقط (لا يُغلق عند فتح كيبورد الآيباد/التابلت الذي يغيّر الارتفاع فقط)
   useEffect(() => {
     if (!open) return;
+    const initialW = window.innerWidth;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); };
-    const onResize = () => setOpen(null);
+    const onResize = () => {
+      if (Math.abs(window.innerWidth - initialW) > 120) setOpen(null);
+    };
     window.addEventListener('keydown', onKey);
     window.addEventListener('resize', onResize);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize); };
@@ -216,11 +219,12 @@ export default function TableColumnFilters() {
   const activeCount = Array.from(st.values()).filter(Boolean).length;
   const count = open.table.getAttribute('data-tf-count') || '';
 
-  // تموضع: نافذة منبثقة بجانب الزر على الحاسوب، ولوحة سفلية على الموبايل
+  // تموضع: نافذة منبثقة بجانب الزر على الحاسوب والآيباد، ولوحة سفلية على الموبايل
   const isSmall = typeof window !== 'undefined' && window.innerWidth < 640;
+  const isTouchDevice = typeof window !== 'undefined' && (Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) || 'ontouchstart' in window);
   const W = 320;
   const style: React.CSSProperties = isSmall ? {} : {
-    top: Math.min(open.anchor.bottom + 6, window.innerHeight - 440),
+    top: Math.max(12, Math.min(open.anchor.bottom + 6, window.innerHeight - 430)),
     left: Math.max(8, Math.min(open.anchor.right - W, window.innerWidth - W - 8)),
     width: W,
   };
@@ -250,7 +254,7 @@ export default function TableColumnFilters() {
           <div className="relative">
             <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" aria-hidden />
             <input
-              autoFocus={!isSmall}
+              autoFocus={!isSmall && !isTouchDevice}
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
