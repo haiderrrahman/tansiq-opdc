@@ -397,8 +397,8 @@ export default function BranchCategoryReportsDirectory({
           [report.key]: mergedDocs
         }));
 
-        const effectiveTargetMonth = report.period === 'weekly' && !hasUserSelectedMonthRef.current
-          ? getDefaultWeeklyMonth()
+        const effectiveTargetMonth = !hasUserSelectedMonthRef.current
+          ? (report.period === 'weekly' ? getDefaultWeeklyMonth() : getDefaultReportMonth())
           : selectedMonth;
         const effectiveTargetWeek = report.period === 'weekly' && effectiveTargetMonth !== 'all' && (!hasUserSelectedMonthRef.current || effectiveTargetMonth === getDefaultWeeklyMonth())
           ? getDefaultWeeklyWeekNumber()
@@ -710,7 +710,7 @@ export default function BranchCategoryReportsDirectory({
         theme={theme} 
         permissionKey={permissionKey} 
         collectionPrefix={collectionPrefix} 
-        initialMonth={hasUserSelectedMonthRef.current ? selectedMonth : (activeReport.period === 'weekly' ? getDefaultWeeklyMonth() : selectedMonth)}
+        initialMonth={hasUserSelectedMonthRef.current ? selectedMonth : (activeReport.period === 'weekly' ? getDefaultWeeklyMonth() : getDefaultReportMonth())}
         userSelectedMonth={hasUserSelectedMonthRef.current}
         initialDate={selectedDate}
       />
