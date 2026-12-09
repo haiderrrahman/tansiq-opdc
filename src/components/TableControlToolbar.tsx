@@ -172,26 +172,26 @@ export default function TableControlToolbar({
 
   return (
     <div 
-      className={`sticky top-2 z-30 bg-white/95 dark:bg-[#07110c]/95 backdrop-blur-2xl p-2.5 sm:p-3.5 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-xl flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 print:hidden transition-all duration-200 ${className}`}
+      className={`sticky top-2 z-30 bg-white/95 dark:bg-[#07110c]/95 backdrop-blur-2xl p-2.5 sm:p-3.5 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-xl flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-2.5 print:hidden transition-all duration-200 overflow-hidden ${className}`}
       dir="rtl"
     >
       {/* 1. سلايد سحب الجدول الأفقي */}
-      <div className="flex-1 flex items-center gap-2.5 bg-slate-50 dark:bg-slate-900/90 p-1.5 px-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-inner">
-        <div className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-200 shrink-0">
-          <MoveHorizontal className="w-4 h-4 text-cyan-500" />
-          <span>سلايد سحب الجدول:</span>
+      <div className="flex-1 min-w-0 flex items-center gap-2 bg-slate-50 dark:bg-slate-900/90 p-1.5 px-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-inner">
+        <div className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-200 shrink-0 whitespace-nowrap">
+          <MoveHorizontal className="w-4 h-4 text-cyan-500 shrink-0" />
+          <span className="hidden sm:inline">سلايد سحب الجدول:</span>
         </div>
 
         <button
           type="button"
           onClick={() => scrollStep('right')}
           title="تمرير يميناً (بداية الأعمدة)"
-          className="p-1.5 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+          className="p-1.5 shrink-0 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
 
-        <div className="relative flex-1 flex items-center">
+        <div className="relative flex-1 min-w-[80px] flex items-center">
           <input
             type="range"
             min={0}
@@ -207,19 +207,19 @@ export default function TableControlToolbar({
           type="button"
           onClick={() => scrollStep('left')}
           title="تمرير يساراً (نهاية الأعمدة)"
-          className="p-1.5 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+          className="p-1.5 shrink-0 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
 
-        <div className="text-[11px] font-black text-cyan-600 dark:text-cyan-400 min-w-[36px] text-center font-mono">
+        <div className="text-[11px] font-black text-cyan-600 dark:text-cyan-400 min-w-[36px] shrink-0 text-center font-mono tabular-nums">
           {Math.round(scrollPercent)}%
         </div>
       </div>
 
       {/* 2. أدوات التحكم بالحجم والعرض */}
       <div className="flex items-center justify-end gap-2 shrink-0 flex-wrap">
-        <span className="text-xs font-black text-slate-500 dark:text-slate-400 hidden sm:inline">حجم العرض:</span>
+        <span className="text-xs font-black text-slate-500 dark:text-slate-400 hidden sm:inline whitespace-nowrap shrink-0">حجم العرض:</span>
         
         {/* أزرار التكبير والتصغير */}
         <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-900/90 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-800">

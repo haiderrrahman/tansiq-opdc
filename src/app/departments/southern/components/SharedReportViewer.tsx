@@ -4090,8 +4090,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   className="overflow-x-auto custom-scrollbar transition-transform duration-150 origin-top-right"
                   style={{ zoom: tableZoom }}
                 >
-                  <table className="w-full min-w-[1100px] text-center text-sm">
-                    <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3">{f.label}</th>)}{(canEdit || canDelete) && <th className="border border-slate-200 dark:border-slate-700 p-3 no-print">إجراءات</th>}</tr></thead>
+                  <table className="w-full min-w-[1100px] border-collapse text-center text-sm">
+                    <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3 min-w-[52px] whitespace-nowrap">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[115px] leading-snug">{f.label}</th>)}{(canEdit || canDelete) && <th className="border border-slate-200 dark:border-slate-700 p-3 min-w-[100px] whitespace-nowrap no-print">إجراءات</th>}</tr></thead>
                     <tbody>
                       {(() => {
                         if (rows.length === 0) {
