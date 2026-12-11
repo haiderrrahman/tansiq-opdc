@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: tansiq-opdc
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start -- -p $PORT -H 0.0.0.0
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NEXT_PUBLIC_FIREBASE_API_KEY
+        value: AIzaSyBKpnBPnCfZPmxC4bHHVIkwMjAZzrOsEvM
+      - key: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+        value: logsty.firebaseapp.com
+      - key: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+        value: logsty
+      - key: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+        value: logsty.firebasestorage.app
+      - key: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+        value: "316817883279"
+      - key: NEXT_PUBLIC_FIREBASE_APP_ID
+        value: 1:316817883279:web:598eed53666499edb670fa
+      - key: GEMINI_API_KEY
+        sync: false
