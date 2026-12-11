@@ -1884,8 +1884,8 @@ export default function CommitteesTab({
       return false;
     }
 
-    // 2. إذا كان نوع اللجنة المختار "دائمية" صراحةً
-    if (type === 'دائمية' || type === 'تحقيقية دائمية' || type.includes('دائمي')) {
+    // 2. إذا كان نوع اللجنة المختار "دائمية" صراحةً (أو "مركزية" غير مؤشرة كمؤقتة)
+    if (type === 'دائمية' || type === 'تحقيقية دائمية' || type.includes('دائمي') || (type === 'مركزية' && c.isTemporary !== true)) {
       return true;
     }
 
@@ -2642,19 +2642,106 @@ export default function CommitteesTab({
     return () => { alive = false; };
   }, []);
 
-  // مدخل البيانات لأي لجنة أو قضية: الاسم + جهته (فرع/هيأة) — يُعرض في كل الجداول والبطاقات
+  // مدخل البيانات لأي لجنة أو قضية: الاسم الرباعي/الطويل المعتمد + جهته (فرع/هيأة) — لمنع تكرار الاسم القصير والطويل
   const looksLikeId = (v: string) => /^[A-Za-z0-9_-]{20,}$/.test(v) || v.includes('@');
+  const isPlaceholderEntrant = (v: string) => {
+    const s = String(v || '').trim();
+    return !s || s === '-' || s === '—' || s === 'غير محدد' || s === 'مدخل بيانات النظام' || s === 'مستخدم النظام';
+  };
+  const normEntrantWords = (v: string) =>
+    String(v || '')
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[إأآا]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  // قائمة الأسماء الكاملة المعتمدة (من حسابات النظام + الأسماء الطويلة المرصودة في السجلات) لتوحيد الاسم القصير بالطويل تلقائياً
+  const canonicalLongNames = useMemo(() => {
+    const pool = new Set<string>([
+      'حنان زهير جواد جعفر السوداني',
+      'رعد مجيد كزار ناصر البهادلي',
+    ]);
+    Object.entries(entrantEntityMap).forEach(([k, v]) => {
+      if (k.startsWith('n:') && v && !isPlaceholderEntrant(v) && !looksLikeId(v)) {
+        pool.add(String(v).trim());
+      }
+    });
+    allCommittees.forEach((c: any) => {
+      [c?.dataEntryName, c?.createdByName, c?.updatedByName].forEach((nm) => {
+        const clean = String(nm || '').trim();
+        if (clean && !isPlaceholderEntrant(clean) && !looksLikeId(clean) && clean.split(/\s+/).length >= 4) {
+          pool.add(clean);
+        }
+      });
+    });
+    return Array.from(pool).sort((a, b) => b.length - a.length);
+  }, [entrantEntityMap, allCommittees]);
+
+  const resolveLongEntrantName = useCallback((rawName: string, ids: string[] = []): string => {
+    let candidate = isPlaceholderEntrant(rawName) ? '' : String(rawName || '').trim();
+
+    // 1. محاولة استخراج الاسم الكامل من معرف الحساب في users_login إن كان الاسم فارغاً أو أقصر
+    const mappedById = ids
+      .map((k) => entrantEntityMap['n:' + k])
+      .filter((n) => n && !isPlaceholderEntrant(n) && !looksLikeId(n))
+      .sort((a, b) => b.length - a.length)[0] || '';
+
+    if (!candidate && mappedById) {
+      candidate = mappedById;
+    } else if (candidate && mappedById) {
+      const nc = normEntrantWords(candidate);
+      const nm = normEntrantWords(mappedById);
+      if (nm.length > nc.length && (nm.startsWith(nc + ' ') || nm === nc)) {
+        candidate = mappedById;
+      }
+    }
+
+    if (!candidate || looksLikeId(candidate)) return candidate;
+
+    // 2. توحيد الاسم القصير (ثلاثي/ثنائي) بالاسم الطويل الكامل المعتمد لنفس الشخص (مثل حنان ورعد وغيرهم)
+    const normCand = normEntrantWords(candidate);
+    const words = normCand.split(' ').filter(Boolean);
+    if (words.length >= 2) {
+      const prefixMatches = canonicalLongNames.filter((full) => {
+        const nf = normEntrantWords(full);
+        return nf.length > normCand.length && nf.startsWith(normCand + ' ');
+      });
+      if (prefixMatches.length > 0) {
+        // اختيار الاسم الأطول المطابق لبداية الاسم بدقة
+        return prefixMatches[0];
+      }
+    }
+    return candidate;
+  }, [entrantEntityMap, canonicalLongNames]);
+
   const entrantInfoOf = useCallback((c: any): { name: string; entity: string } => {
     if (!c) return { name: '', entity: '' };
-    const ids = [c.createdBy, c.userId, c.userEmail].map((x: any) => String(x || '').trim()).filter(Boolean);
-    let name = String(c.dataEntryName || c.createdByName || '').trim();
-    if (!name) name = ids.map((k) => entrantEntityMap['n:' + k]).find(Boolean) || '';
-    if (!name) { const cb = String(c.createdBy || '').trim(); if (cb && !looksLikeId(cb)) name = cb; }
-    if (!name) name = String(c.updatedByName || c.updatedBy || '').trim();
+    const ids = [c.createdBy, c.userId, c.userEmail, (c as any).updatedBy]
+      .map((x: any) => String(x || '').trim())
+      .filter(Boolean);
+
+    const rawCandidates = [
+      String(c.dataEntryName || '').trim(),
+      String(c.createdByName || '').trim(),
+      !looksLikeId(String(c.createdBy || '').trim()) ? String(c.createdBy || '').trim() : '',
+      String(c.updatedByName || '').trim(),
+      !looksLikeId(String((c as any).updatedBy || '').trim()) ? String((c as any).updatedBy || '').trim() : '',
+    ].filter((v) => !isPlaceholderEntrant(v));
+
+    // اختيار أطول اسم حقيقي متوفر بين الحقول قبل المطابقة مع القائمة الطويلة
+    const bestRaw = rawCandidates.sort((a, b) => b.length - a.length)[0] || '';
+    const name = resolveLongEntrantName(bestRaw, ids);
+
     let entity = c.enteredByRestrictedEntity === true || c.createdByExternalEntity === true ? String(c.enteredByEntity || '').trim() : '';
-    if (!entity) entity = [...ids, String(c.createdByName || '').trim(), String(c.dataEntryName || '').trim()].map((k) => (k ? entrantEntityMap[k] : '')).find(Boolean) || '';
+    if (!entity) {
+      entity = [...ids, name, bestRaw, String(c.createdByName || '').trim(), String(c.dataEntryName || '').trim()]
+        .map((k) => (k ? entrantEntityMap[k] : ''))
+        .find(Boolean) || '';
+    }
     return { name, entity };
-  }, [entrantEntityMap]);
+  }, [entrantEntityMap, resolveLongEntrantName]);
   const entrantLabelOf = useCallback((c: any): string => {
     const { name, entity } = entrantInfoOf(c);
     if (!name && !entity) return '';
@@ -3242,6 +3329,82 @@ export default function CommitteesTab({
           if (name.includes('دائمية') || name.includes('الدائمية') || c.type === 'دائمية') {
             const defByPat = PERM_COMMITTEE_DEFINITIONS.find((d) => d.pattern && d.pattern.test(name));
             if (defByPat) matchedKey = defByPat.key;
+          }
+        }
+      }
+
+      // إذا كانت القضية محوّلة تلقائياً إلى perm_baghdad (أو بدون مفتاح) بينما توجد لجان دائمية مخصصة لنفس الجهة (مثل: اللجنة المركزية الأولى/الثانية/الثالثة/الرابعة لهيأة توزيع بغداد)،
+      // نربط القضية بلجنتها المخصصة المطابقة حسب (اسم اللجنة/الشيت ← ثم رئيس اللجنة ← ثم رقم أمر التشكيل) حتى لا تبقى التبويبات فارغة
+      if (
+        (!matchedKey || matchedKey === 'perm_baghdad') &&
+        !(c.isManuallyTransferred === true || c._manuallyAssignedPermKey)
+      ) {
+        const customPerms = Array.from(map.values()).filter(
+          (e) => !CANONICAL_PERM_KEY_SET.has(e.key)
+        );
+        if (customPerms.length > 0) {
+          const caseTextSources = [c.sheetName, c.permanentTitle, c.name]
+            .map((v) => titleKey(v))
+            .filter(Boolean);
+          const extractOrdinal = (s: string): number => {
+            if (/(?:الاولى|اولى|\b1\b)/.test(s)) return 1;
+            if (/(?:الثانيه|ثانيه|\b2\b)/.test(s)) return 2;
+            if (/(?:الثالثه|ثالثه|\b3\b)/.test(s)) return 3;
+            if (/(?:الرابعه|رابعه|\b4\b)/.test(s)) return 4;
+            if (/(?:الخامسه|خامسه|\b5\b)/.test(s)) return 5;
+            if (/(?:السادسه|سادسه|\b6\b)/.test(s)) return 6;
+            return 0;
+          };
+          const cleanNameCmp = (v: any) =>
+            titleKey(String(v || '').split('/')[0]).replace(/^(?:السيد|السيده|الست|د\.?|م\.?)\s+/, '').trim();
+          const digitsOnly = (v: any) => String(v || '').replace(/\D+/g, '');
+
+          const caseWpNorm = normalizeEntityString(getSafeWorkplace(c) || (c as any).enteredByEntity || '');
+          const sameEntityPerms = customPerms.filter((e) => {
+            const eNorm = normalizeEntityString(e.entity || '');
+            if (!caseWpNorm || !eNorm) return true;
+            return eNorm === caseWpNorm || eNorm.includes(caseWpNorm) || caseWpNorm.includes(eNorm);
+          });
+          const pool = sameEntityPerms.length > 0 ? sameEntityPerms : customPerms;
+
+          // 1) مطابقة العنوان أو اسم الشيت أو الترتيب العددي (الأولى/الثانية/الثالثة/الرابعة)
+          let smartMatch = pool.find((e) => {
+            const et = titleKey(e.title);
+            if (!et) return false;
+            return caseTextSources.some((ct) => ct === et || ct.includes(et) || et.includes(ct));
+          });
+          if (!smartMatch) {
+            const caseOrd = caseTextSources.map(extractOrdinal).find((n) => n > 0) || 0;
+            if (caseOrd > 0) {
+              const ordMatches = pool.filter((e) => extractOrdinal(titleKey(e.title)) === caseOrd);
+              if (ordMatches.length === 1) smartMatch = ordMatches[0];
+            }
+          }
+          // 2) مطابقة رئيس اللجنة (عند تطابقه الفريد مع إحدى اللجان المخصصة)
+          if (!smartMatch) {
+            const cHead = cleanNameCmp(c.headName || c.headAndMembers);
+            if (cHead && cHead.length >= 4) {
+              const headMatches = pool.filter((e) => {
+                const eh = cleanNameCmp(e.headName || e.members);
+                return eh && eh.length >= 4 && (eh === cHead || eh.includes(cHead) || cHead.includes(eh));
+              });
+              if (headMatches.length === 1) smartMatch = headMatches[0];
+            }
+          }
+          // 3) مطابقة رقم أمر تشكيل اللجنة الدائمية (عند تطابقه الفريد)
+          if (!smartMatch) {
+            const cOrdNo = digitsOnly(c.adminOrderNumber || c.orderNumber);
+            if (cOrdNo && cOrdNo.length >= 2) {
+              const ordNoMatches = pool.filter((e) => {
+                const eo = digitsOnly(e.orderNo);
+                return eo && eo.length >= 2 && eo === cOrdNo;
+              });
+              if (ordNoMatches.length === 1) smartMatch = ordNoMatches[0];
+            }
+          }
+
+          if (smartMatch) {
+            matchedKey = smartMatch.key;
           }
         }
       }
@@ -8046,7 +8209,10 @@ export default function CommitteesTab({
                           </td>
 
                           {/* 15. اسم المدخل */}
-                          <td className="p-3 text-center border-l border-slate-200/40 dark:border-slate-800/40 text-xs font-bold text-slate-700 dark:text-slate-300 min-w-[160px]">
+                          <td
+                            data-filter-value={entrantLabelOf(c) || 'مدخل بيانات النظام'}
+                            className="p-3 text-center border-l border-slate-200/40 dark:border-slate-800/40 text-xs font-bold text-slate-700 dark:text-slate-300 min-w-[160px]"
+                          >
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 shadow-xs">
                               <User className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
                               <span className="max-w-[180px] text-right leading-snug" title={entrantLabelOf(c) || 'مدخل بيانات النظام'}>
@@ -8584,7 +8750,13 @@ export default function CommitteesTab({
                               // مدخل بيانات اللجنة: منشئ اللجنة (إعداداتها أو سجل إنشائها)، ثم مدخلو قضاياها
                               const cfgE: any = permanentConfigs[group.key] || {};
                               const founder = allCommittees.find((x: any) => (x.permanentKey === group.key || resolveCanonicalPermanentKey(x) === group.key) && String(x.notes || '').includes('لجنة تحقيقية دائمية مضافة'));
-                              const creator = cfgE.createdByName ? { name: String(cfgE.createdByName), entity: String(cfgE.createdByEntity || '') } : founder ? entrantInfoOf(founder) : cfgE.updatedBy ? { name: String(cfgE.updatedBy), entity: '' } : null;
+                              const creator = cfgE.createdByName
+                                ? { name: resolveLongEntrantName(String(cfgE.createdByName)), entity: String(cfgE.createdByEntity || '') }
+                                : founder
+                                ? entrantInfoOf(founder)
+                                : cfgE.updatedBy
+                                ? { name: resolveLongEntrantName(String(cfgE.updatedBy)), entity: '' }
+                                : null;
                               const caseEntrants = Array.from(new Set((group.cases || []).map((x: any) => entrantLabelOf(x)).filter(Boolean))).slice(0, 4);
                               return (
                                 <div>
@@ -8792,7 +8964,10 @@ export default function CommitteesTab({
                                     </div>
                                   </td>
                                   {/* اسم المُدخِل وجهته (حتى يُعرف من أدخل القضية) */}
-                                  <td className="py-2.5 px-3 text-slate-300 text-[11px]">
+                                  <td
+                                    data-filter-value={entrantLabelOf(cItem) || '-'}
+                                    className="py-2.5 px-3 text-slate-300 text-[11px]"
+                                  >
                                     <div className="font-bold text-slate-200">{entrantInfoOf(cItem).name || '-'}</div>
                                     {entrantInfoOf(cItem).entity && <div className="text-[10px] text-cyan-300/80 mt-0.5">{entrantInfoOf(cItem).entity}</div>}
                                   </td>

@@ -35,6 +35,8 @@ function resolveLocalAdcFile(): string | undefined {
 export function hasAdminCredentials(): boolean {
   if (process.env.FIREBASE_ADMIN_CLIENT_EMAIL && getPrivateKey()) return true;
   if (process.env.GOOGLE_APPLICATION_CREDENTIALS && fs.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) return true;
+  // على Firebase App Hosting / Cloud Run تتوفر صلاحيات Google Cloud الافتراضية (ADC) تلقائياً
+  if (process.env.K_SERVICE) return true;
   return false;
 }
 
@@ -57,7 +59,7 @@ export function getAdminApp() {
       });
     } else {
       const adc = resolveLocalAdcFile();
-      if (adc) {
+      if (adc || process.env.K_SERVICE) {
         initializeApp({
           credential: applicationDefault(),
           projectId,

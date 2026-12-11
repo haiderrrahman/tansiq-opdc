@@ -59,6 +59,8 @@ function dataRows(table: HTMLTableElement): HTMLTableRowElement[] {
 
 function cellValue(cell: HTMLTableCellElement | null): string {
   if (!cell) return EMPTY;
+  const explicit = cell.getAttribute('data-filter-value');
+  if (explicit !== null) return norm(explicit) || EMPTY;
   // قيم الحقول المدخلة (مثل قائمة الحالة في الموقف الصباحي) لها الأولوية على النص
   const field = cell.querySelector('select, input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea') as HTMLInputElement | HTMLSelectElement | null;
   if (field) {

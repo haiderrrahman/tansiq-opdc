@@ -335,7 +335,7 @@ function resolveCanonicalPermanentKeyRaw(c: any): string | undefined {
     if (/نقوصات.*?حكومي|محطات.*?حكومي/.test(nameStr)) return 'perm_shortage_gov';
     if (/نقوصات.*?كهربا|محطات.*?الكهربا/.test(nameStr)) return 'perm_shortage_elec';
     if (/GPRS|جي\s*بي\s*ار\s*اس|التعقب/i.test(nameStr)) return 'perm_gprs';
-    if (/مركزية.*?بغداد|توزيع\s*بغداد/.test(nameStr)) return 'perm_baghdad';
+    if (/مركزية.*?بغداد|توزيع\s*بغداد/.test(nameStr) && !/(?:اولى|أولى|الاولى|الأولى|ثاني[ةه]|الثاني[ةه]|ثالث[ةه]|الثالث[ةه]|رابع[ةه]|الرابع[ةه]|خامس[ةه]|الخامس[ةه]|سادس[ةه]|السادس[ةه]|\b[1-6]\b)/.test(nameStr)) return 'perm_baghdad';
   }
 
   return undefined;
@@ -3600,8 +3600,11 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
 
   const determineCategory = (sheetName: string, name: string, subject: string) => {
     const cleanSh = sheetName.trim();
+    const hasOrdinalNum = /(?:اولى|أولى|الاولى|الأولى|ثاني[ةه]|الثاني[ةه]|ثالث[ةه]|الثالث[ةه]|رابع[ةه]|الرابع[ةه]|خامس[ةه]|الخامس[ةه]|سادس[ةه]|السادس[ةه]|\b[1-6]\b)/.test(cleanSh + ' ' + name);
     const matched = PERM_COMMITTEE_DEFINITIONS.find(
-      (d) => d.sheetName.trim() === cleanSh || (d.pattern && d.pattern.test(cleanSh))
+      (d) =>
+        !(d.key === 'perm_baghdad' && hasOrdinalNum) &&
+        (d.sheetName.trim() === cleanSh || (d.pattern && d.pattern.test(cleanSh)))
     );
     if (matched) {
       let cat = 'permanent';
@@ -3625,7 +3628,15 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
     if (cleanSh.includes('نقوصات') || s.includes('نقوصات')) return { category: 'shortages', label: 'لجان النقوصات', type: 'نقوصات', isTemporary: false };
     if (cleanSh.toLowerCase().includes('gprs') || s.includes('تعقب') || s.includes('gprs')) return { category: 'gprs', label: 'أجهزة التعقب GPRS', type: 'GPRS', isTemporary: false };
     if (cleanSh.includes('نقل') || s.includes('هيأة النقل')) return { category: 'transport', label: 'لجان هيأة النقل', type: 'نقل', isTemporary: false };
-    if (cleanSh.includes('مركزية') || cleanSh.includes('بغداد') || s.includes('توزيع بغداد')) return { category: 'central_baghdad', label: 'مركزية بغداد', type: 'مركزية', isTemporary: false };
+    if (cleanSh.includes('مركزية') || cleanSh.includes('بغداد') || s.includes('توزيع بغداد')) {
+      return {
+        category: 'central_baghdad',
+        label: cleanSh || name || 'مركزية بغداد',
+        type: 'دائمية',
+        permanentTitle: cleanSh && cleanSh !== 'ورقة1' ? cleanSh : (name || undefined),
+        isTemporary: false,
+      };
+    }
     if (cleanSh.includes('دائمية') || s.includes('دائمية')) return { category: 'permanent', label: 'لجان دائمية', type: 'دائمية', isTemporary: false };
     return { category: 'investigative', label: 'أوامر إدارية تحقيقية', type: 'تحقيقية', isTemporary: true };
   };
