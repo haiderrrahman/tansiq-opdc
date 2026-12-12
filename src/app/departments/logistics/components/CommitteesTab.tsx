@@ -3333,10 +3333,22 @@ export default function CommitteesTab({
         }
       }
 
-      // إذا كانت القضية محوّلة تلقائياً إلى perm_baghdad (أو بدون مفتاح) بينما توجد لجان دائمية مخصصة لنفس الجهة (مثل: اللجنة المركزية الأولى/الثانية/الثالثة/الرابعة لهيأة توزيع بغداد)،
-      // نربط القضية بلجنتها المخصصة المطابقة حسب (اسم اللجنة/الشيت ← ثم رئيس اللجنة ← ثم رقم أمر التشكيل) حتى لا تبقى التبويبات فارغة
+      // إذا كانت القضية محوّلة تلقائياً إلى perm_baghdad أو perm_hq_1/2/3 (أو بدون مفتاح) بينما هي مدخلة من جهة خارجية/توزيع بغداد
+      // وتوجد لجان دائمية مخصصة لنفس الجهة (مثل: اللجنة الدائمية/المركزية الأولى/الثانية/الثالثة/الرابعة لهيأة توزيع بغداد)،
+      // نربط القضية بلجنتها المخصصة المطابقة حسب (اسم اللجنة/الشيت ← ثم الترتيب ← ثم رئيس اللجنة ← ثم رقم أمر التشكيل)
+      const isExternalEnteredCase = Boolean(
+        isUserRestrictedToEntity ||
+        (c as any).enteredByRestrictedEntity === true ||
+        (c as any).createdByExternalEntity === true ||
+        Boolean(entrantInfoOf(c).entity) ||
+        /توزيع\s*بغداد/.test(String(c.workplace || (c as any).ownerEntity || ''))
+      );
+      const isSwallowedCanonical =
+        !matchedKey ||
+        matchedKey === 'perm_baghdad' ||
+        (isExternalEnteredCase && (matchedKey === 'perm_hq_1' || matchedKey === 'perm_hq_2' || matchedKey === 'perm_hq_3'));
       if (
-        (!matchedKey || matchedKey === 'perm_baghdad') &&
+        isSwallowedCanonical &&
         !(c.isManuallyTransferred === true || c._manuallyAssignedPermKey)
       ) {
         const customPerms = Array.from(map.values()).filter(
@@ -3347,12 +3359,12 @@ export default function CommitteesTab({
             .map((v) => titleKey(v))
             .filter(Boolean);
           const extractOrdinal = (s: string): number => {
-            if (/(?:الاولى|اولى|\b1\b)/.test(s)) return 1;
-            if (/(?:الثانيه|ثانيه|\b2\b)/.test(s)) return 2;
-            if (/(?:الثالثه|ثالثه|\b3\b)/.test(s)) return 3;
-            if (/(?:الرابعه|رابعه|\b4\b)/.test(s)) return 4;
-            if (/(?:الخامسه|خامسه|\b5\b)/.test(s)) return 5;
-            if (/(?:السادسه|سادسه|\b6\b)/.test(s)) return 6;
+            if (/(?:الاول[ىي]|اول[ىي]|\b1\b)/.test(s)) return 1;
+            if (/(?:الثاني[ةه]|ثاني[ةه]|\b2\b)/.test(s)) return 2;
+            if (/(?:الثالث[ةه]|ثالث[ةه]|\b3\b)/.test(s)) return 3;
+            if (/(?:الرابع[ةه]|رابع[ةه]|\b4\b)/.test(s)) return 4;
+            if (/(?:الخامس[ةه]|خامس[ةه]|\b5\b)/.test(s)) return 5;
+            if (/(?:السادس[ةه]|سادس[ةه]|\b6\b)/.test(s)) return 6;
             return 0;
           };
           const cleanNameCmp = (v: any) =>
@@ -3374,7 +3386,10 @@ export default function CommitteesTab({
             return caseTextSources.some((ct) => ct === et || ct.includes(et) || et.includes(ct));
           });
           if (!smartMatch) {
-            const caseOrd = caseTextSources.map(extractOrdinal).find((n) => n > 0) || 0;
+            let caseOrd = caseTextSources.map(extractOrdinal).find((n) => n > 0) || 0;
+            if (!caseOrd && matchedKey === 'perm_hq_1') caseOrd = 1;
+            else if (!caseOrd && matchedKey === 'perm_hq_2') caseOrd = 2;
+            else if (!caseOrd && matchedKey === 'perm_hq_3') caseOrd = 3;
             if (caseOrd > 0) {
               const ordMatches = pool.filter((e) => extractOrdinal(titleKey(e.title)) === caseOrd);
               if (ordMatches.length === 1) smartMatch = ordMatches[0];
@@ -5919,7 +5934,9 @@ export default function CommitteesTab({
       return;
     }
     const form = e.currentTarget;
-    let permKey = (form.elements.namedItem('targetPermKey') as HTMLSelectElement)?.value || targetPermKeyForCase;
+    let permKey = String(targetPermKeyForCase || (form.elements.namedItem('targetPermKey') as HTMLSelectElement)?.value || '').trim();
+    const selectVal = String((form.elements.namedItem('targetPermKey') as HTMLSelectElement)?.value || '').trim();
+    if (selectVal) permKey = selectVal;
     // موظف الفرع لا يُدخل في لجان مقر الشركة: تُحفظ القضية في لجنة فرعه المقابلة
     if (isUserRestrictedToEntity && userExternalEntity && !isHqEntity(userExternalEntity) && !scopeHqKeys.has(permKey) && PERM_COMMITTEE_DEFINITIONS.some((d) => d.key === permKey)) {
       permKey = makeBranchPermKey(userExternalEntity, permKey);
@@ -5955,7 +5972,7 @@ export default function CommitteesTab({
     if (isUserRestrictedToEntity && brOfKey && !matchesUserEntity(brOfKey.entity)) {
       return globalShowAlert('هذه اللجنة لا تتبع جهتك. اختر لجنة من لجان فرعك.', 'error');
     }
-    if (isUserRestrictedToEntity && !scopeHqKeys.has(permKey) && !brOfKey && targetPerm && targetEntity && !matchesUserEntity(targetEntity)) {
+    if (isUserRestrictedToEntity && !scopeHqKeys.has(permKey) && !brOfKey && targetPerm && targetEntity && isRealBranchEntity(targetEntity) && !matchesUserEntity(targetEntity)) {
       return globalShowAlert('هذه اللجنة لا تتبع جهتك. اختر لجنة من لجان فرعك.', 'error');
     }
 
@@ -5968,7 +5985,7 @@ export default function CommitteesTab({
       subject: caseSubject,
       type: 'دائمية',
       _typeManuallySet: true,
-      _manuallyAssignedPermKey: true,
+      _manuallyAssignedPermKey: permKey,
       isManuallyTransferred: true,
       permanentKey: permKey,
       permanentTitle: targetPerm?.title || getCanonicalPermanentTitle(permKey) || 'لجنة تحقيقية دائمية',
@@ -5976,6 +5993,10 @@ export default function CommitteesTab({
       isTemporary: false,
       isPermanent: true,
       category: 'permanent',
+      referralNumber: caseOrderNo,
+      referralDate: caseOrderDate,
+      caseNumber: caseOrderNo,
+      caseDate: caseOrderDate,
       orderNumber: caseOrderNo || targetPerm?.orderNo || '',
       orderDate: caseOrderDate || targetPerm?.orderDate || '',
       adminOrderNumber: caseOrderNo || targetPerm?.orderNo || '',
@@ -6006,12 +6027,13 @@ export default function CommitteesTab({
 
     try {
       // 1. تحديث الحالة فوراً وبشكل لحظي بالواجهة والكاش
-      const updated = [...firestoreCommittees, newCaseDoc];
-      try {
-        localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(updated));
-      } catch (err) {}
-
-      setFirestoreCommittees(updated);
+      setFirestoreCommittees((prev) => {
+        const updated = [...prev, newCaseDoc];
+        try {
+          localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(updated));
+        } catch (err) {}
+        return updated;
+      });
       setCommitteesViewMode('permanent');
       setSelectedPermanentKey(permKey);
       setShowAddCaseToPermModal(false);
@@ -7620,7 +7642,7 @@ export default function CommitteesTab({
                   <button
                     type="button"
                     onClick={() => {
-                      const activePerm = permanentCommitteesList.find((p) => p.key === selectedPermanentKey);
+                      const activePerm = permanentCommitteesList.find((p) => p.key === selectedPermanentKey) || permanentCommitteesList[0];
                       setTargetPermKeyForCase(activePerm?.key || 'perm_hq_1');
                       setShowAddCaseToPermModal(true);
                     }}
@@ -8916,7 +8938,15 @@ export default function CommitteesTab({
                                   </td>
                                   <td className="py-2.5 px-3">
                                     <div className="font-bold text-white line-clamp-2">
-                                      {cItem.subject || cItem.name || 'قضية تحقيقية'}
+                                      {(() => {
+                                        const subj = String(cItem.subject || '').trim();
+                                        const nm = String(cItem.name || '').trim();
+                                        const subjLooksLikeRefOnly = Boolean(subj && /^(?:كتاب\s*احال[ةه]\s*|رقم\s*)?[\d٠-٩/\-.\s]+(?:\s*في\s*[\d٠-٩/\-.\s]+)?$/.test(subj));
+                                        if (subjLooksLikeRefOnly && nm && nm.length > subj.length && nm !== group.title) {
+                                          return nm;
+                                        }
+                                        return subj || nm || 'قضية تحقيقية';
+                                      })()}
                                     </div>
                                     <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-400">
                                       <span className="font-mono text-amber-300">⏱️ {elapsed.text}</span>
@@ -10021,16 +10051,16 @@ export default function CommitteesTab({
                     payload.isManuallyTransferred = true;
                     payload._manuallyAssignedPermKey = resolvedTargetKey;
 
-                    // إذا كانت لجنة دائمية مخصصة بالاسم أو خاصة بالفرع/الجهة، نثبت إعداداتها في permanentConfigs لتظهر بتبويبها فوراً
-                    if (!CANONICAL_PERM_KEY_SET.has(resolvedTargetKey)) {
+                    // إذا كانت لجنة دائمية مخصصة جديدة غير مسجلة بعد في permanentConfigs، نثبت إعداداتها لتظهر بتبويبها فوراً (دون الكتابة فوق إعدادات لجنة قائمة عند تعديل قضية مفردة)
+                    if (!CANONICAL_PERM_KEY_SET.has(resolvedTargetKey) && !cfg) {
                       const cfgData = {
                         key: resolvedTargetKey,
                         title: newTitle,
-                        headName: payload.headName || cfg?.headName || '-',
-                        members: payload.headAndMembers || cfg?.members || '-',
-                        orderNo: orderNum || cfg?.orderNo || '-',
-                        orderDate: orderDt || cfg?.orderDate || '-',
-                        entity: formWorkplace || cfg?.entity || userExternalEntity || '',
+                        headName: payload.headName || '-',
+                        members: payload.headAndMembers || '-',
+                        orderNo: orderNum || '-',
+                        orderDate: orderDt || '-',
+                        entity: formWorkplace || userExternalEntity || '',
                         updatedAt: new Date().toISOString(),
                         updatedBy: currentDataEntrantName || user?.email || '',
                       };
@@ -10130,8 +10160,9 @@ export default function CommitteesTab({
 
                   try {
                     const effectiveBaseItem = editingItem || matchedTempDuplicate;
-                    const docId = effectiveBaseItem?.id || doc(collection(db, 'committees')).id;
                     const oldFirestoreDocId = String((effectiveBaseItem as any)?.firestoreDocId || '').trim();
+                    // عند التعديل على سجل موجود: نحدّث نفس مستند Firestore الفعلي (oldFirestoreDocId) ولا نحذفه أبداً لمنع اختفاء اللجنة بعد التعديل
+                    const docId = oldFirestoreDocId || effectiveBaseItem?.id || doc(collection(db, 'committees')).id;
                     const rawSeedId = String((effectiveBaseItem as any)?.seedId || effectiveBaseItem?.id || docId).trim();
                     const seedId = chosenAsPermanent
                       ? (payload.permanentKey ? `comm_perm_${payload.permanentKey}_${docId}` : rawSeedId)
@@ -10145,7 +10176,7 @@ export default function CommitteesTab({
                     const fullItem: CommitteeItem = {
                       ...(effectiveBaseItem || {}),
                       ...payload,
-                      ...(chosenAsPermanent && payload.permanentKey ? { _manuallyAssignedPermKey: true, isManuallyTransferred: true } : {}),
+                      ...(chosenAsPermanent && payload.permanentKey ? { _manuallyAssignedPermKey: payload.permanentKey, isManuallyTransferred: true } : {}),
                       id: docId,
                       seedId,
                       firestoreDocId: docId,
@@ -10154,13 +10185,18 @@ export default function CommitteesTab({
                     // 1. التحديث اللحظي الفوري للواجهة ومحرك الحالة (Optimistic UI) قبل أي طلب شبكة
                     setFirestoreCommittees((prev) => {
                       const next = [...prev];
-                      const idx = next.findIndex(
-                        (p) => (p.id && docId && p.id === docId) ||
-                               (editingItem?.id && p.id === editingItem.id) ||
-                               (oldFirestoreDocId && ((p as any).firestoreDocId === oldFirestoreDocId || p.id === oldFirestoreDocId)) ||
-                               (p.permanentKey && fullItem.permanentKey && p.permanentKey === fullItem.permanentKey && (p.seq === fullItem.seq || p.name === editingItem?.name || p.subject === editingItem?.subject)) ||
-                               (p.seq !== undefined && fullItem.seq !== undefined && p.seq === fullItem.seq && p.sheetName === fullItem.sheetName)
-                      );
+                      const isUpdatingExisting = Boolean(editingItem || matchedTempDuplicate);
+                      const idx = isUpdatingExisting
+                        ? next.findIndex(
+                            (p) => (p.id && docId && p.id === docId) ||
+                                   (editingItem?.id && p.id === editingItem.id) ||
+                                   (oldFirestoreDocId && ((p as any).firestoreDocId === oldFirestoreDocId || p.id === oldFirestoreDocId)) ||
+                                   (editingItem && p.permanentKey && fullItem.permanentKey && p.permanentKey === fullItem.permanentKey && (
+                                     (editingItem.name && p.name === editingItem.name) ||
+                                     (editingItem.subject && p.subject === editingItem.subject)
+                                   ))
+                          )
+                        : next.findIndex((p) => p.id && docId && p.id === docId);
                       if (idx !== -1) {
                         next[idx] = { ...next[idx], ...fullItem };
                       } else {
@@ -10257,10 +10293,6 @@ export default function CommitteesTab({
                       ),
                     ];
 
-                    if (oldFirestoreDocId && oldFirestoreDocId !== docId) {
-                      bgOps.push(deleteDoc(doc(db, 'committees', oldFirestoreDocId)).catch(() => {}));
-                    }
-
                     Promise.allSettled(bgOps).catch((bgErr) => console.warn('Background save committee warning:', bgErr));
 
                     const mainCommConfirmed = fsMainRes.status === 'fulfilled' || apiMainRes.status === 'fulfilled';
@@ -10344,16 +10376,13 @@ export default function CommitteesTab({
                       name="targetPermanentKey"
                       defaultValue={
                         (editingItem && isPermanentCommitteeItem(editingItem))
-                          ? (editingItem.permanentKey || resolveCanonicalPermanentKey(editingItem) || '__by_committee_name__')
+                          ? (editingItem.permanentKey || resolveCanonicalPermanentKey(editingItem) || permanentCommitteesList[0]?.key || '__by_committee_name__')
                           : (selectedPermanentKey !== 'all' && permanentCommitteesList.some((p) => p.key === selectedPermanentKey)
                               ? selectedPermanentKey
-                              : '__by_committee_name__')
+                              : (permanentCommitteesList[0]?.key || '__by_committee_name__'))
                       }
                       className="w-full h-11 bg-white dark:bg-slate-900 border-2 border-amber-500/50 rounded-xl px-3 text-xs sm:text-sm font-black text-slate-800 dark:text-amber-200 outline-none focus:border-amber-500 ring-2 ring-amber-500/20 shadow-inner"
                     >
-                      <option value="__by_committee_name__">
-                        ✨ اعتماد وإدراج كلجنة دائمية باسم اللجنة المدخل في حقل (اسم اللجنة) أدناه
-                      </option>
                       {permanentCommitteesList.map((perm) => (
                         <option key={perm.key} value={perm.key}>
                           {perm.title} ({perm.entity})
@@ -10368,6 +10397,9 @@ export default function CommitteesTab({
                           </option>
                         );
                       })}
+                      <option value="__by_committee_name__">
+                        ✨ إنشاء تبويب لجنة دائمية جديدة باسم حقل (اسم اللجنة) أدناه
+                      </option>
                     </select>
 
                     <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
@@ -11397,7 +11429,14 @@ export default function CommitteesTab({
                   </label>
                   <select
                     name="targetPermKey"
-                    defaultValue={targetPermKeyForCase || selectedPermanentKey}
+                    value={
+                      permanentCommitteesList.some((p) => p.key === targetPermKeyForCase)
+                        ? targetPermKeyForCase
+                        : (permanentCommitteesList.some((p) => p.key === selectedPermanentKey)
+                            ? selectedPermanentKey
+                            : (permanentCommitteesList[0]?.key || ''))
+                    }
+                    onChange={(e) => setTargetPermKeyForCase(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   >
                     {permanentCommitteesList.map((perm) => (

@@ -277,11 +277,13 @@ function resolveCanonicalPermanentKeyRaw(c: any): string | undefined {
   // إذا تم نقل القضية يدوياً من قِبل المستخدم عبر نافذة التعديل
   if (c.isManuallyTransferred === true && c.permanentKey) {
     const manualKey = String(c.permanentKey).trim();
-    if (manualKey) return manualKey;
+    if (manualKey && manualKey !== 'true' && manualKey !== 'false') return manualKey;
   }
   if (c._manuallyAssignedPermKey) {
-    const manualKey = String(c._manuallyAssignedPermKey).trim();
-    if (manualKey) return manualKey;
+    const rawManual = typeof c._manuallyAssignedPermKey === 'string'
+      ? c._manuallyAssignedPermKey.trim()
+      : String(c.permanentKey || '').trim();
+    if (rawManual && rawManual !== 'true' && rawManual !== 'false') return rawManual;
   }
 
   // 1. المفتاح الدائم الأصيل المعتمد المسجل صراحةً في بيانات القضية (أولوية قصوى لمنع تداخل القضايا بين اللجان الدائمية)
@@ -3682,14 +3684,17 @@ export async function parseCommitteesExcelFile(input: File | ArrayBuffer | Uint8
     if (headerIdx === -1) headerIdx = 0;
     const headerRow = (rawRows[headerIdx] || []).map(cleanHeader);
 
-    // Identify column indices
+    // Identify column indices (أولوية صريحة لعمود الموضوع/المهام قبل عمود كتاب الإحالة حتى لا يُقرأ رقم الإحالة بدلاً من موضوع اللجنة)
     let colSeq = headerRow.findIndex((h) => h === 'ت' || h.includes('تسلسل') || h === 'الرقم');
     let colName = headerRow.findIndex((h) => h.includes('اسم اللجنه'));
-    let colOrderNo = headerRow.findIndex((h) => h.includes('رقم الامر') && !h.includes('تاريخ'));
-    let colOrderDate = headerRow.findIndex((h) => h.includes('تاريخ الامر'));
-    let colOrderCombo = headerRow.findIndex((h) => h.includes('رقم وتاريخ') || (h.includes('رقم الامر') && h.includes('تاريخ')));
+    let colOrderNo = headerRow.findIndex((h) => (h.includes('رقم الامر') || (h.includes('رقم') && h.includes('احال'))) && !h.includes('تاريخ'));
+    let colOrderDate = headerRow.findIndex((h) => h.includes('تاريخ الامر') || (h.includes('تاريخ') && h.includes('احال')));
+    let colOrderCombo = headerRow.findIndex((h) => h.includes('رقم وتاريخ') || (h.includes('رقم الامر') && h.includes('تاريخ')) || (h.includes('كتاب الاحاله') && !h.includes('موضوع')));
     let colMembers = headerRow.findIndex((h) => (h.includes('رئيس') && h.includes('اعضاء')) || h.includes('اسماء رئيس'));
-    let colSubject = headerRow.findIndex((h) => h.includes('الموضوع') || h.includes('مهام') || h.includes('كتاب الاحاله'));
+    let colSubject = headerRow.findIndex((h) => h.includes('موضوع') || h.includes('مهام') || h.includes('محور'));
+    if (colSubject === -1) {
+      colSubject = headerRow.findIndex((h) => h.includes('كتاب الاحاله'));
+    }
     let colProcedures = headerRow.findIndex((h) => h.includes('اجراءاتنا') || h.includes('استفسارات'));
     let colReplies = headerRow.findIndex((h) => h.includes('اجابات') || h.includes('اجابه رئيس'));
     let colStatus = headerRow.findIndex((h) => h.includes('حاله اللجنه') || h.includes('حاله انجاز') || h === 'الحاله');

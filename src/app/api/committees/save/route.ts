@@ -80,8 +80,8 @@ export async function POST(req: NextRequest) {
     // 1. حفظ وتعديل قضية أو أمر في سجل اللجان (committees)
     if (action === 'save_item') {
       const item = body.item || body.payload || {};
-      const docId = String(body.docId || item.id || `comm_${Date.now()}`).trim();
       const firestoreDocId = String(body.firestoreDocId || item.firestoreDocId || '').trim();
+      const docId = String(firestoreDocId || body.docId || item.id || `comm_${Date.now()}`).trim();
       const seedId = String(body.seedId || item.seedId || item.id || docId).trim();
 
       const syncedFollowup = item.followupInquiries ?? item.ourActions ?? '';
@@ -109,25 +109,6 @@ export async function POST(req: NextRequest) {
             ...payload,
             updatedAt: FieldValue.serverTimestamp(),
           }, { merge: true });
-
-          // حذف أي مستند مكرر قديم يحمل نفس المعرف الداخلي (id / seedId) ولكن بمعرف مستند عشوائي مختلف
-          if (firestoreDocId && firestoreDocId !== docId) {
-            await adminDb.collection('committees').doc(firestoreDocId).delete().catch(() => {});
-          }
-          const dupByIdSnap = await adminDb.collection('committees').where('id', '==', docId).get().catch(() => ({ docs: [] }));
-          for (const d of dupByIdSnap.docs) {
-            if (d.id !== docId) {
-              await d.ref.delete().catch(() => {});
-            }
-          }
-          if (seedId && seedId !== docId) {
-            const dupBySeedSnap = await adminDb.collection('committees').where('id', '==', seedId).get().catch(() => ({ docs: [] }));
-            for (const d of dupBySeedSnap.docs) {
-              if (d.id !== docId) {
-                await d.ref.delete().catch(() => {});
-              }
-            }
-          }
         } catch (adminErr) {
           console.warn('adminDb committee save warning:', adminErr);
         }
@@ -135,9 +116,6 @@ export async function POST(req: NextRequest) {
 
       try {
         await clientSetDoc(clientDoc(clientDb, 'committees', docId), payload, { merge: true });
-        if (firestoreDocId && firestoreDocId !== docId) {
-          await clientDeleteDoc(clientDoc(clientDb, 'committees', firestoreDocId)).catch(() => {});
-        }
       } catch (clientErr) {
         console.warn('clientDb committee save warning:', clientErr);
       }
