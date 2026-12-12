@@ -1770,24 +1770,44 @@ export function getDivisionManagerFromRoster(
     )
   );
 
-  // الأولوية 1: مسؤول الشعبة الفعلي الأصيل (مع استبعاد الوكلاء والمعاونين ومسؤولي الوحدات صراحة وبأسبقية أحدث تحديث في جدول الملاك)
-  const primaryManagers = divStaff.filter(s => {
+  // الأولوية 1أ: من يحمل في جدول الملاك (المنصب أو اسم المسؤولية) صفة «مسؤول شعبة / مسؤول الشعبة» صراحةً (بأسبقية أحدث تحديث في جدول الملاك)
+  const isExcludedDeputyOrUnit = (s: any, pos: string): boolean => {
     const role = String(s.role || '').toLowerCase();
-    const pos = getManagerPosText(s);
-    if (role === 'deputy_branch_manager' || role === 'deputy_unit_manager') return false;
-    if (pos.includes('وكيل') || pos.includes('معاون') || pos.includes('سابق') || pos.includes('منقول')) return false;
-    // استبعاد وكيل شعبة النقل الأهلي (علاء محسن علي) من احتسابه كمسؤول أصيل للشعبة
-    if (normDivId === 'private-transport' && isNameMatch(s.name, 'علاء محسن علي')) return false;
+    if (role === 'deputy_branch_manager' || role === 'deputy_unit_manager') return true;
+    if (pos.includes('وكيل') || pos.includes('معاون') || pos.includes('سابق') || pos.includes('منقول')) return true;
+    if (normDivId === 'private-transport' && isNameMatch(s.name, 'علاء محسن علي')) return true;
+    return false;
+  };
 
+  const explicitDivisionHeads = divStaff.filter((s) => {
+    const pos = getManagerPosText(s);
+    if (isExcludedDeputyOrUnit(s, pos)) return false;
     return (
-      role === 'branch_manager' ||
-      role === 'division_head' ||
       pos.includes('مسؤول شعبة') ||
       pos.includes('مسؤول الشعبة') ||
-      (pos.includes('مسؤول') && !pos.includes('وحدة') && !pos.includes('قسم'))
+      pos.includes('مسؤول شعبه') ||
+      pos.includes('مسؤول الشعبه')
     );
   });
-  let manager = pickBestManager(primaryManagers);
+  let manager = pickBestManager(explicitDivisionHeads);
+
+  // الأولوية 1ب: إذا لم يوجد من يحمل عبارة «مسؤول شعبة» الصريحة، نبحث عن أصحاب دور branch_manager/division_head
+  // مع استبعاد مسؤولي الوحدات (unit_manager أو من يحمل «وحدة» أو «لجان» في منصبه مثل رعد مجيد كزار في اللوجستية)
+  if (!manager) {
+    const roleManagers = divStaff.filter((s) => {
+      const role = String(s.role || '').toLowerCase();
+      const pos = getManagerPosText(s);
+      if (isExcludedDeputyOrUnit(s, pos)) return false;
+      if (role === 'unit_manager') return false;
+      if (pos.includes('وحدة') || pos.includes('وحده') || pos.includes('لجان') || pos.includes('قسم')) return false;
+      return (
+        role === 'branch_manager' ||
+        role === 'division_head' ||
+        (pos.includes('مسؤول') && !pos.includes('وحدة') && !pos.includes('وحده'))
+      );
+    });
+    manager = pickBestManager(roleManagers);
+  }
 
   // معالجة خاصة لمسؤولي الشعب الأصيلين عند عدم وجود مسؤول أصيل محدد في جدول الملاك:
   if (!manager || (normDivId === 'private-transport' && isNameMatch(manager.name, 'علاء محسن علي'))) {

@@ -2,6 +2,7 @@
 
 import { isWriteLevel } from '@/lib/permissionActions';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { logActivityEvent } from '@/lib/activityLog';
 import { 
   Building, GitBranch, Users, Download, ZoomIn, ZoomOut, RotateCcw, 
@@ -372,22 +373,23 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
       return;
     }
     setSavingChanges(true);
-    const enrichedData = enrichOrgChartFromRoster(updatedData, cachedStaff);
-    const cleanData = JSON.parse(JSON.stringify(enrichedData));
+    const cleanData = JSON.parse(JSON.stringify(updatedData));
     const updaterName = profile?.name || user?.displayName || 'مدير النظام';
 
-    // 1. حفظ وتحديث فوري في الكاش المحلي والواجهة دون أي انتظار لمنع أي تعطيل أو فقدان للمعلومات
+    // 1. حفظ وتحديث فوري في الكاش المحلي والواجهة دون أي انتظار لمنع تجميد الصفحة
     writeCachedOrgChart(cleanData);
-    setChartData(enrichedData);
+    setChartData(cleanData);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('opdc_org_chart_updated', { detail: cleanData }));
-      window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { updatedOrgChart: cleanData } }));
     }
 
     try {
-      // 2. مزامنة سحابية متقدمة مع البطاقات وجدول الملاك
-      await syncOrgChartChange(cleanData, profile || user);
-      globalShowAlert("تم حفظ الهيكلية وتحديث المزامنة التلقائية مع بطاقات الواجهة وكادر الملاك والصلاحيات بنجاح", "success");
+      // 2. مزامنة سحابية بمهلة زمنية محددة (8 ثوانٍ) لمنع أي تعليق أو تجميد للواجهة
+      await Promise.race([
+        syncOrgChartChange(cleanData, profile || user),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('sync_timeout')), 8000)),
+      ]);
+      globalShowAlert("تم حفظ الهيكلية وتحديث المزامنة التلقائية بنجاح", "success");
     } catch (clientErr: any) {
       console.warn("Client sync notice:", clientErr?.message);
       const isQuota = String(clientErr?.message || '').toLowerCase().includes('quota') || String(clientErr?.message || '').includes('resource_exhausted') || String(clientErr?.message || '').includes('8');
@@ -1262,8 +1264,8 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
       )}
 
       {/* ── MODAL: EDIT & ADD TO ORG CHART ── */}
-      {isEditModalOpen && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
+      {isEditModalOpen && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 font-sans" dir="rtl">
           <div className="bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[2.5rem] shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-300/60 dark:border-slate-700 max-h-[88vh] flex flex-col">
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-200/60 dark:border-slate-700/60 flex justify-between items-center bg-white/40 dark:bg-[#0a1c13]/40 flex-shrink-0">
@@ -1550,13 +1552,14 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ── MODAL: EDIT ITEM (NAME, HEAD, AND DESCRIPTION) ── */}
-      {editItemModal?.isOpen && (
+      {editItemModal?.isOpen && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[500] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200"
           dir="rtl"
           onClick={() => setEditItemModal(null)}
         >
@@ -1666,7 +1669,8 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
