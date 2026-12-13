@@ -3988,15 +3988,26 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
               )}
 
               {!!totals.length && (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 no-print">
-                  {totals.slice(0, 8).map((t: any) => (
-                    <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4 shadow-sm">
-                      <p className="text-xs font-bold text-slate-500 dark:text-slate-400">{t.label}</p>
-                      <p className="text-2xl font-black text-cyan-600 dark:text-cyan-300 mt-1">
-                        {t.isPercentage ? `${t.value}%` : t.value.toLocaleString()}
-                      </p>
-                    </div>
-                  ))}
+                <div className="space-y-2.5 no-print">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <span className="text-xs font-black text-slate-500 dark:text-slate-400">
+                      ملخص المجاميع —{' '}
+                      <span className="text-cyan-600 dark:text-cyan-300">
+                        {branchSuffix ? `${divisionLabel}${branchSuffix}` : `إجمالي كافة فروع ${divisionLabel}`}
+                      </span>
+                    </span>
+                    <span className="text-[11px] font-bold text-slate-400">{periodLabel}</span>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {totals.slice(0, 8).map((t: any) => (
+                      <div key={t.key} className="rounded-2xl bg-white/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4 shadow-sm">
+                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed">{t.label}</p>
+                        <p className="text-2xl font-black text-cyan-600 dark:text-cyan-300 mt-1 font-mono">
+                          {t.isPercentage ? `${t.value}%` : t.value.toLocaleString()}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

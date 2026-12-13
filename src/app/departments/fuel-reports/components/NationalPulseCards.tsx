@@ -183,48 +183,48 @@ export default function NationalPulseCards({
   );
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       {/* 0. مؤشر الجاهزية الوطنية */}
-      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-1 ${
+      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${
         theme === 'dark'
           ? 'bg-gradient-to-br from-emerald-950/40 via-slate-900/60 to-slate-900/80 border-emerald-500/30 hover:border-emerald-500/60 shadow-lg'
           : 'bg-gradient-to-br from-emerald-50/80 to-white border-emerald-200 hover:border-emerald-400 shadow-md'
       }`}>
-        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity text-emerald-400 pointer-events-none">
-          <Award className="w-24 h-24" />
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-sm font-black text-slate-600 dark:text-slate-300">الجاهزية الوطنية</span>
+          <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 shrink-0"><Award className="w-5 h-5"/></span>
         </div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-black text-slate-500 dark:text-slate-400">الجاهزية الوطنية</span>
-          <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400"><Award className="w-5 h-5"/></span>
+        <div className="flex items-baseline gap-2">
+          <span className="text-3xl font-black font-mono tracking-tight text-emerald-600 dark:text-emerald-400">
+            {nationalReadinessPct}%
+          </span>
+          <span className="text-xs font-bold text-slate-400">نسبة اكتمال المواقف</span>
         </div>
-        <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-emerald-600 dark:text-emerald-400">
-          {nationalReadinessPct}%
-        </div>
-        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2 border-t border-emerald-500/20">
+        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2.5 border-t border-emerald-500/20">
           <span className="text-slate-400">الشعب المكتملة:</span>
           <span className="text-emerald-400 font-black">
             {completedDivisions} / {totalDivisions} شعب
           </span>
         </div>
       </div>
+
       {/* 1. National Fuel Volume */}
-      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-1 ${
+      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${
         theme === 'dark'
           ? 'bg-gradient-to-br from-cyan-950/40 via-slate-900/60 to-slate-900/80 border-cyan-500/30 hover:border-cyan-500/60 shadow-lg'
           : 'bg-gradient-to-br from-cyan-50/80 to-white border-cyan-200 hover:border-cyan-400 shadow-md'
       }`}>
-        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity text-cyan-400 pointer-events-none">
-          <Fuel className="w-24 h-24" />
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-sm font-black text-slate-600 dark:text-slate-300">التجهيز الوطني الكلي</span>
+          <span className="p-2 rounded-xl bg-cyan-500/10 text-cyan-400 shrink-0"><Fuel className="w-5 h-5"/></span>
         </div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-black text-slate-500 dark:text-slate-400">التجهيز الوطني الكلي</span>
-          <span className="p-2 rounded-xl bg-cyan-500/10 text-cyan-400"><Fuel className="w-5 h-5"/></span>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white">
+            {pulse.totalFuelQty > 0 ? pulse.totalFuelQty.toLocaleString() : '0'}
+          </span>
+          <span className="text-xs font-bold text-slate-400">لتر / أسبوع</span>
         </div>
-        <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white">
-          {pulse.totalFuelQty > 0 ? pulse.totalFuelQty.toLocaleString() : '0'}
-          <span className="text-xs font-bold text-slate-400 mr-1.5">لتر/أسبوع</span>
-        </div>
-        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2 border-t border-cyan-500/20">
+        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2.5 border-t border-cyan-500/20">
           <span className="text-slate-400">مقارنة بالأسبوع السابق:</span>
           <span className={`flex items-center gap-1 font-mono font-black ${
             Number(pulse.fuelDiff) >= 0 ? 'text-emerald-400' : 'text-rose-400'
@@ -235,92 +235,88 @@ export default function NationalPulseCards({
       </div>
 
       {/* 2. Total Stations Network */}
-      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-1 ${
+      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${
         theme === 'dark'
           ? 'bg-gradient-to-br from-blue-950/40 via-slate-900/60 to-slate-900/80 border-blue-500/30 hover:border-blue-500/60 shadow-lg'
           : 'bg-gradient-to-br from-blue-50/80 to-white border-blue-200 hover:border-blue-400 shadow-md'
       }`}>
-        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity text-blue-400 pointer-events-none">
-          <Building className="w-24 h-24" />
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-sm font-black text-slate-600 dark:text-slate-300">شبكة المحطات الوطنية</span>
+          <span className="p-2 rounded-xl bg-blue-500/10 text-blue-400 shrink-0"><Building className="w-5 h-5"/></span>
         </div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-black text-slate-500 dark:text-slate-400">شبكة المحطات الوطنية</span>
-          <span className="p-2 rounded-xl bg-blue-500/10 text-blue-400"><Building className="w-5 h-5"/></span>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white">
+            {pulse.totalStations.toLocaleString()}
+          </span>
+          <span className="text-xs font-bold text-slate-400">محطة عاملة</span>
         </div>
-        <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white">
-          {pulse.totalStations.toLocaleString()}
-          <span className="text-xs font-bold text-slate-400 mr-1.5">محطة عاملة</span>
-        </div>
-        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2 border-t border-blue-500/20">
-          <span className="text-blue-400">حكومي: {pulse.totalGovStations}</span>
-          <span className="text-emerald-400">أهلي: {pulse.totalPrivStations}</span>
+        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2.5 border-t border-blue-500/20">
+          <span className="text-blue-400">حكومي: {pulse.totalGovStations.toLocaleString()}</span>
+          <span className="text-emerald-400">أهلي: {pulse.totalPrivStations.toLocaleString()}</span>
         </div>
       </div>
 
       {/* 3. National POS Digital Payments */}
-      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-1 ${
+      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${
         theme === 'dark'
           ? 'bg-gradient-to-br from-emerald-950/40 via-slate-900/60 to-slate-900/80 border-emerald-500/30 hover:border-emerald-500/60 shadow-lg'
           : 'bg-gradient-to-br from-emerald-50/80 to-white border-emerald-200 hover:border-emerald-400 shadow-md'
       }`}>
-        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity text-emerald-400 pointer-events-none">
-          <CreditCard className="w-24 h-24" />
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-sm font-black text-slate-600 dark:text-slate-300">مبيعات الدفع الإلكتروني POS</span>
+          <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 shrink-0"><CreditCard className="w-5 h-5"/></span>
         </div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-black text-slate-500 dark:text-slate-400">مبيعات الدفع الإلكتروني POS</span>
-          <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400"><CreditCard className="w-5 h-5"/></span>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white">
+            {pulse.totalPosSales > 0 ? (pulse.totalPosSales / 1_000_000).toFixed(1) : '0'}
+          </span>
+          <span className="text-xs font-bold text-slate-400">مليون دينار</span>
         </div>
-        <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white truncate">
-          {pulse.totalPosSales > 0 ? (pulse.totalPosSales / 1_000_000).toFixed(1) : '0'}
-          <span className="text-xs font-bold text-slate-400 mr-1.5">مليون دينار</span>
-        </div>
-        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2 border-t border-emerald-500/20">
+        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2.5 border-t border-emerald-500/20">
           <span className="text-slate-400">نسبة التحول الرقمي:</span>
           <span className="text-emerald-400 font-black">{pulse.posAdoptionRate}%</span>
         </div>
       </div>
 
       {/* 4. LPG Distribution Activity */}
-      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-1 ${
+      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${
         theme === 'dark'
           ? 'bg-gradient-to-br from-purple-950/40 via-slate-900/60 to-slate-900/80 border-purple-500/30 hover:border-purple-500/60 shadow-lg'
           : 'bg-gradient-to-br from-purple-50/80 to-white border-purple-200 hover:border-purple-400 shadow-md'
       }`}>
-        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity text-purple-400 pointer-events-none">
-          <Droplet className="w-24 h-24" />
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-sm font-black text-slate-600 dark:text-slate-300">أسطوانات الغاز المجهزة</span>
+          <span className="p-2 rounded-xl bg-purple-500/10 text-purple-400 shrink-0"><Droplet className="w-5 h-5"/></span>
         </div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-black text-slate-500 dark:text-slate-400">أسطوانات الغاز المجهزة</span>
-          <span className="p-2 rounded-xl bg-purple-500/10 text-purple-400"><Droplet className="w-5 h-5"/></span>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white">
+            {pulse.totalCylinders > 0 ? pulse.totalCylinders.toLocaleString() : '0'}
+          </span>
+          <span className="text-xs font-bold text-slate-400">أسطوانة</span>
         </div>
-        <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white">
-          {pulse.totalCylinders > 0 ? pulse.totalCylinders.toLocaleString() : '0'}
-          <span className="text-xs font-bold text-slate-400 mr-1.5">أسطوانة</span>
-        </div>
-        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2 border-t border-purple-500/20">
+        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2.5 border-t border-purple-500/20">
           <span className="text-slate-400">الوكالات الجوالة العاملة:</span>
           <span className="text-purple-400 font-black">{pulse.totalLpgAgencies.toLocaleString()} وكالة</span>
         </div>
       </div>
 
       {/* 5. Industrial & Committees Performance */}
-      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-1 col-span-2 xl:col-span-1 ${
+      <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${
         theme === 'dark'
           ? 'bg-gradient-to-br from-amber-950/40 via-slate-900/60 to-slate-900/80 border-amber-500/30 hover:border-amber-500/60 shadow-lg'
           : 'bg-gradient-to-br from-amber-50/80 to-white border-amber-200 hover:border-amber-400 shadow-md'
       }`}>
-        <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity text-amber-400 pointer-events-none">
-          <Factory className="w-24 h-24" />
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-sm font-black text-slate-600 dark:text-slate-300">المعامل المجهزة واللجان</span>
+          <span className="p-2 rounded-xl bg-amber-500/10 text-amber-400 shrink-0"><Factory className="w-5 h-5"/></span>
         </div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-black text-slate-500 dark:text-slate-400">المعامل المجهزة واللجان</span>
-          <span className="p-2 rounded-xl bg-amber-500/10 text-amber-400"><Factory className="w-5 h-5"/></span>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white">
+            {pulse.totalFactoriesEquipped.toLocaleString()}
+          </span>
+          <span className="text-xs font-bold text-slate-400">معمل مجهز</span>
         </div>
-        <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white">
-          {pulse.totalFactoriesEquipped.toLocaleString()}
-          <span className="text-xs font-bold text-slate-400 mr-1.5">معمل مجهز</span>
-        </div>
-        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2 border-t border-amber-500/20">
+        <div className="mt-3 flex items-center justify-between text-xs font-bold pt-2.5 border-t border-amber-500/20">
           <span className="text-slate-400">قضايا اللجان المنجزة:</span>
           <span className="text-amber-400 font-black">
             {pulse.totalCommitteesDone} / {pulse.totalCommitteesCases}
