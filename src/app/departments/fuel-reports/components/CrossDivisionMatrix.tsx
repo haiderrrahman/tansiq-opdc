@@ -252,7 +252,7 @@ export default function CrossDivisionMatrix({
                   <span className="text-xs text-slate-400 font-bold mr-1">لتر</span>
                 </div>
                 <div className="text-xs text-slate-400 font-bold flex justify-between">
-                  <span>الحصة الوطنية: <b className="text-white">{share}%</b></span>
+                  <span>الحصة الكلية: <b className="text-white">{share}%</b></span>
                   <span>المحطات: <b className="text-white">{data.totalStations}</b></span>
                 </div>
               </div>
@@ -281,7 +281,7 @@ export default function CrossDivisionMatrix({
           <table className="w-full text-center text-xs sm:text-sm">
             <thead>
               <tr className={theme === 'dark' ? 'bg-slate-800/80 text-slate-300' : 'bg-slate-100 text-slate-700'}>
-                <th className="p-4 text-right pr-6 font-black w-1/4">المؤشر / البيان الوطني</th>
+                <th className="p-4 text-right pr-6 font-black w-1/4">المؤشر / البيان الموحد</th>
                 <th className="p-4 font-black text-cyan-400">شعبة المركز (بغداد)</th>
                 <th className="p-4 font-black text-emerald-400">شعبة متابعة الجنوبية</th>
                 <th className="p-4 font-black text-purple-400">شعبة الفرات الأوسط</th>

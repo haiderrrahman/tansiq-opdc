@@ -55,7 +55,7 @@ export function useOrgChartLive() {
     window.addEventListener('opdc_staff_cache_updated', handleStaffUpdate);
 
     // Initial fetch from API
-    fetch('/api/org-chart')
+    fetch('/api/org-chart', { cache: 'no-store' })
       .then(res => res.json())
       .then(resData => {
         if (resData.success && resData.data && Array.isArray(resData.data.branches)) {

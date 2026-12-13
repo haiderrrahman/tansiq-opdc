@@ -32,7 +32,7 @@ async function loadMergedRosterUsers(adminDb: FirebaseFirestore.Firestore): Prom
 
 export const runtime = 'nodejs';
 
-const CACHE_HEADERS = { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' };
+const CACHE_HEADERS = { 'Cache-Control': 'no-store, no-cache, must-revalidate' };
 
 export async function GET(req: NextRequest) {
   try {

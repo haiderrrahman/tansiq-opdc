@@ -2325,7 +2325,7 @@ function WeeklyInfographicDashboard({ records, selectedMonth, selectedWeek, them
       }`}>
         <div className="text-center mb-8">
           <h2 className="text-2xl md:text-3xl font-black text-cyan-400 mb-2">
-            مؤشرات التوزيع الوطني — {stats.groupName}
+            مؤشرات التوزيع الموحد — {stats.groupName}
           </h2>
           <p className="text-slate-400 font-bold">{periodText}</p>
         </div>

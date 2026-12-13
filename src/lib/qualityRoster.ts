@@ -2002,3 +2002,57 @@ export function enrichOrgChartFromRoster<T = any>(
   } as T;
 }
 
+/**
+ * تنسيق اسم المسؤول ليظهر بالاسم الثلاثي فقط مع الحفاظ على الصفة (السيد / السيدة / مسؤول الشعبة: ...)
+ * يراعي الأسماء المركبة الشائعة مثل (عبد الله، عبد الحسين، علاء الدين، أبو ...) كجزء اسم واحد.
+ */
+export function formatTripleHeadName(raw?: string): string {
+  const input = String(raw || '').trim().replace(/\s+/g, ' ');
+  if (!input) return '';
+
+  // فصل بادئة مثل "مسؤول الشعبة:" أو "مسؤول الوحدة:"
+  let rolePrefix = '';
+  let rest = input;
+  const colonIdx = rest.indexOf(':');
+  if (colonIdx !== -1 && colonIdx <= 22) {
+    rolePrefix = rest.slice(0, colonIdx + 1).trim();
+    rest = rest.slice(colonIdx + 1).trim();
+  }
+
+  // فصل اللقب مثل "السيد/ة" أو "السيد" أو "السيدة"
+  let honorific = '';
+  const honorificMatch = rest.match(/^(السيد\/ة|السيد|السيدة|الأستاذ|الاستاذ|الدكتور|الدكتورة|المهندس|المهندسة)\s+(.+)$/);
+  if (honorificMatch) {
+    honorific = honorificMatch[1];
+    rest = honorificMatch[2].trim();
+  }
+
+  const words = rest.split(' ').filter(Boolean);
+  if (words.length <= 3) {
+    const joined = [honorific, words.join(' ')].filter(Boolean).join(' ');
+    return rolePrefix ? `${rolePrefix} ${joined}` : joined;
+  }
+
+  const COMPOUND_FIRST = new Set(['عبد', 'أبو', 'ابو', 'أبي', 'ابي', 'آل', 'ال', 'بنت', 'ابن', 'أم', 'ام']);
+  const COMPOUND_SECOND = new Set(['الدين', 'الله', 'الهدى', 'الهدي', 'العابدين', 'الزهراء', 'النبي', 'الرسول', 'الحق', 'الإسلام', 'الاسلام']);
+
+  const parts: string[] = [];
+  let i = 0;
+  while (i < words.length && parts.length < 3) {
+    const w = words[i];
+    const next = words[i + 1];
+    if (next && (COMPOUND_FIRST.has(w) || COMPOUND_SECOND.has(next))) {
+      parts.push(`${w} ${next}`);
+      i += 2;
+    } else {
+      parts.push(w);
+      i += 1;
+    }
+  }
+
+  const triple = parts.join(' ');
+  const fullName = [honorific, triple].filter(Boolean).join(' ');
+  return rolePrefix ? `${rolePrefix} ${fullName}` : fullName;
+}
+
+

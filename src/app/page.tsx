@@ -44,7 +44,7 @@ import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/lib/orgCh
 import { syncHomepageCardChange, sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import { isPermGranted, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { STAFF_DATA } from '@/lib/staffData';
-import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, mergeQualityRosterOverrides, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster } from '@/lib/qualityRoster';
+import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, mergeQualityRosterOverrides, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster, formatTripleHeadName } from '@/lib/qualityRoster';
 import { useOrgChartLive } from '@/lib/orgChartUnits';
 
 interface DivisionItem {
@@ -529,7 +529,7 @@ export default function Home() {
 
     const formatHead = (head?: string, defaultTitle: string = 'مسؤول الشعبة') => {
       if (!head) return undefined;
-      const clean = head.trim();
+      const clean = formatTripleHeadName(head.trim());
       if (!clean || clean === 'السيد' || clean === 'السيدة' || clean === '-') return undefined;
       if (clean.startsWith('مسؤول') || clean.startsWith('السيد') || clean.startsWith('السيدة')) {
         return clean.startsWith('مسؤول') ? clean : `${defaultTitle}: ${clean}`;
@@ -669,9 +669,10 @@ export default function Home() {
       const effectiveName = orgItem?.name || (override?.name && override.name.trim() !== '' ? override.name : div.name);
       // مسؤول الشعبة/الوحدة الرسمي المعتمد: يحترم التعديل اليدوي الصريح في الهيكلية أولاً، وإلا يستخرج من جدول الملاك المحدث
       const rosterManager = getDivisionManagerFromRoster(div.id, cachedStaff);
-      const effectiveSubtitle = (orgItem?.manualHeadOverride && orgItem?.head)
+      const rawSubtitle = (orgItem?.manualHeadOverride && orgItem?.head)
         ? orgItem.head
         : (rosterManager?.subtitle || orgItem?.head || div.subtitle);
+      const effectiveSubtitle = rawSubtitle ? formatTripleHeadName(rawSubtitle) : rawSubtitle;
 
       // حساب وتوليد بادج الوحدات المتزامن مع عدد وحدات الشعبة في الهيكلية التنظيمية
       let dynamicBadge = div.badge;

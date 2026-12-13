@@ -1972,7 +1972,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               setIsMobileMenuOpen(false);
             }
           }}
-          className={`fixed ${isLargeScreen ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] ${isLargeScreen ? '' : 'transition-all duration-150'} z-50 ${isLargeScreen ? 'z-20' : ''} h-full print:hidden bg-white dark:bg-[#0c1a13] border-l border-slate-200/90 dark:border-slate-800/90 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pr-[env(safe-area-inset-right,0px)]
+          className={`fixed ${isLargeScreen ? 'relative' : ''} inset-y-0 right-0 flex-shrink-0 flex flex-col shadow-[10px_0_40px_rgba(0,0,0,0.05)] ${isLargeScreen ? '' : 'transition-all duration-150'} z-50 ${isLargeScreen ? 'z-40' : ''} h-full print:hidden bg-white dark:bg-[#0c1a13] border-l border-slate-200/90 dark:border-slate-800/90 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pr-[env(safe-area-inset-right,0px)]
             ${isLargeScreen
               ? (!isHomePage && isSidebarOpen ? "translate-x-0 w-72 opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
               : (isMobileMenuOpen ? "translate-x-0 w-72 max-w-[85vw] opacity-100 pointer-events-auto overflow-visible" : "translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden")
@@ -1992,7 +1992,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     </div>
                  </div>
               ) : (
-                 <Link href="/" prefetch={true} className={`flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors hover:bg-slate-100 dark:hover:bg-slate-800`}>
+                 <Link
+                    href="/"
+                    prefetch={true}
+                    onClick={() => {
+                       setIsMobileMenuOpen(false);
+                    }}
+                    className={`relative z-50 pointer-events-auto flex flex-col items-center group cursor-pointer w-full text-center p-2 rounded-xl transition-colors hover:bg-slate-100 dark:hover:bg-slate-800`}
+                 >
                     <Home className={`w-6 h-6 mb-1 transition-colors text-slate-400 group-hover:text-cyan-600 dark:text-slate-500 dark:group-hover:text-cyan-400`} />
                     <span className={`text-[11px] font-bold whitespace-nowrap text-slate-600 dark:text-slate-400`}>العودة للوحة الرئيسية</span>
                  </Link>

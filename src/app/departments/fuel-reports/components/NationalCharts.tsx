@@ -204,7 +204,7 @@ export default function NationalCharts({
                 <h3 className="font-black text-base sm:text-lg">الحصة التوزيعية للشعب الأربعة</h3>
               </div>
               <p className="text-xs font-bold text-slate-400 mt-1">
-                نسبة وكمية تجهيز الوقود الأسبوعي لكل شعبة من المجموع الوطني
+                نسبة وكمية تجهيز الوقود الأسبوعي لكل شعبة من المجموع الكلي
               </p>
             </div>
             <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-400 shrink-0">
@@ -415,7 +415,7 @@ export default function NationalCharts({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-slate-200/50 dark:border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <Activity className="w-5 h-5 text-emerald-400" />
-              <h3 className="font-black text-base sm:text-lg">الترتيب الوطني للمحافظات حسب حجم التجهيز</h3>
+              <h3 className="font-black text-base sm:text-lg">ترتيب المحافظات حسب حجم التجهيز</h3>
             </div>
             <span className="text-xs font-bold text-slate-400">
               الأعلى والأقل تجهيزاً للفترة المحددة

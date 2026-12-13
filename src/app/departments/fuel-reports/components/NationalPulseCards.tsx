@@ -184,14 +184,14 @@ export default function NationalPulseCards({
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {/* 0. مؤشر الجاهزية الوطنية */}
+      {/* 0. مؤشر الجاهزية الكلية */}
       <div className={`p-5 rounded-3xl border backdrop-blur-xl relative overflow-hidden group transition-all duration-300 hover:-translate-y-0.5 flex flex-col justify-between ${
         theme === 'dark'
           ? 'bg-gradient-to-br from-emerald-950/40 via-slate-900/60 to-slate-900/80 border-emerald-500/30 hover:border-emerald-500/60 shadow-lg'
           : 'bg-gradient-to-br from-emerald-50/80 to-white border-emerald-200 hover:border-emerald-400 shadow-md'
       }`}>
         <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="text-sm font-black text-slate-600 dark:text-slate-300">الجاهزية الوطنية</span>
+          <span className="text-sm font-black text-slate-600 dark:text-slate-300">الجاهزية الكلية</span>
           <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 shrink-0"><Award className="w-5 h-5"/></span>
         </div>
         <div className="flex items-baseline gap-2">
@@ -215,7 +215,7 @@ export default function NationalPulseCards({
           : 'bg-gradient-to-br from-cyan-50/80 to-white border-cyan-200 hover:border-cyan-400 shadow-md'
       }`}>
         <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="text-sm font-black text-slate-600 dark:text-slate-300">التجهيز الوطني الكلي</span>
+          <span className="text-sm font-black text-slate-600 dark:text-slate-300">التجهيز الكلي</span>
           <span className="p-2 rounded-xl bg-cyan-500/10 text-cyan-400 shrink-0"><Fuel className="w-5 h-5"/></span>
         </div>
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -241,7 +241,7 @@ export default function NationalPulseCards({
           : 'bg-gradient-to-br from-blue-50/80 to-white border-blue-200 hover:border-blue-400 shadow-md'
       }`}>
         <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="text-sm font-black text-slate-600 dark:text-slate-300">شبكة المحطات الوطنية</span>
+          <span className="text-sm font-black text-slate-600 dark:text-slate-300">شبكة المحطات العاملة</span>
           <span className="p-2 rounded-xl bg-blue-500/10 text-blue-400 shrink-0"><Building className="w-5 h-5"/></span>
         </div>
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">

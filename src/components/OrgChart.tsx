@@ -25,6 +25,7 @@ import {
   getActiveStaffByDivisionMap, 
   isStaffInDivision, 
   enrichOrgChartFromRoster, 
+  formatTripleHeadName,
   getDivisionManagerFromRoster, 
   getUnitManagerFromRoster,
   listenQualityStaffRoster,
@@ -195,7 +196,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
   useEffect(() => {
     let isSubscribed = true;
 
-    fetch('/api/org-chart')
+    fetch('/api/org-chart', { cache: 'no-store' })
       .then(res => res.json())
       .then(resData => {
         if (!isSubscribed) return;
@@ -635,7 +636,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
       return;
     }
 
-    const trimmedHead = editItemModal.head.trim();
+    const trimmedHead = formatTripleHeadName(editItemModal.head.trim());
     const trimmedDesc = editItemModal.description.trim();
 
     if (editItemModal.type === 'branch') {
@@ -1631,9 +1632,12 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition"
                 />
                 <datalist id="orgchart-staff-datalist">
-                  {unifiedStaffList.map(st => (
-                    <option key={st.id} value={`السيد/ة ${st.name}`}>{st.name} — {st.jobTitle} ({st.department})</option>
-                  ))}
+                  {unifiedStaffList.map(st => {
+                    const tripleName = formatTripleHeadName(st.name);
+                    return (
+                      <option key={st.id} value={`السيد ${tripleName}`}>{tripleName} — {st.jobTitle} ({st.department})</option>
+                    );
+                  })}
                 </datalist>
                 <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1 font-semibold">
                   <CheckCircle2 className="w-3 h-3" />

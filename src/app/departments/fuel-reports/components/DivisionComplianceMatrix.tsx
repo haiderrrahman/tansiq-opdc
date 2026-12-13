@@ -218,7 +218,7 @@ export default function DivisionComplianceMatrix({
                   ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' 
                   : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
               }`}>
-                جاهزية وطنية: {overallNationalPercent}%
+                الجاهزية الكلية: {overallNationalPercent}%
               </span>
             </h3>
             <p className="text-xs sm:text-sm font-bold text-slate-400 mt-0.5">
