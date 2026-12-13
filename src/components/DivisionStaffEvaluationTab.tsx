@@ -7,7 +7,7 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { hasStaffToolPerm } from '@/lib/permissionActions';
 import { getStaffForDepartment, DIVISION_HEADS, isSupervisoryRole, normalizeDepartmentName, getEntityNoun, isSameDepartment, isProgrammerRole } from '@/lib/departments';
 import { STAFF_DATA } from '@/lib/staffData';
-import { readStaffCache } from '@/lib/qualityRoster';
+import { readStaffCache, listenQualityStaffRoster, getActiveQualityStaffList, getDivisionManagerFromRoster, formatTripleHeadName } from '@/lib/qualityRoster';
 import { EVALUATEES_LIST } from '@/components/DivisionHeadsEvaluationTab';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
@@ -47,21 +47,40 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
     const [selectedEval, setSelectedEval] = useState<any | null>(null);
     const [isPrinting, setIsPrinting] = useState(false);
 
-    // Current Head of this division from directory
+    // مزامنة حية ومباشرة مع جدول ملاك ومنتسبي القسم في وحدة الجودة
+    const [liveRoster, setLiveRoster] = useState<any[]>(() => readStaffCache());
+    useEffect(() => {
+        const unsub = listenQualityStaffRoster((_canonical, mergedRaw) => {
+            setLiveRoster(mergedRaw);
+        });
+        return () => unsub();
+    }, []);
+
+    // Current Head of this division from Quality Roster (live) with fallback to directory
     const currentHeadInfo = useMemo(() => {
+        const rosterMgr = getDivisionManagerFromRoster(departmentName, liveRoster);
         const normTarget = normalizeDepartmentName(departmentName);
-        const h = DIVISION_HEADS.find(dh => 
+        const fallback = DIVISION_HEADS.find(dh => 
             normalizeDepartmentName(dh.department) === normTarget ||
             isSameDepartment(dh.department, departmentName)
         );
-        return h || { 
+        if (rosterMgr && rosterMgr.name && rosterMgr.name !== 'بدون مسؤول') {
+            return {
+                id: fallback?.id || 'dept_head',
+                department: departmentName,
+                head: formatTripleHeadName(rosterMgr.name),
+                deputy: fallback?.deputy || `وكيل ${entityNoun.headTitle}`,
+                headTitle: entityNoun.headTitle
+            };
+        }
+        return fallback || { 
             id: 'dept_head',
             department: departmentName,
             head: entityNoun.headTitle, 
             deputy: `وكيل ${entityNoun.headTitle}`, 
             headTitle: entityNoun.headTitle 
         };
-    }, [departmentName, entityNoun]);
+    }, [departmentName, entityNoun, liveRoster]);
 
     // فحص قطعي: هل هذا الاسم يمثل مسؤول شعبة أو وكيل مدير قسم؟ (مع استثناء وكيل مسؤول الشعبة لكي يشمله تقييم مسؤول الشعبة)
     const isAnyDivisionHead = (st: any) => {
@@ -69,9 +88,9 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
         let role = (st?.role || '').toLowerCase().trim();
         let position = (st?.position || '').trim();
 
-        // في حال تم تمرير كائن يحتوي فقط على name أو id، نسترجع بياناته من ملاك الموظفين
+        // في حال تم تمرير كائن يحتوي فقط على name أو id، نسترجع بياناته من جدول الملاك الحي
         if ((!role || !position) && (normName || st?.id)) {
-            const roster = (readStaffCache() && readStaffCache()!.length > 0) ? readStaffCache()! : STAFF_DATA;
+            const roster = (liveRoster && liveRoster.length > 0) ? liveRoster : STAFF_DATA;
             const foundInStaff = roster.find(s => 
                 (st?.id && String(s.id) === String(st.id)) ||
                 (normName && s.name && (s.name.trim() === normName || normName.includes(s.name.trim()) || s.name.trim().includes(normName)))
@@ -92,7 +111,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
             return false;
         }
 
-        // استبعاد مسؤولي الشعب ومدراء الأقسام ووكلائهم المعتمدين في النظام
+        // استبعاد مسؤولي الشعب ومدراء الأقسام ووكلائهم المعتمدين حالياً في جدول الملاك
         if (role === 'branch_manager' || role === 'deputy_manager_1' || role === 'deputy_manager_2' || role === 'department_manager') return true;
         if (position && (
             position.includes('وكيل مدير قسم') || 
@@ -102,15 +121,16 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
             position.includes('مسؤول الشعبة')
         )) return true;
 
-        if (DIVISION_HEADS.some(dh => dh.head && (normName.includes(dh.head) || dh.head.includes(normName)))) return true;
-        if (EVALUATEES_LIST.some(ev => ev.name && (normName.includes(ev.name) || ev.name.includes(normName)))) return true;
         return false;
     };
 
-    // Staff list for this division (يشمل موظفي الشعبة والوكيل، مع استبعاد مسؤول الشعبة نفسه نهائياً من قائمة التقييم)
-    // القاعدة: مسؤول الشعبة هو الذي يقيم موظفيه ووكيله، ولا يقيم نفسه، ومدير القسم هو الوحيد الذي يقيم مسؤول الشعبة
+    // Staff list for this division (متزامن لحظياً مع جدول ملاك وحدة الجودة)
     const staffList = useMemo(() => {
-        const raw = getStaffForDepartment(departmentName);
+        const activeQuality = getActiveQualityStaffList(liveRoster);
+        const liveDeptStaff = activeQuality.filter((st: any) =>
+            isSameDepartment(st.department || '', departmentName)
+        );
+        const raw = liveDeptStaff.length > 0 ? liveDeptStaff : getStaffForDepartment(departmentName);
         const myName = (profile?.name || user?.displayName || '').trim();
         const myUid = String(user?.uid || profile?.id || '');
 
@@ -147,7 +167,7 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
             if (!aIsDeputy && bIsDeputy) return 1;
             return (a.name || '').localeCompare(b.name || '', 'ar');
         });
-    }, [departmentName, currentHeadInfo, profile, user]);
+    }, [departmentName, currentHeadInfo, profile, user, liveRoster]);
 
     // الصلاحيات الإشرافية المباشرة وحصرية التقييم لمسؤول الشعبة الخاص بموظفيه فقط
     const currentRole = (profile?.role || user?.role || '').toLowerCase().trim();

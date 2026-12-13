@@ -6,6 +6,7 @@ import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, delete
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
+import { listenQualityStaffRoster, readStaffCache, getDivisionManagerFromRoster, formatTripleHeadName } from '@/lib/qualityRoster';
 import { 
     Award, Star, CheckCircle, Trash2, Calendar, FileText, 
     Printer, TrendingUp, ShieldCheck, ChevronDown, 
@@ -117,16 +118,13 @@ export default function DivisionHeadsEvaluationTab() {
     const { user, profile } = useAuth() as any;
     const [evaluations, setEvaluations] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [liveUsers, setLiveUsers] = useState<any[]>([]);
+    const [liveUsers, setLiveUsers] = useState<any[]>(() => readStaffCache());
     const [orgChartData, setOrgChartData] = useState<any>(null);
 
-    // مزامنة حية ومباشرة مع جدول الملاك (users_login) وشجرة الهيكلية التنظيمية (org_chart)
+    // مزامنة حية ومباشرة مع جدول الملاك الرسمي في وحدة الجودة (users_login + quality_roster_hub) والهيكلية التنظيمية
     useEffect(() => {
-        const unsubUsers = onSnapshot(collection(db, 'users_login'), (snapshot) => {
-            const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-            setLiveUsers(data);
-        }, (err) => {
-            console.warn("Live users sync warning in evaluation:", err);
+        const unsubRoster = listenQualityStaffRoster((_canonical, mergedRaw) => {
+            setLiveUsers(mergedRaw);
         });
 
         const unsubOrg = onSnapshot(doc(db, 'system_settings', 'org_chart'), (snapshot) => {
@@ -138,22 +136,38 @@ export default function DivisionHeadsEvaluationTab() {
         });
 
         return () => {
-            unsubUsers();
+            unsubRoster();
             unsubOrg();
         };
     }, []);
 
-    // الحساب الديناميكي لمسؤولي الشعب والوكلاء المتزامن فورياً مع جدول الملاك
+    // الحساب الديناميكي لمسؤولي الشعب والوكلاء المتزامن فورياً مع جدول الملاك الرسمي في وحدة الجودة
     const dynamicEvaluatees: Evaluatee[] = useMemo(() => {
-        return DIVISION_CONFIGS.map((div) => {
-            // 1. فحص المستخدمين النشطين في users_login (جدول الملاك)
-            const activeStaff = liveUsers.filter(u => u.isActive !== false);
+        const activeStaff = liveUsers.filter(u => u.isActive !== false && u.status !== 'منقول');
+        const branches = Array.isArray(orgChartData?.branches) ? orgChartData.branches : [];
+        const verticalUnits = Array.isArray(orgChartData?.verticalUnits) ? orgChartData.verticalUnits : (orgChartData?.verticalUnit ? [orgChartData.verticalUnit] : []);
 
+        return DIVISION_CONFIGS.map((div) => {
+            // 1. استخراج المسؤول مباشرة من جدول ملاك وحدة الجودة (المصدر الرسمي الأول)
+            const rosterMgr = div.type !== 'deputy' ? getDivisionManagerFromRoster(div.department, activeStaff) : null;
+            if (rosterMgr && rosterMgr.name && rosterMgr.name !== 'بدون مسؤول') {
+                return {
+                    id: div.id,
+                    name: formatTripleHeadName(rosterMgr.name),
+                    position: div.defaultPosition,
+                    department: div.department,
+                    type: div.type
+                };
+            }
+
+            // 2. فحص المستخدمين النشطين (خصوصاً الوكلاء أو المسميات الخاصة)
             const matchedUser = activeStaff.find((u) => {
                 const uDept = String(u.department || u.workplace || '').trim();
                 const uPos = String(u.position || u.jobTitle || '').trim();
                 const matchesDept = div.aliases.some(alias => uDept.includes(alias));
-                const isLeader = u.role === 'branch_manager' || uPos.includes('مسؤول') || uPos.includes('وكيل');
+                const isLeader = div.type === 'deputy'
+                    ? (u.role === 'deputy_manager_1' || u.role === 'deputy_manager_2' || uPos.includes('وكيل مدير'))
+                    : (u.role === 'branch_manager' || uPos.includes('مسؤول شعبة') || uPos.includes('مسؤول الشعبة') || uPos.includes('مسؤول وحدة'));
                 return matchesDept && isLeader;
             });
 
@@ -161,46 +175,35 @@ export default function DivisionHeadsEvaluationTab() {
                 return {
                     id: div.id,
                     userId: matchedUser.uid || matchedUser.id,
-                    name: (matchedUser.name || matchedUser.displayName || div.defaultName).trim(),
+                    name: formatTripleHeadName((matchedUser.name || matchedUser.displayName || div.defaultName).trim()),
                     position: (matchedUser.position || matchedUser.jobTitle || div.defaultPosition).trim(),
                     department: div.department,
                     type: div.type
                 };
             }
 
-            // 2. فحص شجرة الهيكلية التنظيمية orgChartData
-            if (orgChartData?.tree) {
-                const findInTree = (node: any): any => {
-                    if (!node) return null;
-                    const nodeTitle = String(node.title || '').trim();
-                    const matchesDept = div.aliases.some(alias => nodeTitle.includes(alias));
-                    if (matchesDept && node.name) {
-                        return node;
-                    }
-                    if (Array.isArray(node.children)) {
-                        for (const child of node.children) {
-                            const res = findInTree(child);
-                            if (res) return res;
-                        }
-                    }
-                    return null;
-                };
-                const orgNode = findInTree(orgChartData.tree);
-                if (orgNode && orgNode.name) {
+            // 3. فحص فروع ووحدات الهيكلية التنظيمية orgChartData (branches + verticalUnits)
+            const matchedBranch = [...branches, ...verticalUnits].find((b: any) => {
+                const bName = String(b?.name || '').trim();
+                return div.aliases.some(alias => bName.includes(alias));
+            });
+            if (matchedBranch?.head) {
+                const cleanHead = formatTripleHeadName(String(matchedBranch.head).replace(/^(السيد\/ة|السيد|السيدة)\s+/, '').trim());
+                if (cleanHead && cleanHead !== 'بدون مسؤول') {
                     return {
                         id: div.id,
-                        name: orgNode.name.trim(),
-                        position: (orgNode.title || div.defaultPosition).trim(),
+                        name: cleanHead,
+                        position: div.defaultPosition,
                         department: div.department,
                         type: div.type
                     };
                 }
             }
 
-            // 3. الافتراضي المعتمد
+            // 4. الافتراضي المعتمد
             return {
                 id: div.id,
-                name: div.defaultName,
+                name: formatTripleHeadName(div.defaultName),
                 position: div.defaultPosition,
                 department: div.department,
                 type: div.type

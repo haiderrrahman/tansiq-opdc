@@ -39,7 +39,7 @@ export function writeCachedOrgChart(data: OrgChartData) {
  * Hook to live-subscribe to Org Chart changes across the whole system
  */
 export function useOrgChartLive() {
-  const [chartData, setChartData] = useState<OrgChartData>(() => enrichOrgChartFromRoster(memoryOrgChartCache, readStaffCache()));
+  const [chartData, setChartData] = useState<OrgChartData>(() => enrichOrgChartFromRoster(getCachedOrgChart(), readStaffCache()));
 
   useEffect(() => {
     const handleLocalUpdate = (e: any) => {

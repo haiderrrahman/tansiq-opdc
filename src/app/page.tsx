@@ -45,7 +45,7 @@ import { syncHomepageCardChange, sanitizeUserRoleAndPermissions } from '@/lib/sy
 import { isPermGranted, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, mergeQualityRosterOverrides, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster, formatTripleHeadName } from '@/lib/qualityRoster';
-import { useOrgChartLive } from '@/lib/orgChartUnits';
+import { useOrgChartLive, getCachedOrgChart } from '@/lib/orgChartUnits';
 
 interface DivisionItem {
   id: string;
@@ -174,7 +174,7 @@ export default function Home() {
 
   // Dynamic overrides from Firestore / API
   const [divisionOverrides, setDivisionOverrides] = useState<Record<string, DivisionOverride>>({});
-  const [orgChartData, setOrgChartData] = useState<OrgChartData | null>(null);
+  const [orgChartData, setOrgChartData] = useState<OrgChartData | null>(() => getCachedOrgChart());
   const [editingCard, setEditingCard] = useState<{
     id: string;
     name: string;

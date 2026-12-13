@@ -8,7 +8,7 @@ import { logActivity } from '@/lib/activityLog';
 import { isProgrammerRole, isSameDepartment } from '@/lib/departments';
 import { writeCachedOrgChart } from '@/lib/orgChartUnits';
 import { OFFICIAL_CHART_DATA } from '@/lib/orgChartData';
-import { buildQualityStaffRoster, isStaffActive, enrichOrgChartFromRoster, getDivisionManagerFromRoster, getUnitManagerFromRoster, saveStaffOverrideToHubAndStorage } from '@/lib/qualityRoster';
+import { buildQualityStaffRoster, isStaffActive, enrichOrgChartFromRoster, getDivisionManagerFromRoster, getUnitManagerFromRoster, saveStaffOverrideToHubAndStorage, formatTripleHeadName } from '@/lib/qualityRoster';
 
 /** هل الخطأ ناتج عن رفض قواعد أمان Firestore؟ */
 export function isPermissionDenied(err: any): boolean {
@@ -1229,7 +1229,8 @@ export async function syncStaffMemberChange(
               orgChartModified = true;
               return {
                 ...b,
-                head: politeName
+                head: formatTripleHeadName(politeName),
+                manualHeadOverride: false
               };
             }
             return b;
@@ -1285,7 +1286,7 @@ export async function syncStaffMemberChange(
                 return u;
               });
             }
-            return bMod ? { ...b, head: newHead, units: upUnits } : b;
+            return bMod ? { ...b, head: newHead, manualHeadOverride: false, units: upUnits } : b;
           });
 
           Object.keys(portalOverrides).forEach(cId => {
