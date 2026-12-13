@@ -1456,6 +1456,36 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     return;
                 }
 
+                if (b.type === 'report_variance_alert' || b.broadcastType === 'report_variance_alert') {
+                    const isLeadershipOrAdmin = currentRole === 'admin' || currentRole === 'programmer' || isExecutiveLeadership;
+                    const divKey = String(b.divisionKey || '').toLowerCase();
+                    const bDept = String(b.department || '');
+                    const matchesDivision =
+                        (divKey === 'central' && (!!perms['central_follow_up'] || userDept.includes('المركزية') || userDept.includes('بغداد'))) ||
+                        ((divKey === 'south' || divKey === 'southern') && (!!perms['southern_follow_up'] || userDept.includes('الجنوبية') || userDept.includes('واسط'))) ||
+                        ((divKey === 'middle' || divKey === 'middle-euphrates') && (!!perms['middle_euphrates_follow_up'] || userDept.includes('الفرات'))) ||
+                        (divKey === 'western' && (!!perms['western_follow_up'] || userDept.includes('الغربية') || userDept.includes('كركوك') || userDept.includes('ديالى'))) ||
+                        (bDept && userDepts.some(d => d && (d.includes(bDept) || bDept.includes(d))));
+
+                    const shouldReceive = b.scope === 'unified'
+                        ? isLeadershipOrAdmin
+                        : (isLeadershipOrAdmin || matchesDivision);
+
+                    if (shouldReceive) {
+                        bNotifs.push({
+                            id: `broadcast_variance_${b.id}`,
+                            type: 'report_variance_alert',
+                            broadcastType: 'report_variance_alert',
+                            dept: bDept || 'الموقف الكلي للشعب الأربعة',
+                            targetUrl: b.targetUrl || '/departments/fuel-reports',
+                            title: b.title || 'تنبيه فرق في الموقف',
+                            message: b.message || 'تم رصد فرق ملحوظ بين الموقف الحالي والفترة السابقة.',
+                            timestamp: bTimeMs,
+                        });
+                    }
+                    return;
+                }
+
                 if (b.type === 'committee_update' || b.broadcastType === 'committee_update') {
                     // 1. مدير القسم والإدارة العليا والمبرمج لمتابعة كافة الأنشطة
                     const isLeadershipOrAdmin = currentRole === 'admin' || currentRole === 'programmer' || isExecutiveLeadership;

@@ -33,6 +33,7 @@ import '@/lib/branchBaselineData';
 import { getBaselineDocsForCollection, getPermanentStoredDocs, isUnenteredMonth, isSyntheticDoc } from '@/lib/branchReportBaseline';
 import { markCollectionServerLoaded, resetServerLoadedCollections } from '@/lib/reportRowDedupe';
 import { isSupervisoryRole } from '@/lib/departments';
+import { getWeekDaysCount, getPreviousComparisonPeriod, evaluatePeriodVariance, dispatchReportVarianceNotification } from '@/lib/reportVarianceAlerts';
 import { exportReportXlsx, sanitizeXlsxFileName } from '@/lib/xlsxReports';
 import { printDetailedTablePdf } from '@/lib/generateInfographicPdf';
 import { logActivity } from '@/lib/activityLog';
@@ -550,6 +551,151 @@ function FuelReportsContent() {
     [activeReport, previousPeriod, buildTotal]
   );
 
+  // مقارنة تلقائية للموقف الكلي والشعب الأربع مع مراعاة عدد الأيام للمواقف الأسبوعية ورصد الزيادة/النقص الكبير
+  const unifiedVarianceOverview = useMemo(() => {
+    const targetReport = activeReport || BRANCH_REPORTS.find((r) => r.key === 'weekly_quantities');
+    if (!targetReport) return null;
+    const isWk = targetReport.period === 'weekly';
+    if (isWk && selectedWeek === 'all') return null;
+
+    const prevInfo = getPreviousComparisonPeriod(
+      isWk ? 'weekly' : 'monthly',
+      selectedMonth,
+      selectedWeek
+    );
+    if (!prevInfo) return null;
+
+    const curT = activeReport ? activeTotal : buildTotal(targetReport, selectedMonth, selectedWeek);
+    const prevT = activeReport ? previousTotal : buildTotal(targetReport, prevInfo.targetMonth, prevInfo.targetWeek);
+    if (!curT || !prevT) return null;
+
+    const primaryMetricKey = targetReport.key === 'weekly_quantities'
+      ? 'weeklyQty'
+      : (targetReport.totalFields?.[0] || targetReport.fields.find((f) => f.type === 'number' && !isPercentageField(f))?.name);
+    if (!primaryMetricKey) return null;
+
+    const curGrand = Number(curT.grandValues?.[primaryMetricKey] || 0);
+    const prevGrand = Number(prevT.grandValues?.[primaryMetricKey] || 0);
+    const grandEval = evaluatePeriodVariance({
+      currentVal: curGrand,
+      prevVal: prevGrand,
+      isWeekly: isWk,
+      curDays: prevInfo.curDays,
+      prevDays: prevInfo.prevDays,
+      isCumulative: true,
+      thresholdPct: 20,
+      minAbsDiff: 5,
+    });
+
+    const divisionAlerts: Array<{
+      prefix: string;
+      divisionLabel: string;
+      currentVal: number;
+      prevVal: number;
+      diff: number;
+      diffPct: number;
+      direction: 'increase' | 'decrease' | 'stable';
+      daysMatched: boolean;
+    }> = [];
+
+    (curT.divisionRows || []).forEach((dRow: any) => {
+      const pRow = (prevT.divisionRows || []).find((p: any) => p.prefix === dRow.prefix);
+      const cVal = Number(dRow.values?.[primaryMetricKey] || 0);
+      const pVal = Number(pRow?.values?.[primaryMetricKey] || 0);
+      const ev = evaluatePeriodVariance({
+        currentVal: cVal,
+        prevVal: pVal,
+        isWeekly: isWk,
+        curDays: prevInfo.curDays,
+        prevDays: prevInfo.prevDays,
+        isCumulative: true,
+        thresholdPct: 20,
+        minAbsDiff: 5,
+      });
+      if (ev.isSignificant) {
+        divisionAlerts.push({
+          prefix: dRow.prefix,
+          divisionLabel: dRow.division || DIVISION_LABELS[dRow.prefix as keyof typeof DIVISION_LABELS] || dRow.prefix,
+          currentVal: cVal,
+          prevVal: pVal,
+          diff: ev.diff,
+          diffPct: ev.diffPct,
+          direction: ev.direction,
+          daysMatched: ev.daysMatched,
+        });
+      }
+    });
+
+    if (!grandEval.isSignificant && divisionAlerts.length === 0) return null;
+
+    return {
+      reportKey: targetReport.key,
+      reportTitle: targetReport.title,
+      isWeekly: isWk,
+      prevLabel: prevInfo.label,
+      curDays: prevInfo.curDays,
+      prevDays: prevInfo.prevDays,
+      daysMatched: prevInfo.daysMatched,
+      grandEval,
+      divisionAlerts,
+    };
+  }, [activeReport, activeTotal, previousTotal, buildTotal, selectedMonth, selectedWeek]);
+
+  // إرسال إشعار تلقائي لمدير القسم ووكيل مدير القسم (وللشعب المتأثرة) عند وجود زيادة أو نقص كبير في الموقف الكلي
+  useEffect(() => {
+    if (!unifiedVarianceOverview) return;
+    const { reportKey, reportTitle, isWeekly: isWk, curDays, prevDays, daysMatched, grandEval, divisionAlerts } = unifiedVarianceOverview;
+    const pKey = isWk ? `${selectedMonth}-W${selectedWeek}` : selectedMonth;
+    const pLabel = isWk ? `الأسبوع ${selectedWeek} / ${selectedMonth}` : `شهر ${selectedMonth}`;
+
+    const topPct = grandEval.isSignificant
+      ? grandEval.diffPct
+      : ([...divisionAlerts].sort((a, b) => Math.abs(b.diffPct) - Math.abs(a.diffPct))[0]?.diffPct || 0);
+
+    if (grandEval.isSignificant || divisionAlerts.length > 0) {
+      const divNames = divisionAlerts.map((d) => `${d.divisionLabel} (${d.diffPct > 0 ? '+' : ''}${d.diffPct}%)`).join('، ');
+      dispatchReportVarianceNotification({
+        scope: 'unified',
+        divisionKey: 'all',
+        divisionLabel: 'الموقف الكلي للشعب الأربعة',
+        reportKey,
+        reportTitle,
+        periodKey: pKey,
+        periodLabel: pLabel,
+        daysMatched,
+        curDays,
+        prevDays,
+        alertsCount: (grandEval.isSignificant ? 1 : 0) + divisionAlerts.length,
+        maxDiffPct: topPct,
+        direction: topPct >= 0 ? 'increase' : 'decrease',
+        summaryText: grandEval.isSignificant
+          ? `فرق كلي ${grandEval.diffPct > 0 ? '+' : ''}${grandEval.diffPct}% (${grandEval.currentVal.toLocaleString()} مقابل ${grandEval.prevVal.toLocaleString()})${divNames ? ` — الشعب المتأثرة: ${divNames}` : ''}`
+          : `فروقات كبيرة في الشعب: ${divNames}`,
+        targetUrl: `/departments/fuel-reports?tab=iraq_master&report=${reportKey}`,
+      }).catch(() => {});
+    }
+
+    divisionAlerts.forEach((d) => {
+      dispatchReportVarianceNotification({
+        scope: 'division',
+        divisionKey: d.prefix,
+        divisionLabel: d.divisionLabel,
+        reportKey,
+        reportTitle,
+        periodKey: pKey,
+        periodLabel: pLabel,
+        daysMatched,
+        curDays,
+        prevDays,
+        alertsCount: 1,
+        maxDiffPct: d.diffPct,
+        direction: d.diffPct >= 0 ? 'increase' : 'decrease',
+        summaryText: `${d.currentVal.toLocaleString()} مقابل ${d.prevVal.toLocaleString()} (${d.diffPct > 0 ? '+' : ''}${d.diffPct}%)`,
+        targetUrl: `/departments/fuel-reports?tab=iraq_master&report=${reportKey}`,
+      }).catch(() => {});
+    });
+  }, [unifiedVarianceOverview, selectedMonth, selectedWeek]);
+
   const periodText = activeReport
     ? activeReport.period === 'daily'
       ? (activeTotal?.dailyDate ? `يوم ${activeTotal.dailyDate} (آخر يوم مُدخل في شهر ${selectedMonth})` : `شهر ${selectedMonth} — لا توجد إدخالات يومية`)
@@ -944,6 +1090,86 @@ function FuelReportsContent() {
               <span>
                 تنبيه: تم اكتشاف إدخالات متكررة لبعض الفروع في هذه الفترة. لضمان دقة المجاميع تم استبعاد التكرار واحتساب أحدث نسخة فقط، يرجى معالجة البيانات القديمة.
               </span>
+            </div>
+          )}
+
+          {/* Unified Period Comparison & Variance Warning Banner */}
+          {unifiedVarianceOverview && (
+            <div className={`no-print p-4 sm:p-5 rounded-3xl border shadow-lg space-y-3 ${
+              theme === 'dark'
+                ? 'bg-gradient-to-br from-amber-950/40 via-slate-900/80 to-rose-950/30 border-amber-500/40 text-amber-100'
+                : 'bg-gradient-to-br from-amber-50 to-rose-50/70 border-amber-300 text-amber-950'
+            }`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="font-black text-sm sm:text-base flex flex-wrap items-center gap-2">
+                      <span>مقارنة الموقف الكلي ورصد الفروقات الكبيرة</span>
+                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                        unifiedVarianceOverview.daysMatched
+                          ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                          : 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30'
+                      }`}>
+                        {unifiedVarianceOverview.isWeekly
+                          ? (unifiedVarianceOverview.daysMatched
+                              ? `أيام متطابقة (${unifiedVarianceOverview.curDays} مقابل ${unifiedVarianceOverview.prevDays} أيام)`
+                              : `مقارنة بالمعدل اليومي (مراعاة فرق الأيام: ${unifiedVarianceOverview.curDays} مقابل ${unifiedVarianceOverview.prevDays} أيام)`)
+                          : `مقارنة شهرية مع ${unifiedVarianceOverview.prevLabel}`}
+                      </span>
+                    </h4>
+                    <p className="text-xs font-bold text-slate-400 mt-1">
+                      {unifiedVarianceOverview.reportTitle} — مقارنة مع {unifiedVarianceOverview.prevLabel} (تم إشعار الإدارة والشعب المعنية تلقائياً)
+                    </p>
+                  </div>
+                </div>
+
+                {unifiedVarianceOverview.grandEval.isSignificant && (
+                  <div className={`px-3.5 py-2 rounded-2xl border font-mono text-xs font-black flex items-center gap-2 ${
+                    unifiedVarianceOverview.grandEval.diffPct > 0
+                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                      : 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                  }`}>
+                    <span>المجموع الكلي:</span>
+                    <span dir="ltr">
+                      {unifiedVarianceOverview.grandEval.diffPct > 0 ? '+' : ''}{unifiedVarianceOverview.grandEval.diffPct}%
+                    </span>
+                    <span className="text-[11px] text-slate-400 font-bold">
+                      ({unifiedVarianceOverview.grandEval.currentVal.toLocaleString()} مقابل {unifiedVarianceOverview.grandEval.prevVal.toLocaleString()})
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {unifiedVarianceOverview.divisionAlerts.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-amber-500/20">
+                  {unifiedVarianceOverview.divisionAlerts.map((d) => (
+                    <div
+                      key={d.prefix}
+                      className={`p-3 rounded-2xl border flex flex-col justify-between gap-1.5 text-xs ${
+                        theme === 'dark'
+                          ? 'bg-slate-900/60 border-slate-700/70'
+                          : 'bg-white/80 border-amber-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-black text-slate-900 dark:text-white truncate">{d.divisionLabel}</span>
+                        <span
+                          dir="ltr"
+                          className={`px-2 py-0.5 rounded-lg font-mono font-black shrink-0 ${
+                            d.diffPct > 0 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
+                          }`}
+                        >
+                          {d.diffPct > 0 ? '+' : ''}{d.diffPct}%
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400" dir="ltr">
+                        {d.currentVal.toLocaleString()} vs {d.prevVal.toLocaleString()}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

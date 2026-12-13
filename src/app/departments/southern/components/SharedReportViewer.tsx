@@ -33,6 +33,7 @@ import { cellToFieldValue, exportReportXlsx, readReportWorkbook, sanitizeXlsxFil
 import { smartReadNonSpreadsheet, isSpreadsheetFile, notifyUploadDone } from '@/lib/smartImport';
 import { buildHeaderIndexMap } from '@/lib/branchReports';
 import { parseDocxReportData } from '@/lib/docxReports';
+import { getWeekDaysCount, evaluatePeriodVariance, dispatchReportVarianceNotification } from '@/lib/reportVarianceAlerts';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { logActivity, logActivityEvent } from '@/lib/activityLog';
 import { emitDivisionReportBroadcast } from '@/lib/divisionBroadcasts';
@@ -1057,32 +1058,24 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     return map;
   }, [previousPeriodInfo, rawDocs, report.period, report.key, isRestrictedBranch, cleanUserBranch]);
 
-  // حساب عدد أيام الأسبوع بدقة (الأسبوع 1-3 = 7 أيام، والأسبوع 4 = من يوم 22 حتى نهاية الشهر: 7 إلى 10 أيام)
-  const getWeekDaysCount = (monthStr: string | undefined, weekVal: number | string | undefined): number => {
-    const w = Number(weekVal);
-    if (!monthStr || !monthStr.includes('-') || !w || w < 1 || w > 4) return 7;
-    if (w < 4) return 7;
-    const [y, m] = monthStr.split('-').map(Number);
-    if (!y || !m) return 7;
-    const daysInMonth = new Date(y, m, 0).getDate();
-    return Math.max(7, daysInMonth - 21);
-  };
-
   // احتساب ورصد الفروقات الكبيرة بين الفترة الحالية والسابقة مع مراعاة فرق عدد الأيام بين الأسابيع (مثل الأسبوع الرابع 9-10 أيام مقابل الأسبوع الأول 7 أيام)
-  const { variancesByRowField, allVarianceAlerts, varianceDaysNote } = useMemo(() => {
+  const { variancesByRowField, allVarianceAlerts, varianceDaysNote, varianceDaysMatched, curPeriodDays, prevPeriodDays } = useMemo(() => {
     const byRowField = new Map<string, any>();
     const alerts: any[] = [];
 
     if (!previousPeriodInfo || rows.length === 0 || previousPeriodRowsMap.size === 0) {
-      return { variancesByRowField: byRowField, allVarianceAlerts: alerts, varianceDaysNote: '' };
+      return { variancesByRowField: byRowField, allVarianceAlerts: alerts, varianceDaysNote: '', varianceDaysMatched: true, curPeriodDays: 7, prevPeriodDays: 7 };
     }
 
     const curDays = isWeekly && selectedWeek !== 'all' ? getWeekDaysCount(selectedMonth, selectedWeek) : 7;
     const prevDays = isWeekly && previousPeriodInfo.targetWeek && previousPeriodInfo.targetWeek !== 'all'
       ? getWeekDaysCount(previousPeriodInfo.targetMonth, previousPeriodInfo.targetWeek)
       : 7;
+    const daysMatched = !isWeekly || selectedWeek === 'all' || curDays === prevDays;
     const adjustForDays = isWeekly && selectedWeek !== 'all' && curDays !== prevDays;
-    const daysNote = adjustForDays ? `تمت المقارنة على أساس المعدل اليومي (مراعاة فرق الأيام: ${curDays} أيام مقابل ${prevDays} أيام)` : '';
+    const daysNote = adjustForDays
+      ? `تمت المقارنة على أساس المعدل اليومي (مراعاة فرق الأيام: ${curDays} أيام مقابل ${prevDays} أيام)`
+      : (isWeekly && selectedWeek !== 'all' ? `الأيام متطابقة (${curDays} أيام مقابل ${prevDays} أيام) — التحذير يعكس فرقاً فعلياً` : '');
 
     // حقول عددية ثابتة (أعداد محطات ومنافذ أو معدلات يومية أصلاً) لا تُقسَّم على عدد الأيام
     const nonCumulativeFields = new Set([
@@ -1106,15 +1099,18 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
         const prevV = toNumber(getReportRowValue(prevRow, f));
 
         if (prevV > 0 && curV !== prevV) {
-          // عند اختلاف عدد أيام الأسبوعين، نقارن الكميات التراكمية بالمعدل اليومي حتى لا تظهر فروقات وهمية
-          const useDailyNorm = adjustForDays && !nonCumulativeFields.has(f.name);
-          const compCur = useDailyNorm ? curV / curDays : curV;
-          const compPrev = useDailyNorm ? prevV / prevDays : prevV;
-          const diff = curV - prevV;
-          const diffPct = compPrev > 0 ? Math.round(((compCur - compPrev) / compPrev) * 100) : 0;
+          const ev = evaluatePeriodVariance({
+            currentVal: curV,
+            prevVal: prevV,
+            isWeekly: isWeekly && selectedWeek !== 'all',
+            curDays,
+            prevDays,
+            isCumulative: !nonCumulativeFields.has(f.name),
+            thresholdPct: 20,
+            minAbsDiff: 5,
+          });
 
-          // عتبة الفرق الكبير: تفاوت ±25% وفارق رقمي لا يقل عن 5
-          if (Math.abs(diffPct) >= 25 && Math.abs(diff) >= 5) {
+          if (ev.isSignificant) {
             const alertItem = {
               rowId: row.id || subjectKey,
               branch: branchName,
@@ -1123,10 +1119,12 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
               fieldLabel: f.label,
               currentVal: curV,
               prevVal: prevV,
-              diff,
-              diffPct,
-              isSpike: diffPct > 0,
-              isDrop: diffPct < 0,
+              diff: ev.diff,
+              diffPct: ev.diffPct,
+              isSpike: ev.diffPct > 0,
+              isDrop: ev.diffPct < 0,
+              daysMatched: ev.daysMatched,
+              explanation: ev.explanation,
             };
             byRowField.set(`${row.id || subjectKey}___${f.name}`, alertItem);
             alerts.push(alertItem);
@@ -1135,8 +1133,51 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       });
     });
 
-    return { variancesByRowField: byRowField, allVarianceAlerts: alerts, varianceDaysNote: daysNote };
+    return {
+      variancesByRowField: byRowField,
+      allVarianceAlerts: alerts,
+      varianceDaysNote: daysNote,
+      varianceDaysMatched: daysMatched,
+      curPeriodDays: curDays,
+      prevPeriodDays: prevDays,
+    };
   }, [rows, previousPeriodRowsMap, fields, previousPeriodInfo, isWeekly, selectedMonth, selectedWeek]);
+
+  // إرسال إشعار تلقائي (غير مكرر) للشعبة المعنية ولإدارة القسم عند رصد فرق كبير في الموقف
+  useEffect(() => {
+    if (!allVarianceAlerts.length || !previousPeriodInfo) return;
+    const topAlert = [...allVarianceAlerts].sort((a, b) => Math.abs(b.diffPct) - Math.abs(a.diffPct))[0];
+    if (!topAlert) return;
+    const pKey = isDaily
+      ? selectedDate
+      : (isWeekly ? (selectedWeek === 'all' ? `${selectedMonth}-ALL` : makeWeekId(selectedMonth, Number(selectedWeek) || 1)) : selectedMonth);
+    const divKeyNorm = String(normalizedPrefix || '').toLowerCase();
+    const divRouteMap: Record<string, string> = {
+      central: '/departments/central',
+      south: '/departments/southern',
+      southern: '/departments/southern',
+      middle: '/departments/middle-euphrates',
+      western: '/departments/western',
+    };
+    const baseRoute = divRouteMap[divKeyNorm] || '/departments/fuel-reports';
+    dispatchReportVarianceNotification({
+      scope: 'division',
+      divisionKey: divKeyNorm || 'all',
+      divisionLabel,
+      reportKey: report.key,
+      reportTitle: officialReportTitle,
+      periodKey: pKey,
+      periodLabel,
+      daysMatched: varianceDaysMatched,
+      curDays: curPeriodDays,
+      prevDays: prevPeriodDays,
+      alertsCount: allVarianceAlerts.length,
+      maxDiffPct: topAlert.diffPct,
+      direction: topAlert.diffPct > 0 ? 'increase' : 'decrease',
+      summaryText: `رُصدت (${allVarianceAlerts.length}) فروقات ملحوظة أبرزها ${topAlert.subject} — ${topAlert.fieldLabel} (${topAlert.diffPct > 0 ? '+' : ''}${topAlert.diffPct}%)`,
+      targetUrl: `${baseRoute}?tab=reports&report=${report.key}`,
+    }).catch(() => {});
+  }, [allVarianceAlerts, previousPeriodInfo, isDaily, isWeekly, selectedDate, selectedMonth, selectedWeek, normalizedPrefix, divisionLabel, report.key, officialReportTitle, periodLabel, varianceDaysMatched, curPeriodDays, prevPeriodDays]);
 
   // حفظ محلي فوري للكاش
   useEffect(() => {
