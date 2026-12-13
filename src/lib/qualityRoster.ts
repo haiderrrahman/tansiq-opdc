@@ -333,12 +333,14 @@ export function writeStaffOverridesCache(overrides: Record<string, any>): void {
 const ROSTER_OWNED_FIELDS = ['name', 'previousName', 'department', 'unit', 'position', 'jobTitle', 'education', 'grade', 'employmentType', 'employmentStatus', 'deputationType', 'deputationEntity', 'statusNotes', 'hireDate', 'employeeNumber',
   'unifiedJobNumber', 'fingerprintNumber', 'sheet', 'hrFile', 'hrForm', 'hrFileSource', 'hrFileUpdatedAt', 'sheetImportAt', 'sheetOrder', 'statusUntil'];
 
-/** هل السجل محذوف فعلاً؟ إذا وُجد استيراد ملف أحدث من تاريخ الرفع (removedBySpssImport) فعلامة الحذف القديمة ملغاة */
+/** هل السجل محذوف فعلاً؟ إذا وُجد استيراد ملف أحدث من تاريخ الإزالة بالاستيراد (removedBySpssImport) فعلامة الحذف القديمة ملغاة، أما الحذف اليدوي الصريح فيبقى سارياً دائماً */
 export const isEffectivelyDeletedRosterDoc = (u: any): boolean => {
   if (!u || u.isDeleted !== true) return false;
+  const del = tsMillis(u.deletedAt);
   const imp = tsMillis(u.sheetImportAt);
   const rem = tsMillis(u.removedBySpssImport);
-  if (imp > 0 && imp > rem) return false;
+  if (del > 0 && del >= imp) return true;
+  if (rem > 0 && imp > rem) return false;
   return true;
 };
 
@@ -354,8 +356,7 @@ export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap
     const effDeleted = isEffectivelyDeletedRosterDoc(u);
     const cleanedU = (!effDeleted && u.isDeleted === true) ? { ...u, isDeleted: false } : u;
     const nKey = staffNameKey(cleanedU.name || cleanedU.displayName || '');
-    const isExplicitActive = (isOverride || cleanedU.isQualityRosterOverride || cleanedU.addedViaRoster || cleanedU.isCadreMember) && !effDeleted && cleanedU.isActive !== false;
-    if (effDeleted || (nKey && deletedSet.has(nKey) && !isExplicitActive)) {
+    if (effDeleted || (nKey && deletedSet.has(nKey))) {
       map.delete(docId);
       return;
     }
@@ -394,7 +395,9 @@ export function mergeQualityRosterOverrides(baseUsers: any[], overrideUsersOrMap
     if (!id || isEffectivelyDeletedRosterDoc(u)) return;
     if (!(u.sheetImportAt || u.isCadreMember || u.addedViaRoster)) return;
     const prev = overrideById.get(id);
-    if (!prev || tsMillis(u.sheetImportAt) > tsMillis(prev.sheetImportAt) || tsMillis(u.updatedAt || u.createdAt, u) >= tsMillis(prev.updatedAt || prev.createdAt, prev)) overrideById.set(id, u);
+    const uTime = Math.max(tsMillis(u.updatedAt || u.createdAt, u), tsMillis(u.sheetImportAt));
+    const pTime = prev ? Math.max(tsMillis(prev.updatedAt || prev.createdAt, prev), tsMillis(prev.sheetImportAt)) : -1;
+    if (!prev || uTime >= pTime) overrideById.set(id, u);
   };
   (baseUsers || []).filter((u: any) => u?.isQualityRosterOverride).forEach(collect);
   Object.values(localOverrides).forEach(collect);
@@ -664,8 +667,22 @@ export async function deleteStaffFromHubAndStorage(docId: string, staffName: str
     writeDeletedStaffNames([tombstone]);
     try {
       const currentOverrides = readStaffOverridesCache();
+      let changed = false;
+      const targetNameKey = staffNameKey(staffName || '');
       if (docId && currentOverrides[docId]) {
         delete currentOverrides[docId];
+        changed = true;
+      }
+      if (targetNameKey) {
+        Object.keys(currentOverrides).forEach((k) => {
+          const rec = currentOverrides[k];
+          if (rec && staffNameKey(rec.name || rec.displayName || '') === targetNameKey) {
+            delete currentOverrides[k];
+            changed = true;
+          }
+        });
+      }
+      if (changed) {
         localStorage.setItem(STAFF_OVERRIDES_CACHE_KEY, JSON.stringify(currentOverrides));
       }
     } catch (_) {}
@@ -682,8 +699,42 @@ export async function deleteStaffFromHubAndStorage(docId: string, staffName: str
   try {
     if (docId) {
       await deleteDoc(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', docId)).catch(() => {});
+      await deleteDoc(doc(db, 'quality_roster_hub', docId)).catch(() => {});
     }
     await setDoc(doc(db, 'developer_chats', 'quality_roster_deleted', 'messages', cleanNameKey), tombstone, { merge: true }).catch(() => {});
+  } catch (_) {}
+
+  // إزالة المنتسب المحذوف أيضاً من ملف JSON المخزّن في Firebase Storage حتى لا يعود عند المزامنة
+  try {
+    const rosterRef = storageRef(storage, QUALITY_ROSTER_STORAGE_PATH);
+    const url = await getDownloadURL(rosterRef);
+    const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+    if (res.ok) {
+      const json = await res.json();
+      if (json && typeof json === 'object') {
+        let mutated = false;
+        const targetNameKey = staffNameKey(staffName || '');
+        if (docId && json[docId]) {
+          delete json[docId];
+          mutated = true;
+        }
+        if (targetNameKey) {
+          Object.keys(json).forEach((k) => {
+            const rec = json[k];
+            if (rec && staffNameKey(rec.name || rec.displayName || '') === targetNameKey) {
+              delete json[k];
+              mutated = true;
+            }
+          });
+        }
+        if (mutated) {
+          await uploadString(rosterRef, JSON.stringify(json), 'raw', {
+            contentType: 'application/json',
+            customMetadata: { updatedAt: new Date().toISOString() },
+          });
+        }
+      }
+    }
   } catch (_) {}
 
   try {

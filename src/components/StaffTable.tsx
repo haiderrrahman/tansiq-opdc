@@ -1157,7 +1157,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     };
     const remote = isNew ? full : {
       ...bindPatch, name: newName, officialId: member.officialId || id, department: full.department || '',
-      ...(Object.keys(sheetPatch).length ? { sheet: sheetPatch } : {}), isCadreMember: true,
+      ...(Object.keys(sheetPatch).length ? { sheet: sheetPatch } : {}),
+      isCadreMember: true, isQualityRosterOverride: true, isDeleted: false, updatedAt: nowIso, updatedAtMs: Date.now(),
     };
     if (bindPatch.name && member?.name && bindPatch.name !== member.name) remote.previousName = member.name;
     const nk = staffNameKey(newName);
