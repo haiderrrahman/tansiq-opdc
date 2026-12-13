@@ -36,6 +36,7 @@ import {
     formatIraqDateDisplay,
     areSameEmployeeNames,
     normalizeArabicPersonName,
+    OFFICIAL_HR_DATA_FORM_ID,
     preferRosterName,
 } from '@/lib/officialHrForms';
 import { listenSensitive } from '@/lib/staffSheetStore';
@@ -1926,8 +1927,8 @@ export default function CentralEmployeeRecordManager({
                 const normTxt = (v: any) => normalizeArabicPersonName(v);
                 const targets: string[] = Array.isArray(viewingFormRecord.targetEmployees) ? viewingFormRecord.targetEmployees : [];
                 const targetNames: string[] = Array.isArray(viewingFormRecord.targetEmployeeNames) ? viewingFormRecord.targetEmployeeNames : [];
-                const permanentOnly = Boolean(viewingFormRecord.permanentOnly || viewingFormRecord.targetScope === 'permanent');
-                const isAllStaff = viewingFormRecord.targetScope === 'all' || viewingFormRecord.targetScope === 'permanent' || (targets.length === 0 && targetNames.length === 0);
+                const permanentOnly = Boolean(viewingFormRecord.permanentOnly || viewingFormRecord.targetScope === 'permanent' || viewingFormRecord.id === OFFICIAL_HR_DATA_FORM_ID);
+                const isAllStaff = viewingFormRecord.id === OFFICIAL_HR_DATA_FORM_ID || viewingFormRecord.targetScope === 'all' || viewingFormRecord.targetScope === 'permanent' || (targets.length === 0 && targetNames.length === 0);
 
                 const eligibleEmployees = permanentOnly ? employees.filter(emp => isStaffPermanent(emp)) : employees;
 
@@ -2052,10 +2053,12 @@ export default function CentralEmployeeRecordManager({
                     });
                 });
 
-                // معالجة أي إجابات لم تتطابق مسبقاً: مطابقتها مع جدول الملاك الكامل ومنع التكرار واستبعاد العقود
+                // معالجة أي إجابات لم تتطابق مسبقاً: مطابقتها مع جدول الملاك الكامل واستبعاد المحذوفين/المنقولين والعقود
                 formResponses.forEach((sub) => {
                     if (sub.id && matchedSubmissionIds.has(sub.id)) return;
                     const matchedAnyEmp = employees.find((emp) => doesSubMatchEmp(sub, emp));
+                    // استبعاد إجابات الموظفين المحذوفين أو المنقولين خارج جدول ملاك وحدة الجودة
+                    if (employees.length > 0 && !matchedAnyEmp) return;
                     if (permanentOnly && matchedAnyEmp && isStaffContract(matchedAnyEmp)) return;
 
                     const rawSubName = String(

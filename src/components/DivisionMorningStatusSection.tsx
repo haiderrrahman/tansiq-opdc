@@ -21,7 +21,8 @@ import {
   getStaffAdministrativeRank,
   getStaffDisplayUnit
 } from '@/lib/morningStatus';
-import { throttledRosterServerSync, writeStaffCache, listenQualityStaffRoster } from '@/lib/qualityRoster';
+import { throttledRosterServerSync, writeStaffCache, listenQualityStaffRoster, getDivisionManagerFromRoster, formatTripleHeadName } from '@/lib/qualityRoster';
+import { useOrgChartLive } from '@/lib/orgChartUnits';
 import { isNameMatch } from '@/lib/syncEngine';
 import { getOfficialDivisionHead, resolveDynamicDivisionHead, getDivisionHeadTitle } from '@/lib/departments';
 import { logActivity } from '@/lib/activityLog';
@@ -85,10 +86,36 @@ export default function DivisionMorningStatusSection({
     return getDefaultStaffForDepartment(departmentId, readStaffCache());
   });
 
-  // مسؤول الشعبة أو الوحدة المعتمد رسمياً متزامناً لحظياً مع جدول الملاك ومستبعداً أي منقول
+  const liveOrgChart = useOrgChartLive();
+
+  // مسؤول الشعبة أو الوحدة المعتمد رسمياً متزامناً لحظياً مع جدول الملاك والهيكلية ومستبعداً أي محذوف أو منقول
   const { headName: officialDivisionHead, headTitle: officialDivisionHeadTitle } = useMemo(() => {
-    return resolveDynamicDivisionHead(departmentId || departmentName, firestoreUsers);
-  }, [departmentId, departmentName, firestoreUsers]);
+    const resolved = resolveDynamicDivisionHead(departmentId || departmentName, firestoreUsers);
+    const rosterMgr = getDivisionManagerFromRoster(departmentId || departmentName, firestoreUsers);
+    // 1. أولوية للمسؤول الفعلي الموجود حالياً في جدول الملاك الرسمي
+    if (rosterMgr && !rosterMgr.isDefault && rosterMgr.name && rosterMgr.name !== 'بدون مسؤول') {
+      return { headName: rosterMgr.name, headTitle: resolved.headTitle };
+    }
+    // 2. إذا وجد resolveDynamicDivisionHead اسماً فعلياً (غير العنوان العام)
+    if (resolved.headName && resolved.headName !== resolved.headTitle && resolved.headName !== 'مسؤول الشعبة' && resolved.headName !== 'مسؤول الوحدة') {
+      return resolved;
+    }
+    // 3. الاعتماد على الهيكلية التنظيمية الحية إن عُدّل المسؤول فيها يدوياً
+    const branches = Array.isArray(liveOrgChart?.branches) ? liveOrgChart.branches : [];
+    const normDept = normalizeArabicText(departmentName || departmentId || '');
+    const matchedBranch = branches.find((b: any) => {
+      const bId = String(b?.id || '').replace(/^branch[_-]/, '');
+      const bName = normalizeArabicText(b?.name || '');
+      return (departmentId && bId === departmentId) || (normDept && bName && (bName.includes(normDept) || normDept.includes(bName)));
+    });
+    if (matchedBranch?.head) {
+      const cleanHead = formatTripleHeadName(String(matchedBranch.head).replace(/^(السيد\/ة|السيد|السيدة)\s+/, '').trim());
+      if (cleanHead && cleanHead !== 'بدون مسؤول' && cleanHead !== 'مسؤول الشعبة') {
+        return { headName: cleanHead, headTitle: resolved.headTitle };
+      }
+    }
+    return resolved;
+  }, [departmentId, departmentName, firestoreUsers, liveOrgChart]);
 
   // حالة قفل الموقف (متاح دوماً لمن يملك صلاحية التعديل canEdit، ومقفل كقراءة فقط لغير المخولين)
   const isActionLocked = !canEdit;

@@ -325,10 +325,11 @@ export function resolveDynamicDivisionHead(
         // فلترة أعضاء هذا التشكيل الحصريين المستمرين فقط دون مطابقة السلاسل الفارغة
         const activeMembers = effectiveStaffList.filter((s: any) => {
             if (!s) return false;
-            // استبعاد الموظفين المنقولين أو المتوفين أو المتقاعدين
+            // استبعاد الموظفين المحذوفين أو المنقولين أو المتوفين أو المتقاعدين
+            if (s.isDeleted === true || s.status === 'deleted') return false;
             if (s.isTransferred === true || s.isActive === false || s.status === 'transferred' || s.status === 'inactive' || s.status === 'retired') return false;
             const empSt = String(s.employmentStatus || '').trim();
-            if (empSt === 'منقول' || empSt === 'متقاعد' || empSt === 'منفصل' || empSt === 'مستقيل') return false;
+            if (empSt === 'منقول' || empSt === 'متقاعد' || empSt === 'منفصل' || empSt === 'مستقيل' || empSt === 'محذوف') return false;
             const note = String(s.notes || s.transferNote || s.jobStatus || s.position || '').toLowerCase();
             if (note.includes('منقول') || note.includes('نقل خارج') || note.includes('انفكاك') || note.includes('سابق')) return false;
 
@@ -348,14 +349,13 @@ export function resolveDynamicDivisionHead(
         });
 
         if (activeMembers.length > 0) {
-            // البحث عن موظف يحمل مسمى صريح لمسؤول الشعبة أو مسؤول الوحدة في جدول الملاك
-            const explicitLeader = activeMembers.find((s: any) => {
+            // البحث عن موظف يحمل مسمى صريح لمسؤول الشعبة أو مسؤول الوحدة في جدول الملاك (الأحدث تعديلاً أولاً)
+            const explicitLeaders = activeMembers.filter((s: any) => {
                 const pos = String(s.position || '').trim();
                 const title = String(s.jobTitle || '').trim();
                 const role = String(s.role || '').toLowerCase().trim();
 
                 if (headTitle === 'مسؤول الوحدة' || targetDeptId === 'performance') {
-                    // لمسؤول الوحدة: يجب أن يكون المسمى صريحاً كمسؤول وحدة في جدول الملاك (وليس مجرد عنوان وظيفي مدير)
                     return (
                         role === 'unit_manager' ||
                         role === 'branch_manager' ||
@@ -367,7 +367,7 @@ export function resolveDynamicDivisionHead(
                 }
 
                 // لمسؤول الشعبة: استبعاد وكيل مسؤول الشعبة والمعاونين ومسؤولي الوحدات الفرعية
-                if (role === 'deputy_branch_manager' || role === 'deputy_unit_manager' || pos.includes('وكيل مسؤول') || pos.includes('معاون')) {
+                if (role === 'deputy_branch_manager' || role === 'deputy_unit_manager' || pos.includes('وكيل مسؤول') || pos.includes('معاون') || title.includes('وكيل مسؤول')) {
                     return false;
                 }
 
@@ -377,12 +377,21 @@ export function resolveDynamicDivisionHead(
                     role === 'division_head' ||
                     pos.includes('مسؤول شعبة') ||
                     pos.includes('مسؤول الشعبة') ||
+                    title.includes('مسؤول شعبة') ||
+                    title.includes('مسؤول الشعبة') ||
                     (pos.startsWith('مسؤول') && !pos.includes('وحدة') && !pos.includes('قسم'))
                 );
             });
 
-            if (explicitLeader) {
-                const cleanName = String(explicitLeader.name || explicitLeader.fullName || '').trim();
+            if (explicitLeaders.length > 0) {
+                const recencyScore = (s: any) => {
+                    const ms = Number(s?.updatedAtMs || 0);
+                    const iso = Date.parse(String(s?.updatedAt || s?.sheetImportAt || '')) || 0;
+                    const ov = s?.isQualityRosterOverride ? 1e13 : 0;
+                    return ov + Math.max(ms, iso);
+                };
+                const explicitLeader = [...explicitLeaders].sort((a, b) => recencyScore(b) - recencyScore(a))[0];
+                const cleanName = String(explicitLeader?.name || explicitLeader?.fullName || '').trim();
                 if (cleanName) {
                     return { headName: cleanName, headTitle };
                 }
@@ -405,6 +414,9 @@ export function resolveDynamicDivisionHead(
                     return { headName: staticHead, headTitle };
                 }
             }
+
+            // إذا كان الكادر مُحمّلاً والمسؤول القديم محذوفاً/منقولاً ولم يوجد بديل صريح بعد، لا نعيد الاسم القديم المحذوف
+            return { headName: headTitle, headTitle };
         }
     }
 
