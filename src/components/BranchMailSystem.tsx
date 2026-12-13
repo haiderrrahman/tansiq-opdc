@@ -33,6 +33,55 @@ import {
 } from '@/lib/officialDocumentTemplates';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
+const isPdfAttachment = (val?: string | null) => Boolean(val && (val.startsWith('data:application/pdf') || /\.pdf(\?|$)/i.test(val)));
+
+// تحويل أي كتاب ممسوح بالسكنر أو صورة إلى ملف PDF مضغوط خفيف الحجم وحفظه مباشرة على مساحة السيرفر (50 GB SSD) بدل تضخيم Firestore
+async function uploadMailAttachmentToServer(rawAttachment: string | null, folder: 'incoming' | 'outgoing'): Promise<string | null> {
+    if (!rawAttachment || !rawAttachment.startsWith('data:')) return rawAttachment;
+    try {
+        let pdfDataUrl = rawAttachment;
+        if (!rawAttachment.startsWith('data:application/pdf')) {
+            const { jsPDF } = await import('jspdf');
+            const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+                const el = new Image();
+                el.onload = () => resolve(el);
+                el.onerror = reject;
+                el.src = rawAttachment;
+            });
+            const orientation = img.width > img.height ? 'l' : 'p';
+            const docPdf = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true });
+            const pageW = docPdf.internal.pageSize.getWidth();
+            const pageH = docPdf.internal.pageSize.getHeight();
+            const ratio = Math.min(pageW / img.width, pageH / img.height);
+            const drawW = img.width * ratio;
+            const drawH = img.height * ratio;
+            const x = (pageW - drawW) / 2;
+            const y = (pageH - drawH) / 2;
+            docPdf.addImage(rawAttachment, 'JPEG', x, y, drawW, drawH, undefined, 'FAST');
+            pdfDataUrl = docPdf.output('datauristring');
+        }
+
+        const token = await auth.currentUser?.getIdToken().catch(() => '') || '';
+        const now = new Date();
+        const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const fileName = `mail/${folder}/${ym}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.pdf`;
+        const res = await fetch('/api/upload-image', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ base64: pdfDataUrl, path: fileName }),
+        });
+        if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (data?.url) return data.url;
+        }
+    } catch (e) {
+        console.warn('Server PDF upload fallback to inline:', e);
+    }
+    return rawAttachment;
+}
 
 // ✅ الأسماء الدقيقة المستخدمة عبر جميع الصفحات - لا تعدّل دون تحديث الصفحات المقابلة
 const ALL_DEPARTMENTS = [
@@ -1113,13 +1162,14 @@ export default function BranchMailSystem({
         }
 
         try {
+            const storedAttachment = await uploadMailAttachmentToServer(attachment, 'outgoing');
             await addDoc(collection(db, 'admin_mail'), {
                 number: isCentralAdmin ? (newMail.number || 'قيد الإصدار') : (newMail.number || (isExternal ? 'قيد التوقيع والإصدار' : `صادر ${departmentName}/${Date.now().toString().slice(-4)}`)),
                 date: dateStr,
                 party: newMail.to,
                 subject: newMail.subject,
                 type: 'صادر',
-                attachment: attachment,
+                attachment: storedAttachment,
                 timestamp: serverTimestamp(),
                 forwardedTo: forwards,
                 sourceDepartment: departmentName,
@@ -1472,6 +1522,7 @@ export default function BranchMailSystem({
             if (incomingMailData.party) {
                 registerKnownParty(incomingMailData.party);
             }
+            const storedIncomingAttachment = await uploadMailAttachmentToServer(attachment, 'incoming');
             await addDoc(collection(db, 'admin_mail'), {
                 // ── بيانات تسجيل الوارد لقسم التنسيق والمتابعة المركزي ──
                 incomingNumber: incNumber,
@@ -1487,7 +1538,7 @@ export default function BranchMailSystem({
                 type: 'وارد',
                 stage: 'awaiting_director_margin',
                 status: 'بانتظار تهميش الإدارة العليا',
-                attachment: attachment,
+                attachment: storedIncomingAttachment,
                 timestamp: serverTimestamp(),
                 forwardedTo: [
                     {
@@ -2123,7 +2174,7 @@ export default function BranchMailSystem({
                                                 title="اضغط للاستعراض المكبّر"
                                                 className="w-16 h-22 shrink-0 rounded-xl overflow-hidden border-2 border-emerald-500/40 bg-white dark:bg-slate-950 flex items-center justify-center hover:scale-105 transition-transform"
                                             >
-                                                {attachment.startsWith('data:application/pdf') ? (
+                                                {isPdfAttachment(attachment) ? (
                                                     <FileText className="w-7 h-7 text-emerald-600" />
                                                 ) : (
                                                     // eslint-disable-next-line @next/next/no-img-element
@@ -3121,7 +3172,7 @@ export default function BranchMailSystem({
                                                     title="اضغط للاستعراض المكبّر"
                                                     className="w-16 h-22 shrink-0 rounded-xl overflow-hidden border-2 border-emerald-500/40 bg-white dark:bg-slate-950 flex items-center justify-center hover:scale-105 transition-transform"
                                                 >
-                                                    {attachment.startsWith('data:application/pdf') ? (
+                                                    {isPdfAttachment(attachment) ? (
                                                         <FileText className="w-7 h-7 text-emerald-600" />
                                                     ) : (
                                                         // eslint-disable-next-line @next/next/no-img-element
@@ -3189,7 +3240,7 @@ export default function BranchMailSystem({
                             </button>
                         </div>
                         <div className="flex-1 overflow-auto p-4 bg-slate-100 dark:bg-slate-950 flex items-center justify-center">
-                            {attachment.startsWith('data:application/pdf') ? (
+                            {isPdfAttachment(attachment) ? (
                                 <iframe src={attachment} title="معاينة PDF" className="w-full h-[78vh] rounded-xl border-0" />
                             ) : (
                                 <DocumentZoomViewer src={attachment} alt="معاينة الكتاب الممسوح" />

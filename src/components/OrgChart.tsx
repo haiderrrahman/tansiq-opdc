@@ -645,6 +645,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
             ...b, 
             name: trimmedName,
             head: trimmedHead,
+            manualHeadOverride: Boolean(trimmedHead),
             description: trimmedDesc
           };
         }
@@ -660,6 +661,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
               ...u, 
               name: trimmedName,
               head: trimmedHead,
+              manualHeadOverride: Boolean(trimmedHead),
               description: trimmedDesc
             } : u)
           };
@@ -675,6 +677,7 @@ export default function OrgChart({ canEdit }: { canEdit?: boolean }) {
             ...u, 
             name: trimmedName,
             head: trimmedHead,
+            manualHeadOverride: Boolean(trimmedHead),
             description: trimmedDesc
           };
         }

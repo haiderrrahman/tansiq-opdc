@@ -1960,6 +1960,7 @@ export function enrichOrgChartFromRoster<T = any>(
     const branchHead = getDivisionManagerFromRoster(divId, roster);
 
     const updatedUnits = (b.units || []).map((u: any) => {
+      if (u.manualHeadOverride && u.head) return u;
       const uHead = getUnitManagerFromRoster(u.id, u.name, divId, roster);
       return {
         ...u,
@@ -1969,7 +1970,7 @@ export function enrichOrgChartFromRoster<T = any>(
 
     return {
       ...b,
-      head: branchHead.politeName,
+      head: (b.manualHeadOverride && b.head) ? b.head : branchHead.politeName,
       units: updatedUnits
     };
   });
@@ -1979,6 +1980,7 @@ export function enrichOrgChartFromRoster<T = any>(
     : ((chartData as any).verticalUnit ? [(chartData as any).verticalUnit] : []);
 
   const updatedVertical = rawVertical.map((v: any) => {
+    if (v.manualHeadOverride && v.head) return v;
     const vId = (v.id || '').toLowerCase();
     const vName = (v.name || '');
     if (vId === 'indep_quality' || vId === 'indep-quality' || vName.includes('الجودة')) {

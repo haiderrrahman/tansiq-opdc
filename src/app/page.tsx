@@ -227,10 +227,9 @@ export default function Home() {
       }, () => {});
     } catch {}
 
-    // مزامنة هادئة فقط عند خلو الكاش (توفيراً لرصيد Netlify، بينما يغطي الاستماع اللحظي لـ quality_roster_hub أي تحديث فوري بدون استهلاك خادم)
+    // مزامنة فورية لمرة واحدة من الخادم لضمان تطابق الواجهة الرئيسية مع أحدث تعديلات جدول الملاك
     const start = window.setTimeout(() => {
       if (!isSubscribed) return;
-      if (readStaffCache().length >= 50) return;
       fetch('/api/staff/sync')
         .then((res) => res.json())
         .then((resData) => {
@@ -238,7 +237,7 @@ export default function Home() {
           if (resData.success && Array.isArray(resData.users)) applyUsers(resData.users);
         })
         .catch(() => {});
-    }, 3000);
+    }, 600);
 
     const handleStaffUpdate = () => {
       setCachedStaff(readStaffCache());
@@ -518,7 +517,7 @@ export default function Home() {
     const verticalUnits = getVerticalUnits(effectiveChart);
 
     // خريطة استخراج ومطابقة الشعب والوحدات من الهيكلية المعتمدة
-    const orgMap: Record<string, { name?: string; head?: string; unitsCount?: number }> = {};
+    const orgMap: Record<string, { name?: string; head?: string; manualHeadOverride?: boolean; unitsCount?: number }> = {};
 
     const findBranch = (branchId: string, keyword: string) => {
       return branches.find(b => b.id === branchId || b.id.includes(keyword) || b.name.includes(keyword));
@@ -544,6 +543,7 @@ export default function Home() {
       orgMap['admin'] = {
         name: bAdmin.name,
         head: formatHead(bAdmin.head, 'مسؤول الشعبة'),
+        manualHeadOverride: Boolean((bAdmin as any).manualHeadOverride),
         unitsCount: Array.isArray(bAdmin.units) ? bAdmin.units.length : undefined,
       };
     }
@@ -554,6 +554,7 @@ export default function Home() {
       orgMap['logistics'] = {
         name: bLogistics.name,
         head: formatHead(bLogistics.head, 'مسؤول الشعبة'),
+        manualHeadOverride: Boolean((bLogistics as any).manualHeadOverride),
         unitsCount: Array.isArray(bLogistics.units) ? bLogistics.units.length : undefined,
       };
     }
@@ -564,6 +565,7 @@ export default function Home() {
       orgMap['tankers'] = {
         name: bTankers.name,
         head: formatHead(bTankers.head, 'مسؤول الشعبة'),
+        manualHeadOverride: Boolean((bTankers as any).manualHeadOverride),
         unitsCount: Array.isArray(bTankers.units) ? bTankers.units.length : undefined,
       };
     }
@@ -574,6 +576,7 @@ export default function Home() {
       orgMap['southern'] = {
         name: bSouthern.name,
         head: formatHead(bSouthern.head, 'مسؤول الشعبة'),
+        manualHeadOverride: Boolean((bSouthern as any).manualHeadOverride),
         unitsCount: Array.isArray(bSouthern.units) ? bSouthern.units.length : undefined,
       };
     }
@@ -584,6 +587,7 @@ export default function Home() {
       orgMap['central'] = {
         name: bCentral.name,
         head: formatHead(bCentral.head, 'مسؤول الشعبة'),
+        manualHeadOverride: Boolean((bCentral as any).manualHeadOverride),
         unitsCount: Array.isArray(bCentral.units) ? bCentral.units.length : undefined,
       };
     }
@@ -594,6 +598,7 @@ export default function Home() {
       orgMap['western'] = {
         name: bWestern.name,
         head: formatHead(bWestern.head, 'مسؤول الشعبة'),
+        manualHeadOverride: Boolean((bWestern as any).manualHeadOverride),
         unitsCount: Array.isArray(bWestern.units) ? bWestern.units.length : undefined,
       };
     }
@@ -604,6 +609,7 @@ export default function Home() {
       orgMap['middle-euphrates'] = {
         name: bMiddle.name,
         head: formatHead(bMiddle.head, 'مسؤول الشعبة'),
+        manualHeadOverride: Boolean((bMiddle as any).manualHeadOverride),
         unitsCount: Array.isArray(bMiddle.units) ? bMiddle.units.length : undefined,
       };
     }
@@ -614,6 +620,7 @@ export default function Home() {
       orgMap['private-transport'] = {
         name: bPrivate.name,
         head: formatHead(bPrivate.head, 'مسؤول الشعبة'),
+        manualHeadOverride: Boolean((bPrivate as any).manualHeadOverride),
         unitsCount: Array.isArray(bPrivate.units) ? bPrivate.units.length : undefined,
       };
     }
@@ -625,6 +632,7 @@ export default function Home() {
       orgMap['performance'] = {
         name: uQuality.name,
         head: qHead,
+        manualHeadOverride: Boolean((uQuality as any).manualHeadOverride),
       };
     }
 
@@ -634,6 +642,7 @@ export default function Home() {
       orgMap['office-unit'] = {
         name: uOffice.name,
         head: uOffice.head || undefined,
+        manualHeadOverride: Boolean((uOffice as any).manualHeadOverride),
       };
     }
 
@@ -658,9 +667,11 @@ export default function Home() {
 
       // أولوية متزامنة وذكية: مخطط الهيكلية التنظيمية هو المرجع المعتمد للعنوان والوحدات
       const effectiveName = orgItem?.name || (override?.name && override.name.trim() !== '' ? override.name : div.name);
-      // مسؤول الشعبة/الوحدة الرسمي المعتمد: يستخرج حصرياً ولحظياً من جدول الملاك الرسمي المحدث بوحدة الجودة
+      // مسؤول الشعبة/الوحدة الرسمي المعتمد: يحترم التعديل اليدوي الصريح في الهيكلية أولاً، وإلا يستخرج من جدول الملاك المحدث
       const rosterManager = getDivisionManagerFromRoster(div.id, cachedStaff);
-      const effectiveSubtitle = rosterManager?.subtitle || orgItem?.head || div.subtitle;
+      const effectiveSubtitle = (orgItem?.manualHeadOverride && orgItem?.head)
+        ? orgItem.head
+        : (rosterManager?.subtitle || orgItem?.head || div.subtitle);
 
       // حساب وتوليد بادج الوحدات المتزامن مع عدد وحدات الشعبة في الهيكلية التنظيمية
       let dynamicBadge = div.badge;
