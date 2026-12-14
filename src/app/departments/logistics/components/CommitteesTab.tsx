@@ -58,6 +58,7 @@ import {
   writeBatch,
   arrayUnion,
   where,
+  limit,
 } from 'firebase/firestore';
 import {
   Users,
@@ -997,6 +998,11 @@ export default function CommitteesTab({
   // النوافذ المنبثقة
   const [showCommitteeForm, setShowCommitteeForm] = useState(false);
   const [editingItem, setEditingItem] = useState<CommitteeItem | null>(null);
+  // البريد الوارد لشعبة المتابعة اللوجستية (متاح حصراً لموظفي شعبة اللوجستية ومقر القسم، وممنوع عن فروع وهيئات الخارج)
+  const [logisticsIncomingMails, setLogisticsIncomingMails] = useState<any[]>([]);
+  const [logisticsMailSearch, setLogisticsMailSearch] = useState('');
+  const [selectedLogisticsMailId, setSelectedLogisticsMailId] = useState('');
+  const [loadingLogisticsMails, setLoadingLogisticsMails] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState<CommitteeItem | null>(null);
   const [selectedWorkflowItem, setSelectedWorkflowItem] = useState<CommitteeItem | null>(null);
   const [showAuditModal, setShowAuditModal] = useState(false);
@@ -1931,6 +1937,56 @@ export default function CommitteesTab({
       setFormCommitteeType(committeesViewMode === 'permanent' ? 'دائمية' : 'تحقيقية');
     }
   }, [showCommitteeForm, editingItem, committeesViewMode, isPermanentCommitteeItem]);
+
+  // جلب البريد الوارد لشعبة المتابعة اللوجستية حصراً عند فتح نموذج الإضافة/التعديل من قِبل موظفي شعبة اللوجستية (لا يُحمّل أبداً لفروع وهيئات الخارج)
+  useEffect(() => {
+    if (!showCommitteeForm || isUserRestrictedToEntity) {
+      setSelectedLogisticsMailId('');
+      setLogisticsMailSearch('');
+      return;
+    }
+    let cancelled = false;
+    setLoadingLogisticsMails(true);
+    (async () => {
+      try {
+        const [branchSnap, adminSnap] = await Promise.all([
+          getDocs(query(collection(db, 'branch_mail'), orderBy('timestamp', 'desc'), limit(120))).catch(() => null),
+          getDocs(query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'), limit(120))).catch(() => null),
+        ]);
+        if (cancelled) return;
+        const list: any[] = [];
+        const seen = new Set<string>();
+        const isLogisticsMail = (m: any) => {
+          const dept = String(m?.department || '').trim();
+          const fwds = Array.isArray(m?.forwardedTo) ? m.forwardedTo.join(' ') : String(m?.forwardedTo || '');
+          const targets = Array.isArray(m?.targetDepartments) ? m.targetDepartments.join(' ') : '';
+          const all = `${dept} ${fwds} ${targets}`;
+          return all.includes('اللوجستية') || all.includes('لوجست') || all.includes('اللجان');
+        };
+        const ingest = (snap: any, source: string) => {
+          if (!snap) return;
+          snap.docs.forEach((d: any) => {
+            const m = { id: d.id, _source: source, ...d.data() };
+            const isIncoming = !m.type || m.type === 'وارد' || m.mailType === 'وارد' || m.type === 'incoming';
+            if (!isIncoming) return;
+            if (!isLogisticsMail(m)) return;
+            const key = `${m.number || d.id}_${m.date || ''}_${String(m.subject || '').slice(0, 30)}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            list.push(m);
+          });
+        };
+        ingest(branchSnap, 'branch_mail');
+        ingest(adminSnap, 'admin_mail');
+        setLogisticsIncomingMails(list.slice(0, 80));
+      } catch (err) {
+        console.warn('Logistics incoming mail fetch notice:', err);
+      } finally {
+        if (!cancelled) setLoadingLogisticsMails(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [showCommitteeForm, isUserRestrictedToEntity]);
 
   // معالجة تصحيحية ذاتية فورية لفك أي تداخل بين اللجان الدائمية وإعادة القضايا للجانها الدائمية الأصلية (خصوصاً ثالثة نزاهة وأولى نزاهة)
   useEffect(() => {
@@ -6549,7 +6605,14 @@ export default function CommitteesTab({
           </div>
           <div className="flex items-center gap-2 print:hidden">
             <button
-              onClick={() => printSmartDashboardReport(filteredCommittees)}
+              onClick={() => {
+                const fullReportItems = entityScopedCommittees.map((c) => ({
+                  ...c,
+                  _isPermanent: isPermanentCommitteeItem(c),
+                  _normalizedStatus: normalizeStatus(c.status || c.statusRaw, c),
+                }));
+                printSmartDashboardReport(fullReportItems);
+              }}
               className="px-3 py-1.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-500/30 text-xs font-black flex items-center gap-1.5 transition-all"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -10405,6 +10468,75 @@ export default function CommitteesTab({
                     <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
                       💡 عند اختيار «دائمية»، ستنزل اللجنة مباشرة ضمن تبويب «اللجان التحقيقية الدائمية» وتظهر تحت اللجنة الدائمية المختارة أو بتبويب مستقل باسمها.
                     </p>
+                  </div>
+                )}
+
+                {/* جلب تلقائي لرقم الأمر ورقم الإحالة والقضية من البريد الوارد لشعبة المتابعة اللوجستية (حصراً لموظفي شعبة اللوجستية) */}
+                {!isUserRestrictedToEntity && (
+                  <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-black text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                        <FileText className="w-4 h-4 shrink-0" />
+                        جلب رقم الأمر والإحالة والقضية من البريد الوارد لشعبة اللوجستية
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-300">
+                        {loadingLogisticsMails ? 'جاري التحميل...' : `${logisticsIncomingMails.length} كتاب وارد متاح`}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <input
+                        type="text"
+                        value={logisticsMailSearch}
+                        onChange={(e) => setLogisticsMailSearch(e.target.value)}
+                        placeholder="ابحث برقم الكتاب أو الجهة أو الموضوع..."
+                        className="sm:col-span-5 h-10 rounded-xl px-3 text-xs font-bold bg-white dark:bg-slate-900 border border-sky-300/60 dark:border-sky-700/60 text-slate-800 dark:text-white outline-none focus:border-sky-500"
+                      />
+                      <select
+                        value={selectedLogisticsMailId}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          setSelectedLogisticsMailId(id);
+                          const m = logisticsIncomingMails.find((x) => x.id === id);
+                          if (!m) return;
+                          const formEl = e.currentTarget.form as any;
+                          if (!formEl) return;
+                          const num = String(m.number || '').trim();
+                          const dt = String(m.date || '').trim();
+                          const sender = String(m.sender || '').trim();
+                          const subj = String(m.subject || '').trim();
+                          if (formEl.orderNumber && num) formEl.orderNumber.value = num;
+                          if (formEl.orderDate && dt) formEl.orderDate.value = dt;
+                          if (formEl.subject) {
+                            const refSuffix = [
+                              sender ? `وارد من: ${sender}` : '',
+                              num ? `كتاب رقم ${num}` : '',
+                              dt ? `في ${dt}` : '',
+                            ].filter(Boolean).join(' — ');
+                            formEl.subject.value = subj
+                              ? (refSuffix && !subj.includes(num) ? `${subj} (${refSuffix})` : subj)
+                              : refSuffix;
+                          }
+                          if (formEl.name && !formEl.name.value?.trim()) {
+                            formEl.name.value = isPermItem ? (subj || `قضية رقم ${num}`) : `لجنة تحقيقية (${num || subj.slice(0, 30)})`;
+                          }
+                          globalShowAlert(`تم تعبئة رقم الأمر (${num || '-'}) وتاريخه وموضوع الإحالة من البريد الوارد تلقائياً!`, 'success');
+                        }}
+                        className="sm:col-span-7 h-10 rounded-xl px-3 text-xs font-bold bg-white dark:bg-slate-900 border border-sky-300/60 dark:border-sky-700/60 text-slate-800 dark:text-white outline-none focus:border-sky-500"
+                      >
+                        <option value="">— اختر كتاباً وارداً لتعبئة رقم الأمر / الإحالة / القضية تلقائياً —</option>
+                        {logisticsIncomingMails
+                          .filter((m) => {
+                            const q = logisticsMailSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return `${m.number || ''} ${m.date || ''} ${m.sender || ''} ${m.subject || ''}`.toLowerCase().includes(q);
+                          })
+                          .map((m) => (
+                            <option key={m.id} value={m.id}>
+                              رقم {m.number || 'بدون رقم'} | {m.date || '-'} | {m.sender || '-'} — {String(m.subject || '').slice(0, 65)}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
                   </div>
                 )}
 

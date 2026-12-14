@@ -2728,55 +2728,118 @@ export function printComprehensiveCommitteesReport(committees: CommitteeItem[], 
  * 6. طباعة اللوحة الذكية مع التوزيع الإحصائي - تقرير تحليلي تنفيذي احترافي
  * مهيأ للطباعة بدقة على صفحة A4 أفقية (Landscape) واحدة مع كروت الـ KPI والمخططات الإحصائية
  */
-export function printSmartDashboardReport(committees: CommitteeItem[]) {
+export function printSmartDashboardReport(committees: Array<CommitteeItem & { _isPermanent?: boolean; _normalizedStatus?: string }>) {
   const currentDate = new Date().toLocaleDateString('ar-IQ');
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
 
   const total = committees.length;
   let permanent = 0;
-  let investigative = 0;
+  let temporary = 0;
   let integrity = 0;
   let completed = 0;
   let uncompleted = 0;
+  let inProgress = 0;
   let pendingApproval = 0;
   let cancelled = 0;
   let delayed = 0;
 
-  const entityMap: Record<string, { total: number; completed: number; inProgress: number }> = {};
+  const tempStats = { total: 0, completed: 0, inProgress: 0, delayed: 0, cancelled: 0 };
+  const permStats = { total: 0, completed: 0, inProgress: 0, delayed: 0, cancelled: 0 };
+
+  const parseDateMs = (raw?: string): number => {
+    const t = String(raw || '').trim();
+    if (!t) return 0;
+    const dmy = t.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+    if (dmy) {
+      const d = Number(dmy[1]);
+      const m = Number(dmy[2]);
+      let y = Number(dmy[3]);
+      if (y < 100) y += 2000;
+      const ms = new Date(y, m - 1, d).getTime();
+      return isNaN(ms) ? 0 : ms;
+    }
+    const ymd = t.match(/(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})/);
+    if (ymd) {
+      const ms = new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])).getTime();
+      return isNaN(ms) ? 0 : ms;
+    }
+    return 0;
+  };
+  const nowMs = Date.now();
+  const TWO_MONTHS_MS = 60 * 24 * 60 * 60 * 1000;
+
+  const entityMap: Record<string, { total: number; completed: number; inProgress: number; delayed: number }> = {};
 
   committees.forEach((c) => {
     const rawStatus = safeText(c.status || c.statusRaw);
-    const s = rawStatus.toLowerCase();
-    const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '') + ' ' + (c.issues || '')).toLowerCase();
+    const sLower = rawStatus.toLowerCase();
+    const combined = ((c.type || '') + ' ' + (c.name || '') + ' ' + (c.subject || '') + ' ' + (c.issues || '') + ' ' + (c.sheetName || '')).toLowerCase();
 
-    if (combined.includes('دائمية') || combined.includes('دائميه')) permanent++;
-    if (combined.includes('تحقيقية') || combined.includes('تحقيقيه')) investigative++;
+    const isPerm = typeof c._isPermanent === 'boolean'
+      ? c._isPermanent
+      : Boolean(
+          (c as any).permanentCommitteeKey ||
+          (c as any).permanentCommitteeId ||
+          c.category === 'permanent' ||
+          combined.includes('دائمية') ||
+          combined.includes('دائميه')
+        );
+
+    if (isPerm) permanent++;
+    else temporary++;
+
     if (combined.includes('نزاهة') || combined.includes('نزاهه') || (c.followupInquiries || '').includes('نزاهة')) integrity++;
 
-    if (s.includes('منجز') || s.includes('مكتمل')) {
-      completed++;
-    } else if (s.includes('ملغاة') || s.includes('ملغاه')) {
-      cancelled++;
-    } else {
-      uncompleted++;
-      if (s.includes('متأخر') || s.includes('متاخر')) delayed++;
+    const normSt = c._normalizedStatus || '';
+    const isCompleted = normSt === 'منجز' || (!normSt && (sLower.includes('منجز') || sLower.includes('مكتمل') || sLower.includes('حسم') || Boolean(c.dgApproval && String(c.dgApproval).trim() && !String(c.dgApproval).includes('غير'))));
+    const isCancelled = !isCompleted && (normSt === 'ملغاة' || (!normSt && (sLower.includes('ملغاة') || sLower.includes('ملغاه') || sLower.includes('الغاء'))));
+
+    let isDelayed = false;
+    if (!isCompleted && !isCancelled) {
+      if (normSt === 'متأخر') {
+        isDelayed = true;
+      } else if (!normSt) {
+        const refDateMs = parseDateMs(c.orderDate || (c as any).adminOrderDate || (c as any).referralDate || (c as any).caseDate || c.adminOrderNumberAndDate);
+        isDelayed = sLower.includes('متأخر') || sLower.includes('متاخر') || (refDateMs > 0 && nowMs - refDateMs > TWO_MONTHS_MS);
+      }
     }
 
-    if (s.includes('مصادقة') || (c.legalRecommendations?.includes('رفع التوصيات') && !c.dgApproval)) {
+    const bucket = isPerm ? permStats : tempStats;
+    bucket.total++;
+
+    if (isCompleted) {
+      completed++;
+      bucket.completed++;
+    } else if (isCancelled) {
+      cancelled++;
+      bucket.cancelled++;
+    } else {
+      uncompleted++;
+      if (isDelayed) {
+        delayed++;
+        bucket.delayed++;
+      } else {
+        inProgress++;
+        bucket.inProgress++;
+      }
+    }
+
+    if (sLower.includes('مصادقة') || (c.legalRecommendations?.includes('رفع التوصيات') && !c.dgApproval)) {
       pendingApproval++;
     }
 
     const rawWorkplace = (c.workplace || 'مقر الشركة').trim();
     const cleanEntity = rawWorkplace.replace('قسم التنسيق والمتابعة المركزي - ', '').replace('هيأة توزيع ', '').trim();
     if (!entityMap[cleanEntity]) {
-      entityMap[cleanEntity] = { total: 0, completed: 0, inProgress: 0 };
+      entityMap[cleanEntity] = { total: 0, completed: 0, inProgress: 0, delayed: 0 };
     }
     entityMap[cleanEntity].total++;
-    if (s.includes('منجز') || s.includes('مكتمل')) {
+    if (isCompleted) {
       entityMap[cleanEntity].completed++;
-    } else {
+    } else if (!isCancelled) {
       entityMap[cleanEntity].inProgress++;
+      if (isDelayed) entityMap[cleanEntity].delayed++;
     }
   });
 
@@ -2785,6 +2848,8 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
   const pendingPct = total ? Math.round((pendingApproval / total) * 100) : 0;
   const cancelledPct = total ? Math.round((cancelled / total) * 100) : 0;
   const delayedPct = total ? Math.round((delayed / total) * 100) : 0;
+  const tempCompletedPct = tempStats.total ? Math.round((tempStats.completed / tempStats.total) * 100) : 0;
+  const permCompletedPct = permStats.total ? Math.round((permStats.completed / permStats.total) * 100) : 0;
 
   const topEntities = Object.entries(entityMap)
     .sort((a, b) => b[1].total - a[1].total)
@@ -2880,24 +2945,19 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
 
     <div class="kpi-grid">
       <div class="kpi-card c-all">
-        <span class="kpi-label">لجان كلية</span>
+        <span class="kpi-label">الإجمالي الكلي</span>
         <div class="kpi-val">${total}</div>
-        <div class="kpi-sub">كافة الأوامر</div>
-      </div>
-      <div class="kpi-card c-perm">
-        <span class="kpi-label">دائمية</span>
-        <div class="kpi-val">${permanent}</div>
-        <div class="kpi-sub">أوامر دائمية</div>
+        <div class="kpi-sub">مؤقتة + دائمية</div>
       </div>
       <div class="kpi-card c-inv">
-        <span class="kpi-label">تحقيقية</span>
-        <div class="kpi-val">${investigative}</div>
-        <div class="kpi-sub">لجان تحقيق</div>
+        <span class="kpi-label">لجان مؤقتة</span>
+        <div class="kpi-val">${temporary}</div>
+        <div class="kpi-sub">أوامر تحقيقية</div>
       </div>
-      <div class="kpi-card c-integ">
-        <span class="kpi-label">نزاهة</span>
-        <div class="kpi-val">${integrity}</div>
-        <div class="kpi-sub">هيئة النزاهة</div>
+      <div class="kpi-card c-perm">
+        <span class="kpi-label">قضايا دائمية</span>
+        <div class="kpi-val">${permanent}</div>
+        <div class="kpi-sub">لجان دائمية</div>
       </div>
       <div class="kpi-card c-comp">
         <span class="kpi-label">منجزة</span>
@@ -2905,9 +2965,14 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
         <div class="kpi-sub">مكتملة (${completedPct}%)</div>
       </div>
       <div class="kpi-card c-uncomp">
-        <span class="kpi-label">غير منجزة</span>
-        <div class="kpi-val">${uncompleted}</div>
-        <div class="kpi-sub">مستمرة (${uncompletedPct}%)</div>
+        <span class="kpi-label">قيد الإنجاز</span>
+        <div class="kpi-val">${inProgress}</div>
+        <div class="kpi-sub">مستمرة (${total ? Math.round((inProgress / total) * 100) : 0}%)</div>
+      </div>
+      <div class="kpi-card" style="background: linear-gradient(135deg, #be123c, #9f1239) !important;">
+        <span class="kpi-label">متأخرة (> شهرين)</span>
+        <div class="kpi-val">${delayed}</div>
+        <div class="kpi-sub">تجاوزت المدة (${delayedPct}%)</div>
       </div>
       <div class="kpi-card c-pend">
         <span class="kpi-label">قيد المصادقة</span>
@@ -2920,6 +2985,49 @@ export function printSmartDashboardReport(committees: CommitteeItem[]) {
         <div class="kpi-sub">أوامر ملغاة</div>
       </div>
     </div>
+
+    <table class="entities-table" style="width:100%; margin-bottom: 10px;">
+      <thead>
+        <tr>
+          <th style="text-align:right;">تصنيف اللجان التحقيقية</th>
+          <th>العدد الكلي</th>
+          <th style="color:#059669;">المنجزة</th>
+          <th style="color:#b45309;">قيد الإنجاز</th>
+          <th style="color:#be123c;">المتأخرة (&gt; شهرين)</th>
+          <th style="color:#475569;">الملغاة</th>
+          <th>نسبة الإنجاز</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="font-weight:900;">اللجان التحقيقية المؤقتة (أوامر إدارية)</td>
+          <td style="text-align:center;font-weight:900;">${tempStats.total}</td>
+          <td style="text-align:center;font-weight:900;color:#059669;">${tempStats.completed}</td>
+          <td style="text-align:center;font-weight:900;color:#b45309;">${tempStats.inProgress}</td>
+          <td style="text-align:center;font-weight:900;color:#be123c;">${tempStats.delayed}</td>
+          <td style="text-align:center;font-weight:900;color:#475569;">${tempStats.cancelled}</td>
+          <td style="text-align:center;font-weight:900;">${tempCompletedPct}%</td>
+        </tr>
+        <tr>
+          <td style="font-weight:900;">قضايا اللجان التحقيقية الدائمية</td>
+          <td style="text-align:center;font-weight:900;">${permStats.total}</td>
+          <td style="text-align:center;font-weight:900;color:#059669;">${permStats.completed}</td>
+          <td style="text-align:center;font-weight:900;color:#b45309;">${permStats.inProgress}</td>
+          <td style="text-align:center;font-weight:900;color:#be123c;">${permStats.delayed}</td>
+          <td style="text-align:center;font-weight:900;color:#475569;">${permStats.cancelled}</td>
+          <td style="text-align:center;font-weight:900;">${permCompletedPct}%</td>
+        </tr>
+        <tr style="background:#f1f5f9;">
+          <td style="font-weight:900;">المجموع الكلي الموحد (الدائمية + المؤقتة)</td>
+          <td style="text-align:center;font-weight:900;">${total}</td>
+          <td style="text-align:center;font-weight:900;color:#059669;">${completed}</td>
+          <td style="text-align:center;font-weight:900;color:#b45309;">${inProgress}</td>
+          <td style="text-align:center;font-weight:900;color:#be123c;">${delayed}</td>
+          <td style="text-align:center;font-weight:900;color:#475569;">${cancelled}</td>
+          <td style="text-align:center;font-weight:900;color:#0284c7;">${completedPct}%</td>
+        </tr>
+      </tbody>
+    </table>
 
     <div class="charts-row">
       <!-- 1. التوزيع الإحصائي لموقف اللجان -->
