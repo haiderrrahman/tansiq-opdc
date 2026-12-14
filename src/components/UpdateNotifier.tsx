@@ -107,41 +107,9 @@ export default function UpdateNotifier() {
     };
   }, []);
 
-  if (!available) return null;
-
-  return (
-    <div
-      role="status"
-      dir="rtl"
-      className="fixed z-[10050] left-1/2 -translate-x-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] w-[calc(100%-2rem)] max-w-xl rounded-2xl bg-petrol-800 text-white shadow-2xl border border-gold-400/60 p-3 sm:p-4 flex items-center gap-3 print:hidden"
-    >
-      <RefreshCw className="w-6 h-6 text-gold-300 shrink-0" aria-hidden />
-      <div className="flex-1 min-w-0">
-        <div className="text-base font-black">
-          يتوفر تحديث جديد للنظام{info?.version ? ` (v${info.version})` : ''}
-        </div>
-        {info?.title ? (
-          <div className="text-sm text-gold-200 font-black mt-0.5">سبب التحديث: {info.title}</div>
-        ) : null}
-        {info?.items && info.items.length > 0 ? (
-          <ul className="mt-1 space-y-0.5 text-[12.5px] text-petrol-100 list-disc pr-4 max-h-28 overflow-y-auto">
-            {info.items.map((it, i) => <li key={i}>{it.text}</li>)}
-          </ul>
-        ) : null}
-        <div className="text-xs text-petrol-200 mt-1">
-          {countdown !== null
-            ? `سيتحدث تلقائياً خلال ${countdown} ثانية ما دام لا يوجد عمل جارٍ (أي حركة تؤجّل التحديث).`
-            : 'لديك عمل مفتوح — سيتحدث تلقائياً بعد انتهائك وحفظه، أو اضغط «تحديث الآن».'}
-          {' '}(نسختك الحالية v{CURRENT_VERSION})
-        </div>
-      </div>
-      <button
-        type="button"
-        onClick={hardReload}
-        className="h-11 px-5 rounded-xl bg-gold-400 hover:bg-gold-300 text-petrol-950 font-black text-base shrink-0"
-      >
-        تحديث الآن
-      </button>
-    </div>
-  );
+  // عدم إظهار إشعار مسرحي أو شريط تحديث مزعج للمستخدمين (يُحدَّث بصمت عند إخفاء التبويب فقط)
+  void available;
+  void info;
+  void countdown;
+  return null;
 }

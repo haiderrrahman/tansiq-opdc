@@ -35,29 +35,80 @@ import {
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 const isPdfAttachment = (val?: string | null) => Boolean(val && (val.startsWith('data:application/pdf') || /\.pdf(\?|$)/i.test(val)));
 
-// تحويل أي كتاب ممسوح بالسكنر أو صورة إلى ملف PDF مضغوط خفيف الحجم وحفظه مباشرة على مساحة السيرفر (50 GB SSD) بدل تضخيم Firestore
+// ضغط الصورة الممسوحة بالسكنر بدقة A4 واضحة وحجم خفيف جداً (~150KB) قبل تحويلها إلى PDF واحد مشترك
+async function compressImageForPdf(rawDataUrl: string): Promise<{ dataUrl: string; width: number; height: number }> {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = rawDataUrl;
+    });
+    const maxDim = 1400;
+    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        return { dataUrl: canvas.toDataURL('image/jpeg', 0.72), width: w, height: h };
+    }
+    return { dataUrl: rawDataUrl, width: img.width, height: img.height };
+}
+
+// استخراج رقم الكتاب وتاريخه والجهة من اسم الملف المُصدّر من برنامج الأرشفة المحلي على حاسوب الأرشفة
+function parseArchiveFileNameMetadata(fileName: string): { number?: string; date?: string; sender?: string; subject?: string } {
+    const base = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+    if (!base) return {};
+    const out: { number?: string; date?: string; sender?: string; subject?: string } = {};
+    const dateMatch = base.match(/(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})/);
+    if (dateMatch) {
+        const parts = dateMatch[1].split(/[-/.]/);
+        if (parts[0].length === 4) {
+            out.date = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+        } else if (parts[2]?.length === 4) {
+            out.date = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        }
+    }
+    const strippedDate = dateMatch ? base.replace(dateMatch[0], ' ') : base;
+    const numMatch = strippedDate.match(/(?:رقم\s*)?(\d{2,7}(?:\/\d{1,4})?)/);
+    if (numMatch) {
+        out.number = numMatch[1];
+    }
+    const textRest = strippedDate
+        .replace(numMatch ? numMatch[0] : '', ' ')
+        .replace(/[-–—|/\\]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (textRest.length >= 3) {
+        out.subject = textRest;
+    }
+    return out;
+}
+
+// تحويل أي كتاب ممسوح بالسكنر أو صورة إلى ملف PDF مضغوط خفيف الحجم وحفظه مرة واحدة فقط على السيرفر (نسخة واحدة مشتركة للمدير والشعبة والأرشفة)
 async function uploadMailAttachmentToServer(rawAttachment: string | null, folder: 'incoming' | 'outgoing'): Promise<string | null> {
+    // إذا كان المرفق رابطاً محفوظاً مسبقاً على السيرفر (/api/files/...) نعيده كما هو بدون إعادة رفع أو تكرار النسخة
     if (!rawAttachment || !rawAttachment.startsWith('data:')) return rawAttachment;
     try {
         let pdfDataUrl = rawAttachment;
         if (!rawAttachment.startsWith('data:application/pdf')) {
             const { jsPDF } = await import('jspdf');
-            const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-                const el = new Image();
-                el.onload = () => resolve(el);
-                el.onerror = reject;
-                el.src = rawAttachment;
-            });
-            const orientation = img.width > img.height ? 'l' : 'p';
+            const compressed = await compressImageForPdf(rawAttachment);
+            const orientation = compressed.width > compressed.height ? 'l' : 'p';
             const docPdf = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true });
             const pageW = docPdf.internal.pageSize.getWidth();
             const pageH = docPdf.internal.pageSize.getHeight();
-            const ratio = Math.min(pageW / img.width, pageH / img.height);
-            const drawW = img.width * ratio;
-            const drawH = img.height * ratio;
+            const ratio = Math.min(pageW / compressed.width, pageH / compressed.height);
+            const drawW = compressed.width * ratio;
+            const drawH = compressed.height * ratio;
             const x = (pageW - drawW) / 2;
             const y = (pageH - drawH) / 2;
-            docPdf.addImage(rawAttachment, 'JPEG', x, y, drawW, drawH, undefined, 'FAST');
+            docPdf.addImage(compressed.dataUrl, 'JPEG', x, y, drawW, drawH, undefined, 'FAST');
             pdfDataUrl = docPdf.output('datauristring');
         }
 
@@ -2156,13 +2207,75 @@ export default function BranchMailSystem({
                                 </div>
 
                                 <div className="mt-4">
-                                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">المرفقات (السكنر)</label>
-                                    <div className="flex gap-3">
-                                        <button type="button" onClick={handleScanner} className="flex-1 h-12 bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:hover:bg-sky-900/50 dark:text-sky-300 rounded-xl font-black text-sm flex justify-center items-center gap-2 border border-sky-200 dark:border-sky-800 transition-colors">
-                                            <Printer className="w-5 h-5"/> سحب من السكنر
+                                    <div className="flex items-center justify-between gap-2 mb-2">
+                                        <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">المرفقات (السكنر / برنامج الأرشفة المحلي)</label>
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                            نسخة PDF مضغوطة واحدة مشتركة للمدير والشعبة والأرشفة
+                                        </span>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                        <button type="button" onClick={handleScanner} className="h-12 bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:hover:bg-sky-900/50 dark:text-sky-300 rounded-xl font-black text-xs sm:text-sm flex justify-center items-center gap-2 border border-sky-200 dark:border-sky-800 transition-colors">
+                                            <Printer className="w-4 h-4 shrink-0"/> سحب من السكنر
+                                        </button>
+                                        <input
+                                            type="file"
+                                            id="archive-program-file-input"
+                                            accept=".pdf,image/*"
+                                            className="hidden"
+                                            onChange={(e) => {
+                                                const f = e.target.files?.[0];
+                                                if (!f) return;
+                                                const parsed = parseArchiveFileNameMetadata(f.name);
+                                                if (parsed.number || parsed.date || parsed.subject) {
+                                                    setNewMail((prev: any) => ({
+                                                        ...prev,
+                                                        number: prev.number || parsed.number || '',
+                                                        date: prev.date || parsed.date || prev.date,
+                                                        subject: prev.subject || parsed.subject || '',
+                                                    }));
+                                                }
+                                                handleFileUpload(e);
+                                                globalShowAlert(
+                                                    `تم جلب الكتاب من برنامج الأرشفة (${f.name})${parsed.number ? ` وتعبئة الرقم (${parsed.number})` : ''} — جاري إكمال القراءة والضغط...`,
+                                                    'success'
+                                                );
+                                            }}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                try {
+                                                    const ctrl = new AbortController();
+                                                    const t = setTimeout(() => ctrl.abort(), 1800);
+                                                    const res = await fetch('http://127.0.0.1:47891/archive-latest', { signal: ctrl.signal });
+                                                    clearTimeout(t);
+                                                    if (res.ok) {
+                                                        const data = await res.json();
+                                                        if (data?.dataUrl) {
+                                                            const parsed = parseArchiveFileNameMetadata(data.fileName || '');
+                                                            setAttachment(data.dataUrl);
+                                                            setNewMail((prev: any) => ({
+                                                                ...prev,
+                                                                number: data.bookNumber || parsed.number || prev.number || '',
+                                                                date: data.bookDate || parsed.date || prev.date,
+                                                                sender: data.sender || prev.sender || '',
+                                                                subject: data.subject || parsed.subject || prev.subject || '',
+                                                            }));
+                                                            globalShowAlert(`تم جلب آخر كتاب مؤرشف تلقائياً من برنامج الأرشفة (${data.fileName || 'ملف'})!`, 'success');
+                                                            void runAutoReadLetter(data.dataUrl);
+                                                            return;
+                                                        }
+                                                    }
+                                                } catch {}
+                                                document.getElementById('archive-program-file-input')?.click();
+                                            }}
+                                            className="h-12 bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 dark:text-amber-300 rounded-xl font-black text-xs sm:text-sm flex justify-center items-center gap-2 border border-amber-200 dark:border-amber-800 transition-colors"
+                                            title="جلب آخر كتاب مؤرشف من برنامج الأرشفة المنصّب على الحاسوب مع قراءة رقمه وتاريخه تلقائياً"
+                                        >
+                                            <FileText className="w-4 h-4 shrink-0" /> جلب من برنامج الأرشفة
                                         </button>
                                         <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*,.pdf" className="hidden" />
-                                        <button type="button" onClick={() => fileInputRef.current?.click()} className="flex-1 h-12 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl font-black text-sm flex justify-center items-center gap-2 border border-slate-200 dark:border-slate-700 transition-colors">
+                                        <button type="button" onClick={() => fileInputRef.current?.click()} className="h-12 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl font-black text-xs sm:text-sm flex justify-center items-center gap-2 border border-slate-200 dark:border-slate-700 transition-colors">
                                             إرفاق ملف يدوياً
                                         </button>
                                     </div>

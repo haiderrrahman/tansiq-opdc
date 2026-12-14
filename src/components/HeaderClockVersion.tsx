@@ -46,11 +46,9 @@ export default function HeaderClockVersion() {
     // الساعة بالدقائق، فيكفي تحديثها كل 15 ثانية (أخف على الأجهزة القديمة)
     const t = window.setInterval(() => setNow(new Date()), 15000);
     try {
+      // عدم إزعاج المستخدم بنافذة «ما الجديد» التلقائية عند التحديث؛ يبقى سجل التحديثات متاحاً بالضغط اليدوي على رقم الإصدار
       if (localStorage.getItem(SEEN_KEY) !== CURRENT_VERSION) {
-        // تحميل سجل التحديثات مسبقاً ثم فتح «ما الجديد» فور جاهزيته (كان ينتظر 2.5 ثانية ثم يحمّل السجل)
-        import('@/lib/releaseNotes')
-          .then((m) => { setReleases(m.RELEASES); window.setTimeout(() => setOpen('whatsnew'), 600); })
-          .catch(() => {});
+        localStorage.setItem(SEEN_KEY, CURRENT_VERSION);
       }
     } catch { /* */ }
     return () => window.clearInterval(t);

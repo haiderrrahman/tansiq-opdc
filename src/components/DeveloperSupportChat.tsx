@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, useDeferredVa
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { db, storage } from '@/lib/firebase';
+import { soundEffects } from '@/lib/soundEffects';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   collection,
@@ -130,20 +131,25 @@ function playChatTone(type: 'sent' | 'received' | 'pop') {
   if (typeof window === 'undefined') return;
   try {
     if (localStorage.getItem('opdc_chat_sound_muted') === 'true') return;
+    if (type === 'received') {
+      // نغمة بيانو رومانسية هادئة ومميزة لرسائل المحادثة
+      soundEffects.playRomanticMessageChime();
+      return;
+    }
     const ctx = getSharedAudioCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = type === 'received' ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(type === 'received' ? 587 : 620, now);
-    osc.frequency.exponentialRampToValueAtTime(type === 'received' ? 880 : 980, now + (type === 'received' ? 0.16 : 0.06));
-    gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (type === 'received' ? 0.22 : 0.07));
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(type === 'sent' ? 523.25 : 440, now);
+    osc.frequency.exponentialRampToValueAtTime(type === 'sent' ? 659.25 : 523.25, now + 0.08);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + (type === 'received' ? 0.22 : 0.07));
+    osc.stop(now + 0.12);
   } catch { /* */ }
 }
 

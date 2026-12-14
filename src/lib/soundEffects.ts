@@ -51,64 +51,67 @@ class SoundEffectsManager {
     }
 
     /**
-     * نغمة بلّورية متطورة بطبقتين (أساسية + توافقية لامعة + Detune خفيف لإحساس مجسّم)
+     * نغمة بيانو دافئة وهادئة (Acoustic Soft Piano Note) بمرشّح تردد ناعم وتوافقية طبيعية
      */
-    private playCrystalNote(
+    private playPianoNote(
         ctx: AudioContext,
         dest: AudioNode,
         freq: number,
         start: number,
         duration: number,
         volume: number,
-        overtoneGain = 0.28
+        warmthHz = 2100
     ) {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(warmthHz, start);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(420, warmthHz * 0.35), start + duration);
+        filter.connect(dest);
+
         // الطبقة الأساسية الدافئة (Sine)
-        const oscMain = ctx.createOscillator();
-        const gainMain = ctx.createGain();
-        oscMain.type = 'sine';
-        oscMain.frequency.setValueAtTime(freq, start);
-        gainMain.gain.setValueAtTime(0.0001, start);
-        gainMain.gain.linearRampToValueAtTime(volume, start + 0.014);
-        gainMain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-        oscMain.connect(gainMain);
-        gainMain.connect(dest);
-        oscMain.start(start);
-        oscMain.stop(start + duration + 0.03);
+        const osc1 = ctx.createOscillator();
+        const g1 = ctx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(freq, start);
+        g1.gain.setValueAtTime(0.0001, start);
+        g1.gain.linearRampToValueAtTime(volume, start + 0.012);
+        g1.gain.exponentialRampToValueAtTime(volume * 0.45, start + Math.min(0.28, duration * 0.3));
+        g1.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        osc1.connect(g1);
+        g1.connect(filter);
+        osc1.start(start);
+        osc1.stop(start + duration + 0.04);
 
-        // طبقة Chorus خفيفة (Triangle مع انحراف +4 سنت لعمق الصوت ووضوحه في الغرفة)
-        const oscBody = ctx.createOscillator();
-        const gainBody = ctx.createGain();
-        oscBody.type = 'triangle';
-        oscBody.frequency.setValueAtTime(freq, start);
-        oscBody.detune.setValueAtTime(4, start);
-        gainBody.gain.setValueAtTime(0.0001, start);
-        gainBody.gain.linearRampToValueAtTime(volume * 0.42, start + 0.012);
-        gainBody.gain.exponentialRampToValueAtTime(0.0001, start + duration * 0.72);
-        oscBody.connect(gainBody);
-        gainBody.connect(dest);
-        oscBody.start(start);
-        oscBody.stop(start + duration * 0.75 + 0.03);
+        // طبقة جسم البيانو الناعم (Triangle مع Detune +2.5 سنت لإحساس طبيعي)
+        const osc2 = ctx.createOscillator();
+        const g2 = ctx.createGain();
+        osc2.type = 'triangle';
+        osc2.frequency.setValueAtTime(freq, start);
+        osc2.detune.setValueAtTime(2.5, start);
+        g2.gain.setValueAtTime(0.0001, start);
+        g2.gain.linearRampToValueAtTime(volume * 0.34, start + 0.01);
+        g2.gain.exponentialRampToValueAtTime(0.0001, start + duration * 0.65);
+        osc2.connect(g2);
+        g2.connect(filter);
+        osc2.start(start);
+        osc2.stop(start + duration * 0.7 + 0.04);
 
-        // طبقة بريق زجاجي (2x Overtone) تلفت الانتباه فوراً بدون إزعاج
-        if (overtoneGain > 0) {
-            const oscShimmer = ctx.createOscillator();
-            const gainShimmer = ctx.createGain();
-            oscShimmer.type = 'sine';
-            oscShimmer.frequency.setValueAtTime(freq * 2, start);
-            oscShimmer.detune.setValueAtTime(-3, start);
-            gainShimmer.gain.setValueAtTime(0.0001, start);
-            gainShimmer.gain.linearRampToValueAtTime(volume * overtoneGain, start + 0.008);
-            gainShimmer.gain.exponentialRampToValueAtTime(0.0001, start + Math.min(duration * 0.45, 0.35));
-            oscShimmer.connect(gainShimmer);
-            gainShimmer.connect(dest);
-            oscShimmer.start(start);
-            oscShimmer.stop(start + Math.min(duration * 0.48, 0.38));
-        }
+        // توافقية البيانو الثانية (2x) بلمسة ناعمة جداً لوضوح النغمة
+        const osc3 = ctx.createOscillator();
+        const g3 = ctx.createGain();
+        osc3.type = 'sine';
+        osc3.frequency.setValueAtTime(freq * 2, start);
+        g3.gain.setValueAtTime(0.0001, start);
+        g3.gain.linearRampToValueAtTime(volume * 0.14, start + 0.008);
+        g3.gain.exponentialRampToValueAtTime(0.0001, start + Math.min(duration * 0.42, 0.5));
+        osc3.connect(g3);
+        g3.connect(filter);
+        osc3.start(start);
+        osc3.stop(start + Math.min(duration * 0.46, 0.55));
     }
 
     /**
-     * نغمة إشعارات متطورة ومميزة بنبضتين بلّوريتين (Executive Crystal Double-Pulse Chime)
-     * واضحة ولافتة للانتباه فوراً عند ورود كتاب رسمي أو إشعار مهم أو تهميش مدير القسم
+     * نغمة إشعارات النظام — بيانو هادئ وواضح وجميل (Calm Clear Piano Cmaj9)
      */
     playTheatricalChime() {
         try {
@@ -116,29 +119,19 @@ class SoundEffectsManager {
             if (!ctx) return;
 
             const now = ctx.currentTime + 0.01;
+            const master = ctx.createGain();
+            master.gain.setValueAtTime(0.9, now);
+            master.connect(ctx.destination);
 
-            // ضاغط ديناميكي ناعم لإعطاء حضور قوي ونقي بدون تشويش
-            const compressor = ctx.createDynamicsCompressor();
-            compressor.threshold.setValueAtTime(-16, now);
-            compressor.knee.setValueAtTime(18, now);
-            compressor.ratio.setValueAtTime(4, now);
-            compressor.attack.setValueAtTime(0.005, now);
-            compressor.release.setValueAtTime(0.15, now);
-            compressor.connect(ctx.destination);
+            // تآلف بيانو هادئ وواضح: C4 (قاعدة دافئة) + C5 -> E5 -> G5 -> D6
+            this.playPianoNote(ctx, master, 261.63, now + 0.00, 1.35, 0.12, 1600); // C4
+            this.playPianoNote(ctx, master, 523.25, now + 0.00, 1.15, 0.24, 2400); // C5
+            this.playPianoNote(ctx, master, 659.25, now + 0.13, 1.15, 0.24, 2400); // E5
+            this.playPianoNote(ctx, master, 783.99, now + 0.26, 1.25, 0.25, 2500); // G5
+            this.playPianoNote(ctx, master, 1174.66, now + 0.40, 1.45, 0.22, 2600); // D6
 
-            // النبضة الأولى: صعود بلّوري سريع (G5 -> B5 -> D6) يلفت السمع مباشرةً
-            this.playCrystalNote(ctx, compressor, 783.99, now + 0.00, 0.42, 0.30, 0.32); // G5
-            this.playCrystalNote(ctx, compressor, 987.77, now + 0.085, 0.45, 0.32, 0.32); // B5
-            this.playCrystalNote(ctx, compressor, 1174.66, now + 0.17, 0.55, 0.34, 0.35); // D6
-
-            // النبضة الثانية (تأكيد لافت للانتباه بعد وقفة قصيرة): كورد مفتوح لامع (G4 + D6 + G6)
-            this.playCrystalNote(ctx, compressor, 392.00, now + 0.34, 0.95, 0.18, 0.10); // G4 (عمق دافئ)
-            this.playCrystalNote(ctx, compressor, 1174.66, now + 0.34, 0.85, 0.24, 0.25); // D6
-            this.playCrystalNote(ctx, compressor, 1567.98, now + 0.36, 1.05, 0.36, 0.30); // G6 (القمة البلّورية)
-
-            // اهتزاز خفيف على الهواتف والأجهزة اللوحية
             if (typeof navigator !== 'undefined' && typeof (navigator as any).vibrate === 'function') {
-                (navigator as any).vibrate([60, 45, 90]);
+                (navigator as any).vibrate([45, 40, 65]);
             }
         } catch (e) {
             console.warn('Audio not available:', e);
@@ -146,7 +139,32 @@ class SoundEffectsManager {
     }
 
     /**
-     * نغمة إنجاز ومصادقة متطورة (Crisp Glass Confirmation)
+     * نغمة رسائل الدردشة والمسجات — بيانو رومانسي هادئ ومميز (Romantic Soft Piano Fmaj7)
+     * مختلفة وواضحة التمييز عن نغمة الإشعارات، أكثر دفئاً وهدوءاً ورومانسية
+     */
+    playRomanticMessageChime() {
+        try {
+            const ctx = this.getContext();
+            if (!ctx) return;
+
+            const now = ctx.currentTime + 0.01;
+            const master = ctx.createGain();
+            master.gain.setValueAtTime(0.88, now);
+            master.connect(ctx.destination);
+
+            // تآلف بيانو رومانسي دافئ (Fmaj7): F3 -> F4 -> A4 -> C5 -> E5
+            this.playPianoNote(ctx, master, 174.61, now + 0.00, 1.65, 0.11, 1200); // F3 (دفء عميق)
+            this.playPianoNote(ctx, master, 349.23, now + 0.04, 1.45, 0.19, 1700); // F4
+            this.playPianoNote(ctx, master, 440.00, now + 0.18, 1.45, 0.20, 1800); // A4
+            this.playPianoNote(ctx, master, 523.25, now + 0.32, 1.50, 0.21, 1900); // C5
+            this.playPianoNote(ctx, master, 659.25, now + 0.47, 1.75, 0.22, 2000); // E5 (لمسة رومانسية ناعمة)
+        } catch (e) {
+            console.warn('Audio not available:', e);
+        }
+    }
+
+    /**
+     * نغمة إنجاز ومصادقة — بيانو ناعم ومبهج
      */
     playSuccessChime() {
         try {
@@ -154,11 +172,10 @@ class SoundEffectsManager {
             if (!ctx) return;
 
             const now = ctx.currentTime + 0.01;
-            // صعود نقي ومبهج (C5 -> E5 -> G5 -> C6)
-            this.playCrystalNote(ctx, ctx.destination, 523.25, now + 0.00, 0.28, 0.22, 0.20); // C5
-            this.playCrystalNote(ctx, ctx.destination, 659.25, now + 0.07, 0.30, 0.24, 0.22); // E5
-            this.playCrystalNote(ctx, ctx.destination, 783.99, now + 0.14, 0.36, 0.25, 0.25); // G5
-            this.playCrystalNote(ctx, ctx.destination, 1046.50, now + 0.21, 0.55, 0.28, 0.28); // C6
+            this.playPianoNote(ctx, ctx.destination, 523.25, now + 0.00, 0.65, 0.18, 2200); // C5
+            this.playPianoNote(ctx, ctx.destination, 659.25, now + 0.10, 0.70, 0.19, 2200); // E5
+            this.playPianoNote(ctx, ctx.destination, 783.99, now + 0.20, 0.85, 0.20, 2300); // G5
+            this.playPianoNote(ctx, ctx.destination, 1046.50, now + 0.30, 1.05, 0.21, 2400); // C6
         } catch (e) {
             console.warn('Audio error:', e);
         }

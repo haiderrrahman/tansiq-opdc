@@ -347,6 +347,60 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, currentTab, currentReport, layoutReady]);
 
+  const navStackRef = useRef<string[]>([]);
+
+  // تتبع مسار الصفحات والتبويبات الفعلية داخل النظام ليعمل سهم الرجوع بدقة 100% في كافة الصفحات
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const qs = searchParams.toString();
+    const currentUrl = qs ? `${pathname}?${qs}` : pathname;
+    try {
+      const raw = sessionStorage.getItem('opdc_nav_history');
+      let stack: string[] = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(stack)) stack = [];
+      if (stack[stack.length - 1] !== currentUrl) {
+        stack.push(currentUrl);
+        if (stack.length > 50) stack = stack.slice(-50);
+        sessionStorage.setItem('opdc_nav_history', JSON.stringify(stack));
+      }
+      navStackRef.current = stack;
+    } catch {
+      if (navStackRef.current[navStackRef.current.length - 1] !== currentUrl) {
+        navStackRef.current = [...navStackRef.current.slice(-49), currentUrl];
+      }
+    }
+  }, [pathname, searchParams]);
+
+  const handleSmartBack = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const qs = searchParams.toString();
+    const currentUrl = qs ? `${pathname}?${qs}` : pathname;
+    try {
+      const raw = sessionStorage.getItem('opdc_nav_history');
+      let stack: string[] = raw ? JSON.parse(raw) : [...navStackRef.current];
+      if (!Array.isArray(stack)) stack = [];
+      while (stack.length > 0 && stack[stack.length - 1] === currentUrl) {
+        stack.pop();
+      }
+      const prevUrl = stack.pop();
+      sessionStorage.setItem('opdc_nav_history', JSON.stringify(stack));
+      navStackRef.current = stack;
+      if (prevUrl && prevUrl !== currentUrl) {
+        router.push(prevUrl);
+        return;
+      }
+    } catch {}
+
+    const tabParam = searchParams.get('tab');
+    if (tabParam && tabParam !== 'home') {
+      router.push(pathname);
+    } else if (pathname !== '/') {
+      router.push('/');
+    } else if (window.history.length > 1) {
+      router.back();
+    }
+  }, [pathname, searchParams, router]);
+
   useEffect(() => {
     const commonRoutes = [
       '/',
@@ -2623,18 +2677,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {/* زر الرجوع للخلف عند التواجد خارج الصفحة الرئيسية */}
               {!isHomePage && ( 
                  <button
-                    onClick={() => {
-                       if (typeof window !== 'undefined' && window.history.length > 1) {
-                          router.back();
-                       } else {
-                          const tabParam = searchParams.get('tab');
-                          if (tabParam && tabParam !== 'home') {
-                             router.push(pathname);
-                          } else {
-                             router.push('/');
-                          }
-                       }
-                    }}
+                    type="button"
+                    onClick={handleSmartBack}
                     className={`p-1.5 sm:p-2 rounded-xl transition-transform duration-200 flex items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm active:scale-95`}
                     title="الرجوع للصفحة السابقة"
                  >
