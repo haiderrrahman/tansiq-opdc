@@ -12,6 +12,7 @@ import {
   addDoc,
   getDocs,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   updateDoc,
@@ -926,10 +927,10 @@ export default function DeveloperSupportChat({
     setShowScrollBottomBtn(isUp);
   }, []);
 
-  // استرجاع المحادثات للمبرمج (60 محادثة فقط مع استثناء وثائق الملاك والاستمارات الثقيلة)
+  // استرجاع أحدث المحادثات للمبرمج مرتّبة تنازلياً حسب آخر رسالة (الأحدث أولاً دائماً)
   useEffect(() => {
     if (!user || !isProgrammer || !isPanelActive) return;
-    const q = query(collection(db, 'developer_chats'), limit(60));
+    const q = query(collection(db, 'developer_chats'), orderBy('updatedAt', 'desc'), limit(80));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -1009,9 +1010,9 @@ export default function DeveloperSupportChat({
       () => {}
     );
 
-    // 3. المجموعة الفرعية للرسائل (80 رسالة فقط)
+    // 3. المجموعة الفرعية للرسائل: جلب أحدث 120 رسالة تنازلياً حتى تظهر آخر الرسائل دائماً مهما طالت المحادثة
     const unsubSub = onSnapshot(
-      query(collection(db, 'developer_chats', tid, 'messages'), limit(80)),
+      query(collection(db, 'developer_chats', tid, 'messages'), orderBy('createdAt', 'desc'), limit(120)),
       (snap) => {
         const subMsgs = snap.docs
           .map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), _docId: d.id }))
@@ -1029,6 +1030,9 @@ export default function DeveloperSupportChat({
             saveCacheIdle(`opdc_chat_cache_${tid}`, lite);
             return next;
           });
+          if (!isUserScrolledUpRef.current) {
+            setTimeout(scrollToBottom, 30);
+          }
         }
       },
       () => {}
@@ -1068,6 +1072,8 @@ export default function DeveloperSupportChat({
     (threadId: string) => {
       setSelectedEmployeeId(threadId);
       setEditingMessage(null);
+      isUserScrolledUpRef.current = false;
+      setTimeout(scrollToBottom, 40);
       playChatTone('pop');
       setAllThreads((prev) =>
         prev.map((t) =>

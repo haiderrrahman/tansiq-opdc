@@ -37,7 +37,7 @@ export default function CrossDivisionMatrix({
   // Compute detailed figures for each division
   const matrixData = useMemo(() => {
     const weeklyRep = REPORTS_BY_KEY['weekly_quantities'];
-    const posRep = REPORTS_BY_KEY['pos_sales_monthly'];
+    const posReps = [REPORTS_BY_KEY['pos_sales_monthly'], REPORTS_BY_KEY['pos_sales_private_monthly']].filter(Boolean);
     const lpgCylRep = REPORTS_BY_KEY['lpg_cylinders_sales_monthly'];
     const factRep = REPORTS_BY_KEY['factories_monthly'];
 
@@ -120,8 +120,9 @@ export default function CrossDivisionMatrix({
       });
     }
 
-    // 2. POS
-    if (posRep) {
+    // 2. POS (الحكومي + الأهلي)
+    posReps.forEach((posRep) => {
+      if (!posRep) return;
       DIVISION_PREFIXES.forEach((prefix) => {
         const rows = getDivisionReportRows(records, prefix, posRep);
         const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: posRep.key }));
@@ -129,7 +130,7 @@ export default function CrossDivisionMatrix({
           divData[prefix].posSales += toNumber(r.posSales);
         });
       });
-    }
+    });
 
     // 3. LPG Cylinders
     if (lpgCylRep) {

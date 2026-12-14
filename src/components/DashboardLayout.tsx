@@ -114,6 +114,7 @@ const FUEL_REPORT_ICONS: Record<string, any> = {
   stopped_quantities_monthly: Ban,
   packaged_oils_sales_monthly: Droplets,
   pos_sales_monthly: CreditCard,
+  pos_sales_private_monthly: CreditCard,
   damaged_oils_sales_monthly: PackageCheck,
   oil_revenues_calibration_monthly: Banknote,
 };

@@ -71,20 +71,22 @@ export function computeNationalPulse(
   const fuelDiff = totalFuelQty - totalFuelPrev;
   const fuelDiffPercent = totalFuelPrev ? ((fuelDiff / totalFuelPrev) * 100).toFixed(1) : '0';
 
-  // 2. POS Sales
-  const posRep = REPORTS_BY_KEY['pos_sales_monthly'];
+  // 2. POS Sales (الحكومي + الأهلي)
+  const posReps = [REPORTS_BY_KEY['pos_sales_monthly'], REPORTS_BY_KEY['pos_sales_private_monthly']].filter(Boolean);
   let totalPosSales = 0;
   let totalDirectSales = 0;
   let totalFinancialAmounts = 0;
 
-  DIVISION_PREFIXES.forEach((prefix) => {
-    if (!posRep) return;
-    const rows = getDivisionReportRows(records, prefix, posRep);
-    const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: posRep.key }));
-    periodRows.forEach((r: any) => {
-      totalPosSales += toNumber(r.posSales);
-      totalDirectSales += toNumber(r.directSales);
-      totalFinancialAmounts += toNumber(r.totalFinancialAmounts);
+  posReps.forEach((posRep) => {
+    DIVISION_PREFIXES.forEach((prefix) => {
+      if (!posRep) return;
+      const rows = getDivisionReportRows(records, prefix, posRep);
+      const periodRows = rows.filter((r: any) => matchesReportPeriod(r, { periodType: 'monthly', targetMonth: selectedMonth, reportKey: posRep.key }));
+      periodRows.forEach((r: any) => {
+        totalPosSales += toNumber(r.posSales);
+        totalDirectSales += toNumber(r.directSales);
+        totalFinancialAmounts += toNumber(r.totalFinancialAmounts);
+      });
     });
   });
 
