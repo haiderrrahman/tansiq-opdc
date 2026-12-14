@@ -151,7 +151,7 @@ function AdminContent() {
   const [mailPartyInput, setMailPartyInput] = useState('');
   const [viewMailModal, setViewMailModal] = useState<any>(null);
   const [morningViewMode, setMorningViewMode] = useState<'division' | 'central'>(() => {
-    return searchParams.get('mode') === 'division' ? 'division' : 'central';
+    return searchParams.get('mode') === 'central' ? 'central' : 'division';
   });
   const [attendanceViewMode, setAttendanceViewMode] = useState<'morning_status' | 'records'>('morning_status');
   const [cachedStaff, setCachedStaff] = useState<any[]>(() => buildQualityStaffRoster(readStaffCache()));
@@ -1198,56 +1198,14 @@ function AdminContent() {
 
             {activeTab === 'morning_status' && (
                 <div className="space-y-6">
-                    {/* Header switcher between Division staff status and Central aggregated status */}
-                    <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/60 border border-slate-700/70 p-3 sm:p-4 rounded-2xl backdrop-blur-md">
-                        <div className="flex items-center gap-3">
-                            <Sun className="w-7 h-7 text-amber-400 animate-pulse" />
-                            <div>
-                                <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-white">
-                                    {morningViewMode === 'division' ? 'الموقف الصباحي لكادر شعبة الإدارة والحاسبة' : 'لوحة الموقف الصباحي المركزي لكافة الشعب والوحدات'}
-                                </h3>
-                                <p className="text-xs font-bold text-slate-400">
-                                    {morningViewMode === 'division' ? 'تثبيت حضور وغياب وإجازات منتسبي شعبة الإدارة والحاسبة ووحداتها وإرساله لوحدة البصمة' : 'متابعة وتدقيق مواقف الشعب الـ 8 والوحدتين واعتماد التقرير الموحد للقسم'}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto bg-slate-800/90 p-1.5 rounded-xl border border-slate-700">
-                            <button
-                                type="button"
-                                onClick={() => setMorningViewMode('division')}
-                                className={`flex-1 sm:flex-initial justify-center px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
-                                    morningViewMode === 'division'
-                                        ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20'
-                                        : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-                                }`}
-                            >
-                                <span>🏢</span>
-                                <span>موقف كادر شعبة الإدارة</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setMorningViewMode('central')}
-                                className={`flex-1 sm:flex-initial justify-center px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
-                                    morningViewMode === 'central'
-                                        ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20'
-                                        : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-                                }`}
-                            >
-                                <span>📊</span>
-                                <span>الموقف المركزي لكافة الشعب</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    {morningViewMode === 'division' ? (
+                    {searchParams.get('mode') === 'central' ? (
+                        <CentralMorningStatusDashboard onBack={() => router.push('/departments/admin?tab=fingerprint')} />
+                    ) : (
                         <DivisionMorningStatusSection
                             divisionId="admin"
                             divisionName="شعبة الإدارة والحاسبة"
                             onBack={() => router.push('/departments/admin')}
                         />
-                    ) : (
-                        <CentralMorningStatusDashboard onBack={() => router.push('/departments/admin?tab=fingerprint')} />
                     )}
                 </div>
             )}

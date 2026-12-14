@@ -1963,11 +1963,12 @@ export function canUserManageMorningStatus(
 ): { canView: boolean; canEdit: boolean } {
   if (!user) return { canView: false, canEdit: false };
 
-  // 1. فحص صريح لوحدة البصمة: استعراض ومراقبة وتصدير فقط، لا تملك أي صلاحية تعديل على الموقف الصباحي
+  // 1. فحص صريح لوحدة البصمة: استعراض ومراقبة وتصدير فقط لمواقف الشعب الأخرى، أما موقف شعبتهم (شعبة الإدارة والحاسبة) فيُسمح لهم بتعديله وإرساله وتحديثه
   const userUnitNorm = normalizeArabicText(user.unit || '');
   const userDeptNorm = normalizeArabicText(user.department || user.workplace || '');
   const isFingerprintStaff = userUnitNorm.includes('بصم') || (userDeptNorm.includes('اداره') && userUnitNorm.includes('بصم'));
-  if (isFingerprintStaff) {
+  const targetDivClean = (divisionId || '').trim().toLowerCase();
+  if (isFingerprintStaff && targetDivClean !== 'admin') {
     return { canView: true, canEdit: false };
   }
 
