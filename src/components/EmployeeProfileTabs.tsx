@@ -103,7 +103,19 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const [photoLoading, setPhotoLoading] = useState(false);
 
     const [employeeUserData, setEmployeeUserData] = useState<any>(null);
-    const [staffSheetRow, setStaffSheetRow] = useState<any>(null);
+    const [staffSheetRow, setStaffSheetRow] = useState<any>(() => {
+        if (typeof window !== 'undefined' && employeeId) {
+            try {
+                const cached = localStorage.getItem(`opdc_staff_sheet_row_v1_${employeeId}`);
+                if (cached) {
+                    const parsed = JSON.parse(cached);
+                    if (parsed && typeof parsed === 'object') return parsed;
+                }
+            } catch {}
+        }
+        return null;
+    });
+    const [staffSheetLoaded, setStaffSheetLoaded] = useState(false);
     const staffSheetRowRef = useRef<any>(null);
     staffSheetRowRef.current = staffSheetRow;
     const [staffSensitive, setStaffSensitive] = useState<Record<string, any>>(() => {
@@ -303,8 +315,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     resolvedRow = { ...foundInCache, ...fresh, id: knownId, firestoreDocId: knownId };
                     staffSheetRowRef.current = applyRosterPriority(staffSheetRowRef.current, resolvedRow);
                     setStaffSheetRow(staffSheetRowRef.current);
+                    try { localStorage.setItem(`opdc_staff_sheet_row_v1_${employeeId}`, JSON.stringify(staffSheetRowRef.current)); } catch {}
                     setEmployeeUserData((prev: any) => applyRosterPriority(prev, resolvedRow));
                 }
+                if (alive) setStaffSheetLoaded(true);
                 return;
             }
             try {
@@ -333,11 +347,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     if (alive) {
                         staffSheetRowRef.current = applyRosterPriority(staffSheetRowRef.current, resolvedRow);
                         setStaffSheetRow(staffSheetRowRef.current);
+                        try { localStorage.setItem(`opdc_staff_sheet_row_v1_${employeeId}`, JSON.stringify(staffSheetRowRef.current)); } catch {}
                         setEmployeeUserData((prev: any) => applyRosterPriority(prev, resolvedRow));
                     }
                 }
             } catch {}
             await loadSensitiveDirect(resolvedRow);
+            if (alive) setStaffSheetLoaded(true);
 
         })();
 
@@ -2071,7 +2087,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                    {isOwnProfile && selfFillRowId && selfFillMissing.length > 0 && (
+                                    {staffSheetLoaded && formSubmissionsLoaded && isOwnProfile && selfFillRowId && selfFillMissing.length > 0 && (
                                         <button type="button" onClick={() => setSelfFillOpen(true)}
                                             className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
                                             إكمال النواقص ({selfFillMissing.length})
@@ -2130,10 +2146,12 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     {sec.items.map((it) => (
                                                         <div key={it.label} className="bg-white/80 dark:bg-slate-950/60 rounded-xl px-2.5 py-1.5 border border-slate-200/70 dark:border-slate-800/80">
                                                             <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{it.label}</div>
-                                                            <div className={`text-xs font-black mt-0.5 break-words ${it.val ? 'text-slate-900 dark:text-white' : 'text-amber-600 dark:text-amber-400'}`}>
-                                                                {it.val || (isOwnProfile && selfFillRowId && selfFillMissing.length > 0
-                                                                    ? <button type="button" onClick={() => setSelfFillOpen(true)} className="underline decoration-dotted">غير مسجل (ناقص) — اضغط للإكمال</button>
-                                                                    : 'غير مسجل (ناقص)')}
+                                                            <div className={`text-xs font-black mt-0.5 break-words ${it.val ? 'text-slate-900 dark:text-white' : (staffSheetLoaded && formSubmissionsLoaded ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400')}`}>
+                                                                {it.val || (staffSheetLoaded && formSubmissionsLoaded
+                                                                    ? (isOwnProfile && selfFillRowId && selfFillMissing.length > 0
+                                                                        ? <button type="button" onClick={() => setSelfFillOpen(true)} className="underline decoration-dotted">غير مسجل (ناقص) — اضغط للإكمال</button>
+                                                                        : 'غير مسجل (ناقص)')
+                                                                    : '—')}
                                                             </div>
                                                         </div>
                                                     ))}
