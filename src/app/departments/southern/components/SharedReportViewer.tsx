@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { db, storage } from '@/lib/firebase';
 import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, getDocs, where, setDoc, getDoc, getDocFromServer } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
-import { AlertCircle, AlertTriangle, ArrowRight, ArrowUpRight, ArrowDownRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge, MessageSquareCode, ChevronRight, ChevronLeft, SlidersHorizontal, ZoomIn, ZoomOut, LayoutGrid, Table, Check } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowRight, ArrowUpRight, ArrowDownRight, CheckCircle2, Download, FileDown, FileText, Plus, Printer, Save, Trash2, Upload, X, Paperclip, Eye, FileSpreadsheet, Loader2, Sparkles, Building, BarChart3, Clock, TrendingUp, TrendingDown, ChevronDown, ChevronUp, PieChart, Activity, Fuel, Droplets, Gauge, MessageSquareCode, ChevronRight, ChevronLeft, SlidersHorizontal, ZoomIn, ZoomOut, LayoutGrid, Table, Check, Pencil, Columns3 } from 'lucide-react';
 import {
   DIVISION_LABELS, type BranchReportConfig, type ReportField,
   getBimonthlyPeriod, getPrevBimonthly, getNextBimonthly, getBimonthlyOptionsForYear,
@@ -519,13 +519,120 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const canExport = allow('export', true);
   const canPrint = allow('print', true);
   const canWriteAny = canAdd || canEdit || canImport;
-  const fields: ReportField[] = useMemo(() => (report.fields || []).map((field) => {
-    if (field.name === 'branch') {
-      const options = (isRestrictedBranch && cleanUserBranch) ? [cleanUserBranch] : (DEPARTMENTS || []);
-      return { ...field, options };
+  const [customFields, setCustomFields] = useState<ReportField[]>([]);
+  const [showAddColumnModal, setShowAddColumnModal] = useState(false);
+  const [newColumnLabel, setNewColumnLabel] = useState('');
+  const [newColumnType, setNewColumnType] = useState<'text' | 'number'>('text');
+  const [savingCustomColumn, setSavingCustomColumn] = useState(false);
+  const [prefillBranch, setPrefillBranch] = useState<string>('');
+
+  useEffect(() => {
+    if (!collectionName) return;
+    const unsub = onSnapshot(
+      doc(db, collectionName, 'meta_custom_fields'),
+      (snap) => {
+        if (!snap.exists()) {
+          setCustomFields([]);
+          return;
+        }
+        const raw = snap.data()?.customFields;
+        if (Array.isArray(raw)) {
+          setCustomFields(
+            raw
+              .filter((c: any) => c && typeof c.name === 'string' && typeof c.label === 'string' && c.label.trim())
+              .map((c: any) => ({
+                name: String(c.name),
+                label: String(c.label).trim(),
+                type: c.type === 'number' ? 'number' : 'text',
+              }))
+          );
+        } else {
+          setCustomFields([]);
+        }
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [collectionName]);
+
+  const handleAddCustomColumn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const label = newColumnLabel.trim();
+    if (!label) return;
+    if (!canAdd && !canEdit) return showToast('ليس لديك صلاحية إضافة فقرة لهذا الموقف', 'error');
+    const duplicate = [...(report.fields || []), ...customFields].some(
+      (f) => f.label.trim().toLowerCase() === label.toLowerCase()
+    );
+    if (duplicate) {
+      return showToast('توجد فقرة / عمود بنفس الاسم مسبقاً في هذا الجدول', 'error');
     }
-    return field;
-  }), [report.fields, DEPARTMENTS, isRestrictedBranch, cleanUserBranch]);
+    setSavingCustomColumn(true);
+    try {
+      const nextField: ReportField = {
+        name: `custom_${Date.now().toString(36)}`,
+        label,
+        type: newColumnType,
+      };
+      const nextList = [...customFields, nextField];
+      await setDoc(
+        doc(db, collectionName, 'meta_custom_fields'),
+        {
+          isReportMeta: true,
+          customFields: nextList,
+          updatedAt: serverTimestamp(),
+          updatedBy: dbUser?.name || '',
+        },
+        { merge: true }
+      );
+      setCustomFields(nextList);
+      setNewColumnLabel('');
+      setNewColumnType('text');
+      showToast(`تمت إضافة الفقرة «${label}» إلى الجدول بنجاح`, 'success');
+    } catch (err: any) {
+      showToast(enrichErrorMessage(err?.message || 'تعذر حفظ الفقرة الجديدة'), 'error');
+    } finally {
+      setSavingCustomColumn(false);
+    }
+  };
+
+  const handleRemoveCustomColumn = (colName: string, colLabel: string) => {
+    if (!canEdit && !canDelete) return showToast('ليس لديك صلاحية حذف هذه الفقرة', 'error');
+    globalShowConfirm(`هل تريد إزالة الفقرة المضافة «${colLabel}» من أعمدة هذا الجدول؟`, async () => {
+      setSavingCustomColumn(true);
+      try {
+        const nextList = customFields.filter((f) => f.name !== colName);
+        await setDoc(
+          doc(db, collectionName, 'meta_custom_fields'),
+          {
+            isReportMeta: true,
+            customFields: nextList,
+            updatedAt: serverTimestamp(),
+            updatedBy: dbUser?.name || '',
+          },
+          { merge: true }
+        );
+        setCustomFields(nextList);
+        showToast(`تمت إزالة الفقرة «${colLabel}» من الجدول`, 'success');
+      } catch (err: any) {
+        showToast(enrichErrorMessage(err?.message || 'تعذر إزالة الفقرة'), 'error');
+      } finally {
+        setSavingCustomColumn(false);
+      }
+    });
+  };
+
+  const fields: ReportField[] = useMemo(() => {
+    const base = (report.fields || []).map((field) => {
+      if (field.name === 'branch') {
+        const options = (isRestrictedBranch && cleanUserBranch) ? [cleanUserBranch] : (DEPARTMENTS || []);
+        return { ...field, options };
+      }
+      return field;
+    });
+    const existingNames = new Set(base.map((f) => f.name));
+    const extras = customFields.filter((cf) => cf.name && !existingNames.has(cf.name));
+    return [...base, ...extras];
+  }, [report.fields, DEPARTMENTS, isRestrictedBranch, cleanUserBranch, customFields]);
 
   const periodKey = isDaily ? selectedDate : (isWeekly ? (selectedWeek === 'all' ? `${selectedMonth}-W1` : makeWeekId(selectedMonth, Number(selectedWeek) || 1)) : selectedMonth);
   const metaDocId = `meta_${periodKey}`;
@@ -2993,11 +3100,24 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 <>
                   {canAdd && <button
                     type="button"
-                    onClick={() => { setEditingItem(null); setShowForm(true); }}
+                    onClick={() => { setEditingItem(null); setPrefillBranch(''); setShowForm(true); }}
                     className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
                   >
                     <Plus className="w-4 h-4" />
                     <span>إدخال يدوي</span>
+                  </button>}
+
+                  {(canAdd || canEdit) && <button
+                    type="button"
+                    onClick={() => setShowAddColumnModal(true)}
+                    title="إضافة عمود أو فقرة جديدة إلى أعمدة هذا الجدول"
+                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
+                  >
+                    <Columns3 className="w-4 h-4" />
+                    <span>إضافة فقرة / عمود</span>
+                    {customFields.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] font-mono">{customFields.length}</span>
+                    )}
                   </button>}
 
                   <input
@@ -4143,11 +4263,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   style={{ zoom: tableZoom }}
                 >
                   <table className="w-full min-w-[1100px] border-collapse text-center text-sm">
-                    <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3 min-w-[52px] whitespace-nowrap">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[115px] leading-snug">{f.label}</th>)}{(canEdit || canDelete) && <th className="border border-slate-200 dark:border-slate-700 p-3 min-w-[100px] whitespace-nowrap no-print">إجراءات</th>}</tr></thead>
+                    <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3 min-w-[52px] whitespace-nowrap">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[115px] leading-snug">{f.label}</th>)}{(canAdd || canEdit || canDelete) && <th className="border border-slate-200 dark:border-slate-700 p-3 min-w-[125px] whitespace-nowrap no-print">إجراءات</th>}</tr></thead>
                     <tbody>
                       {(() => {
                         if (rows.length === 0) {
-                          return <tr><td colSpan={fields.length + ((canEdit || canDelete) ? 2 : 1)} className="p-8 text-slate-500 dark:text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr>;
+                          return <tr><td colSpan={fields.length + ((canAdd || canEdit || canDelete) ? 2 : 1)} className="p-8 text-slate-500 dark:text-slate-400 font-bold">لا توجد بيانات للفترة المختارة</td></tr>;
                         }
 
                         // If not weekly quantities, group by branch using rowSpan for the 'branch' column
@@ -4212,11 +4332,39 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                                       </td>
                                     );
                                   })}
-                                  {(canEdit || canDelete) && (
+                                  {(canAdd || canEdit || canDelete) && (
                                     <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
-                                      <div className="flex justify-center gap-2">
-                                        {canEdit && <button type="button" title="تعديل" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4" /></button>}
-                                        {canDelete && <button type="button" title="حذف" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4" /></button>}
+                                      <div className="flex justify-center gap-1.5">
+                                        {canAdd && (
+                                          <button
+                                            type="button"
+                                            title={`إضافة سطر جديد${row.branch ? ` لفرع ${row.branch}` : ''}`}
+                                            onClick={() => { setEditingItem(null); setPrefillBranch(String(row.branch || '')); setShowForm(true); }}
+                                            className="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                                          >
+                                            <Plus className="w-4 h-4" />
+                                          </button>
+                                        )}
+                                        {canEdit && (
+                                          <button
+                                            type="button"
+                                            title="تعديل القيد"
+                                            onClick={() => { setPrefillBranch(''); setEditingItem(row); setShowForm(true); }}
+                                            className="p-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors"
+                                          >
+                                            <Pencil className="w-4 h-4" />
+                                          </button>
+                                        )}
+                                        {canDelete && (
+                                          <button
+                                            type="button"
+                                            title="حذف القيد"
+                                            onClick={() => handleDelete(row.id)}
+                                            className="p-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white transition-colors"
+                                          >
+                                            <Trash2 className="w-4 h-4" />
+                                          </button>
+                                        )}
                                       </div>
                                     </td>
                                   )}
@@ -4384,11 +4532,39 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                                     </td>
                                   );
                                 })}
-                                {(canEdit || canDelete) && (
+                                {(canAdd || canEdit || canDelete) && (
                                   <td className="border border-slate-200 dark:border-slate-700 p-2 no-print">
-                                    <div className="flex justify-center gap-2">
-                                      {canEdit && <button type="button" title="تعديل" onClick={() => { setEditingItem(row); setShowForm(true); }} className="p-2 rounded-lg bg-blue-600 text-white"><Save className="w-4 h-4" /></button>}
-                                      {canDelete && <button type="button" title="حذف" onClick={() => handleDelete(row.id)} className="p-2 rounded-lg bg-rose-600 text-white"><Trash2 className="w-4 h-4" /></button>}
+                                    <div className="flex justify-center gap-1.5">
+                                      {canAdd && (
+                                        <button
+                                          type="button"
+                                          title={`إضافة سطر جديد${row.branch ? ` لفرع ${row.branch}` : ''}`}
+                                          onClick={() => { setEditingItem(null); setPrefillBranch(String(row.branch || '')); setShowForm(true); }}
+                                          className="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                                        >
+                                          <Plus className="w-4 h-4" />
+                                        </button>
+                                      )}
+                                      {canEdit && (
+                                        <button
+                                          type="button"
+                                          title="تعديل القيد"
+                                          onClick={() => { setPrefillBranch(''); setEditingItem(row); setShowForm(true); }}
+                                          className="p-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors"
+                                        >
+                                          <Pencil className="w-4 h-4" />
+                                        </button>
+                                      )}
+                                      {canDelete && (
+                                        <button
+                                          type="button"
+                                          title="حذف القيد"
+                                          onClick={() => handleDelete(row.id)}
+                                          className="p-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white transition-colors"
+                                        >
+                                          <Trash2 className="w-4 h-4" />
+                                        </button>
+                                      )}
                                     </div>
                                   </td>
                                 )}
@@ -4413,18 +4589,40 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                             }
                             return <td key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 text-center text-slate-400">—</td>;
                           })}
-                          {(canEdit || canDelete) && <td className="border border-slate-200 dark:border-slate-700 p-3 no-print"></td>}
+                          {(canAdd || canEdit || canDelete) && <td className="border border-slate-200 dark:border-slate-700 p-3 no-print"></td>}
                         </tr>
                       </tfoot>
                     )}
                   </table>
                 </div>
 
-                {/* شريط عداد أسفل الجدول لتلخيص السجلات والقيود */}
+                {/* شريط عداد أسفل الجدول لتلخيص السجلات والقيود + أزرار الإضافة المباشرة */}
                 <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-bold text-slate-600 dark:text-slate-300 no-print">
-                  <div className="flex items-center gap-2">
-                    <BarChart3 className="w-4 h-4 text-cyan-500" />
-                    <span>إجمالي عدد السجلات والقيود المعروضة في هذا الموقف: <strong className="text-slate-900 dark:text-white font-mono text-sm px-2 py-0.5 rounded-lg bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20">{rows.length}</strong> قيد</span>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <BarChart3 className="w-4 h-4 text-cyan-500" />
+                      <span>إجمالي عدد السجلات والقيود المعروضة في هذا الموقف: <strong className="text-slate-900 dark:text-white font-mono text-sm px-2 py-0.5 rounded-lg bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20">{rows.length}</strong> قيد</span>
+                    </div>
+                    {canAdd && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingItem(null); setPrefillBranch(''); setShowForm(true); }}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-500/20 transition-all active:scale-95"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>إضافة قيد / سطر جديد للجدول</span>
+                      </button>
+                    )}
+                    {(canAdd || canEdit) && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAddColumnModal(true)}
+                        className="px-3 py-2 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+                      >
+                        <Columns3 className="w-3.5 h-3.5" />
+                        <span>إضافة فقرة / عمود</span>
+                      </button>
+                    )}
                   </div>
                   <div className="flex items-center gap-3 text-slate-400">
                     <span>الفترة: {periodLabel}</span>
@@ -4587,7 +4785,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                       {modalEntryMode === 'form' ? (
                         /* ── نمط النموذج المنظم (Form Mode) ── */
                         <form
-                          key={editingItem ? JSON.stringify(editingItem) : 'empty'}
+                          key={editingItem ? JSON.stringify(editingItem) : `empty_${prefillBranch}`}
                           onSubmit={handleSubmit}
                           className="space-y-5"
                         >
@@ -4641,7 +4839,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                                   {field.type === 'select' ? (
                                     <select
                                       name={field.name}
-                                      defaultValue={(field.name === 'branch' && isRestrictedBranch && cleanUserBranch) ? cleanUserBranch : (editingItem?.[field.name] ?? '')}
+                                      defaultValue={(field.name === 'branch' && isRestrictedBranch && cleanUserBranch) ? cleanUserBranch : (editingItem?.[field.name] ?? (field.name === 'branch' ? prefillBranch : ''))}
                                       required={field.required}
                                       disabled={field.name === 'branch' && isRestrictedBranch}
                                       className={inputClass}
@@ -4754,7 +4952,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                                       {field.type === 'select' ? (
                                         <select
                                           name={field.name}
-                                          defaultValue={(field.name === 'branch' && isRestrictedBranch && cleanUserBranch) ? cleanUserBranch : (editingItem?.[field.name] ?? '')}
+                                          defaultValue={(field.name === 'branch' && isRestrictedBranch && cleanUserBranch) ? cleanUserBranch : (editingItem?.[field.name] ?? (field.name === 'branch' ? prefillBranch : ''))}
                                           required={field.required}
                                           disabled={field.name === 'branch' && isRestrictedBranch}
                                           className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
@@ -5059,6 +5257,129 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     </div>
                   </div>
                 </div>
+              )}
+
+              {/* نافذة إضافة فقرة / عمود جديد لأعمدة الجدول */}
+              {showAddColumnModal && typeof document !== 'undefined' && createPortal(
+                <div className="fixed inset-0 z-[260] bg-black/75 backdrop-blur-md flex items-center justify-center p-4" dir="rtl">
+                  <div className="w-full max-w-lg bg-white dark:bg-[#0c1f16] border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl overflow-hidden">
+                    <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/80 dark:bg-slate-900/80">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 flex items-center justify-center">
+                          <Columns3 className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h3 className="text-base font-black text-slate-900 dark:text-white">إضافة فقرة / عمود جديد للجدول</h3>
+                          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">{report.title}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddColumnModal(false)}
+                        className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <form onSubmit={handleAddCustomColumn} className="p-5 space-y-4">
+                      <div>
+                        <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                          اسم الفقرة أو العمود الجديد
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={newColumnLabel}
+                          onChange={(e) => setNewColumnLabel(e.target.value)}
+                          placeholder="مثال: رقم الكتاب، عدد المعاملات الإضافية، ملاحظات المتابعة..."
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                          نوع البيانات في العمود
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setNewColumnType('text')}
+                            className={`px-3 py-2.5 rounded-xl border text-xs font-black transition-all ${newColumnType === 'text'
+                              ? 'bg-indigo-600 text-white border-indigo-500 shadow'
+                              : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                              }`}
+                          >
+                            نصي (بيان / ملاحظة)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setNewColumnType('number')}
+                            className={`px-3 py-2.5 rounded-xl border text-xs font-black transition-all ${newColumnType === 'number'
+                              ? 'bg-indigo-600 text-white border-indigo-500 shadow'
+                              : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                              }`}
+                          >
+                            رقمي (يُجمع في المجموع)
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowAddColumnModal(false)}
+                          className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-black"
+                        >
+                          إلغاء
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingCustomColumn || !newColumnLabel.trim()}
+                          className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-black flex items-center gap-1.5 shadow-lg"
+                        >
+                          {savingCustomColumn ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                          <span>إضافة الفقرة للجدول</span>
+                        </button>
+                      </div>
+                    </form>
+
+                    {customFields.length > 0 && (
+                      <div className="px-5 pb-5 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                        <div className="text-xs font-black text-slate-500 dark:text-slate-400">
+                          الفقرات والأعمدة المضافة لهذا الجدول ({customFields.length}):
+                        </div>
+                        <div className="space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar">
+                          {customFields.map((cf) => (
+                            <div
+                              key={cf.name}
+                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800"
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-black text-slate-800 dark:text-white">{cf.label}</span>
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+                                  {cf.type === 'number' ? 'رقمي' : 'نصي'}
+                                </span>
+                              </div>
+                              {(canEdit || canDelete) && (
+                                <button
+                                  type="button"
+                                  disabled={savingCustomColumn}
+                                  onClick={() => handleRemoveCustomColumn(cf.name, cf.label)}
+                                  title="إزالة الفقرة"
+                                  className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500 text-rose-500 hover:text-white transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>,
+                document.body
               )}
             </div>
           );
