@@ -14,6 +14,7 @@ import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane,
 import BasicModal from './BasicModal';
 import HomeCard from './HomeCard';
 import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
+import UnifiedAttendanceBoard from './UnifiedAttendanceBoard';
 import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression';
 import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { openSystemHelp } from '@/lib/systemGuides';
@@ -1271,10 +1272,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         { id: 'courses', title: 'الدورات', icon: <GraduationCap className="w-8 h-8 text-indigo-400"/>, bg: 'bg-indigo-500/20' },
         { id: 'bonuses_title', title: 'العلاوات وتغير عنوان', icon: <TrendingUp className="w-8 h-8 text-pink-400"/>, bg: 'bg-pink-500/20' },
         { id: 'missions', title: 'الايفادات', icon: <Plane className="w-8 h-8 text-cyan-400"/>, bg: 'bg-cyan-500/20' },
-        { id: 'leaves', title: 'الاجازات', icon: <Calendar className="w-8 h-8 text-rose-400"/>, bg: 'bg-rose-500/20' },
-        { id: 'time_offs', title: 'الزمنيات', icon: <Clock className="w-8 h-8 text-lime-400"/>, bg: 'bg-lime-500/20' },
-        { id: 'attendance', title: 'حضور الموظفين', icon: <CheckCircle className="w-8 h-8 text-emerald-400"/>, bg: 'bg-emerald-500/20' },
-        { id: 'overtime', title: 'الساعات الاضافية', icon: <Clock className="w-8 h-8 text-orange-400"/>, bg: 'bg-orange-500/20' },
+        { id: 'attendance', title: 'الحضور والإجازات والزمنيات والإضافي', icon: <CheckCircle className="w-8 h-8 text-emerald-400"/>, bg: 'bg-emerald-500/20' },
+        { id: 'leaves', title: 'الاجازات', icon: <Calendar className="w-8 h-8 text-rose-400"/>, bg: 'bg-rose-500/20', hiddenOnHome: true },
+        { id: 'time_offs', title: 'الزمنيات', icon: <Clock className="w-8 h-8 text-lime-400"/>, bg: 'bg-lime-500/20', hiddenOnHome: true },
+        { id: 'overtime', title: 'الساعات الاضافية', icon: <Clock className="w-8 h-8 text-orange-400"/>, bg: 'bg-orange-500/20', hiddenOnHome: true },
         { id: 'work_duties', title: 'واجبات العمل', icon: <Briefcase className="w-8 h-8 text-blue-400"/>, bg: 'bg-blue-500/20' },
         { id: 'absences', title: 'الغيابات', icon: <X className="w-8 h-8 text-red-400"/>, bg: 'bg-red-500/20' },
         { id: 'sick_leaves', title: 'المرضيات', icon: <Plus className="w-8 h-8 text-pink-400"/>, bg: 'bg-pink-500/20' },
@@ -2114,7 +2115,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         );
                     })()}
                     <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 justify-center">
-                        {tabs.map(tab => (
+                        {tabs.filter(tab => !(tab as any).hiddenOnHome).map(tab => (
                             <div key={tab.id} onClick={() => handleTabClick(tab.id)}>
                                 <HomeCard id={tab.id} title={tab.title} icon={tab.icon} bg={tab.bg} borderC={tab.bg.replace('/20', '/50')} />
                             </div>
@@ -3234,6 +3235,44 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         </div>
                     )}
                 </div>
+            ) : activeTab === 'attendance' ? (
+                <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5 border-b border-slate-200 dark:border-slate-700 pb-4">
+                        <div className="flex items-center gap-4">
+                            <button onClick={handleBackClick} className="p-2 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+                                <ArrowRight className="w-5 h-5 text-slate-700 dark:text-slate-300" />
+                            </button>
+                            <div>
+                                <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
+                                    الحضور والإجازات والزمنيات والساعات الإضافية
+                                </h3>
+                                <p className="text-xs text-slate-400 font-bold mt-0.5">
+                                    السجل الموحد للدوام الشهري والفصلي والإجازات والزمنيات والإضافي
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    <UnifiedAttendanceBoard
+                        employeeId={employeeId}
+                        employeeName={currentEmpName || 'الموظف'}
+                        employeeDepartment={normalizeDepartmentName(staffSheetRow?.department || employeeUserData?.department || profile?.department || user?.department || '')}
+                        employeeCandidateIds={Array.from(new Set([
+                            employeeId,
+                            user?.uid,
+                            profile?.id,
+                            profile?.uid,
+                            profile?.username,
+                            employeeUserData?.id,
+                            employeeUserData?.uid,
+                            employeeUserData?.username,
+                        ].filter(Boolean) as string[]))}
+                        onOpenLeaveForm={() => {
+                            handleTabClick('leaves');
+                            setShowAddModal(true);
+                        }}
+                        onOpenTab={(tabId) => handleTabClick(tabId)}
+                    />
+                </div>
             ) : (
                 <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6 border-b border-slate-200 dark:border-slate-700 pb-4">
@@ -3251,6 +3290,15 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             </div>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
+                            {['leaves', 'time_offs', 'overtime'].includes(activeTab) && (
+                                <button
+                                    onClick={() => handleTabClick('attendance')}
+                                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold flex items-center gap-2 transition-colors shadow-lg shadow-emerald-500/20 text-xs sm:text-sm"
+                                >
+                                    <CheckCircle2 className="w-4 h-4" />
+                                    سجل الدوام الشامل
+                                </button>
+                            )}
                             {(isAdmin || ['suggestions', 'leaves', 'work_duties', 'sick_leaves'].includes(activeTab)) && (
                                 <button 
                                     onClick={() => setShowAddModal(true)} 
