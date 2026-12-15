@@ -345,7 +345,19 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     }, [employeeId, profile?.name, user?.displayName]);
 
     // حالات استمارات المعلومات وإرفاق صور الهوية الواردة من الإدارة
-    const [formSubmissions, setFormSubmissions] = useState<Record<string, any>>({});
+    const formSubsCacheKey = `opdc_form_subs_cache_v1_${employeeId || 'anon'}`;
+    const [formSubmissions, setFormSubmissions] = useState<Record<string, any>>(() => {
+        if (typeof window === 'undefined' || !employeeId) return {};
+        try {
+            const raw = localStorage.getItem(`opdc_form_subs_cache_v1_${employeeId}`);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') return parsed;
+            }
+        } catch {}
+        return {};
+    });
+    const [formSubmissionsLoaded, setFormSubmissionsLoaded] = useState(false);
     const [fillingFormRecord, setFillingFormRecord] = useState<any | null>(null);
     const [submittingForm, setSubmittingForm] = useState(false);
     const [uploadingField, setUploadingField] = useState<string | null>(null);
@@ -371,8 +383,24 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         let primarySubs: Record<string, any> = {};
         let mirrorSubs: Record<string, any> = {};
         let hubSubs: Record<string, any> = {};
+        let loaded1 = false;
+        let loaded2 = false;
+        let loaded3 = false;
         const mergeAndSet = () => {
-            setFormSubmissions({ ...hubSubs, ...mirrorSubs, ...primarySubs });
+            const merged = { ...hubSubs, ...mirrorSubs, ...primarySubs };
+            setFormSubmissions((prev) => {
+                // إذا لم تكتمل القراءات الثلاث بعد وكان لدينا كاش سابق، نحتفظ به حتى لا يختفي لحظياً
+                const next = (loaded1 && loaded2 && loaded3) ? merged : { ...prev, ...merged };
+                try {
+                    if (typeof window !== 'undefined' && Object.keys(next).length > 0) {
+                        localStorage.setItem(formSubsCacheKey, JSON.stringify(next));
+                    }
+                } catch {}
+                return next;
+            });
+            if (loaded1 && loaded2 && loaded3) {
+                setFormSubmissionsLoaded(true);
+            }
         };
 
         const qSubs = query(
@@ -386,8 +414,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 next[data.recordId || d.id] = { id: d.id, ...data };
             });
             primarySubs = next;
+            loaded1 = true;
             mergeAndSet();
-        }, () => {});
+        }, () => { loaded1 = true; mergeAndSet(); });
 
         const qMirror = query(
             collection(db, 'employee_records'),
@@ -401,8 +430,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 if (data.recordId) next[data.recordId] = { id: d.id, ...data };
             });
             mirrorSubs = next;
+            loaded2 = true;
             mergeAndSet();
-        }, () => {});
+        }, () => { loaded2 = true; mergeAndSet(); });
 
         const qHub = query(
             collection(db, 'developer_chats', 'employee_form_submissions_hub', 'messages'),
@@ -415,8 +445,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 if (data.recordId) next[data.recordId] = { id: d.id, ...data };
             });
             hubSubs = next;
+            loaded3 = true;
             mergeAndSet();
-        }, () => {});
+        }, () => { loaded3 = true; mergeAndSet(); });
 
         return () => { unsub1(); unsub2(); unsub3(); };
     }, [activeTab, employeeId]);
@@ -1929,8 +1960,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         </button>
                     )}
 
-                    {/* تنبيه النواقص اليومية في الاستمارات */}
-                    {officialMissingFields.length > 0 && (
+                    {/* تنبيه النواقص اليومية في الاستمارات — لا يظهر إلا بعد اكتمال تحميل الاستمارات المرسلة منعاً للوميض الخاطئ */}
+                    {formSubmissionsLoaded && officialMissingFields.length > 0 && (
                         <div className="mb-5 p-4 sm:p-5 rounded-3xl bg-gradient-to-l from-amber-500/15 via-orange-500/10 to-rose-500/10 border-2 border-amber-400/50 dark:border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md">
                             <div className="flex items-start gap-3">
                                 <div className="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
