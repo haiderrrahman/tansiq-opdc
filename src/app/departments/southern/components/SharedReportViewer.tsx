@@ -1600,6 +1600,17 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       payload[field.name] = field.type === 'number' ? toNumber(value) : String(value).trim();
     });
 
+    if (report.key === 'pos_sales_monthly') {
+      const calcTotal =
+        toNumber(payload.govPosSales) +
+        toNumber(payload.govDirectSales) +
+        toNumber(payload.privatePosSales) +
+        toNumber(payload.privateDirectSales);
+      if (!toNumber(payload.totalFinancialAmounts) && calcTotal > 0) {
+        payload.totalFinancialAmounts = calcTotal;
+      }
+    }
+
     if (!payload.branch) {
       if (editingItem?.branch) payload.branch = editingItem.branch;
       else if (cleanUserBranch) payload.branch = cleanUserBranch;
@@ -2499,7 +2510,18 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 }
               }
 
-              if (!payload.branch) {
+              if (report.key === 'pos_sales_monthly') {
+      const calcTotal =
+        toNumber(payload.govPosSales) +
+        toNumber(payload.govDirectSales) +
+        toNumber(payload.privatePosSales) +
+        toNumber(payload.privateDirectSales);
+      if (!toNumber(payload.totalFinancialAmounts) && calcTotal > 0) {
+        payload.totalFinancialAmounts = calcTotal;
+      }
+    }
+
+    if (!payload.branch) {
                 if (cleanUserBranch) payload.branch = cleanUserBranch;
                 else if (DEPARTMENTS && DEPARTMENTS.length > 0) payload.branch = DEPARTMENTS[0];
               }
@@ -4263,7 +4285,32 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   style={{ zoom: tableZoom }}
                 >
                   <table className="w-full min-w-[1100px] border-collapse text-center text-sm">
-                    <thead><tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3 min-w-[52px] whitespace-nowrap">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[115px] leading-snug">{f.label}</th>)}{(canAdd || canEdit || canDelete) && <th className="border border-slate-200 dark:border-slate-700 p-3 min-w-[125px] whitespace-nowrap no-print">إجراءات</th>}</tr></thead>
+                    <thead>
+                      {report.key === 'pos_sales_monthly' ? (
+                        <>
+                          <tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300">
+                            <th rowSpan={2} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[52px] whitespace-nowrap">ت</th>
+                            <th rowSpan={2} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[115px]">الفرع</th>
+                            <th colSpan={2} className="border border-slate-200 dark:border-slate-700 p-2.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-black">المحطات الحكومية</th>
+                            <th colSpan={2} className="border border-slate-200 dark:border-slate-700 p-2.5 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-black">المحطات الأهلية</th>
+                            <th rowSpan={2} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[160px] leading-snug">المجموع الكلي للمحطات الحكومية والأهلية</th>
+                            <th rowSpan={2} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[115px]">الملاحظات</th>
+                            {customFields.map((cf) => (
+                              <th key={cf.name} rowSpan={2} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[115px] leading-snug">{cf.label}</th>
+                            ))}
+                            {(canAdd || canEdit || canDelete) && <th rowSpan={2} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[125px] whitespace-nowrap no-print">إجراءات</th>}
+                          </tr>
+                          <tr className="bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs">
+                            <th className="border border-slate-200 dark:border-slate-700 p-2.5 min-w-[115px]">البيع بـ POS</th>
+                            <th className="border border-slate-200 dark:border-slate-700 p-2.5 min-w-[115px]">البيع المباشر</th>
+                            <th className="border border-slate-200 dark:border-slate-700 p-2.5 min-w-[115px]">البيع بـ POS</th>
+                            <th className="border border-slate-200 dark:border-slate-700 p-2.5 min-w-[115px]">البيع المباشر</th>
+                          </tr>
+                        </>
+                      ) : (
+                        <tr className="bg-slate-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300"><th className="border border-slate-200 dark:border-slate-700 p-3 min-w-[52px] whitespace-nowrap">ت</th>{fields.map((f) => <th key={f.name} className="border border-slate-200 dark:border-slate-700 p-3 min-w-[115px] leading-snug">{f.label}</th>)}{(canAdd || canEdit || canDelete) && <th className="border border-slate-200 dark:border-slate-700 p-3 min-w-[125px] whitespace-nowrap no-print">إجراءات</th>}</tr>
+                      )}
+                    </thead>
                     <tbody>
                       {(() => {
                         if (rows.length === 0) {
