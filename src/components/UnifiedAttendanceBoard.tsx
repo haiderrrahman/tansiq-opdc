@@ -14,6 +14,7 @@ interface UnifiedAttendanceBoardProps {
   employeeName: string;
   employeeDepartment?: string;
   employeeCandidateIds?: string[];
+  initialFilter?: 'all' | 'attendance' | 'leaves' | 'sick_leaves' | 'time_offs' | 'overtime' | 'missions' | 'work_duties' | 'absences';
   onOpenLeaveForm?: () => void;
   onOpenTab?: (tabId: string) => void;
 }
@@ -141,13 +142,18 @@ export default function UnifiedAttendanceBoard({
   employeeName,
   employeeDepartment,
   employeeCandidateIds = [],
+  initialFilter = 'all',
   onOpenLeaveForm,
   onOpenTab,
 }: UnifiedAttendanceBoardProps) {
   const recentMonths = useMemo(() => getRecentMonths(6), []);
   const [periodMode, setPeriodMode] = useState<'month' | '3months' | 'all'>('month');
   const [selectedMonth, setSelectedMonth] = useState<string>(recentMonths[0]?.key || '');
-  const [categoryFilter, setCategoryFilter] = useState<'all' | CategoryKey>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | CategoryKey>(initialFilter);
+
+  useEffect(() => {
+    setCategoryFilter(initialFilter);
+  }, [initialFilter]);
   const [showSummaryDetails, setShowSummaryDetails] = useState(true);
   const [refreshTick, setRefreshTick] = useState(0);
 

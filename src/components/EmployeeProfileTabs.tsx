@@ -1303,12 +1303,12 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         { id: 'courses', title: 'الدورات', icon: <GraduationCap className="w-8 h-8 text-indigo-400"/>, bg: 'bg-indigo-500/20' },
         { id: 'bonuses_title', title: 'العلاوات وتغير عنوان', icon: <TrendingUp className="w-8 h-8 text-pink-400"/>, bg: 'bg-pink-500/20' },
         { id: 'missions', title: 'الايفادات', icon: <Plane className="w-8 h-8 text-cyan-400"/>, bg: 'bg-cyan-500/20' },
-        { id: 'attendance', title: 'الحضور والإجازات والزمنيات والإضافي', icon: <CheckCircle className="w-8 h-8 text-emerald-400"/>, bg: 'bg-emerald-500/20' },
+        { id: 'attendance', title: 'حضور الموظفين', icon: <CheckCircle className="w-8 h-8 text-emerald-400"/>, bg: 'bg-emerald-500/20' },
         { id: 'leaves', title: 'الاجازات', icon: <Calendar className="w-8 h-8 text-rose-400"/>, bg: 'bg-rose-500/20', hiddenOnHome: true },
         { id: 'time_offs', title: 'الزمنيات', icon: <Clock className="w-8 h-8 text-lime-400"/>, bg: 'bg-lime-500/20', hiddenOnHome: true },
         { id: 'overtime', title: 'الساعات الاضافية', icon: <Clock className="w-8 h-8 text-orange-400"/>, bg: 'bg-orange-500/20', hiddenOnHome: true },
         { id: 'work_duties', title: 'واجبات العمل', icon: <Briefcase className="w-8 h-8 text-blue-400"/>, bg: 'bg-blue-500/20' },
-        { id: 'absences', title: 'الغيابات', icon: <X className="w-8 h-8 text-red-400"/>, bg: 'bg-red-500/20' },
+        { id: 'absences', title: 'الغيابات', icon: <X className="w-8 h-8 text-red-400"/>, bg: 'bg-red-500/20', hiddenOnHome: true },
         { id: 'sick_leaves', title: 'المرضيات', icon: <Plus className="w-8 h-8 text-pink-400"/>, bg: 'bg-pink-500/20' },
         { id: 'suggestions', title: 'اقتراحي', icon: <Lightbulb className="w-8 h-8 text-yellow-400"/>, bg: 'bg-yellow-500/20' },
         { id: 'activity_log', title: 'سجل نشاطاتي وعملياتي', icon: <Activity className="w-8 h-8 text-sky-400"/>, bg: 'bg-sky-500/20' },
@@ -3266,7 +3266,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         </div>
                     )}
                 </div>
-            ) : activeTab === 'attendance' ? (
+            ) : ['attendance', 'time_offs', 'overtime', 'absences'].includes(activeTab) ? (
                 <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5 border-b border-slate-200 dark:border-slate-700 pb-4">
                         <div className="flex items-center gap-4">
@@ -3275,10 +3275,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             </button>
                             <div>
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2">
-                                    الحضور والإجازات والزمنيات والساعات الإضافية
+                                    حضور الموظفين (الدوام والإجازات والزمنيات والإضافي والغيابات)
                                 </h3>
                                 <p className="text-xs text-slate-400 font-bold mt-0.5">
-                                    السجل الموحد للدوام الشهري والفصلي والإجازات والزمنيات والإضافي
+                                    السجل الموحد للدوام الشهري والفصلي والإجازات والزمنيات والساعات الإضافية والغيابات
                                 </p>
                             </div>
                         </div>
@@ -3297,6 +3297,12 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             employeeUserData?.uid,
                             employeeUserData?.username,
                         ].filter(Boolean) as string[]))}
+                        initialFilter={
+                            activeTab === 'time_offs' ? 'time_offs' :
+                            activeTab === 'overtime' ? 'overtime' :
+                            activeTab === 'absences' ? 'absences' :
+                            'all'
+                        }
                         onOpenLeaveForm={() => {
                             handleTabClick('leaves');
                             setShowAddModal(true);
