@@ -1369,15 +1369,32 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         let data2: any[] = [];
         let data3: any[] = [];
         let data4: any[] = [];
+        let dataMorning: any[] = [];
+
+        const MORNING_PROFILE_TABS = new Set(['attendance', 'leaves', 'sick_leaves', 'time_offs', 'missions', 'work_duties', 'absences']);
+        const mapMorningStatusToProfileTab = (rawStatus: string): string => {
+            const s = String(rawStatus || '').trim();
+            if (!s || s === 'حضور') return 'attendance';
+            if (s.includes('مرضية') || s.includes('عجز طبي')) return 'sick_leaves';
+            if (s.includes('زمنية') || s.includes('استئذان')) return 'time_offs';
+            if (s.includes('إيفاد') || s.includes('ايفاد')) return 'missions';
+            if (s.includes('واجب')) return 'work_duties';
+            if (s.includes('غياب')) return 'absences';
+            if (s.includes('إجازة') || s.includes('اجازة') || s.includes('أمومة') || s.includes('امومة') || s.includes('استراحة')) return 'leaves';
+            return 'attendance';
+        };
 
         const updateAllRecords = () => {
             const map = new Map<string, any>();
+            // أولاً: توزيع سجلات الموقف الصباحي اليومي حسب اختصاص كل تبويب (حضور، إجازات، مرضية، زمنيات، إيفادات، واجبات، غياب)
+            dataMorning.forEach((d: any) => map.set(d.id, d));
             data2.forEach((d: any) => map.set(d.id, { ...d, isCentral: true }));
             data4.forEach((d: any) => map.set(d.id, { ...(map.get(d.id) || {}), ...d, isCentral: true }));
             data1.forEach((d: any) => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
             data3.forEach((d: any) => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
 
             const list = Array.from(map.values()).filter((r: any) => {
+                if (r.source === 'morning_status') return true;
                 if (r.employeeId && (r.employeeId === employeeId || (employeeUserData?.id && r.employeeId === employeeUserData.id))) return true;
                 if (Array.isArray(r.targetEmployees) && (r.targetEmployees.includes(employeeId) || (empName && r.targetEmployees.includes(empName)))) return true;
                 if (empName && r.employeeName && (r.employeeName.trim() === empName || (empNorm && normalizeArabicText(r.employeeName) === empNorm))) return true;
@@ -1385,12 +1402,80 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             });
 
             list.sort((a: any, b: any) => {
-                const timeA = a.timestamp?.seconds || (a.date ? new Date(a.date).getTime() / 1000 : 0) || 0;
-                const timeB = b.timestamp?.seconds || (b.date ? new Date(b.date).getTime() / 1000 : 0) || 0;
+                const timeA = a.timestamp?.seconds || (a.date ? new Date(a.date).getTime() / 1000 : 0) || (a.startDate ? new Date(a.startDate).getTime() / 1000 : 0) || 0;
+                const timeB = b.timestamp?.seconds || (b.date ? new Date(b.date).getTime() / 1000 : 0) || (b.startDate ? new Date(b.startDate).getTime() / 1000 : 0) || 0;
                 return timeB - timeA;
             });
             setRecords(list);
         };
+
+        // الاستماع الحي للموقف الصباحي اليومي وتوزيع أيام الدوام والإجازات والزمنيات والواجبات والإيفادات والغياب تلقائياً على تبويبات الملف الشخصي
+        let unsubMorning: (() => void) | null = null;
+        if (MORNING_PROFILE_TABS.has(activeTab)) {
+            const qMorning = query(collection(db, 'division_morning_status'), orderBy('date', 'desc'), limit(160));
+            unsubMorning = onSnapshot(qMorning, (snap) => {
+                const candidateIds = new Set(
+                    [employeeId, employeeUserData?.id, employeeUserData?.uid, employeeUserData?.officialId, employeeUserData?.username, user?.uid]
+                        .map((x) => String(x || '').trim())
+                        .filter(Boolean)
+                );
+                const seenDates = new Set<string>();
+                const extracted: any[] = [];
+
+                snap.docs.forEach((docSnap) => {
+                    const st = docSnap.data() as any;
+                    const dateStr = String(st?.date || '').trim();
+                    if (!dateStr || !Array.isArray(st?.records)) return;
+                    const matchedRow = st.records.find((row: any) => {
+                        const rId = String(row?.employeeId || '').trim();
+                        if (rId && candidateIds.has(rId)) return true;
+                        const rName = String(row?.employeeName || '').trim();
+                        if (!rName || !empName) return false;
+                        return areSameEmployeeNames(rName, empName) || (empNorm && normalizeArabicText(rName) === empNorm);
+                    });
+                    if (!matchedRow) return;
+
+                    const rowStatus = String(matchedRow.status || 'حضور').trim();
+                    const mappedTab = mapMorningStatusToProfileTab(rowStatus);
+                    if (mappedTab !== activeTab) return;
+
+                    const dedupeKey = `${dateStr}_${mappedTab}`;
+                    if (seenDates.has(dedupeKey)) return;
+                    seenDates.add(dedupeKey);
+
+                    const dayName = getArabicDayName(dateStr);
+                    const isDirApproved = Boolean(matchedRow.directorApproved);
+                    extracted.push({
+                        id: `morning_${docSnap.id}_${mappedTab}`,
+                        source: 'morning_status',
+                        type: mappedTab,
+                        employeeId,
+                        employeeName: empName || matchedRow.employeeName,
+                        department: st.departmentName || employeeUserData?.department || '',
+                        date: dateStr,
+                        startDate: dateStr,
+                        endDate: dateStr,
+                        startDayName: dayName,
+                        title: `${rowStatus} — يوم ${dayName} (${dateStr})`,
+                        details: matchedRow.notes
+                            ? `موقف صباحي معتمد (${st.departmentName || ''}) — ملاحظة: ${matchedRow.notes}`
+                            : `موقف صباحي معتمد (${st.departmentName || ''}) — ${st.submittedBy ? `مسؤول الشعبة: ${st.submittedBy}` : 'وحدة البصمة'}`,
+                        leaveType: mappedTab === 'leaves' || mappedTab === 'sick_leaves' ? rowStatus : null,
+                        status: isDirApproved ? 'approved_by_director' : (mappedTab === 'attendance' ? 'active' : 'forwarded_to_director'),
+                        stage: isDirApproved ? 'completed' : (mappedTab === 'attendance' ? 'completed' : 'director_review'),
+                        statusLabel: isDirApproved
+                            ? 'معتمد من مسؤول الشعبة ومدير القسم (الموقف اليومي)'
+                            : (mappedTab === 'attendance' ? 'حضور مثبت في الموقف الصباحي اليومي' : 'مثبت في الموقف الصباحي اليومي ووحدة البصمة'),
+                        directorApproved: isDirApproved,
+                        branchApproved: true,
+                        addedBy: st.submittedBy || st.dataEntryBy || 'الموقف الصباحي اليومي',
+                    });
+                });
+
+                dataMorning = extracted;
+                updateAllRecords();
+            }, () => {});
+        }
 
         const q1 = query(
             collection(db, 'employee_records'),
@@ -1444,6 +1529,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             unsub2(); 
             if (unsub3) unsub3();
             if (unsub4) unsub4();
+            if (unsubMorning) unsubMorning();
         };
     }, [activeTab, employeeId, profile?.name, user?.displayName, user?.name, user?.username, user?.uid, profile?.username, employeeUserData?.name]);
 

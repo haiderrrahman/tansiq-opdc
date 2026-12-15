@@ -270,7 +270,15 @@ export default function DivisionMorningStatusSection({
         snap.forEach((d: any) => {
           const data = d.data();
           if (data.type === 'leaves' || data.type === 'sick_leaves' || data.leaveType) {
-            const isApproved = data.status === 'approved' || data.status === 'approved_by_director' || data.stage === 'completed' || Boolean(data.directorApproved);
+            // تُرفق الإجازة تلقائياً بالموقف الصباحي فور موافقة مسؤول الشعبة (أو موافقة مدير القسم)
+            const isApproved =
+              data.branchApproved === true ||
+              data.status === 'forwarded_to_director' ||
+              data.stage === 'director_review' ||
+              data.status === 'approved' ||
+              data.status === 'approved_by_director' ||
+              data.stage === 'completed' ||
+              Boolean(data.directorApproved);
             if (isApproved && (data.startDate || data.date || data.morningStatusDate)) {
               const start = data.startDate || data.date || data.morningStatusDate;
               const end = data.endDate || start;

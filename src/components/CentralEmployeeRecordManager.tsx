@@ -867,11 +867,27 @@ export default function CentralEmployeeRecordManager({
 
         setSubmittingAction(true);
         try {
-            const isLeave = forwardingSuggestion.type === 'leaves' || forwardingSuggestion.type === 'sick_leaves';
+            const isLeave = forwardingSuggestion.type === 'leaves' || forwardingSuggestion.type === 'sick_leaves' || forwardingSuggestion.type === 'time_offs' || forwardingSuggestion.type === 'missions' || forwardingSuggestion.type === 'work_duties';
+            const nowIso = new Date().toISOString();
             const forwardPayload = {
+                employeeId: forwardingSuggestion.employeeId || forwardingSuggestion.uid || '',
+                employeeName: forwardingSuggestion.employeeName || forwardingSuggestion.name || '',
+                type: forwardingSuggestion.type || 'leaves',
+                title: forwardingSuggestion.title || '',
+                details: forwardingSuggestion.details || '',
+                department: forwardingSuggestion.department || '',
+                unit: forwardingSuggestion.unit || '',
+                leaveType: forwardingSuggestion.leaveType || null,
+                startDate: forwardingSuggestion.startDate || forwardingSuggestion.date || null,
+                endDate: forwardingSuggestion.endDate || forwardingSuggestion.startDate || forwardingSuggestion.date || null,
+                daysCount: forwardingSuggestion.daysCount || null,
                 stage: 'director_review',
                 status: 'forwarded_to_director',
-                statusLabel: isLeave ? 'موافقة مسؤول الشعبة/الوكيل (تمت) - محال للإدارة ووحدة البصمة ومدير القسم للموافقة الكلية' : 'محال لمدير القسم بتوصية مسؤول الشعبة',
+                statusLabel: isLeave ? 'موافقة مسؤول الشعبة (تمت) — أُرفقت بالموقف اليومي ووحدة البصمة وبانتظار موافقة مدير القسم' : 'محال لمدير القسم بتوصية مسؤول الشعبة',
+                branchApproved: true,
+                branchApprovedAt: nowIso,
+                sentToFingerprintUnit: isLeave,
+                forwardedToFingerprintAt: isLeave ? nowIso : null,
                 branchHeadNotes: branchRecommendationText.trim(),
                 branchHeadName: profile?.name || user?.displayName || 'مسؤول الشعبة',
                 forwardedToDirector: true,
@@ -884,6 +900,23 @@ export default function CentralEmployeeRecordManager({
             try {
                 await setDoc(doc(db, 'employee_records', forwardingSuggestion.id), forwardPayload, { merge: true });
             } catch (_) { }
+            if (isLeave) {
+                // إشعار فوري لوحدة البصمة (شعبة الإدارة) ولمدير القسم بموافقة مسؤول الشعبة وإرفاق الإجازة بالموقف اليومي
+                try {
+                    await setDoc(doc(db, 'admin_broadcasts', `leave_branch_ok_${forwardingSuggestion.id}`), {
+                        type: 'morning_status_update',
+                        broadcastType: 'morning_status_update',
+                        department: forwardingSuggestion.department || 'شعبة الإدارة والحاسبة',
+                        title: `موافقة مسؤول الشعبة على إجازة: ${forwardingSuggestion.employeeName || forwardingSuggestion.name || 'موظف'}`,
+                        message: `وافق مسؤول الشعبة (${profile?.name || user?.displayName || 'المسؤول'}) على ${forwardingSuggestion.title || 'طلب إجازة'} (${forwardingSuggestion.startDate || ''}) — أُرفقت تلقائياً بالموقف اليومي ووحدة البصمة وأُحيلت لمدير القسم للمصادقة.`,
+                        targetUrl: '/departments/admin?tab=morning_status&mode=central',
+                        notifPermKeys: ['fp_morning_status', 'u_fingerprint', 'fp_leaves'],
+                        timestamp: serverTimestamp(),
+                        timestampMs: Date.now(),
+                        createdAt: nowIso,
+                    }, { merge: true });
+                } catch (_) { }
+            }
 
             try {
                 await logActivity(
