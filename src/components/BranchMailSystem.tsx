@@ -23,6 +23,8 @@ import { registerKnownParty } from '@/lib/knownParties';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity } from '@/lib/activityLog';
 import OfficialDocumentModal from '@/components/OfficialDocumentModal';
+import { useOfficialSignature } from '@/lib/officialSignatures';
+import { OfficialSignatureButton, OfficialSignatureStamp } from '@/components/OfficialSignatureManager';
 import { 
     OfficialDocumentData, 
     exportOfficialDocx, 
@@ -198,6 +200,7 @@ export default function BranchMailSystem({
     const completionFileInputRef = useRef<HTMLInputElement>(null);
     const [showRerouteForm, setShowRerouteForm] = useState(false);
     const { user, profile } = useAuth() as any;
+    const { signatureUrl } = useOfficialSignature(user, profile);
     
     // States for Forwarding / Creating Outgoing
     const [showCreateForm, setShowCreateForm] = useState(false);
@@ -746,7 +749,8 @@ export default function BranchMailSystem({
                 signature: {
                     name: profile?.name || user?.email || 'موظف',
                     title: 'مسؤول شعبة / إعادة توجيه',
-                    timestamp: new Date().toISOString()
+                    timestamp: new Date().toISOString(),
+                    ...(signatureUrl ? { signatureImage: signatureUrl } : {})
                 }
             });
 
@@ -874,7 +878,8 @@ export default function BranchMailSystem({
                 name: signerName,
                 role: signerPosition,
                 timestamp: timestamp,
-                signatureType: 'director_official'
+                signatureType: 'director_official',
+                ...(signatureUrl ? { signatureImage: signatureUrl } : {})
             };
 
             const updatedForwards = [
@@ -942,7 +947,8 @@ export default function BranchMailSystem({
                 role: signerPosition,
                 department: departmentName,
                 timestamp: timestamp,
-                signatureType: 'branch_head'
+                signatureType: 'branch_head',
+                ...(signatureUrl ? { signatureImage: signatureUrl } : {})
             };
 
             const updatedForwards = [
@@ -1178,7 +1184,8 @@ export default function BranchMailSystem({
                 role: profile?.position || `مسؤول ${departmentName}`,
                 department: departmentName,
                 timestamp: timestamp,
-                signatureType: 'branch_head'
+                signatureType: 'branch_head',
+                ...(signatureUrl ? { signatureImage: signatureUrl } : {})
             };
             isBranchSignedVal = true;
             forwards.push({
@@ -1198,7 +1205,8 @@ export default function BranchMailSystem({
                 role: profile?.position || `مسؤول ${departmentName}`,
                 department: departmentName,
                 timestamp: timestamp,
-                signatureType: 'branch_head'
+                signatureType: 'branch_head',
+                ...(signatureUrl ? { signatureImage: signatureUrl } : {})
             };
             isBranchSignedVal = true;
             forwards.push({
@@ -1782,34 +1790,11 @@ export default function BranchMailSystem({
                             <Plus className="w-4 h-4"/> تسجيل بريد وارد بالسكنر
                         </button>
                     )}
-                    {mode === 'incoming' && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setEditingOfficialDoc(null);
-                                setShowOfficialDocModal(true);
-                            }}
-                            className="px-4 py-2 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white font-black text-xs sm:text-sm rounded-xl shadow-md shadow-blue-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
-                        >
-                            <FileText className="w-4 h-4 text-cyan-300" />
-                            <span>مذكرة رسمية (Word)</span>
-                        </button>
-                    )}
+                    <OfficialSignatureButton user={user} profile={profile} compact />
                     {mode === 'outgoing' && (
                         <div className="flex flex-wrap items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setEditingOfficialDoc(null);
-                                    setShowOfficialDocModal(true);
-                                }}
-                                className="px-5 py-2.5 bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 hover:from-blue-600 hover:to-indigo-600 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-blue-600/30 transition-all flex items-center gap-2 cursor-pointer border border-cyan-400/30"
-                            >
-                                <FileText className="w-4 h-4 text-cyan-300" />
-                                <span>إنشاء كتاب / مذكرة رسمية (Word)</span>
-                            </button>
                             <button onClick={() => setShowCreateForm(true)} className="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-sky-500/30 transition-all flex items-center gap-2 cursor-pointer">
-                                <Plus className="w-4 h-4"/> {isCentralOutgoingUnit ? 'إنشاء صادر سريع' : 'رفع مسودة صادر'}
+                                <Plus className="w-4 h-4"/> {isCentralOutgoingUnit ? 'إرفاق / إنشاء صادر رسمي' : 'إرفاق مسودة صادر للتوقيع'}
                             </button>
                         </div>
                     )}
@@ -2992,12 +2977,22 @@ export default function BranchMailSystem({
                                                             <p className="text-xs font-bold text-slate-500">{viewMail.managerSignature.role || 'مدير قسم التنسيق والمتابعة المركزي'}</p>
                                                         </div>
                                                     </div>
-                                                    <div className="inline-block p-3 bg-white dark:bg-slate-800 rounded-xl border border-amber-500/40 shadow-sm text-center">
-                                                        <div className="text-[10px] font-black text-amber-600 dark:text-amber-400">الختم الرقمي المصدق</div>
-                                                        <p className="text-[10px] text-slate-400 mt-1 font-mono" dir="ltr">
-                                                            {new Date(viewMail.managerSignature.timestamp).toLocaleString('ar-IQ')}
-                                                        </p>
-                                                    </div>
+                                                    {viewMail.managerSignature.signatureImage ? (
+                                                        <OfficialSignatureStamp
+                                                            signatureImage={viewMail.managerSignature.signatureImage}
+                                                            signerName={viewMail.managerSignature.name}
+                                                            signerTitle={viewMail.managerSignature.role || 'مدير قسم التنسيق والمتابعة المركزي'}
+                                                            timestamp={viewMail.managerSignature.timestamp}
+                                                            compact
+                                                        />
+                                                    ) : (
+                                                        <div className="inline-block p-3 bg-white dark:bg-slate-800 rounded-xl border border-amber-500/40 shadow-sm text-center">
+                                                            <div className="text-[10px] font-black text-amber-600 dark:text-amber-400">الختم الرقمي المصدق</div>
+                                                            <p className="text-[10px] text-slate-400 mt-1 font-mono" dir="ltr">
+                                                                {new Date(viewMail.managerSignature.timestamp).toLocaleString('ar-IQ')}
+                                                            </p>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
 
@@ -3064,12 +3059,22 @@ export default function BranchMailSystem({
                                                             <p className="text-xs font-bold text-slate-500">{viewMail.branchHeadSignature.role}</p>
                                                         </div>
                                                     </div>
-                                                    <div className="inline-block p-3 bg-white dark:bg-slate-800 rounded-xl border border-cyan-500/40 shadow-sm text-center">
-                                                        <div className="text-[10px] font-black text-cyan-600 dark:text-cyan-400">مذكرة شعبة معتمدة</div>
-                                                        <p className="text-[10px] text-slate-400 mt-1 font-mono" dir="ltr">
-                                                            {new Date(viewMail.branchHeadSignature.timestamp).toLocaleString('ar-IQ')}
-                                                        </p>
-                                                    </div>
+                                                    {viewMail.branchHeadSignature.signatureImage ? (
+                                                        <OfficialSignatureStamp
+                                                            signatureImage={viewMail.branchHeadSignature.signatureImage}
+                                                            signerName={viewMail.branchHeadSignature.name}
+                                                            signerTitle={viewMail.branchHeadSignature.role}
+                                                            timestamp={viewMail.branchHeadSignature.timestamp}
+                                                            compact
+                                                        />
+                                                    ) : (
+                                                        <div className="inline-block p-3 bg-white dark:bg-slate-800 rounded-xl border border-cyan-500/40 shadow-sm text-center">
+                                                            <div className="text-[10px] font-black text-cyan-600 dark:text-cyan-400">مذكرة شعبة معتمدة</div>
+                                                            <p className="text-[10px] text-slate-400 mt-1 font-mono" dir="ltr">
+                                                                {new Date(viewMail.branchHeadSignature.timestamp).toLocaleString('ar-IQ')}
+                                                            </p>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
                                         </div>

@@ -13,6 +13,8 @@ import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import { logActivity } from '@/lib/activityLog';
+import { useOfficialSignature } from '@/lib/officialSignatures';
+import { OfficialSignatureButton } from '@/components/OfficialSignatureManager';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
@@ -35,6 +37,8 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
     const [replyNumber, setReplyNumber] = useState('');
     const [showRerouteForm, setShowRerouteForm] = useState(false);
     const { user, profile } = useAuth() as any;
+    const { signatureUrl } = useOfficialSignature(user, profile);
+    const [attachMarginSignature, setAttachMarginSignature] = useState(true);
     
     // Filters & Search
     const [statusFilter, setStatusFilter] = useState<'all' | 'pending_margin' | 'pending_signature' | 'in_progress' | 'completed'>('all');
@@ -248,6 +252,8 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 status: referralTargetType === 'employee' ? 'محال للموظف' : 'محال للشعبة'
             };
 
+            const attachedSigImage = attachMarginSignature && signatureUrl ? signatureUrl : '';
+
             // تهميش الإدارة العليا حصراً لمدير القسم ووكيل مدير القسم
             if (isExecutive) {
                 updatePayload.directorMargin = {
@@ -255,7 +261,8 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                     marginedBy: signerName,
                     marginedByTitle: signerTitle,
                     timestamp: timestamp,
-                    targetType: referralTargetType
+                    targetType: referralTargetType,
+                    ...(attachedSigImage ? { signatureImage: attachedSigImage } : {})
                 };
             }
 
@@ -279,7 +286,8 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                         signature: {
                             name: signerName,
                             title: signerTitle,
-                            timestamp: timestamp
+                            timestamp: timestamp,
+                            ...(attachedSigImage ? { signatureImage: attachedSigImage } : {})
                         }
                     });
                 }
@@ -294,7 +302,8 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                         signature: {
                             name: signerName,
                             title: signerTitle,
-                            timestamp: timestamp
+                            timestamp: timestamp,
+                            ...(attachedSigImage ? { signatureImage: attachedSigImage } : {})
                         }
                     });
                 }
@@ -313,7 +322,8 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                     signature: {
                         name: signerName,
                         title: signerTitle,
-                        timestamp: timestamp
+                        timestamp: timestamp,
+                        ...(attachedSigImage ? { signatureImage: attachedSigImage } : {})
                     }
                 });
 
@@ -518,11 +528,14 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3">
                     <Mail className="w-6 h-6 text-indigo-400"/> البريد المحول ({departmentName})
                 </h3>
-                {uncompletedCount > 0 && (
-                    <span className="px-4 py-2 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-sm font-black animate-pulse">
-                        يوجد {uncompletedCount} بريد قيد الإنجاز / بانتظار التهميش والتوقيع
-                    </span>
-                )}
+                <div className="flex items-center gap-2.5 flex-wrap">
+                    <OfficialSignatureButton user={user} profile={profile} compact />
+                    {uncompletedCount > 0 && (
+                        <span className="px-4 py-2 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-sm font-black animate-pulse">
+                            يوجد {uncompletedCount} بريد قيد الإنجاز / بانتظار التهميش والتوقيع
+                        </span>
+                    )}
+                </div>
             </div>
 
             {/* Search & Status Filter Toolbar */}
@@ -788,12 +801,14 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                         name: viewMail.managerSignature.name,
                                         title: viewMail.managerSignature.title || viewMail.managerSignature.role,
                                         timestamp: viewMail.managerSignature.timestamp,
-                                        note: viewMail.managerSignature.notes
+                                        note: viewMail.managerSignature.notes,
+                                        signatureImage: viewMail.managerSignature.signatureImage || ''
                                     } : (myForward?.signature || (viewMail.directorMargin ? {
                                         name: viewMail.directorMargin.marginedBy,
                                         title: viewMail.directorMargin.marginedByTitle,
                                         timestamp: viewMail.directorMargin.timestamp,
-                                        note: viewMail.directorMargin.marginText
+                                        note: viewMail.directorMargin.marginText,
+                                        signatureImage: viewMail.directorMargin.signatureImage || ''
                                     } : null));
                                     
                                     return (
@@ -812,10 +827,19 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                             
                                             {signatureInfo && (
                                                 <div className="flex justify-end">
-                                                    <div className="inline-block p-4 bg-white dark:bg-slate-800 rounded-xl border-2 border-indigo-200 dark:border-indigo-800 shadow-md transform rotate-[-2deg]">
+                                                    <div className="inline-block p-4 bg-white dark:bg-slate-800 rounded-xl border-2 border-indigo-200 dark:border-indigo-800 shadow-md transform rotate-[-1deg] min-w-[200px]">
                                                         <div className="border-b-2 border-dashed border-indigo-100 dark:border-indigo-700 pb-2 mb-2">
                                                             <p className="text-xs font-black text-indigo-600 dark:text-indigo-400 text-center">ختم المصادقة والتوقيع الإلكتروني</p>
                                                         </div>
+                                                        {signatureInfo.signatureImage && (
+                                                            <div className="my-2 px-3 py-1.5 rounded-xl bg-white flex items-center justify-center border border-slate-200">
+                                                                <img
+                                                                    src={signatureInfo.signatureImage}
+                                                                    alt={`توقيع ${signatureInfo.name}`}
+                                                                    className="max-h-16 max-w-[190px] object-contain select-none"
+                                                                />
+                                                            </div>
+                                                        )}
                                                         <p className="text-sm font-black text-slate-800 dark:text-white text-center">{signatureInfo.name}</p>
                                                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400 text-center mt-1">{signatureInfo.title}</p>
                                                         {signatureInfo.note && (
@@ -924,7 +948,28 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                             </span>
                                                         </div>
 
-                                                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                                                        {/* إرفاق التوقيع الرسمي مع الهامش */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-indigo-200 dark:border-indigo-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={attachMarginSignature}
+                            onChange={(e) => setAttachMarginSignature(e.target.checked)}
+                            className="w-4 h-4 rounded accent-indigo-600"
+                        />
+                        <span>إرفاق التوقيع الرسمي مع الهامش</span>
+                    </label>
+                    <OfficialSignatureButton user={user} profile={profile} compact label={signatureUrl ? 'تغيير التوقيع' : 'إرفاق توقيعي'} />
+                </div>
+                {attachMarginSignature && signatureUrl && (
+                    <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-inner">
+                        <img src={signatureUrl} alt="التوقيع الرسمي" className="max-h-10 max-w-[140px] object-contain" />
+                    </div>
+                )}
+            </div>
+
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                                                             <button type="button" onClick={() => setShowDirectorSignForm(false)} className="px-5 py-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold text-xs sm:text-sm transition-colors">إلغاء</button>
                                                             <button type="submit" disabled={isSigningOutgoing} className="px-6 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black rounded-xl shadow-lg shadow-purple-500/30 transition-all flex items-center gap-2 text-xs sm:text-sm">
                                                                 {isSigningOutgoing ? 'جاري التوقيع والإحالة...' : '✍️ تأكيد التوقيع والمصادقة وإحالته لوحدة الصادر'}
@@ -962,7 +1007,28 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                                                             </div>
                                                         )}
                                                         
-                                                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                                                        {/* إرفاق التوقيع الرسمي مع الهامش */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-indigo-200 dark:border-indigo-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={attachMarginSignature}
+                            onChange={(e) => setAttachMarginSignature(e.target.checked)}
+                            className="w-4 h-4 rounded accent-indigo-600"
+                        />
+                        <span>إرفاق التوقيع الرسمي مع الهامش</span>
+                    </label>
+                    <OfficialSignatureButton user={user} profile={profile} compact label={signatureUrl ? 'تغيير التوقيع' : 'إرفاق توقيعي'} />
+                </div>
+                {attachMarginSignature && signatureUrl && (
+                    <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-inner">
+                        <img src={signatureUrl} alt="التوقيع الرسمي" className="max-h-10 max-w-[140px] object-contain" />
+                    </div>
+                )}
+            </div>
+
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                                                             <button type="button" onClick={() => setShowCompleteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
                                                             <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
                                                                 <CheckCircle className="w-4 h-4"/> تأكيد الإنجاز
@@ -1139,6 +1205,27 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                     className="w-full rounded-2xl border border-indigo-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" 
                     placeholder="اكتب نص التهميش والتوجيه الإداري هنا..."
                 ></textarea>
+            </div>
+
+            {/* إرفاق التوقيع الرسمي مع الهامش */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-indigo-200 dark:border-indigo-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={attachMarginSignature}
+                            onChange={(e) => setAttachMarginSignature(e.target.checked)}
+                            className="w-4 h-4 rounded accent-indigo-600"
+                        />
+                        <span>إرفاق التوقيع الرسمي مع الهامش</span>
+                    </label>
+                    <OfficialSignatureButton user={user} profile={profile} compact label={signatureUrl ? 'تغيير التوقيع' : 'إرفاق توقيعي'} />
+                </div>
+                {attachMarginSignature && signatureUrl && (
+                    <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-inner">
+                        <img src={signatureUrl} alt="التوقيع الرسمي" className="max-h-10 max-w-[140px] object-contain" />
+                    </div>
+                )}
             </div>
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">

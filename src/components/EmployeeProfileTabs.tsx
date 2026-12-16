@@ -15,6 +15,7 @@ import BasicModal from './BasicModal';
 import HomeCard from './HomeCard';
 import EmployeeForwardedMailTab from './EmployeeForwardedMailTab';
 import UnifiedAttendanceBoard from './UnifiedAttendanceBoard';
+import { OfficialSignatureButton } from './OfficialSignatureManager';
 import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression';
 import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
 import { openSystemHelp } from '@/lib/systemGuides';
@@ -2086,7 +2087,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                             </p>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                    {isOwnProfile && (
+                                        <OfficialSignatureButton user={user} profile={profile} compact label="توقيعي الرسمي" />
+                                    )}
                                     {staffSheetLoaded && formSubmissionsLoaded && isOwnProfile && selfFillRowId && selfFillMissing.length > 0 && (
                                         <button type="button" onClick={() => setSelfFillOpen(true)}
                                             className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">

@@ -19,6 +19,8 @@ import { isExecutiveMarginRole, isProgrammerRole } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
 import OfficialDocumentModal from '@/components/OfficialDocumentModal';
 import ScanButton from '@/components/ScanButton';
+import { useOfficialSignature } from '@/lib/officialSignatures';
+import { OfficialSignatureButton, OfficialSignatureStamp } from '@/components/OfficialSignatureManager';
 import { 
   OfficialDocType, OfficialDocumentData, OFFICIAL_TEMPLATES, 
   getSignerForDepartment, exportOfficialDocx, printOfficialDocumentDirect 
@@ -36,6 +38,8 @@ export default function ManagerOutgoingMailTab({
   theme = 'dark' 
 }: ManagerOutgoingMailTabProps) {
   const { user, profile } = useAuth() as any;
+  const { signatureUrl } = useOfficialSignature(user, profile);
+  const [attachOutgoingSignature, setAttachOutgoingSignature] = useState(true);
   const [mail, setMail] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [mounted, setMounted] = useState(false);
@@ -185,6 +189,8 @@ export default function ManagerOutgoingMailTab({
       const signerTitle = isDeputy ? 'وكيل مدير قسم التنسيق والمتابعة المركزي' : 'مدير قسم التنسيق والمتابعة المركزي';
       const notesText = signNote.trim() || 'تمت المصادقة والتوقيع للتصدير حسب الأصول والضوابط';
 
+      const attachedSigImage = attachOutgoingSignature && signatureUrl ? signatureUrl : '';
+
       const forwards = safeArray(targetMail.forwardedTo);
       const updatedForwards = forwards.map(f => {
         const fDept = typeof f === 'string' ? f : f.department;
@@ -193,7 +199,7 @@ export default function ManagerOutgoingMailTab({
             ...(typeof f === 'string' ? { department: f } : f),
             status: 'تم التوقيع والمصادقة',
             completionDate: timestamp,
-            signature: { name: signerName, title: signerTitle, timestamp }
+            signature: { name: signerName, title: signerTitle, timestamp, ...(attachedSigImage ? { signatureImage: attachedSigImage } : {}) }
           };
         }
         return f;
@@ -206,7 +212,7 @@ export default function ManagerOutgoingMailTab({
         directive: `موقع ومصادق رسمياً من ${signerTitle} (${signerName}) — يرجى منح رقم وتاريخ الصادر وتصديره رسمياً خارج القسم.`,
         status: 'بانتظار رقم الصادر والتصدير',
         timestamp: timestamp,
-        signature: { name: signerName, title: signerTitle, timestamp }
+        signature: { name: signerName, title: signerTitle, timestamp, ...(attachedSigImage ? { signatureImage: attachedSigImage } : {}) }
       });
 
       const updatePayload: any = {
@@ -214,7 +220,8 @@ export default function ManagerOutgoingMailTab({
           name: signerName,
           title: signerTitle,
           timestamp: timestamp,
-          notes: notesText
+          notes: notesText,
+          ...(attachedSigImage ? { signatureImage: attachedSigImage } : {})
         },
         isApprovedByManager: true,
         stage: 'ready_for_outgoing_issuance',
@@ -539,26 +546,14 @@ export default function ManagerOutgoingMailTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setEditingOfficialDoc(null);
-              setEditingMailId(null);
-              setShowOfficialModal(true);
-            }}
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black text-xs sm:text-sm shadow-lg shadow-blue-600/25 transition-all flex items-center gap-2 flex-shrink-0 cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4 text-cyan-200" />
-            <span>إنشاء مخاطبة رسمية معتمدة (Word)</span>
-          </button>
-
+          <OfficialSignatureButton user={user} profile={profile} />
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
-            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-bold text-xs sm:text-sm border border-slate-700 transition-all flex items-center gap-2 flex-shrink-0 cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black text-xs sm:text-sm shadow-lg shadow-cyan-600/25 transition-all flex items-center gap-2 flex-shrink-0 cursor-pointer"
           >
-            <Plus className="w-4 h-4 text-cyan-400" />
-            <span>كتاب صادر تقليدي</span>
+            <Plus className="w-4 h-4" />
+            <span>إرفاق كتاب صادر للتوقيع</span>
           </button>
         </div>
       </div>
@@ -1045,9 +1040,21 @@ export default function ManagerOutgoingMailTab({
                     </div>
                   </div>
 
-                  <div className="text-left font-mono text-[11px] text-slate-500 dark:text-slate-400 p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-cyan-500/20">
-                    <div>{new Date(viewMail.managerSignature.timestamp).toLocaleString('ar-IQ')}</div>
-                    <div className="text-cyan-600 dark:text-cyan-400 font-bold">توقيع معتمد إلكترونياً</div>
+                  <div className="flex items-center gap-3">
+                    {viewMail.managerSignature.signatureImage ? (
+                      <OfficialSignatureStamp
+                        signatureImage={viewMail.managerSignature.signatureImage}
+                        signerName={viewMail.managerSignature.name}
+                        signerTitle={viewMail.managerSignature.title}
+                        timestamp={viewMail.managerSignature.timestamp}
+                        compact
+                      />
+                    ) : (
+                      <div className="text-left font-mono text-[11px] text-slate-500 dark:text-slate-400 p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-cyan-500/20">
+                        <div>{new Date(viewMail.managerSignature.timestamp).toLocaleString('ar-IQ')}</div>
+                        <div className="text-cyan-600 dark:text-cyan-400 font-bold">توقيع معتمد إلكترونياً</div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1206,6 +1213,27 @@ export default function ManagerOutgoingMailTab({
                       className="w-full h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500"
                       placeholder="مثال: موافق للتصدير حسب الأصول والضوابط"
                     />
+                  </div>
+
+                  {/* معاينة وإرفاق التوقيع الرسمي عند الموافقة على الملف */}
+                  <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-900/70 border border-cyan-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <label className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={attachOutgoingSignature}
+                          onChange={(e) => setAttachOutgoingSignature(e.target.checked)}
+                          className="w-4 h-4 rounded accent-cyan-600"
+                        />
+                        <span>إرفاق التوقيع الرسمي بعد الموافقة على الملف</span>
+                      </label>
+                      <OfficialSignatureButton user={user} profile={profile} compact label={signatureUrl ? 'تحديث التوقيع' : 'إرفاق توقيعي'} />
+                    </div>
+                    {attachOutgoingSignature && signatureUrl && (
+                      <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-inner">
+                        <img src={signatureUrl} alt="التوقيع الرسمي" className="max-h-12 max-w-[160px] object-contain" />
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
