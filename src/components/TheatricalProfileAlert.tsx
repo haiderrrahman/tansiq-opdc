@@ -8,6 +8,8 @@ import { isExternalEntityUser } from '@/lib/departments';
 import { isStaffContract } from '@/lib/qualityRoster';
 import {
   BUILTIN_OFFICIAL_FORMS,
+  OFFICIAL_HIGHER_DEGREES_FORM_ID,
+  isHigherDegreeMasterOrAbove,
   prefillDynamicFormValues,
   getMissingDynamicFormFields,
   type SmartFormField,
@@ -422,8 +424,10 @@ export default function TheatricalProfileAlert() {
         const missingSummaries: string[] = [];
         let totalMissingFields = 0;
 
+        const isHigherDegEmp = isHigherDegreeMasterOrAbove(mergedEmp);
         for (const formRec of formsToCheck) {
           if ((formRec.permanentOnly || formRec.targetScope === 'permanent') && isContractEmp) continue;
+          if ((formRec.higherDegreesOnly || formRec.targetScope === 'higher_degrees' || formRec.id === OFFICIAL_HIGHER_DEGREES_FORM_ID) && !isHigherDegEmp) continue;
           const fields = Array.isArray(formRec.customFields) ? (formRec.customFields as SmartFormField[]) : [];
           if (fields.length === 0) continue;
           const sub = subsMap[formRec.id];

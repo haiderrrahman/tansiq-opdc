@@ -18,6 +18,48 @@ export interface SmartFormField {
 }
 
 export const OFFICIAL_HR_DATA_FORM_ID = 'official_hr_staff_data_2026_11';
+export const OFFICIAL_HIGHER_DEGREES_FORM_ID = 'official_higher_degrees_2026_12';
+
+/**
+ * تحديد ما إذا كان الموظف من حملة الشهادات العليا (ماجستير فما فوق)
+ */
+export function isHigherDegreeMasterOrAbove(emp: any): boolean {
+  if (!emp) return false;
+  const sheet = emp.sheet || {};
+  const sens = emp.sensitive || {};
+  const hrFile = emp.hrFile || {};
+  const candidates = [
+    emp.education,
+    emp.degree,
+    emp.qualification,
+    sheet[columnKeyFromHeader('التحصيل_الدراسي')],
+    sheet[columnKeyFromHeader('التحصيل')],
+    sheet['التحصيل_الدراسي'],
+    sheet['الشهادة'],
+    sens.f_inServiceDegree,
+    sens.education,
+    hrFile['التحصيل الدراسي'],
+    hrFile['الشهادة'],
+    hrFile['التحصيل'],
+  ];
+  const combined = candidates
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+    .map((v) => String(v).trim().toLowerCase())
+    .join(' ');
+  if (!combined) return false;
+  const norm = combined
+    .replace(/[إأآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/[ًٌٍَُِّْـ]/g, '');
+  return (
+    norm.includes('ماجستير') ||
+    norm.includes('دكتوراه') ||
+    norm.includes('دكتورا') ||
+    norm.includes('شهاده عليا') ||
+    norm.includes('شهادات عليا') ||
+    /\b(msc|m\.sc|ma|m\.a|mba|phd|ph\.d|master|doctorate)\b/i.test(norm)
+  );
+}
 
 /**
  * حقول استمارة طلب بيانات لقسم شؤون الموظفين (32 حقلاً مطابقاً للوثيقة الرسمية المرفقة + التسلسل ت)
@@ -329,7 +371,236 @@ export const OFFICIAL_HR_DATA_FORM_RECORD = {
   optionalAttachments: true,
 };
 
-export const BUILTIN_OFFICIAL_FORMS = [OFFICIAL_HR_DATA_FORM_RECORD];
+export const OFFICIAL_HIGHER_DEGREES_FIELDS: SmartFormField[] = [
+  // 1. البيانات الشخصية والوظيفية
+  {
+    key: 'fullName4',
+    label: 'الاسم الرباعي واللقب',
+    group: 'البيانات الشخصية والوظيفية',
+    type: 'text',
+    required: true,
+    placeholder: 'الاسم الرباعي واللقب الكامل',
+    prefillFrom: 'name',
+  },
+  {
+    key: 'jobTitle',
+    label: 'العنوان الوظيفي',
+    group: 'البيانات الشخصية والوظيفية',
+    type: 'text',
+    required: true,
+    prefillFrom: 'jobTitle',
+  },
+  {
+    key: 'gender',
+    label: 'الجنس',
+    group: 'البيانات الشخصية والوظيفية',
+    type: 'select',
+    options: ['ذكر', 'أنثى'],
+    required: true,
+  },
+  {
+    key: 'age',
+    label: 'العمر',
+    group: 'البيانات الشخصية والوظيفية',
+    type: 'number',
+    required: true,
+    placeholder: 'العمر بالسنوات',
+  },
+  {
+    key: 'residenceAddress',
+    label: 'عنوان السكن',
+    group: 'البيانات الشخصية والوظيفية',
+    type: 'text',
+    required: true,
+    placeholder: 'المحافظة / المنطقة / المحلة والزقاق والدار',
+  },
+  {
+    key: 'phone',
+    label: 'رقم الهاتف',
+    group: 'البيانات الشخصية والوظيفية',
+    type: 'text',
+    required: true,
+    prefillFrom: 'phone',
+    placeholder: '07XXXXXXXXX',
+  },
+
+  // 2. موقع العمل والمنصب
+  {
+    key: 'companyName',
+    label: 'الشركة',
+    group: 'موقع العمل والمنصب',
+    type: 'text',
+    required: true,
+    defaultValue: 'شركة توزيع المنتجات النفطية',
+  },
+  {
+    key: 'workEntity',
+    label: 'موقع العمل (الهيأة)',
+    group: 'موقع العمل والمنصب',
+    type: 'text',
+    required: true,
+    defaultValue: 'مقر الشركة',
+  },
+  {
+    key: 'workDepartment',
+    label: 'موقع العمل (القسم)',
+    group: 'موقع العمل والمنصب',
+    type: 'text',
+    required: true,
+    defaultValue: 'قسم التنسيق والمتابعة المركزي',
+  },
+  {
+    key: 'workDivision',
+    label: 'موقع العمل (الشعبة)',
+    group: 'موقع العمل والمنصب',
+    type: 'text',
+    required: true,
+    prefillFrom: 'department',
+  },
+  {
+    key: 'currentPosition',
+    label: 'المنصب الحالي',
+    group: 'موقع العمل والمنصب',
+    type: 'text',
+    required: true,
+    prefillFrom: 'position',
+    defaultValue: 'موظف',
+  },
+
+  // 3. بيانات الشهادة العليا والدراسة
+  {
+    key: 'studyType',
+    label: 'نوع الدراسة',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'select',
+    options: ['صباحي', 'مسائي', 'إجازة دراسية', 'بعثة', 'زمالة', 'نفقة خاصة', 'أثناء الخدمة'],
+    required: true,
+  },
+  {
+    key: 'degreeLevel',
+    label: 'مستوى الدراسة',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'select',
+    options: ['ماجستير', 'دكتوراه'],
+    required: true,
+    prefillFrom: 'education',
+  },
+  {
+    key: 'generalSpecialization',
+    label: 'التخصص العام',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'text',
+    required: true,
+  },
+  {
+    key: 'exactSpecialization',
+    label: 'التخصص الدقيق',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'text',
+    required: true,
+  },
+  {
+    key: 'grantingAuthority',
+    label: 'الجهة المانحة',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'text',
+    required: true,
+    placeholder: 'الكلية / الجهة المانحة للشهادة',
+  },
+  {
+    key: 'studyChannel',
+    label: 'قناة الدراسة',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'select',
+    options: ['قناة القبول العام', 'النفقة الخاصة', 'الإجازة الدراسية', 'ذوي الشهداء', 'السجناء السياسيين', 'أخرى'],
+    required: true,
+  },
+  {
+    key: 'studyCountry',
+    label: 'بلد الدراسة',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'text',
+    required: true,
+    defaultValue: 'العراق',
+  },
+  {
+    key: 'universityName',
+    label: 'اسم الجامعة',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'text',
+    required: true,
+  },
+  {
+    key: 'graduationYear',
+    label: 'سنة التخرج',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'text',
+    required: true,
+    placeholder: 'مثال: 2022',
+  },
+  {
+    key: 'thesisTitle',
+    label: 'عنوان بحث التخرج',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'textarea',
+    required: true,
+    placeholder: 'عنوان رسالة الماجستير أو أطروحة الدكتوراه',
+  },
+
+  // 4. الأنشطة البحثية والتميز والإجازات
+  {
+    key: 'practicalResearchActivities',
+    label: 'الأنشطة العملية والبحثية',
+    group: 'الأنشطة البحثية والتميز والإجازات',
+    type: 'textarea',
+    required: true,
+    defaultValue: 'لا يوجد',
+    placeholder: 'البحوث المنشورة، المؤتمرات، اللجان العلمية، أو (لا يوجد)',
+  },
+  {
+    key: 'leavesAndSickStatus',
+    label: 'الإجازات الاعتيادية والمرضية',
+    group: 'الأنشطة البحثية والتميز والإجازات',
+    type: 'text',
+    required: true,
+    defaultValue: 'لا يوجد',
+    placeholder: 'ملخص الإجازات الاعتيادية والمرضية أو (لا يوجد)',
+  },
+  {
+    key: 'jobExcellence',
+    label: 'التميز الوظيفي',
+    group: 'الأنشطة البحثية والتميز والإجازات',
+    type: 'text',
+    required: true,
+    defaultValue: 'لا يوجد',
+    placeholder: 'كتب الشكر والتقدير / الإنجازات الوظيفية المتميزة',
+  },
+  {
+    key: 'notes',
+    label: 'الملاحظات',
+    group: 'الأنشطة البحثية والتميز والإجازات',
+    type: 'textarea',
+    required: false,
+    placeholder: 'أي ملاحظات إضافية (اختياري)',
+  },
+];
+
+export const OFFICIAL_HIGHER_DEGREES_FORM_RECORD = {
+  id: OFFICIAL_HIGHER_DEGREES_FORM_ID,
+  isBuiltinOfficialForm: true,
+  type: 'forms',
+  title: 'استمارة بيانات حملة الشهادات العليا (ماجستير فما فوق)',
+  orderNumber: 'برقية 1 / 15187 في 2026/12/13 (كتاب وزارة النفط 4632 في 2026/12/2) — عاجل',
+  details:
+    'استمارة بيانات حملة الشهادات العليا (الخريجين — ماجستير فما فوق) الصادرة من هيأة إدارة وتنمية الموارد البشرية إشارةً إلى كتاب وزارة النفط / دائرة التدريب والتطوير. يرجى ملء الحقول بدقة ليتم تجميعها مركزياً في شعبة الإدارة وتصديرها بصيغة Excel.',
+  addedBy: 'هيأة إدارة وتنمية الموارد البشرية (عاجل - شعبة الإدارة)',
+  targetScope: 'higher_degrees',
+  higherDegreesOnly: true,
+  customFields: OFFICIAL_HIGHER_DEGREES_FIELDS,
+  optionalAttachments: true,
+};
+
+export const BUILTIN_OFFICIAL_FORMS = [OFFICIAL_HR_DATA_FORM_RECORD, OFFICIAL_HIGHER_DEGREES_FORM_RECORD];
 
 export const FORM_SCHEMA_PRESETS: Array<{ id: string; label: string; orderNumber: string; details: string; fields: SmartFormField[] }> = [
   {
@@ -338,6 +609,13 @@ export const FORM_SCHEMA_PRESETS: Array<{ id: string; label: string; orderNumber
     orderNumber: 'برقية 13779 / 2 في 2026/11/10',
     details: 'تزويد قسم شؤون الموظفين ببيانات الملاك الدائم حصراً دون ترك أي حقل فارغ.',
     fields: OFFICIAL_HR_DATA_FIELDS,
+  },
+  {
+    id: 'higher_degrees_25',
+    label: 'استمارة بيانات حملة الشهادات العليا (ماجستير فما فوق)',
+    orderNumber: 'برقية 1 / 15187 في 2026/12/13',
+    details: 'تزويد هيأة إدارة وتنمية الموارد البشرية ببيانات حملة الشهادات العليا (ماجستير فما فوق).',
+    fields: OFFICIAL_HIGHER_DEGREES_FIELDS,
   },
   {
     id: 'id_update',
@@ -517,6 +795,36 @@ function extractFieldFromStaffSheet(f: SmartFormField, empData: any): string {
       return readFromStaffSheetSources(empData, [], ['f_politicalDismissalLaw']);
     case 'minoritiesInfo':
       return readFromStaffSheetSources(empData, [], ['f_minoritiesInfo']);
+    case 'jobTitle':
+      return readFromStaffSheetSources(empData, ['العنوان_الوظيفي'], ['jobTitle']);
+    case 'age': {
+      const yRaw = readFromStaffSheetSources(empData, ['المواليد_سنة']);
+      const yNum = Number(String(yRaw || '').replace(/[^0-9]/g, ''));
+      if (yNum >= 1940 && yNum <= 2015) {
+        return String(new Date().getFullYear() - yNum);
+      }
+      return '';
+    }
+    case 'workDivision':
+      return readFromStaffSheetSources(empData, ['الشعبة'], ['department']);
+    case 'currentPosition':
+      return readFromStaffSheetSources(empData, ['المنصب', 'اسم_المسؤولية'], ['position']);
+    case 'degreeLevel': {
+      const rawDeg = readFromStaffSheetSources(empData, ['التحصيل_الدراسي'], ['f_inServiceDegree', 'education']);
+      if (rawDeg.includes('دكتوراه') || rawDeg.includes('دكتورا')) return 'دكتوراه';
+      if (rawDeg.includes('ماجستير')) return 'ماجستير';
+      return '';
+    }
+    case 'generalSpecialization':
+      return readFromStaffSheetSources(empData, ['الاختصاص_العام']);
+    case 'exactSpecialization':
+      return readFromStaffSheetSources(empData, ['الاختصاص_الدقيق']);
+    case 'grantingAuthority':
+      return readFromStaffSheetSources(empData, ['الجهة_المانحة_للشهادة', 'اسم_الجامعة_المعهد']);
+    case 'universityName':
+      return readFromStaffSheetSources(empData, ['اسم_الجامعة_المعهد', 'الجهة_المانحة_للشهادة']);
+    case 'graduationYear':
+      return readFromStaffSheetSources(empData, ['سنة_التخرج']);
     default: {
       // مطابقة تلقائية لأي استمارة مخصصة تطلبها الإدارة اعتماداً على عنوان الحقل مقابل أعمدة جدول الملاك
       const byLabel = readFromStaffSheetSources(empData, [f.label]);

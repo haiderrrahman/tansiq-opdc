@@ -37,6 +37,8 @@ import {
     areSameEmployeeNames,
     normalizeArabicPersonName,
     OFFICIAL_HR_DATA_FORM_ID,
+    OFFICIAL_HIGHER_DEGREES_FORM_ID,
+    isHigherDegreeMasterOrAbove,
     preferRosterName,
 } from '@/lib/officialHrForms';
 import { listenSensitive } from '@/lib/staffSheetStore';
@@ -1690,9 +1692,11 @@ export default function CentralEmployeeRecordManager({
                                             <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                                 {record.targetEmployees && record.targetEmployees.length > 0
                                                     ? `المستهدفون: ${record.targetEmployees.length} موظف`
-                                                    : (record.permanentOnly || record.targetScope === 'permanent')
-                                                        ? `الملاك الدائم حصراً — بدون العقود (${employees.filter(isStaffPermanent).length} موظف)`
-                                                        : `موجهة لكافة كادر القسم (${employees.length} موظف)`}
+                                                    : (record.higherDegreesOnly || record.targetScope === 'higher_degrees' || record.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)
+                                                        ? `حملة الشهادات العليا — ماجستير فما فوق (${employees.filter(emp => isHigherDegreeMasterOrAbove({ ...emp, sensitive: staffSensitiveMap[String(emp.id || '')] || staffSensitiveMap[String(emp.firestoreDocId || '')] || emp.sensitive || {} })).length} موظف)`
+                                                        : (record.permanentOnly || record.targetScope === 'permanent')
+                                                            ? `الملاك الدائم حصراً — بدون العقود (${employees.filter(isStaffPermanent).length} موظف)`
+                                                            : `موجهة لكافة كادر القسم (${employees.length} موظف)`}
                                             </span>
                                         </div>
                                     )}
@@ -1960,10 +1964,24 @@ export default function CentralEmployeeRecordManager({
                 const normTxt = (v: any) => normalizeArabicPersonName(v);
                 const targets: string[] = Array.isArray(viewingFormRecord.targetEmployees) ? viewingFormRecord.targetEmployees : [];
                 const targetNames: string[] = Array.isArray(viewingFormRecord.targetEmployeeNames) ? viewingFormRecord.targetEmployeeNames : [];
-                const permanentOnly = Boolean(viewingFormRecord.permanentOnly || viewingFormRecord.targetScope === 'permanent' || viewingFormRecord.id === OFFICIAL_HR_DATA_FORM_ID);
-                const isAllStaff = viewingFormRecord.id === OFFICIAL_HR_DATA_FORM_ID || viewingFormRecord.targetScope === 'all' || viewingFormRecord.targetScope === 'permanent' || (targets.length === 0 && targetNames.length === 0);
+                const attachSensitive = (emp: any) => {
+                    if (!emp) return emp;
+                    const sens =
+                        staffSensitiveMap[String(emp.id || '')] ||
+                        staffSensitiveMap[String(emp.firestoreDocId || '')] ||
+                        staffSensitiveMap[String(emp.uid || '')] ||
+                        emp.sensitive ||
+                        {};
+                    return { ...emp, sensitive: sens };
+                };
 
-                const eligibleEmployees = permanentOnly ? employees.filter(emp => isStaffPermanent(emp)) : employees;
+                const permanentOnly = Boolean(viewingFormRecord.permanentOnly || viewingFormRecord.targetScope === 'permanent' || viewingFormRecord.id === OFFICIAL_HR_DATA_FORM_ID);
+                const higherDegreesOnly = Boolean(viewingFormRecord.higherDegreesOnly || viewingFormRecord.targetScope === 'higher_degrees' || viewingFormRecord.id === OFFICIAL_HIGHER_DEGREES_FORM_ID);
+                const isAllStaff = viewingFormRecord.id === OFFICIAL_HR_DATA_FORM_ID || viewingFormRecord.id === OFFICIAL_HIGHER_DEGREES_FORM_ID || viewingFormRecord.targetScope === 'all' || viewingFormRecord.targetScope === 'permanent' || viewingFormRecord.targetScope === 'higher_degrees' || (targets.length === 0 && targetNames.length === 0);
+
+                let eligibleEmployees = employees;
+                if (permanentOnly) eligibleEmployees = eligibleEmployees.filter(emp => isStaffPermanent(emp));
+                if (higherDegreesOnly) eligibleEmployees = eligibleEmployees.filter(emp => isHigherDegreeMasterOrAbove(attachSensitive(emp)));
 
                 const rosterPool = isAllStaff
                     ? eligibleEmployees
@@ -1986,17 +2004,6 @@ export default function CentralEmployeeRecordManager({
                     if (s.updatedAt?.seconds) return s.updatedAt.seconds * 1000;
                     const t = Date.parse(String(s.updatedAt || s.submittedAt || s.createdAt || ''));
                     return Number.isFinite(t) ? t : 0;
-                };
-
-                const attachSensitive = (emp: any) => {
-                    if (!emp) return emp;
-                    const sens =
-                        staffSensitiveMap[String(emp.id || '')] ||
-                        staffSensitiveMap[String(emp.firestoreDocId || '')] ||
-                        staffSensitiveMap[String(emp.uid || '')] ||
-                        emp.sensitive ||
-                        {};
-                    return { ...emp, sensitive: sens };
                 };
 
                 const doesSubMatchEmp = (s: any, emp: any): boolean => {
@@ -2093,6 +2100,7 @@ export default function CentralEmployeeRecordManager({
                     // استبعاد إجابات الموظفين المحذوفين أو المنقولين خارج جدول ملاك وحدة الجودة
                     if (employees.length > 0 && !matchedAnyEmp) return;
                     if (permanentOnly && matchedAnyEmp && isStaffContract(matchedAnyEmp)) return;
+                    if (higherDegreesOnly && matchedAnyEmp && !isHigherDegreeMasterOrAbove(attachSensitive(matchedAnyEmp))) return;
 
                     const rawSubName = String(
                         matchedAnyEmp?.name ||
@@ -2221,7 +2229,7 @@ export default function CentralEmployeeRecordManager({
                                                 بانتظار الإرسال: {pendingTotal}
                                             </span>
                                             <span className="text-slate-600 dark:text-slate-300">
-                                                الإجمالي: {mergedRows.length} موظف {permanentOnly ? '(ملاك دائم بدون العقود)' : ''} • {exportFields.length} عمود
+                                                الإجمالي: {mergedRows.length} موظف {higherDegreesOnly ? '(حملة الشهادات العليا — ماجستير فما فوق)' : permanentOnly ? '(ملاك دائم بدون العقود)' : ''} • {exportFields.length} عمود
                                             </span>
                                         </div>
                                     </div>

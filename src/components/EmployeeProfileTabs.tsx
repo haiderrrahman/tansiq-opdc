@@ -29,6 +29,9 @@ import {
     BUILTIN_OFFICIAL_FORMS,
     OFFICIAL_HR_DATA_FIELDS,
     OFFICIAL_HR_DATA_FORM_ID,
+    OFFICIAL_HIGHER_DEGREES_FORM_ID,
+    OFFICIAL_HIGHER_DEGREES_FIELDS,
+    isHigherDegreeMasterOrAbove,
     SmartFormField,
     prefillDynamicFormValues,
     getMissingDynamicFormFields,
@@ -780,8 +783,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const missingByForm = useMemo(() => {
         const out: Record<string, SmartFormField[]> = {};
         const contract = isStaffContract(mergedStaffSource);
+        const higherDeg = isHigherDegreeMasterOrAbove(mergedStaffSource);
         (records || []).forEach((rec: any) => {
             if (contract && (rec.permanentOnly || rec.targetScope === 'permanent')) return;
+            if (!higherDeg && (rec.higherDegreesOnly || rec.targetScope === 'higher_degrees' || rec.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) return;
             const fields = Array.isArray(rec?.customFields) ? (rec.customFields as SmartFormField[]) : [];
             if (!fields.length) return;
             const prefilled = prefillDynamicFormValues(fields, mergedStaffSource, formSubmissions[rec.id]?.dynamicValues);
@@ -792,6 +797,11 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             const prefilled = prefillDynamicFormValues(OFFICIAL_HR_DATA_FIELDS, mergedStaffSource, formSubmissions[OFFICIAL_HR_DATA_FORM_ID]?.dynamicValues);
             const miss = getMissingDynamicFormFields(OFFICIAL_HR_DATA_FIELDS, prefilled);
             if (miss.length) out[OFFICIAL_HR_DATA_FORM_ID] = miss;
+        }
+        if (!out[OFFICIAL_HIGHER_DEGREES_FORM_ID] && higherDeg && !(records || []).some((r: any) => r.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) {
+            const prefilled = prefillDynamicFormValues(OFFICIAL_HIGHER_DEGREES_FIELDS, mergedStaffSource, formSubmissions[OFFICIAL_HIGHER_DEGREES_FORM_ID]?.dynamicValues);
+            const miss = getMissingDynamicFormFields(OFFICIAL_HIGHER_DEGREES_FIELDS, prefilled);
+            if (miss.length) out[OFFICIAL_HIGHER_DEGREES_FORM_ID] = miss;
         }
         return out;
     }, [records, mergedStaffSource, formSubmissions]);
@@ -1351,9 +1361,25 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 return matched ? isStaffContract(matched) : false;
             };
             const isContractEmp = checkIsContractEmployee();
+            const isHigherDegEmp = (() => {
+                if (isHigherDegreeMasterOrAbove(mergedStaffSource)) return true;
+                const myN = (profile?.name || user?.displayName || user?.name || employeeUserData?.name || '').trim();
+                const allStaff = [...readStaffCache(), ...STAFF_DATA];
+                const matched = allStaff.find((s: any) =>
+                    s.id === employeeId ||
+                    (s.username && (s.username === profile?.username || s.username === user?.username)) ||
+                    (myN && s.name && s.name.trim() === myN)
+                );
+                return matched ? isHigherDegreeMasterOrAbove(matched) : false;
+            })();
+            const isFormEligibleForMe = (bf: any) => {
+                if (isContractEmp && (bf.permanentOnly || bf.targetScope === 'permanent')) return false;
+                if (!isHigherDegEmp && (bf.higherDegreesOnly || bf.targetScope === 'higher_degrees' || bf.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) return false;
+                return true;
+            };
 
             if (activeTab === 'forms') {
-                setRecords(BUILTIN_OFFICIAL_FORMS.filter((bf: any) => !(isContractEmp && (bf.permanentOnly || bf.targetScope === 'permanent'))));
+                setRecords(BUILTIN_OFFICIAL_FORMS.filter((bf: any) => isFormEligibleForMe(bf)));
             }
             const qCentralAll = query(
                 collection(db, 'central_employee_records'),
@@ -1368,7 +1394,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 const filtered = list.filter((item: any) => {
                     if (activeTab === 'courses') return true; // الدورات عامة لكافة كادر القسم ويمكن للجميع الاطلاع والتقديم
-                    if (activeTab === 'forms' && (item.permanentOnly || item.targetScope === 'permanent') && isContractEmp) return false;
+                    if (activeTab === 'forms' && !isFormEligibleForMe(item)) return false;
                     if (!item.targetEmployees || item.targetEmployees.length === 0) return true;
                     
                     const targets: string[] = item.targetEmployees || [];
@@ -1395,7 +1421,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 if (activeTab === 'forms') {
                     const map = new Map<string, any>();
                     BUILTIN_OFFICIAL_FORMS.forEach((bf: any) => {
-                        if (!(isContractEmp && (bf.permanentOnly || bf.targetScope === 'permanent'))) {
+                        if (isFormEligibleForMe(bf)) {
                             map.set(bf.id, bf);
                         }
                     });
