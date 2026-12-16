@@ -528,14 +528,11 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
                 <h3 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-3">
                     <Mail className="w-6 h-6 text-indigo-400"/> البريد المحول ({departmentName})
                 </h3>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                    <OfficialSignatureButton user={user} profile={profile} compact />
-                    {uncompletedCount > 0 && (
-                        <span className="px-4 py-2 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-sm font-black animate-pulse">
-                            يوجد {uncompletedCount} بريد قيد الإنجاز / بانتظار التهميش والتوقيع
-                        </span>
-                    )}
-                </div>
+                {uncompletedCount > 0 && (
+                    <span className="px-4 py-2 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-sm font-black animate-pulse">
+                        يوجد {uncompletedCount} بريد قيد الإنجاز / بانتظار التهميش والتوقيع
+                    </span>
+                )}
             </div>
 
             {/* Search & Status Filter Toolbar */}

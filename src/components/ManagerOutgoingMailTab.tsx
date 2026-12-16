@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { db } from '@/lib/firebase';
+import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, addDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { 
   Send, FileSignature, CheckCircle, Clock, AlertTriangle, Eye, X, 
@@ -40,6 +40,8 @@ export default function ManagerOutgoingMailTab({
   const { user, profile } = useAuth() as any;
   const { signatureUrl } = useOfficialSignature(user, profile);
   const [attachOutgoingSignature, setAttachOutgoingSignature] = useState(true);
+  const [ocrDraftBusy, setOcrDraftBusy] = useState(false);
+  const [ocrDraftStatus, setOcrDraftStatus] = useState('');
   const [mail, setMail] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [mounted, setMounted] = useState(false);
@@ -478,16 +480,56 @@ export default function ManagerOutgoingMailTab({
     }
   };
 
+  const runAutoReadDraft = async (dataUrl: string) => {
+    if (!dataUrl) return;
+    setOcrDraftBusy(true);
+    setOcrDraftStatus('جاري قراءة الكتاب وتعبئة الحقول تلقائياً...');
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => '');
+      if (!token) {
+        setOcrDraftStatus('');
+        return;
+      }
+      const res = await fetch('/api/mail/ocr-extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ image: dataUrl, direction: 'outgoing' }),
+      });
+      const j = await res.json().catch(() => null);
+      if (res.ok && j?.ok && j?.fields) {
+        const f = j.fields;
+        setNewDraft((prev) => ({
+          ...prev,
+          subject: prev.subject.trim() ? prev.subject : (f.subject || ''),
+          to: prev.to.trim() ? prev.to : (f.party || ''),
+        }));
+        setOcrDraftStatus('تمت قراءة الكتاب وتعبئة الحقول تلقائياً ✓');
+      } else {
+        setOcrDraftStatus('تم إرفاق الكتاب بنجاح — يمكنك إكمال الحقول');
+      }
+    } catch {
+      setOcrDraftStatus('تم إرفاق الكتاب بنجاح');
+    } finally {
+      setOcrDraftBusy(false);
+    }
+  };
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     try {
       const compressed = await compressDocumentScan(file);
       setDraftAttachment(compressed);
+      void runAutoReadDraft(compressed);
     } catch (err) {
       console.error(err);
       const reader = new FileReader();
-      reader.onloadend = () => setDraftAttachment(reader.result as string);
+      reader.onloadend = () => {
+        const res = reader.result as string;
+        setDraftAttachment(res);
+        void runAutoReadDraft(res);
+      };
       reader.readAsDataURL(file);
     }
   };
@@ -547,7 +589,6 @@ export default function ManagerOutgoingMailTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <OfficialSignatureButton user={user} profile={profile} />
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
@@ -1397,17 +1438,25 @@ export default function ManagerOutgoingMailTab({
               {/* Upload Attachment */}
               <div>
                 <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">
-                  مرفق الكتاب (صورة أو سكنر):
+                  مرفق الكتاب (سكنر أو إرفاق يدوي — يُقرأ تلقائياً):
                 </label>
-                <ScanButton onScanned={setDraftAttachment} className="w-full mb-2" />
+                <ScanButton
+                  onScanned={(img) => {
+                    setDraftAttachment(img);
+                    void runAutoReadDraft(img);
+                  }}
+                  className="w-full mb-2"
+                />
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.pdf"
                   onChange={handleFileUpload}
                   className="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-cyan-500/10 file:text-cyan-600 hover:file:bg-cyan-500/20"
                 />
-                {draftAttachment && (
-                  <p className="text-[11px] text-emerald-500 font-bold mt-1">✓ تم تحميل المرفق بنجاح</p>
+                {ocrDraftStatus && (
+                  <p className={`text-[11px] font-bold mt-1.5 ${ocrDraftBusy ? 'text-cyan-500 animate-pulse' : 'text-emerald-500'}`}>
+                    {ocrDraftStatus}
+                  </p>
                 )}
               </div>
 

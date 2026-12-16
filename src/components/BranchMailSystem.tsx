@@ -1524,6 +1524,7 @@ export default function BranchMailSystem({
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
+        e.target.value = '';
         if (!file) return;
         try {
             const compressed = await compressDocumentScan(file);
@@ -1800,7 +1801,6 @@ export default function BranchMailSystem({
                             <Plus className="w-4 h-4"/> تسجيل بريد وارد بالسكنر
                         </button>
                     )}
-                    <OfficialSignatureButton user={user} profile={profile} compact />
                     {mode === 'outgoing' && (
                         <div className="flex flex-wrap items-center gap-2">
                             <button onClick={() => setShowCreateForm(true)} className="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-sky-500/30 transition-all flex items-center gap-2 cursor-pointer">
