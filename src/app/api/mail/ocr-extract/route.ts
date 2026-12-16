@@ -115,38 +115,56 @@ export async function POST(req: NextRequest) {
   }
 
   let parsed: any = null;
+  let invalidKeyDetected = false;
 
-  // 1) القراءة عبر Gemini 3.5 Flash Lite (فورية ودقيقة جداً للكتب العربية الرسمية)
+  // 1) القراءة عبر Gemini Flash (فورية ودقيقة جداً للكتب العربية الرسمية مع تدرج تلقائي للنماذج)
   if (geminiKey) {
-    try {
-      const model = process.env.GEMINI_OCR_MODEL || 'gemini-3.5-flash-lite';
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': geminiKey,
-        },
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              { inline_data: { mime_type: mime, data: b64 } },
-              { text: PROMPT },
-            ],
-          }],
-          generationConfig: {
-            temperature: 0,
-            maxOutputTokens: 500,
-            responseMimeType: 'application/json',
+    const modelsToTry = Array.from(new Set([
+      process.env.GEMINI_OCR_MODEL,
+      'gemini-3.5-flash-lite',
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-2.0-flash',
+    ].filter(Boolean) as string[]));
+
+    for (const model of modelsToTry) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey,
           },
-        }),
-      });
-      if (r.ok) {
-        const j = await r.json();
-        const parts = j?.candidates?.[0]?.content?.parts || [];
-        const txt = Array.isArray(parts) ? parts.map((p: any) => p?.text || '').join('\n') : '';
-        parsed = parseJsonLoose(txt);
-      }
-    } catch {}
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { inline_data: { mime_type: mime, data: b64 } },
+                { text: PROMPT },
+              ],
+            }],
+            generationConfig: {
+              temperature: 0,
+              maxOutputTokens: 500,
+              responseMimeType: 'application/json',
+            },
+          }),
+        });
+        if (r.ok) {
+          const j = await r.json();
+          const parts = j?.candidates?.[0]?.content?.parts || [];
+          const txt = Array.isArray(parts) ? parts.map((p: any) => p?.text || '').join('\n') : '';
+          parsed = parseJsonLoose(txt);
+          if (parsed && typeof parsed === 'object') break;
+        } else {
+          const errJson = await r.json().catch(() => null);
+          const errMsg = String(errJson?.error?.message || '');
+          if (r.status === 400 && /api key not valid/i.test(errMsg)) {
+            invalidKeyDetected = true;
+            break;
+          }
+        }
+      } catch {}
+    }
   }
 
   // 2) محاولة القراءة عبر Claude (Anthropic) إن لم تنجح الأولى أو كان مفتاح Anthropic هو المتوفر
@@ -179,6 +197,13 @@ export async function POST(req: NextRequest) {
   }
 
   if (!parsed || typeof parsed !== 'object') {
+    if (invalidKeyDetected) {
+      return NextResponse.json({
+        ok: false,
+        code: 'INVALID_AI_KEY',
+        error: 'مفتاح GEMINI_API_KEY على الخادم غير صالح — يرجى تحديثه بمفتاح صحيح من Google AI Studio',
+      }, { status: 200 });
+    }
     return NextResponse.json({ ok: false, error: 'تعذّر قراءة نص الكتاب تلقائياً' }, { status: 200 });
   }
 

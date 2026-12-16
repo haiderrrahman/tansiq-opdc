@@ -146,10 +146,13 @@ export async function POST(req: NextRequest) {
         parts.push({ inlineData: { mimeType: f.mime, data: f.data } });
       }
       const r = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_OCR_MODEL || 'gemini-3.5-flash-lite'}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey,
+          },
           body: JSON.stringify({ contents: [{ parts }] }),
         }
       );
