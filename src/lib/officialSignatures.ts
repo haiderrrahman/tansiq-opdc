@@ -31,41 +31,8 @@ export function isDirectorAliSabah(user?: any, profile?: any): boolean {
 }
 
 export function canUserManageOfficialSignature(user?: any, profile?: any): boolean {
-  const role = String(profile?.role || user?.role || '').trim().toLowerCase();
-  const pos = normAr(profile?.position || user?.position || '');
-  const uname = String(profile?.username || user?.username || user?.email || '').trim().toLowerCase();
-
-  if (
-    role === 'admin' ||
-    role === 'programmer' ||
-    role === 'department_manager' ||
-    role === 'director' ||
-    role === 'deputy_manager' ||
-    role === 'deputy_manager_1' ||
-    role === 'deputy_manager_2' ||
-    role === 'branch_manager' ||
-    role === 'deputy_branch_manager' ||
-    role === 'unit_manager' ||
-    profile?.isProgrammer === true ||
-    user?.isProgrammer === true
-  ) {
-    return true;
-  }
-
-  if (uname.includes('haider') || uname.includes('ali.sabah')) return true;
-
-  if (
-    pos.includes('مدير القسم') ||
-    pos.includes('وكيل مدير') ||
-    pos.includes('مسؤول شعبه') ||
-    pos.includes('مسؤول الشعبه') ||
-    pos.includes('وكيل مسؤول') ||
-    pos.includes('مدير قسم')
-  ) {
-    return true;
-  }
-
-  return false;
+  // إتاحة إرفاق وإدارة التوقيع الرسمي لكل موظف من ملفه الشخصي أو من البريد الصادر أو الهوامش
+  return Boolean(user || profile);
 }
 
 export function getSignatureDocKey(user?: any, profile?: any): string {

@@ -201,6 +201,8 @@ export default function BranchMailSystem({
     const [showRerouteForm, setShowRerouteForm] = useState(false);
     const { user, profile } = useAuth() as any;
     const { signatureUrl } = useOfficialSignature(user, profile);
+    const [attachSigOutgoing, setAttachSigOutgoing] = useState(true);
+    const [attachSigReroute, setAttachSigReroute] = useState(true);
     
     // States for Forwarding / Creating Outgoing
     const [showCreateForm, setShowCreateForm] = useState(false);
@@ -748,9 +750,9 @@ export default function BranchMailSystem({
                 reroutedFrom: departmentName,
                 signature: {
                     name: profile?.name || user?.email || 'موظف',
-                    title: 'مسؤول شعبة / إعادة توجيه',
+                    title: profile?.position || 'مسؤول شعبة / إعادة توجيه',
                     timestamp: new Date().toISOString(),
-                    ...(signatureUrl ? { signatureImage: signatureUrl } : {})
+                    ...(attachSigReroute && signatureUrl ? { signatureImage: signatureUrl } : {})
                 }
             });
 
@@ -1234,6 +1236,14 @@ export default function BranchMailSystem({
                 sourceDepartment: departmentName,
                 preparedBy: profile?.name || user?.email || 'موظف',
                 preparedByUid: profile?.uid || user?.uid,
+                ...(attachSigOutgoing && signatureUrl ? {
+                    preparedBySignature: {
+                        name: profile?.name || user?.displayName || user?.email || 'موظف',
+                        title: profile?.position || departmentName,
+                        timestamp: timestamp,
+                        signatureImage: signatureUrl
+                    }
+                } : {}),
                 isExternal: isExternal,
                 requiresManagerSignature: isExternal,
                 branchHeadSignature: branchHeadSig,
@@ -2316,6 +2326,27 @@ export default function BranchMailSystem({
                                     )}
                                 </div>
 
+                                {/* إرفاق التوقيع الرسمي مع البريد الصادر */}
+                                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-sky-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                        <label className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={attachSigOutgoing}
+                                                onChange={(e) => setAttachSigOutgoing(e.target.checked)}
+                                                className="w-4 h-4 rounded accent-sky-600"
+                                            />
+                                            <span>إرفاق توقيعي الرسمي مع البريد الصادر</span>
+                                        </label>
+                                        <OfficialSignatureButton user={user} profile={profile} compact label={signatureUrl ? 'تغيير التوقيع' : 'إضافة توقيعي'} />
+                                    </div>
+                                    {attachSigOutgoing && signatureUrl && (
+                                        <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-inner">
+                                            <img src={signatureUrl} alt="توقيعي الرسمي" className="max-h-10 max-w-[140px] object-contain" />
+                                        </div>
+                                    )}
+                                </div>
+
                                 <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700 mt-6">
                                     <button type="button" onClick={() => setShowCreateForm(false)} className="px-5 py-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl font-bold transition-colors">إلغاء</button>
                                     <button type="submit" className="px-6 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-black rounded-xl shadow-lg shadow-sky-500/30 transition-all flex items-center gap-2">
@@ -2801,6 +2832,26 @@ export default function BranchMailSystem({
                                                             )}
                                                         </div>
                                                         
+                                                        {/* إرفاق التوقيع الرسمي مع الهامش */}
+                                                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-indigo-200 dark:border-indigo-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                                            <div className="flex items-center gap-2.5 flex-wrap">
+                                                                <label className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={attachSigReroute}
+                                                                        onChange={(e) => setAttachSigReroute(e.target.checked)}
+                                                                        className="w-4 h-4 rounded accent-indigo-600"
+                                                                    />
+                                                                    <span>إرفاق توقيعي الرسمي مع الهامش</span>
+                                                                </label>
+                                                                <OfficialSignatureButton user={user} profile={profile} compact label={signatureUrl ? 'تغيير التوقيع' : 'إضافة توقيعي'} />
+                                                            </div>
+                                                            {attachSigReroute && signatureUrl && (
+                                                                <div className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 flex items-center justify-center">
+                                                                    <img src={signatureUrl} alt="توقيعي الرسمي" className="max-h-9 max-w-[120px] object-contain" />
+                                                                </div>
+                                                            )}
+                                                        </div>
                                                         <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                                                             <button type="button" onClick={() => setShowCompleteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
                                                             <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
@@ -2858,6 +2909,26 @@ export default function BranchMailSystem({
                                                             <label className="block text-xs font-bold text-purple-500 dark:text-purple-300 mb-1">هامش الإحالة (التوجيه) *</label>
                                                             <input type="text" required value={assignDirective} onChange={e => setAssignDirective(e.target.value)} className="w-full h-10 rounded-xl border border-purple-200 dark:border-purple-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-purple-500" placeholder="اختر من الهوامش الجاهزة أعلاه أو اكتب توجيهاً..." />
                                                         </div>
+                                                        {/* إرفاق التوقيع الرسمي مع الهامش */}
+                                                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-indigo-200 dark:border-indigo-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                                            <div className="flex items-center gap-2.5 flex-wrap">
+                                                                <label className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={attachSigReroute}
+                                                                        onChange={(e) => setAttachSigReroute(e.target.checked)}
+                                                                        className="w-4 h-4 rounded accent-indigo-600"
+                                                                    />
+                                                                    <span>إرفاق توقيعي الرسمي مع الهامش</span>
+                                                                </label>
+                                                                <OfficialSignatureButton user={user} profile={profile} compact label={signatureUrl ? 'تغيير التوقيع' : 'إضافة توقيعي'} />
+                                                            </div>
+                                                            {attachSigReroute && signatureUrl && (
+                                                                <div className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 flex items-center justify-center">
+                                                                    <img src={signatureUrl} alt="توقيعي الرسمي" className="max-h-9 max-w-[120px] object-contain" />
+                                                                </div>
+                                                            )}
+                                                        </div>
                                                         <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                                                             <button type="button" onClick={() => { setShowAssignForm(false); setEditingAssignmentIdx(null); }} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
                                                             <button type="submit" className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white font-black rounded-xl shadow-lg shadow-purple-500/30 transition-all flex items-center gap-2">
@@ -2894,6 +2965,26 @@ export default function BranchMailSystem({
                                                             </div>
                                                         )}
                                                         
+                                                        {/* إرفاق التوقيع الرسمي مع الهامش */}
+                                                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-indigo-200 dark:border-indigo-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                                            <div className="flex items-center gap-2.5 flex-wrap">
+                                                                <label className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={attachSigReroute}
+                                                                        onChange={(e) => setAttachSigReroute(e.target.checked)}
+                                                                        className="w-4 h-4 rounded accent-indigo-600"
+                                                                    />
+                                                                    <span>إرفاق توقيعي الرسمي مع الهامش</span>
+                                                                </label>
+                                                                <OfficialSignatureButton user={user} profile={profile} compact label={signatureUrl ? 'تغيير التوقيع' : 'إضافة توقيعي'} />
+                                                            </div>
+                                                            {attachSigReroute && signatureUrl && (
+                                                                <div className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 flex items-center justify-center">
+                                                                    <img src={signatureUrl} alt="توقيعي الرسمي" className="max-h-9 max-w-[120px] object-contain" />
+                                                                </div>
+                                                            )}
+                                                        </div>
                                                         <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                                                             <button type="button" onClick={() => setShowCompleteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
                                                             <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center gap-2">
@@ -2920,6 +3011,26 @@ export default function BranchMailSystem({
                                                         <div>
                                                             <label className="block text-xs font-bold text-indigo-500 dark:text-indigo-300 mb-1">توجيه / هامش التحويل (اختياري)</label>
                                                             <textarea value={forwardDirective} onChange={e => setForwardDirective(e.target.value)} rows={2} className="w-full rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 p-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 resize-none" placeholder="اكتب هامش التحويل للشعبة الأخرى، ليطلع عليه مدير القسم..."></textarea>
+                                                        </div>
+                                                        {/* إرفاق التوقيع الرسمي مع الهامش */}
+                                                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-indigo-200 dark:border-indigo-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                                            <div className="flex items-center gap-2.5 flex-wrap">
+                                                                <label className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={attachSigReroute}
+                                                                        onChange={(e) => setAttachSigReroute(e.target.checked)}
+                                                                        className="w-4 h-4 rounded accent-indigo-600"
+                                                                    />
+                                                                    <span>إرفاق توقيعي الرسمي مع الهامش</span>
+                                                                </label>
+                                                                <OfficialSignatureButton user={user} profile={profile} compact label={signatureUrl ? 'تغيير التوقيع' : 'إضافة توقيعي'} />
+                                                            </div>
+                                                            {attachSigReroute && signatureUrl && (
+                                                                <div className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 flex items-center justify-center">
+                                                                    <img src={signatureUrl} alt="توقيعي الرسمي" className="max-h-9 max-w-[120px] object-contain" />
+                                                                </div>
+                                                            )}
                                                         </div>
                                                         <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
                                                             <button type="button" onClick={() => setShowRerouteForm(false)} className="px-4 py-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl font-bold transition-colors">إلغاء</button>
@@ -3043,6 +3154,24 @@ export default function BranchMailSystem({
                                                     >
                                                         <CheckCircle className="w-4 h-4"/> منح رقم الصادر وتصدير رسمي
                                                     </button>
+                                                </div>
+                                            )}
+
+                                            {/* Prepared By Signature Stamp (توقيع الموظف مُعد الكتاب الصادر) */}
+                                            {viewMail.preparedBySignature?.signatureImage && (
+                                                <div className="bg-slate-100 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3">
+                                                    <div>
+                                                        <p className="text-xs font-black text-slate-600 dark:text-slate-300">توقيع مُعد الكتاب الصادر</p>
+                                                        <p className="text-sm font-black text-slate-900 dark:text-white mt-0.5">{viewMail.preparedBySignature.name}</p>
+                                                        <p className="text-xs font-bold text-slate-500">{viewMail.preparedBySignature.title}</p>
+                                                    </div>
+                                                    <OfficialSignatureStamp
+                                                        signatureImage={viewMail.preparedBySignature.signatureImage}
+                                                        signerName={viewMail.preparedBySignature.name}
+                                                        signerTitle={viewMail.preparedBySignature.title}
+                                                        timestamp={viewMail.preparedBySignature.timestamp}
+                                                        compact
+                                                    />
                                                 </div>
                                             )}
 

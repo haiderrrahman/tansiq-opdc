@@ -413,7 +413,8 @@ export default function ManagerOutgoingMailTab({
           name: signerName,
           title: signerTitle,
           timestamp: timestamp,
-          notes: newDraft.notes.trim() || 'تمت المصادقة والتوقيع للتصدير حسب الأصول والضوابط'
+          notes: newDraft.notes.trim() || 'تمت المصادقة والتوقيع للتصدير حسب الأصول والضوابط',
+          ...(attachOutgoingSignature && signatureUrl ? { signatureImage: signatureUrl } : {})
         };
         stageVal = 'ready_for_outgoing_issuance';
         statusVal = 'موقع من مدير القسم - محال لوحدة الصادر';
@@ -1410,22 +1411,43 @@ export default function ManagerOutgoingMailTab({
                 )}
               </div>
 
-              {/* Sign Immediately Option */}
-              <div className="p-3.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-black text-slate-900 dark:text-white block">
-                    توقيع ومصادقة فورية من مدير القسم
-                  </span>
-                  <span className="text-[11px] text-slate-500 block">
-                    يتم تحويل الكتاب فوراً لوحدة الصادر بشعبة الإدارة للتصدير
-                  </span>
+              {/* Sign Immediately Option + Official Signature */}
+              <div className="p-3.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-black text-slate-900 dark:text-white block">
+                      توقيع ومصادقة فورية من مدير القسم
+                    </span>
+                    <span className="text-[11px] text-slate-500 block">
+                      يتم تحويل الكتاب فوراً لوحدة الصادر بشعبة الإدارة للتصدير
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={newDraft.signImmediately}
+                    onChange={e => setNewDraft({ ...newDraft, signImmediately: e.target.checked })}
+                    className="w-5 h-5 rounded-md accent-cyan-600 cursor-pointer"
+                  />
                 </div>
-                <input
-                  type="checkbox"
-                  checked={newDraft.signImmediately}
-                  onChange={e => setNewDraft({ ...newDraft, signImmediately: e.target.checked })}
-                  className="w-5 h-5 rounded-md accent-cyan-600 cursor-pointer"
-                />
+                <div className="pt-2 border-t border-cyan-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <label className="flex items-center gap-1.5 text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={attachOutgoingSignature}
+                        onChange={e => setAttachOutgoingSignature(e.target.checked)}
+                        className="w-4 h-4 rounded accent-cyan-600"
+                      />
+                      <span>إرفاق التوقيع الرسمي</span>
+                    </label>
+                    <OfficialSignatureButton user={user} profile={profile} compact label={signatureUrl ? 'تغيير التوقيع' : 'إضافة توقيعي'} />
+                  </div>
+                  {attachOutgoingSignature && signatureUrl && (
+                    <div className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 flex items-center justify-center">
+                      <img src={signatureUrl} alt="التوقيع الرسمي" className="max-h-9 max-w-[130px] object-contain" />
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
