@@ -112,6 +112,7 @@ import {
   getExactCoordinationDivision, isProgrammerRole
 } from '@/lib/departments';
 import { STAFF_DATA, getOfficialStaffUsername, findOfficialExternalAccount } from '@/lib/staffData';
+import { generateUniqueEnglishUsername, isValidEnglishUsername } from '@/lib/usernameGenerator';
 import { BRANCH_REPORTS, DIVISION_LABELS } from '@/lib/branchReports';
 import { logActivity, listenUnifiedActivityLogs, formatLogStamp, registerActivityActorDirectory } from '@/lib/activityLog';
 import ExposedPasswordsCleaner from '@/components/ExposedPasswordsCleaner';
@@ -762,19 +763,34 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
         : getDefaultPermissionsForStaff({ ...official, ...(cachedOverride || {}), department: officialDept, role });
       const notifsObj = isOfficialCustom ? (savedForOfficial?.notifications || {}) : {};
 
+      const rawUserCandidate = cachedOverride?.username || official.id || '';
+      const displayName = cachedOverride?.fullName || cachedOverride?.name || official.name;
+      const safeUsername = isValidEnglishUsername(rawUserCandidate)
+        ? String(rawUserCandidate).toLowerCase()
+        : generateUniqueEnglishUsername(displayName, matchedIds);
+      const sheetObj = cachedOverride?.sheet || {};
       baseDocs.push({
-        id: official.id,
-        uid: official.id,
-        username: official.id,
+        id: safeUsername,
+        uid: safeUsername,
+        username: safeUsername,
         officialId: official.id,
-        name: cachedOverride?.fullName || cachedOverride?.name || official.name,
-        email: `${official.id}@opdc.local`,
-        jobTitle: cachedOverride?.jobTitle || official.jobTitle || '',
-        position: cachedOverride?.position || official.position || '',
-        education: cachedOverride?.education || official.education || '',
+        name: displayName,
+        email: `${safeUsername}@opdc.local`,
+        phone: String(cachedOverride?.phone || cachedOverride?.phoneNumber || sheetObj.phone || sheetObj.mobile || sheetObj['رقم الهاتف'] || '').trim(),
+        jobTitle: cachedOverride?.jobTitle || official.jobTitle || sheetObj.jobTitle || '',
+        position: cachedOverride?.position || official.position || sheetObj.position || '',
+        education: cachedOverride?.education || official.education || sheetObj.education || '',
         department: officialDept,
         workplace: officialDept,
         unit: cachedOverride?.unit || official.unit || '',
+        employmentType: cachedOverride?.employmentType || (official as any).employmentType || 'ملاك',
+        employmentStatus: cachedOverride?.employmentStatus || (official as any).employmentStatus || 'مستمر',
+        employeeNumber: String(cachedOverride?.employeeNumber || sheetObj.employeeNumber || sheetObj['رقم الموظف'] || '').trim(),
+        unifiedJobNumber: String(cachedOverride?.unifiedJobNumber || sheetObj.unifiedJobNumber || sheetObj['الرقم الوظيفي الموحد'] || '').trim(),
+        fingerprintNumber: String(cachedOverride?.fingerprintNumber || sheetObj.fingerprintNumber || sheetObj['رقم البصمة'] || '').trim(),
+        grade: String(cachedOverride?.grade || sheetObj.grade || '').trim(),
+        stage: String(cachedOverride?.stage || sheetObj.stage || '').trim(),
+        gender: String(cachedOverride?.gender || sheetObj.gender || '').trim(),
         role,
         accountType: 'internal',
         isExternalEntity: false,
@@ -790,6 +806,7 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
         notifications: notifsObj,
       });
       if (cleanId) matchedIds.add(cleanId);
+      matchedIds.add(safeUsername);
       if (normName) matchedNames.add(normName);
     }
   });

@@ -10,7 +10,8 @@ import {
   collection, onSnapshot, doc, setDoc, deleteDoc, serverTimestamp, 
   query, orderBy, addDoc, updateDoc, writeBatch, getDocs 
 } from 'firebase/firestore';
-import { STAFF_DATA, StaffMember } from '@/lib/staffData';
+import { STAFF_DATA, StaffMember, getOfficialStaffUsername } from '@/lib/staffData';
+import { generateUniqueEnglishUsername, isValidEnglishUsername } from '@/lib/usernameGenerator';
 import { 
   Search, Upload, GraduationCap, Briefcase, ChevronDown, Plus, Edit, Trash2, 
   UserX, UserCheck, Key, Send, Award, FileSpreadsheet, Sparkles, 
@@ -1131,8 +1132,14 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     const nameChange = changes.find((c) => c.col.bind === 'name');
     const newName = (nameChange?.value || member?.name || '').trim();
     if (!newName) throw new Error('الاسم مطلوب');
+    const existingUsernames = [
+      ...STAFF_DATA.map((s) => getOfficialStaffUsername(s)),
+      ...STAFF_DATA.map((s) => s.id),
+      ...firestoreUsers.map((u) => u.username || u.id || ''),
+    ].filter(Boolean);
+    const autoUsername = isNew ? generateUniqueEnglishUsername(newName, existingUsernames) : '';
     const id = isNew
-      ? `staff_${Date.now()}_${cleanPersonName(newName).replace(/\s+/g, '_')}`
+      ? autoUsername
       : String(member.id || member.firestoreDocId);
     const bindPatch: Record<string, any> = {};
     const sheetPatch: Record<string, any> = {};
@@ -1145,7 +1152,8 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     const maxOrder = firestoreUsers.reduce((m, u) => Math.max(m, Number(u.sheetOrder) || 0), 0);
     const base = isNew
       ? {
-          id, officialId: id, department: 'شعبة الإدارة والحاسبة', employmentType: 'ملاك', employmentStatus: 'مستمر', isActive: true,
+          id, officialId: id, username: autoUsername, email: `${autoUsername}@opdc.local`, authEmail: `${autoUsername}@opdc.local`,
+          department: 'شعبة الإدارة والحاسبة', employmentType: 'ملاك', employmentStatus: 'مستمر', isActive: true,
           role: 'employee', accountType: 'internal', isExternalEntity: false, isCadreMember: true, addedViaRoster: true,
           sheetOrder: maxOrder + 1, createdAt: nowIso,
         }
@@ -1177,8 +1185,43 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     if (res.failed) throw new Error(lastRosterSaveError || 'تعذر الحفظ في قاعدة البيانات — تحقق من الاتصال والصلاحية');
     if (Object.keys(sensPatch).length) await saveSensitiveBulk({ [id]: { name: newName, values: sensPatch } });
 
-    // حساب الموظف يتبع الحقول الأساسية (الاسم، العنوان، الشعبة، البصمة...) في الخلفية
-    if (!isNew && Object.keys(bindPatch).length && (member.username || member.uid || member.authEmail)) {
+    // إنشاء حساب دخول تلقائي باسم مستخدم إنجليزي نظيف ومعلومات جدول الملاك الكاملة للموظف الجديد
+    if (isNew && autoUsername) {
+      const sheetObj = full.sheet || {};
+      const loginPayload: Record<string, any> = {
+        id: autoUsername,
+        uid: autoUsername,
+        username: autoUsername,
+        officialId: autoUsername,
+        name: newName,
+        displayName: newName,
+        email: `${autoUsername}@opdc.local`,
+        authEmail: `${autoUsername}@opdc.local`,
+        phone: String(full.phone || full.phoneNumber || sheetObj.phone || sheetObj.mobile || sheetObj['رقم الهاتف'] || '').trim(),
+        jobTitle: String(full.jobTitle || sheetObj.jobTitle || sheetObj['العنوان الوظيفي'] || '').trim(),
+        position: String(full.position || sheetObj.position || '').trim(),
+        education: String(full.education || sheetObj.education || sheetObj['التحصيل الدراسي'] || '').trim(),
+        department: full.department || 'الإدارة والحاسبة',
+        workplace: full.department || 'الإدارة والحاسبة',
+        unit: String(full.unit || '').trim(),
+        employmentType: full.employmentType || 'ملاك',
+        employmentStatus: full.employmentStatus || 'مستمر',
+        employeeNumber: String(full.employeeNumber || sheetObj.employeeNumber || sheetObj['رقم الموظف'] || '').trim(),
+        unifiedJobNumber: String(full.unifiedJobNumber || sheetObj.unifiedJobNumber || sheetObj['الرقم الوظيفي الموحد'] || '').trim(),
+        fingerprintNumber: String(full.fingerprintNumber || sheetObj.fingerprintNumber || sheetObj['رقم البصمة'] || '').trim(),
+        grade: String(full.grade || sheetObj.grade || '').trim(),
+        stage: String(full.stage || sheetObj.stage || '').trim(),
+        gender: String(full.gender || sheetObj.gender || '').trim(),
+        role: 'employee',
+        accountType: 'internal',
+        isExternalEntity: false,
+        isActive: true,
+        createdFromRoster: true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      void setDoc(doc(db, 'users_login', autoUsername), loginPayload, { merge: true }).catch(() => {});
+    } else if (!isNew && Object.keys(bindPatch).length && (member.username || member.uid || member.authEmail)) {
       const loginId = String(member.firestoreDocId || member.id || '');
       if (loginId) void updateDoc(doc(db, 'users_login', loginId), { ...bindPatch, updatedAt: nowIso }).catch(() => {});
     }
@@ -1207,11 +1250,19 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
     const isOut = formData.employmentStatus !== 'مستمر' || formData.isActive === false;
     const cleanName = cleanPersonName(formData.name || '');
     const cleanKey = staffNameKey(formData.name || '');
-    const cleanSlug = cleanName ? cleanName.replace(/\s+/g, '_') : `new_${Date.now()}`;
-    const generatedId = `staff_${Date.now()}_${cleanSlug}`;
+    const existingUsernames = [
+      ...STAFF_DATA.map((s) => getOfficialStaffUsername(s)),
+      ...STAFF_DATA.map((s) => s.id),
+      ...firestoreUsers.map((u) => u.username || u.id || ''),
+    ].filter(Boolean);
     const matchingOfficial = findOfficialStaffMember({ name: formData.name });
+    const generatedId = generateUniqueEnglishUsername(cleanName || formData.name || 'user', existingUsernames);
     const targetDocId = editingStaff?.firestoreDocId || (editingStaff?.id && !editingStaff.id.startsWith('staff-') && !editingStaff.id.startsWith('user_') ? editingStaff.id : (matchingOfficial?.id || generatedId));
     const targetId = editingStaff?.id || matchingOfficial?.id || targetDocId || generatedId;
+    const resolvedUsername =
+      (editingStaff?.username && isValidEnglishUsername(editingStaff.username) ? editingStaff.username : '') ||
+      (matchingOfficial ? getOfficialStaffUsername(matchingOfficial) : '') ||
+      (isValidEnglishUsername(targetId) ? targetId : generatedId);
 
     const updatedMember = {
       ...(matchingOfficial || {}),
@@ -1231,6 +1282,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       addedViaRoster: true,
       firestoreDocId: targetDocId,
       id: targetId,
+      username: resolvedUsername,
+      email: `${resolvedUsername}@opdc.local`,
+      authEmail: `${resolvedUsername}@opdc.local`,
       updatedAt: new Date().toISOString(),
       updatedAtMs: Date.now(),
     };
@@ -1286,7 +1340,9 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
       setSavingStaff(false);
       setEditingStaff(null);
       globalShowAlert(
-        isEditMode ? 'تم حفظ وتعديل بيانات المنتسب بنجاح وتحديث الكادر!' : 'تمت إضافة المنتسب بنجاح وتثبيته في كادر ملاك القسم!',
+        isEditMode
+          ? 'تم حفظ وتعديل بيانات المنتسب بنجاح وتحديث الكادر!'
+          : `تمت إضافة المنتسب بنجاح وتثبيته في الكادر وإنشاء حسابه التلقائي — اسم المستخدم: ${resolvedUsername}`,
         'success'
       );
 
@@ -1748,30 +1804,6 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         {/* أزرار الإجراءات الجماعية */}
         <div className="flex items-center gap-2 w-full lg:w-auto flex-wrap">
           {/* التصدير والإضافة صارت من جدول الملاك نفسه (بأعمدته) */}
-
-          {effectiveCanEdit && (
-            <button
-              type="button"
-              onClick={() => setShowSpssImport(true)}
-              className="flex-1 lg:flex-initial px-4 py-3 bg-violet-600 hover:bg-violet-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-violet-500/20 flex items-center justify-center gap-2 transition-all"
-              title="رفع ملف الملاك والعقود (Excel) وتحديث الجدول منه"
-            >
-              <Upload className="w-4 h-4" />
-              <span>رفع ملف الملاك</span>
-            </button>
-          )}
-          {isProgrammer && (
-            <button
-              type="button"
-              disabled={undoingImport}
-              onClick={undoLastSpssImport}
-              className="flex-1 lg:flex-initial px-4 py-3 bg-amber-600 hover:bg-amber-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
-              title="التراجع عن آخر تحديث إكسل واسترجاع الأسماء كما كانت قبله (خاص بالمبرمج)"
-            >
-              {undoingImport ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-              <span>{undoingImport ? 'جاري الاسترجاع...' : 'تراجع عن آخر استيراد'}</span>
-            </button>
-          )}
 
           {hrFileStaff && typeof document !== 'undefined' && createPortal(
             <div dir="rtl" className="fixed inset-0 z-[10050] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3" onClick={() => setHrFileStaff(null)}>
