@@ -72,6 +72,7 @@ export interface ArchiveRecord {
   incomingSection?: string;
   incomingDate?: string;
   subject?: string;
+  committeeChair?: string;
   category?: string;
   referredTo?: string;
   saveLocation?: string;

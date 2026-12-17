@@ -23,6 +23,7 @@ import { registerKnownParty } from '@/lib/knownParties';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity } from '@/lib/activityLog';
 import OfficialDocumentModal from '@/components/OfficialDocumentModal';
+import LogisticsArchiveExplorer from '@/components/LogisticsArchiveExplorer';
 import { useOfficialSignature } from '@/lib/officialSignatures';
 import { OfficialSignatureButton, OfficialSignatureStamp } from '@/components/OfficialSignatureManager';
 import { 
@@ -218,7 +219,8 @@ export default function BranchMailSystem({
         number: '', 
         date: '', 
         party: '', 
-        subject: '' 
+        subject: '',
+        committeeChair: ''
     });
 
     // احتساب وتخمين رقم الوارد التسلسلي المقترح تلقائياً لوحدة الوارد
@@ -242,13 +244,14 @@ export default function BranchMailSystem({
             number: '',
             date: now.toISOString().split('T')[0],
             party: '',
-            subject: ''
+            subject: '',
+            committeeChair: ''
         });
         setAttachment(null);
         setShowIncomingMailForm(true);
     };
 
-    const [newMail, setNewMail] = useState({ subject: '', number: '', to: '' });
+    const [newMail, setNewMail] = useState({ subject: '', number: '', to: '', committeeChair: '' });
     const [attachment, setAttachment] = useState<string | null>(null);
     const [ocrBusy, setOcrBusy] = useState(false);
     const [ocrStatus, setOcrStatus] = useState('');
@@ -1229,6 +1232,7 @@ export default function BranchMailSystem({
                 date: dateStr,
                 party: newMail.to,
                 subject: newMail.subject,
+                ...(isLogisticsDept && newMail.committeeChair?.trim() ? { committeeChair: newMail.committeeChair.trim() } : {}),
                 type: 'صادر',
                 attachment: storedAttachment,
                 timestamp: serverTimestamp(),
@@ -1264,7 +1268,7 @@ export default function BranchMailSystem({
             } catch {}
 
             setShowCreateForm(false);
-            setNewMail({ subject: '', number: '', to: '' });
+            setNewMail({ subject: '', number: '', to: '', committeeChair: '' });
             setAttachment(null);
             if (isExternal) {
                 globalShowAlert('تم رفع مسودة الكتاب الصادر بنجاح وإحالتها لمكتب مدير القسم للتوقيع والمصادقة، وستتحول بعدها لوحدة الصادر بشعبة الإدارة لمنح الرقم والتاريخ الرسمي.', 'success');
@@ -1604,6 +1608,7 @@ export default function BranchMailSystem({
                 date: origDate,
                 party: incomingMailData.party,
                 subject: incomingMailData.subject,
+                ...(isLogisticsDept && incomingMailData.committeeChair?.trim() ? { committeeChair: incomingMailData.committeeChair.trim() } : {}),
 
                 type: 'وارد',
                 stage: 'awaiting_director_margin',
@@ -1637,7 +1642,7 @@ export default function BranchMailSystem({
                 }
             });
             setShowIncomingMailForm(false);
-            setIncomingMailData({ incomingNumber: '', incomingDate: '', incomingTime: '', subject: '', number: '', date: '', party: '' });
+            setIncomingMailData({ incomingNumber: '', incomingDate: '', incomingTime: '', subject: '', number: '', date: '', party: '', committeeChair: '' });
             setAttachment(null);
             globalShowAlert(`تم تسجيل البريد الوارد بنجاح ومنحه رقم الوارد (${incNumber})!`, 'success');
         } catch (err) {
@@ -1647,6 +1652,7 @@ export default function BranchMailSystem({
     };
 
     const isCentralOutgoingUnit = mode === 'outgoing' && departmentName === 'الإدارة والحاسبة';
+    const isLogisticsDept = isSameDepartment(departmentName, 'شعبة المتابعة اللوجستية');
 
     const outgoingCounts = useMemo(() => {
         if (!isCentralOutgoingUnit) {
@@ -1694,6 +1700,7 @@ export default function BranchMailSystem({
                 (m.incomingNumber && String(m.incomingNumber).toLowerCase().includes(combinedSearch)) ||
                 (m.party && m.party.toLowerCase().includes(combinedSearch)) ||
                 (m.sourceDepartment && m.sourceDepartment.toLowerCase().includes(combinedSearch)) ||
+                (m.committeeChair && m.committeeChair.toLowerCase().includes(combinedSearch)) ||
                 (m.originMailNumber && String(m.originMailNumber).toLowerCase().includes(combinedSearch))
             );
         }
@@ -1965,6 +1972,7 @@ export default function BranchMailSystem({
                             {mode === 'incoming' && <th className="p-4 font-black">الكتاب الأصلي</th>}
                             {isCentralOutgoingUnit && <th className="p-4 font-black">الشعبة المصدر</th>}
                             <th className="p-4 font-black">{mode === 'incoming' ? 'الجهة الوارد منها' : 'الجهة المرسل إليها'}</th>
+                            {isLogisticsDept && <th className="p-4 font-black text-amber-600 dark:text-amber-400">رئيس اللجنة</th>}
                             <th className="p-4 font-black">الموضوع</th>
                             <th className="p-4 font-black">الحالة</th>
                             <th className="p-4 font-black text-center">إدارة / الإجراء</th>
@@ -1972,7 +1980,7 @@ export default function BranchMailSystem({
                     </thead>
                     <tbody className="text-slate-600 dark:text-slate-200 font-bold divide-y divide-slate-200 dark:divide-slate-700/50">
                         {displayedList.length === 0 ? (
-                            <tr><td colSpan={mode === 'incoming' ? 6 : (isCentralOutgoingUnit ? 6 : 5)} className="p-8 text-center text-slate-500 dark:text-slate-400 font-bold">لا يوجد بريد {mode === 'incoming' ? 'وارد' : 'صادر'} مطابق.</td></tr>
+                            <tr><td colSpan={(mode === 'incoming' ? 6 : (isCentralOutgoingUnit ? 6 : 5)) + (isLogisticsDept ? 1 : 0)} className="p-8 text-center text-slate-500 dark:text-slate-400 font-bold">لا يوجد بريد {mode === 'incoming' ? 'وارد' : 'صادر'} مطابق.</td></tr>
                         ) : displayedList.map(m => {
                             let statusText = 'قيد الإنجاز';
                             let isCompleted = false;
@@ -2089,6 +2097,17 @@ export default function BranchMailSystem({
                                         </td>
                                     )}
                                     <td className="p-4 max-w-[150px] truncate" title={displayParty}>{displayParty}</td>
+                                    {isLogisticsDept && (
+                                        <td className="p-4 max-w-[160px] truncate" title={m.committeeChair || ''}>
+                                            {m.committeeChair ? (
+                                                <span className="px-2 py-0.5 rounded-lg text-xs font-black bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
+                                                    {m.committeeChair}
+                                                </span>
+                                            ) : (
+                                                <span className="text-slate-400">—</span>
+                                            )}
+                                        </td>
+                                    )}
                                     <td className="p-4 max-w-[220px]">
                                         <div className="font-bold text-slate-800 dark:text-white truncate" title={m.subject}>{m.subject}</div>
                                         {m.targetEmployeeName && (
@@ -2152,6 +2171,16 @@ export default function BranchMailSystem({
                 </table>
             </div>
 
+            {isLogisticsDept && (
+                <div className="mt-6">
+                    <LogisticsArchiveExplorer
+                        defaultType={mode === 'incoming' ? 'incoming' : 'outgoing'}
+                        lockType={true}
+                        theme={theme}
+                    />
+                </div>
+            )}
+
             {/* Modals rendered via Portal on document.body so they always appear above the fixed navbar */}
             {typeof document !== 'undefined' && createPortal(
             <>
@@ -2197,8 +2226,14 @@ export default function BranchMailSystem({
                                     </div>
                                     <div className="col-span-2">
                                         <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">رقم الكتاب (إن وجد)</label>
-                                        <input type="text" value={newMail.number} onChange={e => setNewMail({...newMail, number: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-sky-500" placeholder="مثال: 1234/5" />
+                                        <input type="text" value={newMail.number} onChange={e => setNewMail({...newMail, number: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-sky-500" placeholder="مثال: 3387" />
                                     </div>
+                                    {isLogisticsDept && (
+                                        <div className="col-span-2">
+                                            <label className="block text-sm font-bold text-amber-600 dark:text-amber-400 mb-1.5">اسم رئيس اللجنة (إن وجد)</label>
+                                            <input type="text" value={newMail.committeeChair} onChange={e => setNewMail({...newMail, committeeChair: e.target.value})} className="w-full h-11 rounded-xl border border-amber-400/50 dark:border-amber-500/40 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500" placeholder="مثال: رئيس لجنة / ..." />
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="mt-4">
@@ -3399,6 +3434,19 @@ export default function BranchMailSystem({
                                             placeholder="مثال: تزويدنا بالموقف اليومي لحركة الحوضيات..." 
                                         />
                                     </div>
+
+                                    {isLogisticsDept && (
+                                        <div>
+                                            <label className="block text-xs font-bold text-amber-600 dark:text-amber-400 mb-1.5">اسم رئيس اللجنة (إن وجد)</label>
+                                            <input 
+                                                type="text" 
+                                                value={incomingMailData.committeeChair} 
+                                                onChange={e => setIncomingMailData({...incomingMailData, committeeChair: e.target.value})} 
+                                                className="w-full h-11 rounded-xl border border-amber-400/50 dark:border-amber-500/40 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500" 
+                                                placeholder="مثال: رئيس لجنة / ..." 
+                                            />
+                                        </div>
+                                    )}
 
                                     <div className="mt-3">
                                         <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">المرفقات (السكنر / صورة الكتاب)</label>

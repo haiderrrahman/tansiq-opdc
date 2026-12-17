@@ -19,6 +19,7 @@ import {
 import { useArchiveDB, type ArchiveRecord } from '@/hooks/useArchiveDB';
 import { useLocalFolder } from '@/hooks/useLocalFolder';
 import BranchMailSystem from '@/components/BranchMailSystem';
+import LogisticsArchiveExplorer from '@/components/LogisticsArchiveExplorer';
 import { useAuth } from '@/modules/auth/AuthContext';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -306,6 +307,7 @@ function FileBtn({ label, icon, onClick, color }: any) {
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function ArchivesTab({ dbUser, departmentName = "شعبة المتابعة اللوجستية" }: any) {
+  const isLogisticsDept = !departmentName || departmentName === 'شعبة المتابعة اللوجستية';
   const { profile, user } = useAuth() as any;
   const hasIncomingSystemPerm = dbUser?.role === 'admin' || dbUser?.permissions?.logistics_incoming_mail;
   const hasOutgoingSystemPerm = dbUser?.role === 'admin' || dbUser?.permissions?.logistics_outgoing_mail;
@@ -379,6 +381,7 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
       const q = search.toLowerCase();
       res = res.filter(r =>
         (r.subject || '').toLowerCase().includes(q) ||
+        (r.committeeChair || '').toLowerCase().includes(q) ||
         (r.incomingBookNo || '').toLowerCase().includes(q) ||
         (r.incomingSource || '').toLowerCase().includes(q) ||
         (r.serialNumber || '').toLowerCase().includes(q) ||
@@ -411,6 +414,7 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
       incomingBookNo: get('incomingBookNo'),
       incomingBookDate: get('incomingBookDate'),
       subject: get('subject'),
+      committeeChair: get('committeeChair'),
       category: get('category'),
       referredTo: get('referredTo'),
       saveLocation: get('saveLocation'),
@@ -505,6 +509,12 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
 
       {hasLocalArchivePerm && (
         <>
+          {isLogisticsDept && (
+            <div className="mb-6">
+              <LogisticsArchiveExplorer defaultType="all" lockType={false} theme={theme} />
+            </div>
+          )}
+
           {/* ── Header ── */}
       <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-[1.5rem] border ${theme === 'dark' ? 'bg-gradient-to-l from-emerald-900/20 to-[#0a1c13]/60 border-emerald-500/20' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="flex items-center gap-3">
@@ -633,6 +643,7 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
               <th className="p-2.5 text-[10px] font-black">
                 <span className="flex items-center gap-1"><ArrowDownToLine className={`w-3 h-3 ${theme === 'dark' ? 'text-blue-400' : 'text-blue-600'}`}/> وارد</span>
               </th>
+              {isLogisticsDept && <th className="p-2.5 text-[10px] font-black text-amber-500">رئيس اللجنة</th>}
               <th className="p-2.5 text-[10px] font-black w-1/4">الموضوع</th>
               <th className="p-2.5 text-[10px] font-black">الجهة</th>
               <th className="p-2.5 text-[10px] font-black">
@@ -647,7 +658,7 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
           <tbody className={theme === 'dark' ? 'divide-y divide-slate-800/40' : 'divide-y divide-slate-100'}>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={canEdit ? 10 : 9} className="py-14 text-center">
+                <td colSpan={(canEdit ? 10 : 9) + (isLogisticsDept ? 1 : 0)} className="py-14 text-center">
                   <FolderOpen className="w-8 h-8 sm:w-12 sm:h-12 mx-auto mb-2 text-slate-600 opacity-40"/>
                   <p className="font-bold text-slate-500">لا توجد سجلات</p>
                   <p className="text-[10px] text-slate-600 mt-1">ابدأ بإضافة كتاب أو استيراد من Excel</p>
@@ -667,6 +678,11 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
                     <div className={`text-[10px] mt-0.5 ${theme === 'dark' ? 'text-slate-500' : 'text-slate-500'}`}>{fmt(a.incomingBookDate)}</div>
                     {a.incomingSection && <div className={`text-[10px] ${theme === 'dark' ? 'text-slate-600' : 'text-slate-400'}`}>({a.incomingSection})</div>}
                   </td>
+                  {isLogisticsDept && (
+                    <td className="p-2.5 font-bold text-[11px] text-amber-500">
+                      {a.committeeChair || '-'}
+                    </td>
+                  )}
                   <td className={`p-2.5 font-bold leading-relaxed whitespace-pre-wrap max-w-[220px] ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{a.subject||'-'}</td>
                   <td className={`p-2.5 font-bold text-[10px] ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>{a.incomingSource||'-'}</td>
                   <td className="p-2.5">
@@ -830,6 +846,7 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
                   <datalist id="src-list">{SOURCES.map(s => <option key={s} value={s}/>)}</datalist>
                   <Field label="رقم الكتاب" name="incomingBookNo" defaultValue={editingItem?.incomingBookNo} required/>
                   <Field label="تاريخ الكتاب" name="incomingBookDate" type="date" defaultValue={editingItem?.incomingBookDate||today()} required/>
+                  {isLogisticsDept && <Field label="اسم رئيس اللجنة" name="committeeChair" defaultValue={editingItem?.committeeChair}/>}
                 </div>
                 <div className="mt-3">
                   <label className="text-[10px] text-slate-400 mb-1 block font-bold">الموضوع <span className="text-rose-400">*</span></label>

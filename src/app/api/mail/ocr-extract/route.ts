@@ -40,6 +40,25 @@ function normalizeDigits(s: string): string {
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
 }
 
+function extractSingleBookNumber(raw: string): string {
+  const s = normalizeDigits(String(raw || '')).trim();
+  if (!s) return '';
+  if (['بلا', 'بدون', 'بل', '-', '--'].includes(s)) return 'بلا';
+  // If slash-separated like "102/أ/3387" or "1/15187" or "ق.ت/2699", extract ONLY the single core serial number (last numeric segment)
+  if (/[\/\\]/.test(s)) {
+    const parts = s.split(/[\/\\]+/).map((p) => p.trim()).filter(Boolean);
+    const numParts: string[] = [];
+    for (const p of parts) {
+      const m = p.match(/\d+/g);
+      if (m && m.length > 0) numParts.push(m[m.length - 1]);
+    }
+    if (numParts.length > 0) return numParts[numParts.length - 1];
+  }
+  const nums = s.match(/\d+/g);
+  if (nums && nums.length > 0) return nums[nums.length - 1];
+  return s;
+}
+
 function normalizeDateIso(raw: string): string {
   const s = normalizeDigits(raw).trim();
   if (!s) return '';
@@ -74,7 +93,7 @@ function buildPrompt(direction: 'incoming' | 'outgoing'): string {
 
   return `أنت تقرأ صورة كتاب إداري رسمي عراقي (شركة توزيع المنتجات النفطية / وزارة النفط).
 استخرج الحقول التالية بدقة فائقة:
-- "number": رقم الكتاب (العدد) بأرقام لاتينية كما ورد تماماً (مثال: "1339" أو "1229" أو "1115/1317") بدون كلمة "العدد". دقّق جيداً في الأرقام المكتوبة بخط اليد (خاصة الفرق بين ٢ و ٣ و ٧ و ٨).
+- "number": الرقم التسلسلي الأساسي الواحد فقط للكتاب أو المذكرة أو الأمر الإداري أو البرقية بأرقام لاتينية (مثال: إذا كان العدد «١٠٢/أ / ٣٣٨٧» استخرج فقط "3387"، وإذا كان «١ / ١٥١٨٧» استخرج فقط "15187"، وإذا كان «ق.ت/١٣٣٩» استخرج فقط "1339") — بدون رمز الشعبة أو القسم أو الحروف أو الشارحة أو كلمة "العدد". دقّق جيداً في الأرقام المكتوبة بخط اليد (خاصة الفرق بين ٢ و ٣ و ٧ و ٨).
 - "date": تاريخ الكتاب الأصلي بصيغة YYYY-MM-DD (مثال: "2026-11-04")، من حقل «التاريخ» أعلى الكتاب أو تحت التوقيع، وتجاهل تاريخ أختام الوارد الدائرية أو المربعة المضافة لاحقاً.
 ${partyRule}
 - "subject": موضوع الكتاب المكتوب بعد كلمة «م/» أو «الموضوع:» بدقة وبشكل واضح ومختصر بدون كلمة «م/».
@@ -210,7 +229,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     fields: {
-      number: normalizeDigits(String(parsed.number || '')).trim().slice(0, 60),
+      number: extractSingleBookNumber(String(parsed.number || '')).slice(0, 30),
       date: normalizeDateIso(String(parsed.date || '')),
       party: String(parsed.party || '').trim().slice(0, 160),
       subject: String(parsed.subject || '').trim().slice(0, 300),
