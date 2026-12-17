@@ -1003,6 +1003,42 @@ export default function CommitteesTab({
   const [logisticsMailSearch, setLogisticsMailSearch] = useState('');
   const [selectedLogisticsMailId, setSelectedLogisticsMailId] = useState('');
   const [loadingLogisticsMails, setLoadingLogisticsMails] = useState(false);
+  // ربط رقم الأمر الإداري (وكتاب الإحالة) تلقائياً بمرفق الـ PDF من البريد الوارد أو الصادر أو الأرشيف
+  const [orderAttachmentsMap, setOrderAttachmentsMap] = useState<
+    Record<string, { url: string; downloadUrl: string; label: string; type: string; fileName?: string; subject?: string; bookDate?: string; bookNo?: string }>
+  >({});
+  const checkedOrderNosRef = useRef<Set<string>>(new Set());
+  const [previewOrderAttachment, setPreviewOrderAttachment] = useState<{
+    url: string;
+    downloadUrl: string;
+    label: string;
+    bookNo: string;
+    subject?: string;
+    bookDate?: string;
+    fileName?: string;
+  } | null>(null);
+
+  const extractCoreOrderNo = useCallback((raw: any): string => {
+    const s = String(raw || '')
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+      .trim();
+    if (!s || s === '-' || s === 'بلا' || s === 'بدون') return '';
+    // إزالة التاريخ بعد كلمة "في" إن وجدت
+    const beforeDate = s.includes('في') ? s.split('في')[0].trim() : s;
+    if (/[\/\\]/.test(beforeDate)) {
+      const parts = beforeDate.split(/[\/\\]+/).map((p) => p.trim()).filter(Boolean);
+      const nums: string[] = [];
+      for (const p of parts) {
+        const m = p.match(/\d+/g);
+        if (m && m.length) nums.push(m[m.length - 1]);
+      }
+      if (nums.length) return nums[nums.length - 1].replace(/^0+(?=\d)/, '');
+    }
+    const nums = beforeDate.match(/\d+/g);
+    if (!nums || !nums.length) return '';
+    return nums[nums.length - 1].replace(/^0+(?=\d)/, '');
+  }, []);
   const [selectedDetail, setSelectedDetail] = useState<CommitteeItem | null>(null);
   const [selectedWorkflowItem, setSelectedWorkflowItem] = useState<CommitteeItem | null>(null);
   const [showAuditModal, setShowAuditModal] = useState(false);
@@ -5165,6 +5201,96 @@ export default function CommitteesTab({
     });
   };
 
+  // جلب مرفقات أوامر التشكيل وكتب الإحالة تلقائياً من البريد الوارد/الصادر وأرشيف اللوجستية
+  useEffect(() => {
+    if (isUserRestrictedToEntity) return;
+    const numsToCheck = new Set<string>();
+    const collect = (list: CommitteeItem[]) => {
+      list.forEach((c) => {
+        const n1 = extractCoreOrderNo(c.orderNumber || c.adminOrderNumber || c.adminOrderNumberAndDate);
+        if (n1 && !checkedOrderNosRef.current.has(n1)) numsToCheck.add(n1);
+        const ref = extractReferralInfo(c);
+        const n2 = extractCoreOrderNo(ref.num);
+        if (n2 && !checkedOrderNosRef.current.has(n2)) numsToCheck.add(n2);
+      });
+    };
+    collect(filteredCommittees);
+    if (numsToCheck.size === 0) return;
+
+    const batch = Array.from(numsToCheck).slice(0, 500);
+    batch.forEach((n) => checkedOrderNosRef.current.add(n));
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const nextEntries: Record<string, { url: string; downloadUrl: string; label: string; type: string; fileName?: string; subject?: string; bookDate?: string; bookNo?: string }> = {};
+        // 1) البحث الدفعي في أرشيف شعبة اللوجستية (الوارد والصادر وأرشفة 2024 والقديمة - 6,216 ملف PDF)
+        const res = await fetch(`/api/archives/logistics/search?bookNos=${encodeURIComponent(batch.join(','))}`);
+        if (res.ok) {
+          const data = await res.json();
+          const matches = data?.matches || {};
+          Object.keys(matches).forEach((k) => {
+            const m = matches[k];
+            if (!m?.filePath) return;
+            const p = new URLSearchParams();
+            p.set('path', m.filePath);
+            if (m.fileName) p.set('name', m.fileName);
+            const url = `/api/archives/logistics/file?${p.toString()}`;
+            p.set('download', '1');
+            const downloadUrl = `/api/archives/logistics/file?${p.toString()}`;
+            const label =
+              m.type === 'incoming'
+                ? 'كتاب الوارد'
+                : m.type === 'outgoing'
+                ? 'كتاب الصادر'
+                : 'كتاب الأرشيف';
+            nextEntries[k] = {
+              url,
+              downloadUrl,
+              label,
+              type: m.type,
+              fileName: m.fileName,
+              subject: m.subject,
+              bookDate: m.bookDate,
+              bookNo: m.bookNo || k,
+            };
+          });
+        }
+
+        // 2) البحث في البريد الحي (admin_mail) عن أي كتب حديثة لها مرفق ولم تُوجد في الأرشيف بعد
+        const missing = batch.filter((n) => !nextEntries[n]);
+        if (missing.length > 0 && missing.length <= 200) {
+          const snap = await getDocs(query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'), limit(250))).catch(() => null);
+          if (snap) {
+            const missingSet = new Set(missing);
+            snap.docs.forEach((d) => {
+              const m: any = d.data();
+              const att = typeof m.attachment === 'string' && m.attachment.trim() ? m.attachment.trim() : '';
+              if (!att) return;
+              const numCore = extractCoreOrderNo(m.number || m.incomingNumber);
+              if (!numCore || !missingSet.has(numCore) || nextEntries[numCore]) return;
+              const isOut = m.type === 'صادر';
+              nextEntries[numCore] = {
+                url: att,
+                downloadUrl: att,
+                label: isOut ? 'كتاب الصادر' : 'كتاب الوارد',
+                type: isOut ? 'outgoing' : 'incoming',
+                subject: m.subject,
+                bookDate: m.date || m.incomingDate,
+                bookNo: m.number || numCore,
+              };
+            });
+          }
+        }
+
+        if (!cancelled && Object.keys(nextEntries).length > 0) {
+          setOrderAttachmentsMap((prev) => ({ ...prev, ...nextEntries }));
+        }
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, [filteredCommittees, isUserRestrictedToEntity, extractCoreOrderNo]);
+
   const handleSynchronizedExcelExport = () => {
     let itemsToExport = filteredCommittees;
     let tabTitle = '';
@@ -8193,6 +8319,41 @@ export default function CommitteesTab({
                             <div className="font-black text-cyan-600 dark:text-cyan-400 font-mono">
                               {orderNo}
                             </div>
+                            {(() => {
+                              const coreNo = extractCoreOrderNo(orderNo);
+                              const att = coreNo ? orderAttachmentsMap[coreNo] : undefined;
+                              if (!att) return null;
+                              const badgeCls =
+                                att.type === 'incoming'
+                                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
+                                  : att.type === 'outgoing'
+                                  ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 border-sky-500/40'
+                                  : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border-amber-500/40';
+                              return (
+                                <div className="mt-1 flex justify-center">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setPreviewOrderAttachment({
+                                        url: att.url,
+                                        downloadUrl: att.downloadUrl,
+                                        label: att.label,
+                                        bookNo: att.bookNo || coreNo,
+                                        subject: att.subject,
+                                        bookDate: att.bookDate,
+                                        fileName: att.fileName,
+                                      });
+                                    }}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border transition-all ${badgeCls}`}
+                                    title={`فتح ${att.label} رقم (${att.bookNo || coreNo})${att.subject ? ` — ${att.subject}` : ''}`}
+                                  >
+                                    <FileText className="w-3 h-3" />
+                                    <span>{att.label}</span>
+                                  </button>
+                                </div>
+                              );
+                            })()}
                             <div className="mt-1.5 flex justify-center">
                               <button
                                 type="button"
@@ -9019,6 +9180,33 @@ export default function CommitteesTab({
                                   <td className="py-2.5 px-3 text-center font-mono text-slate-300">
                                     <div className="font-bold text-cyan-300">{refInfo.num !== '-' ? refInfo.num : (cItem.adminOrderNumber || cItem.orderNumber || '-')}</div>
                                     {refInfo.date && <div className="text-[10px] text-slate-400 font-bold">{refInfo.date}</div>}
+                                    {(() => {
+                                      const coreNo = extractCoreOrderNo(refInfo.num !== '-' ? refInfo.num : (cItem.adminOrderNumber || cItem.orderNumber));
+                                      const att = coreNo ? orderAttachmentsMap[coreNo] : undefined;
+                                      if (!att) return null;
+                                      return (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setPreviewOrderAttachment({
+                                              url: att.url,
+                                              downloadUrl: att.downloadUrl,
+                                              label: att.label,
+                                              bookNo: att.bookNo || coreNo,
+                                              subject: att.subject,
+                                              bookDate: att.bookDate,
+                                              fileName: att.fileName,
+                                            });
+                                          }}
+                                          className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-all"
+                                          title={`عرض ${att.label} رقم (${att.bookNo || coreNo})`}
+                                        >
+                                          <FileText className="w-3 h-3" />
+                                          <span>{att.label}</span>
+                                        </button>
+                                      );
+                                    })()}
                                   </td>
                                   <td className="py-2.5 px-3 text-center">
                                     <span className={`inline-block px-2.5 py-1 rounded-xl text-[10px] font-black ${
@@ -11923,6 +12111,60 @@ export default function CommitteesTab({
           );
         })()}
       </AnimatePresence>
+
+      {/* نافذة معاينة مرفق الأمر الإداري المربوط تلقائياً من البريد الوارد/الصادر/الأرشيف */}
+      {previewOrderAttachment && (
+        <div
+          className="fixed inset-0 z-[350] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          dir="rtl"
+          onClick={() => setPreviewOrderAttachment(null)}
+        >
+          <div
+            className="w-full max-w-5xl h-[90vh] rounded-2xl bg-[#0d1f17] border border-emerald-500/40 flex flex-col overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-700/80 flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 text-white">
+              <div className="min-w-0">
+                <div className="text-sm font-black truncate">
+                  {previewOrderAttachment.label} — رقم ({previewOrderAttachment.bookNo})
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {previewOrderAttachment.subject || previewOrderAttachment.fileName || ''} {previewOrderAttachment.bookDate ? `• ${previewOrderAttachment.bookDate}` : ''}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewOrderAttachment.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1"
+                >
+                  <Eye className="w-3.5 h-3.5" /> فتح بنافذة جديدة
+                </a>
+                <a
+                  href={previewOrderAttachment.downloadUrl}
+                  download
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-black text-white flex items-center gap-1"
+                >
+                  <Download className="w-3.5 h-3.5" /> تحميل PDF
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOrderAttachment(null)}
+                  className="p-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <iframe
+              src={previewOrderAttachment.url}
+              className="flex-1 w-full bg-white"
+              title={`مرفق ${previewOrderAttachment.bookNo}`}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

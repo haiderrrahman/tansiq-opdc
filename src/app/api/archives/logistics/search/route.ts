@@ -125,6 +125,41 @@ export async function GET(req: NextRequest) {
   }
 
   const sp = req.nextUrl.searchParams;
+
+  // بحث دفعي سريع بأرقام الكتب لربط أرقام الأوامر الإدارية بمرفقات البريد الوارد والصادر تلقائياً
+  const bookNosParam = (sp.get('bookNos') || '').trim();
+  if (bookNosParam) {
+    const requested = Array.from(
+      new Set(
+        bookNosParam
+          .split(',')
+          .map((s) => normArabic(s).replace(/^0+(?=\d)/, ''))
+          .filter((s) => s.length >= 1 && s !== 'بلا')
+      )
+    ).slice(0, 600);
+    const reqSet = new Set(requested);
+    const priority: Record<string, number> = {
+      incoming: 1,
+      outgoing: 2,
+      archive_2024: 3,
+      archive_old: 4,
+      unindexed: 5,
+    };
+    const matches: Record<string, LogisticsArchiveItem> = {};
+    for (let i = 0; i < idx.records.length; i++) {
+      const r = idx.records[i];
+      if (!r.filePath || !r._bookNoNorm) continue;
+      const key = r._bookNoNorm.replace(/^0+(?=\d)/, '');
+      if (!reqSet.has(key)) continue;
+      const existing = matches[key];
+      if (!existing || (priority[r.type] || 9) < (priority[existing.type] || 9)) {
+        const { _haystack, _chairNorm, _bookNoNorm, ...clean } = r;
+        matches[key] = clean;
+      }
+    }
+    return NextResponse.json({ ok: true, ready: true, matches });
+  }
+
   const type = (sp.get('type') || 'all').trim();
   const q = normArabic(sp.get('q') || '');
   const chair = normArabic(sp.get('chair') || '');

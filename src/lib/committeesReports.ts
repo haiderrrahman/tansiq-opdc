@@ -559,12 +559,88 @@ export function normalizeEntityGroupingKey(entityName: string): string {
  * دالة مساعدة موحدة لتصدير لجان الإكسل مرتبة ومعزولة في جداول مستقلة حسب الجهات التابعة
  * (الهيأة القانونية، الهيأة المالية، الفروع الخارجية، إلخ) بحيث تنعزل كل جهة بجدول لجانها الخاص
  */
+/**
+ * إزالة التكرارات من قائمة اللجان قبل التصدير إلى Excel مع الاحتفاظ بالسجل الأكمل بيانات
+ */
+export function dedupeCommitteesForExport(items: CommitteeItem[]): CommitteeItem[] {
+  if (!Array.isArray(items) || items.length <= 1) return Array.isArray(items) ? items : [];
+  const normAr = (v: any) =>
+    String(v || '')
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/[ىي]/g, 'ي')
+      .replace(/[\s\-_/\\,،.]+/g, ' ')
+      .trim()
+      .toLowerCase();
+  const coreDigits = (v: any) => {
+    const s = normAr(v);
+    if (!s) return '';
+    const parts = s.split(' ').filter((p) => /^\d+$/.test(p));
+    return parts.length > 0 ? parts[parts.length - 1].replace(/^0+(?=\d)/, '') : s.replace(/\D+/g, '').replace(/^0+(?=\d)/, '');
+  };
+  const richness = (c: CommitteeItem) => {
+    let score = 0;
+    if (c.id && !String(c.id).startsWith('seed_')) score += 5;
+    if (c.followupInquiries) score += 3;
+    if (c.headResponse) score += 3;
+    if (c.legalRecommendations) score += 2;
+    if (c.dgApproval) score += 2;
+    if (c.orderIssued) score += 2;
+    if (c.notes) score += 1;
+    if (c.dataEntryName || c.createdByName) score += 1;
+    if (c.headAndMembers) score += 1;
+    return score;
+  };
+
+  const byId = new Map<string, CommitteeItem>();
+  const byContent = new Map<string, number>();
+  const result: CommitteeItem[] = [];
+
+  for (const c of items) {
+    if (!c) continue;
+    const idKey = String(c.id || '').trim();
+    const seedKey = String((c as any).seedId || '').trim();
+    if (idKey && byId.has(idKey)) continue;
+    if (seedKey && byId.has(`seed:${seedKey}`)) continue;
+
+    const refInfo = extractReferralInfo(c);
+    const isPerm = Boolean(c.isPermanent || c.permanentKey);
+    const ord = coreDigits(isPerm && refInfo.num && refInfo.num !== '-' ? refInfo.num : (c.orderNumber || c.adminOrderNumber || ''));
+    const subj = normAr(c.subject || c.name || '').slice(0, 90);
+    const permK = normAr(c.permanentKey || c.sheetName || '');
+    const wp = normAr(c.workplace || '');
+    const contentKey = isPerm
+      ? `P|${permK}|${ord}|${subj}`
+      : `T|${ord}|${subj}|${wp}`;
+
+    if ((ord || subj) && byContent.has(contentKey)) {
+      const existingIdx = byContent.get(contentKey)!;
+      if (richness(c) > richness(result[existingIdx])) {
+        result[existingIdx] = c;
+      }
+      if (idKey) byId.set(idKey, c);
+      if (seedKey) byId.set(`seed:${seedKey}`, c);
+      continue;
+    }
+
+    const idx = result.length;
+    result.push(c);
+    if (idKey) byId.set(idKey, c);
+    if (seedKey) byId.set(`seed:${seedKey}`, c);
+    if (ord || subj) byContent.set(contentKey, idx);
+  }
+  return result;
+}
+
 export function populateCommitteeWorksheetGroupedByEntity(
   worksheet: ExcelJS.Worksheet,
   titleText: string,
   subTitleText: string,
-  items: CommitteeItem[]
+  rawItems: CommitteeItem[]
 ) {
+  const items = dedupeCommitteesForExport(rawItems);
   worksheet.views = [{ rightToLeft: true }];
   worksheet.properties.defaultRowHeight = 25;
 
@@ -903,15 +979,17 @@ export function populateCommitteeWorksheet(
   worksheet: ExcelJS.Worksheet,
   titleText: string,
   subTitleText: string,
-  items: CommitteeItem[]
+  rawItems: CommitteeItem[],
+  includeSubCases: boolean = false
 ) {
-  worksheet.views = [{ rightToLeft: true }];
+  const items = dedupeCommitteesForExport(rawItems);
+  worksheet.views = [{ rightToLeft: true, state: 'frozen', ySplit: 3 }];
   worksheet.properties.defaultRowHeight = 25;
 
   const isPermSheet =
     titleText.includes('دائمية') ||
     subTitleText.includes('دائمية') ||
-    items.some((c) => c.isPermanent || c.permanentKey);
+    (items.length > 0 && items.every((c) => Boolean(c.isPermanent || c.permanentKey)));
 
   const columnsDef = [
     { header: 'ت', key: 'seq', width: 8 },
@@ -928,12 +1006,16 @@ export function populateCommitteeWorksheet(
     { header: 'صدر الامر الاداري بالتوصيات', key: 'orderIssued', width: 26 },
     { header: 'ملاحظات', key: 'notes', width: 26 },
     { header: 'اسم الهيأة او الفرع', key: 'workplace', width: 24 },
+    { header: 'اسم المدخل', key: 'dataEntryName', width: 22 },
   ];
 
-  worksheet.columns = columnsDef;
+  // تعيين عروض الأعمدة فقط دون كتابة ترويسة تلقائية مكررة في السطر 1
+  columnsDef.forEach((col, i) => {
+    worksheet.getColumn(i + 1).width = col.width;
+  });
 
   // Row 1: Main Title
-  worksheet.mergeCells('A1:N1');
+  worksheet.mergeCells('A1:O1');
   const tCell = worksheet.getCell('A1');
   tCell.value = 'وزارة النفط - شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي - شعبة المتابعة اللوجستية';
   tCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -942,7 +1024,7 @@ export function populateCommitteeWorksheet(
   worksheet.getRow(1).height = 32;
 
   // Row 2: Subtitle
-  worksheet.mergeCells('A2:N2');
+  worksheet.mergeCells('A2:O2');
   const sCell = worksheet.getCell('A2');
   sCell.value = `${titleText} - ${subTitleText} (إجمالي ${items.length} سجل/قضية)`;
   sCell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0284C7' } };
@@ -966,13 +1048,14 @@ export function populateCommitteeWorksheet(
       right: { style: 'thin' },
     };
   });
+  worksheet.autoFilter = 'A3:O3';
 
-  // Populate data
+  // Populate data (صف واحد مطابق تماماً لكل صف في جدول الواجهة)
+  let currentRow = 4;
   items.forEach((c, idx) => {
-    const rowNum = idx + 4;
-    const row = worksheet.getRow(rowNum);
-    const orderNo = safeText(c.orderNumber || c.adminOrderNumber || '');
-    const orderDt = safeText(c.orderDate || c.adminOrderDate || '');
+    const row = worksheet.getRow(currentRow++);
+    const orderNo = safeText(c.orderNumber || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[0].trim() : (c.adminOrderNumber || c.adminOrderNumberAndDate || '')));
+    const orderDt = safeText(c.orderDate || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[1].trim() : (c.adminOrderDate || '')));
     const statusText = safeText(c.status || c.statusRaw || 'مستمر');
 
     const isPermItem = Boolean(c.isPermanent || c.permanentKey || (c.sheetName && c.sheetName !== 'ورقة1' && !c.sheetName.includes('الاوامر')));
@@ -980,12 +1063,12 @@ export function populateCommitteeWorksheet(
     const displayOrderNo = (isPermItem || isPermSheet) && refInfo.num && refInfo.num !== '-' ? refInfo.num : orderNo;
     const displayOrderDt = (isPermItem || isPermSheet) && refInfo.date ? refInfo.date : orderDt;
 
-    row.getCell(1).value = c.seq || idx + 1;
+    row.getCell(1).value = idx + 1;
     row.getCell(2).value = safeText(c.name || c.subject || '');
     row.getCell(3).value = displayOrderNo;
     row.getCell(4).value = displayOrderDt;
-    row.getCell(5).value = safeText(c.headAndMembers || '');
-    row.getCell(6).value = safeText(c.subject || '');
+    row.getCell(5).value = safeText(c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : ''));
+    row.getCell(6).value = safeText(c.subject || c.name || c.issues || '');
     row.getCell(7).value = safeText(c.followupInquiries || '');
     row.getCell(8).value = safeText(c.headResponse || '');
     row.getCell(9).value = statusText;
@@ -994,6 +1077,7 @@ export function populateCommitteeWorksheet(
     row.getCell(12).value = safeText(c.orderIssued || '');
     row.getCell(13).value = safeText(c.notes || c.delayReasons || '');
     row.getCell(14).value = safeText(c.workplace || '');
+    row.getCell(15).value = safeText(c.dataEntryName || c.createdByName || c.createdBy || '');
 
     const isEven = idx % 2 === 0;
     const bgArgb = isEven ? 'FFFFFFFF' : 'FFF8FAFC';
@@ -1002,7 +1086,7 @@ export function populateCommitteeWorksheet(
     if (statusText.includes('منجز')) {
       statusFg = 'FF047857';
       statusBg = 'FFECFDF5';
-    } else if (statusText.includes('متأخر')) {
+    } else if (statusText.includes('متأخر') || statusText.includes('متاخر')) {
       statusFg = 'FFB91C1C';
       statusBg = 'FFFEF2F2';
     } else if (statusText.includes('ملغاة')) {
@@ -1013,12 +1097,12 @@ export function populateCommitteeWorksheet(
       statusBg = 'FFFFFBEB';
     }
 
-    for (let colIdx = 1; colIdx <= 14; colIdx++) {
+    for (let colIdx = 1; colIdx <= 15; colIdx++) {
       const cell = row.getCell(colIdx);
       cell.font = { name: 'Arial', size: 10, bold: colIdx === 1 || colIdx === 9 };
       cell.alignment = {
         vertical: 'middle',
-        horizontal: [1, 3, 4, 9, 11].includes(colIdx) ? 'center' : 'right',
+        horizontal: [1, 3, 4, 9, 11, 12].includes(colIdx) ? 'center' : 'right',
         wrapText: true,
       };
       cell.border = {
@@ -1035,13 +1119,13 @@ export function populateCommitteeWorksheet(
       }
     }
 
-    // Sub-cases if any
-    const subCases = Array.isArray(c.subCases) ? c.subCases : [];
+    // القضايا الفرعية المشتقة (اختياري فقط كي لا تتكرر صفوف الجدول الرئيسي)
+    const subCases = includeSubCases && Array.isArray(c.subCases) ? c.subCases : [];
     if (subCases.length > 0) {
       subCases.forEach((sc, scIdx) => {
-        const subRow = worksheet.addRow({});
+        const subRow = worksheet.getRow(currentRow++);
         subRow.height = 24;
-        subRow.getCell(1).value = `${c.seq || idx + 1}.${scIdx + 1}`;
+        subRow.getCell(1).value = `${idx + 1}.${scIdx + 1}`;
         subRow.getCell(2).value = `  ↳ قضية مشتقة: ${safeText(sc.subject || sc.caseNumber || 'قضية فرعية')}`;
         subRow.getCell(3).value = safeText(sc.caseNumber || orderNo);
         subRow.getCell(4).value = safeText(sc.caseDate || orderDt);
@@ -1055,8 +1139,9 @@ export function populateCommitteeWorksheet(
         subRow.getCell(12).value = '';
         subRow.getCell(13).value = safeText(sc.notes || '');
         subRow.getCell(14).value = safeText(sc.entity || c.workplace || '');
+        subRow.getCell(15).value = safeText(c.dataEntryName || c.createdByName || '');
 
-        for (let i = 1; i <= 14; i++) {
+        for (let i = 1; i <= 15; i++) {
           const scCell = subRow.getCell(i);
           scCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
           scCell.font = { name: 'Arial', size: 9, italic: true };
@@ -1082,82 +1167,71 @@ export function populateCommitteeWorksheet(
  * - ورقة الأوامر الإدارية لسنة 2026 (اللجان التحقيقية المؤقتة)
  * - 16 ورقة للجان التحقيقية الدائمية الـ 16 المعتمدة
  */
-export async function exportMultiSheetCommitteesXlsx(committees: CommitteeItem[], entityName?: string) {
+export async function exportMultiSheetCommitteesXlsx(rawCommittees: CommitteeItem[], entityName?: string) {
+  const committees = dedupeCommitteesForExport(rawCommittees);
   const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const cleanEntity = entityName ? entityName.trim() : '';
+  const assigned = new Set<CommitteeItem>();
 
-  // 1. شيت الأوامر الإدارية التحقيقية المؤقتة 2026
-  const tempItems = committees.filter(
-    (c) =>
-      c.isTemporary ||
-      c.sheetName === 'الأوامر الإدارية (ورقة1)' ||
-      c.sheetName === 'ورقة1' ||
-      (!c.permanentKey &&
-        !c.sheetName?.includes('دائمية') &&
-        !c.sheetName?.includes('نزاهة') &&
-        !c.sheetName?.includes('نقوصات') &&
-        !c.sheetName?.includes('GPRS'))
-  );
-
-  if (tempItems.length > 0 || !cleanEntity) {
-    const tempWs = workbook.addWorksheet('الاوامر الادارية 2026 (مؤقتة)');
-    const sheetHeader = cleanEntity
-      ? `الأوامر الإدارية والتحقيقية لسنة 2026 - ${cleanEntity}`
-      : 'الأوامر الإدارية لسنة 2026';
-    populateCommitteeWorksheetGroupedByEntity(tempWs, sheetHeader, 'اللجان التحقيقية المؤقتة (مرتبة ومعزولة حسب الجهات)', tempItems);
-  }
-
-  // 1-ب. شيت السجل الموحد لكافة اللجان مرتبة ومعزولة حسب الجهات
-  const unifiedWs = workbook.addWorksheet('السجل الموحد (حسب الجهات)');
-  const unifiedTitle = cleanEntity
-    ? `السجل الموحد للجان التحقيقية والدائمية - ${cleanEntity}`
-    : 'السجل الموحد لكافة اللجان التحقيقية والدائمية 2026';
-  populateCommitteeWorksheetGroupedByEntity(unifiedWs, unifiedTitle, 'مرتب ومعزول في جداول مستقلة لكل جهة وهيأة وفرع', committees);
-
-  // 2. شيتات اللجان الدائمية الـ 16 المعتمدة
+  // 1. شيتات اللجان الدائمية الـ 16 المعتمدة (تخصيص حصري لكل قضية بدون تكرار بين الشيتات)
+  const permBuckets: Array<{ def: (typeof PERM_COMMITTEE_DEFINITIONS)[number]; items: CommitteeItem[] }> = [];
   PERM_COMMITTEE_DEFINITIONS.forEach((def) => {
     const permItems = committees.filter((c) => {
+      if (assigned.has(c) || c.isTemporary === true) return false;
       const cleanSh = (c.sheetName || '').trim();
       return (
         c.permanentKey === def.key ||
         cleanSh === def.sheetName ||
-        cleanSh.includes(def.sheetName) ||
-        (c.permanentTitle && c.permanentTitle.includes(def.title))
+        (c.permanentTitle && c.permanentTitle.trim() === def.title.trim())
       );
     });
-
-    // إذا تم تحديد فرع معين، نظهر فقط اللجان التي فيها قضايا لهذا الفرع أو تخص الفرع
-    if (cleanEntity && permItems.length === 0 && !def.title.includes(cleanEntity) && !def.sheetName.includes(cleanEntity)) {
-      return;
-    }
-
-    const safeSheetName = def.sheetName.replace(/[\\\/\?\*\[\]\:]/g, '').slice(0, 31);
-    const ws = workbook.addWorksheet(safeSheetName);
-    populateCommitteeWorksheet(ws, def.title, 'اللجنة التحقيقية الدائمية وقضاياها', permItems);
+    permItems.forEach((c) => assigned.add(c));
+    permBuckets.push({ def, items: permItems });
   });
 
-  // 3. لجان دائمية إضافية مخصصة تمت إضافتها من المستخدم
+  // 2. لجان دائمية إضافية مخصصة
   const recognizedSheetNames = new Set([
     'ورقة1',
     'الأوامر الإدارية (ورقة1)',
     'الاوامر الادارية 2026 (مؤقتة)',
     ...PERM_COMMITTEE_DEFINITIONS.map((d) => d.sheetName),
   ]);
-
-  const customPermanentSheets = new Set<string>();
+  const customBuckets = new Map<string, CommitteeItem[]>();
   committees.forEach((c) => {
+    if (assigned.has(c) || c.isTemporary === true) return;
     const sh = (c.sheetName || '').trim();
     if (sh && !recognizedSheetNames.has(sh) && (c.permanentKey?.startsWith('custom_') || c.type?.includes('دائمية'))) {
-      customPermanentSheets.add(sh);
+      if (!customBuckets.has(sh)) customBuckets.set(sh, []);
+      customBuckets.get(sh)!.push(c);
+      assigned.add(c);
     }
   });
 
-  customPermanentSheets.forEach((customSheet) => {
-    const customItems = committees.filter((c) => (c.sheetName || '').trim() === customSheet);
+  // 3. شيت الأوامر الإدارية المؤقتة (كل ما لم يُصنّف ضمن اللجان الدائمية — بدون أي تكرار)
+  const tempItems = committees.filter((c) => !assigned.has(c));
+
+  if (tempItems.length > 0 || !cleanEntity) {
+    const tempWs = workbook.addWorksheet('الاوامر الادارية 2026 (مؤقتة)');
+    const sheetHeader = cleanEntity
+      ? `الأوامر الإدارية والتحقيقية لسنة 2026 - ${cleanEntity}`
+      : 'الأوامر الإدارية لسنة 2026';
+    populateCommitteeWorksheet(tempWs, sheetHeader, 'اللجان التحقيقية المؤقتة (جدول مطابق للواجهة بدون تكرار)', tempItems, false);
+  }
+
+  permBuckets.forEach(({ def, items: permItems }) => {
+    if (cleanEntity && permItems.length === 0 && !def.title.includes(cleanEntity) && !def.sheetName.includes(cleanEntity)) {
+      return;
+    }
+    const safeSheetName = def.sheetName.replace(/[\\\/\?\*\[\]\:]/g, '').slice(0, 31);
+    const ws = workbook.addWorksheet(safeSheetName);
+    populateCommitteeWorksheet(ws, def.title, 'اللجنة التحقيقية الدائمية وقضاياها', permItems, false);
+  });
+
+  customBuckets.forEach((customItems, customSheet) => {
     const safeName = customSheet.replace(/[\\\/\?\*\[\]\:]/g, '').slice(0, 31);
     const ws = workbook.addWorksheet(safeName);
-    populateCommitteeWorksheet(ws, customSheet, 'لجنة تحقيقية دائمية مخصصة', customItems);
+    populateCommitteeWorksheet(ws, customSheet, 'لجنة تحقيقية دائمية مخصصة', customItems, false);
   });
 
   rtlExcelJsWorkbook(workbook);
@@ -1171,14 +1245,14 @@ export async function exportMultiSheetCommitteesXlsx(committees: CommitteeItem[]
 }
 
 /**
- * تصدير بيانات التبويب الحالي المفتوح فقط إلى إكسل مرتبة ومعزولة حسب الجهات
+ * تصدير بيانات التبويب الحالي المفتوح فقط إلى إكسل — جدول واحد مطابق تماماً للواجهة (15 عموداً بدون تكرار)
  */
 export async function exportCurrentTabCommitteesXlsx(committees: CommitteeItem[], tabTitle: string) {
   const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
-  const safeSheetName = tabTitle.replace(/[\\\/\?\*\[\]\:]/g, '').slice(0, 31);
+  const safeSheetName = (tabTitle || 'اللجان').replace(/[\\\/\?\*\[\]\:]/g, '').slice(0, 31) || 'اللجان';
   const ws = workbook.addWorksheet(safeSheetName);
-  populateCommitteeWorksheetGroupedByEntity(ws, tabTitle, 'موقف اللجان والقضايا مرتب ومعزول في جداول مستقلة حسب الجهات', committees);
+  populateCommitteeWorksheet(ws, tabTitle, 'جدول مطابق للواجهة (15 عموداً - بدون تكرار)', committees, false);
 
   rtlExcelJsWorkbook(workbook);
 
