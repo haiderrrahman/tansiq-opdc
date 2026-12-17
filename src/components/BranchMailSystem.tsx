@@ -1705,17 +1705,42 @@ export default function BranchMailSystem({
             filtered = filtered.filter(m => (m.stage === 'awaiting_manager_signature' || m.isDraft) && !m.managerSignature);
         }
 
-        const combinedSearch = (outgoingSearchQuery || mailSearch).toLowerCase().trim();
+        const normSearch = (v: any) =>
+            String(v || '')
+                .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+                .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+                .replace(/[أإآٱ]/g, 'ا')
+                .replace(/ة/g, 'ه')
+                .replace(/[ىي]/g, 'ي')
+                .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLowerCase();
+
+        const combinedSearch = normSearch(outgoingSearchQuery || mailSearch);
         if (combinedSearch) {
-            filtered = filtered.filter(m => 
-                (m.subject && m.subject.toLowerCase().includes(combinedSearch)) ||
-                (m.number && String(m.number).toLowerCase().includes(combinedSearch)) ||
-                (m.incomingNumber && String(m.incomingNumber).toLowerCase().includes(combinedSearch)) ||
-                (m.party && m.party.toLowerCase().includes(combinedSearch)) ||
-                (m.sourceDepartment && m.sourceDepartment.toLowerCase().includes(combinedSearch)) ||
-                (m.committeeChair && m.committeeChair.toLowerCase().includes(combinedSearch)) ||
-                (m.originMailNumber && String(m.originMailNumber).toLowerCase().includes(combinedSearch))
-            );
+            const tokens = combinedSearch.split(' ').filter(Boolean);
+            filtered = filtered.filter((m) => {
+                const hay = normSearch([
+                    m.subject,
+                    m.number,
+                    m.incomingNumber,
+                    m.incomingStamp?.incomingNumber,
+                    m.party,
+                    m.sourceDepartment,
+                    m.committeeChair,
+                    m.preparedBy,
+                    m.author,
+                    m.targetEmployeeName,
+                    m.notes,
+                    m.originMailNumber,
+                    m.date,
+                    m.incomingDate,
+                    m.incomingStamp?.registeredBy,
+                    m.createdByEmployeeName,
+                ].filter(Boolean).join(' '));
+                return tokens.every((t) => hay.includes(t) || (t.startsWith('ال') && t.length >= 4 && hay.includes(t.slice(2))));
+            });
         }
 
         if (mailPartyFilter) {
@@ -1917,7 +1942,7 @@ export default function BranchMailSystem({
                         type="text"
                         value={mailSearch}
                         onChange={e => setMailSearch(e.target.value)}
-                        placeholder="بحث برقم الكتاب، رقم الوارد، الموضوع، الجهة..."
+                        placeholder="بحث برقم الكتاب، الموضوع، الجهة، المحرر، المرسل، رئيس اللجنة..."
                         className="w-full h-9 pr-9 pl-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
                     />
                     <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
@@ -2193,6 +2218,9 @@ export default function BranchMailSystem({
                         defaultType={mode === 'incoming' ? 'incoming' : 'outgoing'}
                         lockType={true}
                         theme={theme}
+                        externalQuery={outgoingSearchQuery || mailSearch}
+                        externalDateFrom={mailDateFrom}
+                        externalDateTo={mailDateTo}
                     />
                 </div>
             )}

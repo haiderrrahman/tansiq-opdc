@@ -395,15 +395,33 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
     if (dateFrom) res = res.filter(r => (r.incomingBookDate || '') >= dateFrom);
     if (dateTo) res = res.filter(r => (r.incomingBookDate || '') <= dateTo);
     if (search) {
-      const q = search.toLowerCase();
-      res = res.filter(r =>
-        (r.subject || '').toLowerCase().includes(q) ||
-        (r.committeeChair || '').toLowerCase().includes(q) ||
-        (r.incomingBookNo || '').toLowerCase().includes(q) ||
-        (r.incomingSource || '').toLowerCase().includes(q) ||
-        (r.serialNumber || '').toLowerCase().includes(q) ||
-        (r.localFileName || '').toLowerCase().includes(q)
-      );
+      const norm = (v: any) =>
+        String(v || '')
+          .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+          .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+          .replace(/[أإآٱ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/[ىي]/g, 'ي')
+          .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+      const tokens = norm(search).split(' ').filter(Boolean);
+      res = res.filter(r => {
+        const hay = norm([
+          r.subject,
+          r.committeeChair,
+          r.incomingBookNo,
+          r.outgoingBookNo,
+          r.incomingSource,
+          r.outgoingDestination,
+          r.referredTo,
+          r.serialNumber,
+          r.localFileName,
+          r.notes,
+        ].filter(Boolean).join(' '));
+        return tokens.every(t => hay.includes(t));
+      });
     }
     return res;
   }, [records, view, search, filterSource, filterFollowUp, dateFrom, dateTo]);
@@ -528,7 +546,14 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
         <>
           {isLogisticsDept && (
             <div className="mb-6">
-              <LogisticsArchiveExplorer defaultType="all" lockType={false} theme={theme} />
+              <LogisticsArchiveExplorer
+                defaultType="all"
+                lockType={false}
+                theme={theme}
+                externalQuery={search}
+                externalDateFrom={dateFrom}
+                externalDateTo={dateTo}
+              />
             </div>
           )}
 

@@ -130,18 +130,39 @@ export async function GET(req: NextRequest) {
   const chair = normArabic(sp.get('chair') || '');
   const bookNo = normArabic(sp.get('bookNo') || '');
   const yearParam = Number(sp.get('year') || 0);
+  const dateFrom = (sp.get('dateFrom') || '').trim();
+  const dateTo = (sp.get('dateTo') || '').trim();
   const onlyWithChair = sp.get('onlyWithChair') === '1';
   const onlyWithPdf = sp.get('onlyWithPdf') === '1';
   const page = Math.max(1, Number(sp.get('page') || 1));
   const limit = Math.min(200, Math.max(10, Number(sp.get('limit') || 50)));
 
+  const toIsoDate = (raw?: string) => {
+    const s = String(raw || '').trim();
+    const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    return '';
+  };
+
   const tokens = q ? q.split(' ').filter(Boolean) : [];
+  const tokenMatches = (hay: string, tok: string) => {
+    if (hay.includes(tok)) return true;
+    if (tok.startsWith('ال') && tok.length >= 4 && hay.includes(tok.slice(2))) return true;
+    return false;
+  };
 
   const filtered: LogisticsArchiveItem[] = [];
   for (let i = 0; i < idx.records.length; i++) {
     const r = idx.records[i];
     if (type !== 'all' && r.type !== type) continue;
     if (yearParam > 0 && r.year !== yearParam) continue;
+    if (dateFrom || dateTo) {
+      const iso = toIsoDate(r.bookDate);
+      if (!iso) continue;
+      if (dateFrom && iso < dateFrom) continue;
+      if (dateTo && iso > dateTo) continue;
+    }
     if (onlyWithChair && !r._chairNorm) continue;
     if (onlyWithPdf && !r.filePath) continue;
     if (chair && !r._chairNorm.includes(chair)) continue;
@@ -149,7 +170,7 @@ export async function GET(req: NextRequest) {
     if (tokens.length > 0) {
       let allMatch = true;
       for (let t = 0; t < tokens.length; t++) {
-        if (!r._haystack.includes(tokens[t])) {
+        if (!tokenMatches(r._haystack, tokens[t])) {
           allMatch = false;
           break;
         }

@@ -33,6 +33,10 @@ interface Props {
   lockType?: boolean;
   theme?: string;
   title?: string;
+  /** نص بحث مُمرّر من مربع البحث العلوي في البريد الوارد/الصادر أو الأرشفة */
+  externalQuery?: string;
+  externalDateFrom?: string;
+  externalDateTo?: string;
 }
 
 const TYPE_LABELS: Record<string, { label: string; badge: string }> = {
@@ -48,15 +52,25 @@ export default function LogisticsArchiveExplorer({
   lockType = false,
   theme = 'dark',
   title,
+  externalQuery,
+  externalDateFrom,
+  externalDateTo,
 }: Props) {
   const [activeType, setActiveType] = useState<string>(defaultType);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(externalQuery || '');
   const [chairFilter, setChairFilter] = useState('');
   const [bookNoFilter, setBookNoFilter] = useState('');
   const [yearFilter, setYearFilter] = useState('');
   const [onlyWithChair, setOnlyWithChair] = useState(false);
   const [page, setPage] = useState(1);
   const limit = 50;
+
+  // مزامنة مربع البحث العلوي مباشرة مع بحث الأرشيف
+  useEffect(() => {
+    if (externalQuery !== undefined) {
+      setQ(externalQuery);
+    }
+  }, [externalQuery]);
 
   const [loading, setLoading] = useState(true);
   const [ready, setReady] = useState(true);
@@ -78,6 +92,8 @@ export default function LogisticsArchiveExplorer({
       if (chairFilter.trim()) params.set('chair', chairFilter.trim());
       if (bookNoFilter.trim()) params.set('bookNo', bookNoFilter.trim());
       if (yearFilter) params.set('year', yearFilter);
+      if (externalDateFrom) params.set('dateFrom', externalDateFrom);
+      if (externalDateTo) params.set('dateTo', externalDateTo);
       if (onlyWithChair) params.set('onlyWithChair', '1');
       params.set('page', String(targetPage));
       params.set('limit', String(limit));
@@ -96,7 +112,7 @@ export default function LogisticsArchiveExplorer({
     } finally {
       setLoading(false);
     }
-  }, [activeType, defaultType, lockType, q, chairFilter, bookNoFilter, yearFilter, onlyWithChair]);
+  }, [activeType, defaultType, lockType, q, chairFilter, bookNoFilter, yearFilter, onlyWithChair, externalDateFrom, externalDateTo]);
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -222,7 +238,7 @@ export default function LogisticsArchiveExplorer({
             type="text"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="بحث شامل (الموضوع، الجهة، رئيس اللجنة، الرقم، الملاحظات...)"
+            placeholder="بحث شامل (الموضوع، الجهة، المحرر، المرسل، رئيس اللجنة، الرقم...)"
             className={`w-full h-10 pr-9 pl-3 rounded-xl border text-xs font-bold focus:outline-none focus:border-emerald-500 ${
               isDark
                 ? 'bg-slate-900/80 border-slate-700 text-white placeholder:text-slate-500'
