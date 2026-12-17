@@ -5215,55 +5215,64 @@ export default function CommitteesTab({
       });
     };
     collect(filteredCommittees);
+    collect(allCommittees);
+    permanentCommitteesList.forEach((g) => {
+      const gn = extractCoreOrderNo(g.orderNo);
+      if (gn && !checkedOrderNosRef.current.has(gn)) numsToCheck.add(gn);
+      if (Array.isArray(g.cases)) collect(g.cases);
+    });
     if (numsToCheck.size === 0) return;
 
-    const batch = Array.from(numsToCheck).slice(0, 500);
-    batch.forEach((n) => checkedOrderNosRef.current.add(n));
+    const allNums = Array.from(numsToCheck);
+    allNums.forEach((n) => checkedOrderNosRef.current.add(n));
 
     let cancelled = false;
     (async () => {
       try {
         const nextEntries: Record<string, { url: string; downloadUrl: string; label: string; type: string; fileName?: string; subject?: string; bookDate?: string; bookNo?: string }> = {};
-        // 1) البحث الدفعي في أرشيف شعبة اللوجستية (الوارد والصادر وأرشفة 2024 والقديمة - 6,216 ملف PDF)
-        const res = await fetch(`/api/archives/logistics/search?bookNos=${encodeURIComponent(batch.join(','))}`);
-        if (res.ok) {
-          const data = await res.json();
-          const matches = data?.matches || {};
-          Object.keys(matches).forEach((k) => {
-            const m = matches[k];
-            if (!m?.filePath) return;
-            const p = new URLSearchParams();
-            p.set('path', m.filePath);
-            if (m.fileName) p.set('name', m.fileName);
-            const url = `/api/archives/logistics/file?${p.toString()}`;
-            p.set('download', '1');
-            const downloadUrl = `/api/archives/logistics/file?${p.toString()}`;
-            const label =
-              m.type === 'incoming'
-                ? 'كتاب الوارد'
-                : m.type === 'outgoing'
-                ? 'كتاب الصادر'
-                : 'كتاب الأرشيف';
-            nextEntries[k] = {
-              url,
-              downloadUrl,
-              label,
-              type: m.type,
-              fileName: m.fileName,
-              subject: m.subject,
-              bookDate: m.bookDate,
-              bookNo: m.bookNo || k,
-            };
-          });
+        // 1) البحث الدفعي على دفعات (400 رقم لكل دفعة) في أرشيف شعبة اللوجستية — ربط مباشر بالنسخة الأصلية بدون أي تكرار للمساحة
+        for (let i = 0; i < allNums.length; i += 400) {
+          if (cancelled) return;
+          const chunk = allNums.slice(i, i + 400);
+          const res = await fetch(`/api/archives/logistics/search?bookNos=${encodeURIComponent(chunk.join(','))}`);
+          if (res.ok) {
+            const data = await res.json();
+            const matches = data?.matches || {};
+            Object.keys(matches).forEach((k) => {
+              const m = matches[k];
+              if (!m?.filePath) return;
+              const p = new URLSearchParams();
+              p.set('path', m.filePath);
+              if (m.fileName) p.set('name', m.fileName);
+              const url = `/api/archives/logistics/file?${p.toString()}`;
+              p.set('download', '1');
+              const downloadUrl = `/api/archives/logistics/file?${p.toString()}`;
+              const label = m.type === 'outgoing' ? 'كتاب الصادر' : 'كتاب الوارد';
+              nextEntries[k] = {
+                url,
+                downloadUrl,
+                label,
+                type: m.type,
+                fileName: m.fileName,
+                subject: m.subject,
+                bookDate: m.bookDate,
+                bookNo: m.bookNo || k,
+              };
+            });
+          }
         }
 
-        // 2) البحث في البريد الحي (admin_mail) عن أي كتب حديثة لها مرفق ولم تُوجد في الأرشيف بعد
-        const missing = batch.filter((n) => !nextEntries[n]);
-        if (missing.length > 0 && missing.length <= 200) {
-          const snap = await getDocs(query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'), limit(250))).catch(() => null);
-          if (snap) {
-            const missingSet = new Set(missing);
-            snap.docs.forEach((d) => {
+        // 2) البحث في البريد الحي (الإدارة + اللوجستية: admin_mail و branch_mail) عن أي كتب حديثة لها مرفق ولم تُوجد في الأرشيف بعد
+        const missing = allNums.filter((n) => !nextEntries[n]);
+        if (missing.length > 0 && !cancelled) {
+          const [adminSnap, branchSnap] = await Promise.all([
+            getDocs(query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'), limit(400))).catch(() => null),
+            getDocs(query(collection(db, 'branch_mail'), orderBy('timestamp', 'desc'), limit(300))).catch(() => null),
+          ]);
+          const missingSet = new Set(missing);
+          const ingestLive = (snap: any) => {
+            if (!snap) return;
+            snap.docs.forEach((d: any) => {
               const m: any = d.data();
               const att = typeof m.attachment === 'string' && m.attachment.trim() ? m.attachment.trim() : '';
               if (!att) return;
@@ -5280,7 +5289,9 @@ export default function CommitteesTab({
                 bookNo: m.number || numCore,
               };
             });
-          }
+          };
+          ingestLive(adminSnap);
+          ingestLive(branchSnap);
         }
 
         if (!cancelled && Object.keys(nextEntries).length > 0) {
@@ -5289,7 +5300,7 @@ export default function CommitteesTab({
       } catch {}
     })();
     return () => { cancelled = true; };
-  }, [filteredCommittees, isUserRestrictedToEntity, extractCoreOrderNo]);
+  }, [filteredCommittees, allCommittees, permanentCommitteesList, isUserRestrictedToEntity, extractCoreOrderNo]);
 
   const handleSynchronizedExcelExport = () => {
     let itemsToExport = filteredCommittees;
@@ -9016,9 +9027,36 @@ export default function CommitteesTab({
                                 </div>
                               );
                             })()}
-                            <div>
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="text-slate-400">أمر التشكيل:</span>{' '}
                               <span className="font-mono text-white">{group.orderNo} {group.orderDate !== '-' ? `في ${group.orderDate}` : ''}</span>
+                              {(() => {
+                                const coreNo = extractCoreOrderNo(group.orderNo);
+                                const att = coreNo ? orderAttachmentsMap[coreNo] : undefined;
+                                if (!att) return null;
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setPreviewOrderAttachment({
+                                        url: att.url,
+                                        downloadUrl: att.downloadUrl,
+                                        label: `الأمر الإداري (${att.label})`,
+                                        bookNo: att.bookNo || coreNo,
+                                        subject: att.subject || group.title,
+                                        bookDate: att.bookDate || group.orderDate,
+                                        fileName: att.fileName,
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-black bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-all"
+                                    title={`فتح النسخة الأصلية من ${att.label} رقم (${att.bookNo || coreNo}) — ربط مباشر بدون تكرار مساحة`}
+                                  >
+                                    <FileText className="w-3.5 h-3.5" />
+                                    <span>عرض الأمر الإداري</span>
+                                  </button>
+                                );
+                              })()}
                             </div>
                           </div>
 
