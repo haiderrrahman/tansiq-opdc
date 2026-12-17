@@ -11,7 +11,7 @@ import {
     BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock,
     Plus, Trash2, ArrowRight, CheckSquare, ChevronRight, CheckCircle, Briefcase, X, Lightbulb,
     Paperclip, FileText, Eye, Download, Award, CheckCircle2, Filter, Building2, ChevronDown, Check,
-    AlertCircle, Printer, Search, Sparkles, FileSpreadsheet, Table2, UploadCloud
+    AlertCircle, Printer, Search, Sparkles, FileSpreadsheet, Table2, UploadCloud, LayoutGrid, ShieldCheck
 } from 'lucide-react';
 import type * as XLSX from 'xlsx';
 import { loadXLSX } from '@/lib/lazyLibs';
@@ -78,6 +78,9 @@ export default function CentralEmployeeRecordManager({
     // Form state for central records
     const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
     const [selectAll, setSelectAll] = useState(false);
+    const [formsSearch, setFormsSearch] = useState('');
+    const [formsCategoryFilter, setFormsCategoryFilter] = useState<'all' | 'official' | 'custom'>('all');
+    const [formsLayoutMode, setFormsLayoutMode] = useState<'cards' | 'table'>('cards');
 
     // حقول خاصة بتغيير العنوان الوظيفي والعلاوات والترفيعات (ربط مباشر مع جدول الملاك)
     const [bonusActionType, setBonusActionType] = useState<'تغيير عنوان وظيفي' | 'علاوة سنوية وترفيع' | 'تعديل درجة ومرحلة' | 'أخرى'>('تغيير عنوان وظيفي');
@@ -1213,6 +1216,11 @@ export default function CentralEmployeeRecordManager({
                                 مسار الإجازة: واردة من الموقف الصباحي للشعبة ➔ محالة لمصادقة مدير القسم ➔ إشعار فوري لوحدة البصمة وشعبة الإدارة.
                             </p>
                         )}
+                        {activeTab === 'forms' && (
+                            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                                إدارة وتوزيع الاستمارات الرسمية والمخصصة على الملفات الشخصية لكادر القسم، مع متابعة الإجابات وتصديرها.
+                            </p>
+                        )}
                     </div>
                 </div>
 
@@ -1328,8 +1336,361 @@ export default function CentralEmployeeRecordManager({
                 );
             })()}
 
-            {/* قائمة البطاقات */}
-            {displayList.length === 0 ? (
+            {/* عرض منظم ومخصص لصفحة ملء المعلومات والاستمارات */}
+            {activeTab === 'forms' ? (() => {
+                const normF = (v: any) =>
+                    String(v || '')
+                        .replace(/[أإآٱ]/g, 'ا')
+                        .replace(/ة/g, 'ه')
+                        .replace(/[ىي]/g, 'ي')
+                        .trim()
+                        .toLowerCase();
+
+                const isOfficialForm = (r: any) =>
+                    Boolean(r.isBuiltinOfficialForm || r.id === OFFICIAL_HR_DATA_FORM_ID || r.id === OFFICIAL_HIGHER_DEGREES_FORM_ID);
+
+                const sortedAll = [...displayList].sort((a, b) => {
+                    const ao = isOfficialForm(a) ? 0 : 1;
+                    const bo = isOfficialForm(b) ? 0 : 1;
+                    if (ao !== bo) return ao - bo;
+                    const at = a.timestamp?.seconds || 0;
+                    const bt = b.timestamp?.seconds || 0;
+                    return bt - at;
+                });
+
+                const officialCount = sortedAll.filter(isOfficialForm).length;
+                const customCount = sortedAll.length - officialCount;
+                const q = normF(formsSearch);
+
+                const filteredForms = sortedAll.filter((r) => {
+                    if (formsCategoryFilter === 'official' && !isOfficialForm(r)) return false;
+                    if (formsCategoryFilter === 'custom' && isOfficialForm(r)) return false;
+                    if (!q) return true;
+                    const hay = normF(`${r.title || ''} ${r.description || ''} ${r.orderNumber || ''} ${r.addedBy || ''}`);
+                    return hay.includes(q);
+                });
+
+                const officialForms = filteredForms.filter(isOfficialForm);
+                const customForms = filteredForms.filter((r) => !isOfficialForm(r));
+
+                const getTargetInfo = (record: any) => {
+                    if (record.targetEmployees && record.targetEmployees.length > 0) {
+                        return { label: `موظفون محددون (${record.targetEmployees.length})`, tone: 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30' };
+                    }
+                    if (record.higherDegreesOnly || record.targetScope === 'higher_degrees' || record.id === OFFICIAL_HIGHER_DEGREES_FORM_ID) {
+                        const cnt = employees.filter(emp => isHigherDegreeMasterOrAbove({ ...emp, sensitive: staffSensitiveMap[String(emp.id || '')] || staffSensitiveMap[String(emp.firestoreDocId || '')] || emp.sensitive || {} })).length;
+                        return { label: `الشهادات العليا (${cnt})`, tone: 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30' };
+                    }
+                    if (record.permanentOnly || record.targetScope === 'permanent') {
+                        return { label: `الملاك الدائم حصراً (${employees.filter(isStaffPermanent).length})`, tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30' };
+                    }
+                    return { label: `كافة كادر القسم (${employees.length})`, tone: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30' };
+                };
+
+                const openFormRecord = (record: any) => {
+                    setFormViewMode(Array.isArray(record.customFields) && record.customFields.length > 0 ? 'table' : 'cards');
+                    setFormStatusFilter('all');
+                    setFormDeptFilter('ALL');
+                    setFormSearchQuery('');
+                    setViewingFormRecord(record);
+                };
+
+                const renderFormCard = (record: any) => {
+                    const official = isOfficialForm(record);
+                    const fieldsCount = Array.isArray(record.customFields) ? record.customFields.length : 0;
+                    const target = getTargetInfo(record);
+                    const dateStr = record.timestamp?.seconds
+                        ? new Date(record.timestamp.seconds * 1000).toLocaleDateString('ar-IQ', { year: 'numeric', month: 'short', day: 'numeric' })
+                        : (record.date || '');
+
+                    return (
+                        <div
+                            key={record.id}
+                            className={`group rounded-2xl border bg-white dark:bg-[#0d1f17]/90 shadow-sm hover:shadow-lg transition-all duration-200 flex flex-col h-full overflow-hidden ${
+                                official
+                                    ? 'border-emerald-500/35 hover:border-emerald-400/70'
+                                    : 'border-slate-200 dark:border-slate-700/80 hover:border-sky-400/60'
+                            }`}
+                        >
+                            {/* شريط علوي رفيع يميز النوع */}
+                            <div className={`h-1 w-full ${official ? 'bg-gradient-to-l from-emerald-500 to-teal-400' : 'bg-gradient-to-l from-sky-500 to-indigo-400'}`} />
+
+                            <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
+                                <div className="space-y-3">
+                                    {/* الترويسة */}
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="flex items-start gap-2.5 min-w-0">
+                                            <div className={`p-2 rounded-xl border shrink-0 mt-0.5 ${
+                                                official
+                                                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-500'
+                                                    : 'bg-sky-500/15 border-sky-500/30 text-sky-500'
+                                            }`}>
+                                                {official ? <ShieldCheck className="w-4 h-4" /> : <ClipboardList className="w-4 h-4" />}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border ${
+                                                        official
+                                                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
+                                                            : 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30'
+                                                    }`}>
+                                                        {official ? 'استمارة رسمية معتمدة' : 'استمارة مخصصة'}
+                                                    </span>
+                                                    {record.orderNumber && (
+                                                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                                            {record.orderNumber}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <h4 className="font-black text-sm sm:text-[15px] text-slate-800 dark:text-white leading-snug line-clamp-2" title={record.title}>
+                                                    {record.title}
+                                                </h4>
+                                            </div>
+                                        </div>
+
+                                        {isLeadership && !official && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDelete(record.id, record.isEmployeeSubmission)}
+                                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors shrink-0"
+                                                title="حذف الاستمارة"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {/* الوصف المختصر */}
+                                    {record.description && (
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-relaxed line-clamp-2">
+                                            {record.description}
+                                        </p>
+                                    )}
+
+                                    {/* شارات المعلومات */}
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className={`inline-flex items-center gap-1 text-[10px] font-black px-2 py-1 rounded-lg border ${target.tone}`}>
+                                            <Users className="w-3 h-3" />
+                                            {target.label}
+                                        </span>
+                                        {fieldsCount > 0 && (
+                                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                                <FileText className="w-3 h-3" />
+                                                {fieldsCount} حقل
+                                            </span>
+                                        )}
+                                        {dateStr && (
+                                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800/90 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                                <Calendar className="w-3 h-3" />
+                                                {dateStr}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* الأزرار السفلية */}
+                                <div className="pt-3 border-t border-slate-100 dark:border-slate-800/90 flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => openFormRecord(record)}
+                                        className={`flex-1 py-2 px-3 rounded-xl text-xs font-black text-white flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer ${
+                                            official
+                                                ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/20'
+                                                : 'bg-sky-600 hover:bg-sky-500 shadow-sky-600/20'
+                                        }`}
+                                    >
+                                        <Table2 className="w-3.5 h-3.5" />
+                                        <span>{fieldsCount > 0 ? 'فتح الجدول والتصدير' : 'عرض الإجابات'}</span>
+                                    </button>
+                                    {record.attachment && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setViewingAttachment({ url: record.attachment, title: record.title, name: record.attachmentName })}
+                                            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors"
+                                            title="معاينة الكتاب / المرفق"
+                                        >
+                                            <Eye className="w-4 h-4" />
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    );
+                };
+
+                return (
+                    <div className="space-y-5">
+                        {/* شريط البحث والفرز وتبديل العرض */}
+                        <div className="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {[
+                                    { id: 'all', label: 'الكل', count: sortedAll.length },
+                                    { id: 'official', label: 'الاستمارات الرسمية', count: officialCount },
+                                    { id: 'custom', label: 'استمارات مخصصة', count: customCount },
+                                ].map((t) => {
+                                    const active = formsCategoryFilter === t.id;
+                                    return (
+                                        <button
+                                            key={t.id}
+                                            type="button"
+                                            onClick={() => setFormsCategoryFilter(t.id as any)}
+                                            className={`px-3 py-1.5 rounded-xl text-xs font-black border flex items-center gap-1.5 transition-all ${
+                                                active
+                                                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                                                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400/60'
+                                            }`}
+                                        >
+                                            <span>{t.label}</span>
+                                            <span className={`px-1.5 py-0.5 rounded-md text-[10px] ${active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300'}`}>
+                                                {t.count}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <div className="relative flex-1 lg:w-72">
+                                    <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                    <input
+                                        type="text"
+                                        value={formsSearch}
+                                        onChange={(e) => setFormsSearch(e.target.value)}
+                                        placeholder="بحث بعنوان الاستمارة أو رقم الكتاب..."
+                                        className="w-full h-9 pr-9 pl-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500"
+                                    />
+                                </div>
+                                <div className="flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormsLayoutMode('cards')}
+                                        className={`p-1.5 rounded-lg transition-colors ${formsLayoutMode === 'cards' ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'}`}
+                                        title="عرض البطاقات"
+                                    >
+                                        <LayoutGrid className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormsLayoutMode('table')}
+                                        className={`p-1.5 rounded-lg transition-colors ${formsLayoutMode === 'table' ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'}`}
+                                        title="عرض الجدول"
+                                    >
+                                        <Table2 className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {filteredForms.length === 0 ? (
+                            <div className="py-12 text-center text-slate-500 font-bold bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+                                لا توجد استمارات مطابقة للبحث الحالي.
+                            </div>
+                        ) : formsLayoutMode === 'table' ? (
+                            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#0d1f17]/80">
+                                <table className="w-full text-right text-xs border-collapse">
+                                    <thead>
+                                        <tr className="bg-slate-100 dark:bg-slate-900/90 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                                            <th className="py-3 px-3 font-black w-10 text-center">ت</th>
+                                            <th className="py-3 px-3 font-black">عنوان الاستمارة</th>
+                                            <th className="py-3 px-3 font-black whitespace-nowrap">النوع</th>
+                                            <th className="py-3 px-3 font-black whitespace-nowrap">الفئة المستهدفة</th>
+                                            <th className="py-3 px-3 font-black whitespace-nowrap text-center">الحقول</th>
+                                            <th className="py-3 px-3 font-black whitespace-nowrap text-center">إجراء</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                                        {filteredForms.map((record, idx) => {
+                                            const official = isOfficialForm(record);
+                                            const target = getTargetInfo(record);
+                                            const fieldsCount = Array.isArray(record.customFields) ? record.customFields.length : 0;
+                                            return (
+                                                <tr key={record.id} className="hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 transition-colors">
+                                                    <td className="py-2.5 px-3 text-center font-bold text-slate-400">{idx + 1}</td>
+                                                    <td className="py-2.5 px-3">
+                                                        <div className="font-black text-slate-800 dark:text-white">{record.title}</div>
+                                                        {record.description && <div className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{record.description}</div>}
+                                                    </td>
+                                                    <td className="py-2.5 px-3 whitespace-nowrap">
+                                                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border ${official ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30' : 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30'}`}>
+                                                            {official ? 'رسمية' : 'مخصصة'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2.5 px-3 whitespace-nowrap">
+                                                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border ${target.tone}`}>{target.label}</span>
+                                                    </td>
+                                                    <td className="py-2.5 px-3 text-center font-black text-slate-600 dark:text-slate-300">{fieldsCount || '—'}</td>
+                                                    <td className="py-2.5 px-3 whitespace-nowrap text-center">
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openFormRecord(record)}
+                                                                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1"
+                                                            >
+                                                                <Table2 className="w-3.5 h-3.5" /> فتح
+                                                            </button>
+                                                            {record.attachment && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setViewingAttachment({ url: record.attachment, title: record.title, name: record.attachmentName })}
+                                                                    className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                                                                    title="معاينة المرفق"
+                                                                >
+                                                                    <Eye className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            )}
+                                                            {isLeadership && !official && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDelete(record.id, record.isEmployeeSubmission)}
+                                                                    className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15"
+                                                                    title="حذف"
+                                                                >
+                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ) : (
+                            <div className="space-y-6">
+                                {officialForms.length > 0 && (
+                                    <div className="space-y-3">
+                                        <div className="flex items-center gap-2">
+                                            <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                                            <h4 className="text-sm font-black text-slate-800 dark:text-white">الاستمارات الرسمية المعتمدة</h4>
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                                                {officialForms.length}
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                                            {officialForms.map(renderFormCard)}
+                                        </div>
+                                    </div>
+                                )}
+                                {customForms.length > 0 && (
+                                    <div className="space-y-3">
+                                        <div className="flex items-center gap-2">
+                                            <ClipboardList className="w-4 h-4 text-sky-500" />
+                                            <h4 className="text-sm font-black text-slate-800 dark:text-white">الاستمارات المخصصة والموزعة</h4>
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-500/15 text-sky-500 border border-sky-500/30">
+                                                {customForms.length}
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                                            {customForms.map(renderFormCard)}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                );
+            })() : displayList.length === 0 ? (
                 <div className="py-12 text-center text-slate-500 font-bold bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
                     {activeTab === 'suggestions' ? 'لا توجد مقترحات واردة مطابقة للمرحلة أو الشعبة المحددة حالياً' : activeTab === 'leaves' ? 'لا توجد إجازات واردة مطابقة للمرحلة أو الشعبة المحددة حالياً' : 'لا توجد سجلات حالياً في هذا القسم'}
                 </div>
