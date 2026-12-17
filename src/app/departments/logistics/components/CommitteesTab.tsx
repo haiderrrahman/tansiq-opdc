@@ -1017,6 +1017,149 @@ export default function CommitteesTab({
     bookDate?: string;
     fileName?: string;
   } | null>(null);
+  // تعديل / تبديل / إلغاء ربط الكتاب المرفق لكل لجنة (يدوياً أو بالبحث في الوارد والصادر والأرشيف — 0 بايت مساحة إضافية)
+  const [permOrderOverrides, setPermOrderOverrides] = useState<Record<string, any>>({});
+  const [localOrderOverrides, setLocalOrderOverrides] = useState<Record<string, any>>({});
+  const [linkAttModal, setLinkAttModal] = useState<{
+    targetKind: 'committee' | 'permanent_group';
+    targetId: string;
+    title: string;
+    defaultOrderNo: string;
+    currentAtt?: any;
+  } | null>(null);
+  const [linkAttQuery, setLinkAttQuery] = useState('');
+  const [linkAttResults, setLinkAttResults] = useState<any[]>([]);
+  const [linkAttLoading, setLinkAttLoading] = useState(false);
+  const [linkAttSaving, setLinkAttSaving] = useState(false);
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'system_settings', 'permanent_order_attachments'), (snap) => {
+      if (snap.exists()) setPermOrderOverrides(snap.data() || {});
+    }, () => {});
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!linkAttModal) return;
+    const t = setTimeout(async () => {
+      setLinkAttLoading(true);
+      try {
+        const qStr = linkAttQuery.trim();
+        const params = new URLSearchParams();
+        if (qStr) {
+          if (/^\d+$/.test(qStr.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))))) {
+            params.set('bookNo', qStr);
+          } else {
+            params.set('q', qStr);
+          }
+        }
+        params.set('onlyWithPdf', '1');
+        params.set('limit', '30');
+        const res = await fetch(`/api/archives/logistics/search?${params.toString()}`);
+        const data = res.ok ? await res.json() : null;
+        const items: any[] = Array.isArray(data?.items) ? data.items : [];
+        const mapped = items.map((m) => {
+          const p = new URLSearchParams();
+          p.set('path', m.filePath);
+          if (m.fileName) p.set('name', m.fileName);
+          const url = `/api/archives/logistics/file?${p.toString()}`;
+          p.set('download', '1');
+          const downloadUrl = `/api/archives/logistics/file?${p.toString()}`;
+          return {
+            id: m.id,
+            url,
+            downloadUrl,
+            type: m.type === 'outgoing' ? 'outgoing' : 'incoming',
+            label: m.type === 'outgoing' ? 'كتاب الصادر' : 'كتاب الوارد',
+            bookNo: m.bookNo || '',
+            bookDate: m.bookDate || '',
+            subject: m.subject || m.fileName || '',
+            party: m.party || '',
+            fileName: m.fileName || '',
+          };
+        });
+        setLinkAttResults(mapped);
+      } catch {
+        setLinkAttResults([]);
+      } finally {
+        setLinkAttLoading(false);
+      }
+    }, 220);
+    return () => clearTimeout(t);
+  }, [linkAttModal, linkAttQuery]);
+
+  const resolveOrderAttachment = useCallback(
+    (coreNo: string, customAtt?: any, overrideKey?: string) => {
+      const ov = overrideKey && overrideKey in localOrderOverrides ? localOrderOverrides[overrideKey] : customAtt;
+      if (ov && ov.none === true) return undefined;
+      if (ov && ov.url) return ov;
+      return coreNo ? orderAttachmentsMap[coreNo] : undefined;
+    },
+    [orderAttachmentsMap, localOrderOverrides]
+  );
+
+  const openLinkAttachmentModal = (opts: {
+    targetKind: 'committee' | 'permanent_group';
+    targetId: string;
+    title: string;
+    defaultOrderNo: string;
+    currentAtt?: any;
+  }) => {
+    setLinkAttModal(opts);
+    setLinkAttQuery(extractCoreOrderNo(opts.defaultOrderNo) || '');
+  };
+
+  const saveCommitteeAttachmentOverride = async (payload: any | null) => {
+    if (!linkAttModal) return;
+    setLinkAttSaving(true);
+    try {
+      const { targetKind, targetId } = linkAttModal;
+      if (targetKind === 'permanent_group') {
+        const cleanVal = payload === null ? null : {
+          url: payload.url || '',
+          downloadUrl: payload.downloadUrl || payload.url || '',
+          label: payload.label || 'كتاب الوارد',
+          type: payload.type || 'incoming',
+          bookNo: payload.bookNo || '',
+          bookDate: payload.bookDate || '',
+          subject: payload.subject || '',
+          fileName: payload.fileName || '',
+          none: Boolean(payload.none),
+        };
+        await setDoc(doc(db, 'system_settings', 'permanent_order_attachments'), { [targetId]: cleanVal }, { merge: true });
+        setPermOrderOverrides((prev) => ({ ...prev, [targetId]: cleanVal }));
+      } else {
+        const cleanVal = payload === null ? null : {
+          url: payload.url || '',
+          downloadUrl: payload.downloadUrl || payload.url || '',
+          label: payload.label || 'كتاب الوارد',
+          type: payload.type || 'incoming',
+          bookNo: payload.bookNo || '',
+          bookDate: payload.bookDate || '',
+          subject: payload.subject || '',
+          fileName: payload.fileName || '',
+          none: Boolean(payload.none),
+        };
+        if (targetId && !targetId.startsWith('idx_')) {
+          await setDoc(doc(db, 'committees', targetId), { customOrderAttachment: cleanVal }, { merge: true });
+        }
+        setLocalOrderOverrides((prev) => ({ ...prev, [targetId]: cleanVal }));
+      }
+      globalShowAlert(
+        payload === null
+          ? 'تمت إعادة الربط التلقائي للمرفق ✓'
+          : payload.none
+          ? 'تم إلغاء ربط المرفق عن هذه اللجنة ✓'
+          : 'تم تحديث الكتاب المرفق بنجاح (ربط مباشر بدون زيادة مساحة) ✓',
+        'success'
+      );
+      setLinkAttModal(null);
+    } catch {
+      globalShowAlert('تعذر حفظ تعديل المرفق', 'error');
+    } finally {
+      setLinkAttSaving(false);
+    }
+  };
 
   const extractCoreOrderNo = useCallback((raw: any): string => {
     const s = String(raw || '')
@@ -8332,36 +8475,77 @@ export default function CommitteesTab({
                             </div>
                             {(() => {
                               const coreNo = extractCoreOrderNo(orderNo);
-                              const att = coreNo ? orderAttachmentsMap[coreNo] : undefined;
-                              if (!att) return null;
+                              const rowKey = String(c.id || `idx_${i}`);
+                              const att = resolveOrderAttachment(coreNo, (c as any).customOrderAttachment, rowKey);
+                              const canLink = canEditComms && !isUserRestrictedToEntity;
+                              if (!att && !canLink) return null;
                               const badgeCls =
-                                att.type === 'incoming'
+                                att?.type === 'incoming'
                                   ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
-                                  : att.type === 'outgoing'
+                                  : att?.type === 'outgoing'
                                   ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 border-sky-500/40'
                                   : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border-amber-500/40';
                               return (
-                                <div className="mt-1 flex justify-center">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setPreviewOrderAttachment({
-                                        url: att.url,
-                                        downloadUrl: att.downloadUrl,
-                                        label: att.label,
-                                        bookNo: att.bookNo || coreNo,
-                                        subject: att.subject,
-                                        bookDate: att.bookDate,
-                                        fileName: att.fileName,
-                                      });
-                                    }}
-                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border transition-all ${badgeCls}`}
-                                    title={`فتح ${att.label} رقم (${att.bookNo || coreNo})${att.subject ? ` — ${att.subject}` : ''}`}
-                                  >
-                                    <FileText className="w-3 h-3" />
-                                    <span>{att.label}</span>
-                                  </button>
+                                <div className="mt-1 flex items-center justify-center gap-1">
+                                  {att ? (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setPreviewOrderAttachment({
+                                          url: att.url,
+                                          downloadUrl: att.downloadUrl || att.url,
+                                          label: att.label || 'كتاب الوارد',
+                                          bookNo: att.bookNo || coreNo,
+                                          subject: att.subject,
+                                          bookDate: att.bookDate,
+                                          fileName: att.fileName,
+                                        });
+                                      }}
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border transition-all ${badgeCls}`}
+                                      title={`فتح ${att.label} رقم (${att.bookNo || coreNo})${att.subject ? ` — ${att.subject}` : ''}`}
+                                    >
+                                      <FileText className="w-3 h-3" />
+                                      <span>{att.label}</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openLinkAttachmentModal({
+                                          targetKind: 'committee',
+                                          targetId: rowKey,
+                                          title: String(c.name || c.subject || `أمر ${orderNo}`),
+                                          defaultOrderNo: String(orderNo || ''),
+                                        });
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 border border-slate-300/70 dark:border-slate-700 transition-all"
+                                      title="ربط كتاب الأمر الإداري من البريد الوارد أو الصادر"
+                                    >
+                                      <Link2 className="w-3 h-3" />
+                                      <span>ربط كتاب</span>
+                                    </button>
+                                  )}
+                                  {att && canLink && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openLinkAttachmentModal({
+                                          targetKind: 'committee',
+                                          targetId: rowKey,
+                                          title: String(c.name || c.subject || `أمر ${orderNo}`),
+                                          defaultOrderNo: String(orderNo || ''),
+                                          currentAtt: att,
+                                        });
+                                      }}
+                                      className="p-0.5 rounded-md bg-slate-200/80 hover:bg-amber-500/25 dark:bg-slate-800 text-slate-500 hover:text-amber-400 border border-slate-300/60 dark:border-slate-700 transition-all"
+                                      title="تعديل أو تغيير الكتاب المرفق"
+                                    >
+                                      <Edit className="w-2.5 h-2.5" />
+                                    </button>
+                                  )}
                                 </div>
                               );
                             })()}
@@ -9032,29 +9216,71 @@ export default function CommitteesTab({
                               <span className="font-mono text-white">{group.orderNo} {group.orderDate !== '-' ? `في ${group.orderDate}` : ''}</span>
                               {(() => {
                                 const coreNo = extractCoreOrderNo(group.orderNo);
-                                const att = coreNo ? orderAttachmentsMap[coreNo] : undefined;
-                                if (!att) return null;
+                                const att = resolveOrderAttachment(coreNo, permOrderOverrides[group.key]);
+                                const canLink = canEditComms && !isUserRestrictedToEntity;
+                                if (!att && !canLink) return null;
                                 return (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setPreviewOrderAttachment({
-                                        url: att.url,
-                                        downloadUrl: att.downloadUrl,
-                                        label: `الأمر الإداري (${att.label})`,
-                                        bookNo: att.bookNo || coreNo,
-                                        subject: att.subject || group.title,
-                                        bookDate: att.bookDate || group.orderDate,
-                                        fileName: att.fileName,
-                                      });
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-black bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-all"
-                                    title={`فتح النسخة الأصلية من ${att.label} رقم (${att.bookNo || coreNo}) — ربط مباشر بدون تكرار مساحة`}
-                                  >
-                                    <FileText className="w-3.5 h-3.5" />
-                                    <span>عرض الأمر الإداري</span>
-                                  </button>
+                                  <span className="inline-flex items-center gap-1">
+                                    {att ? (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setPreviewOrderAttachment({
+                                            url: att.url,
+                                            downloadUrl: att.downloadUrl || att.url,
+                                            label: `الأمر الإداري (${att.label || 'كتاب الوارد'})`,
+                                            bookNo: att.bookNo || coreNo,
+                                            subject: att.subject || group.title,
+                                            bookDate: att.bookDate || group.orderDate,
+                                            fileName: att.fileName,
+                                          });
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-black bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-all"
+                                        title={`فتح النسخة الأصلية من ${att.label} رقم (${att.bookNo || coreNo}) — ربط مباشر بدون تكرار مساحة`}
+                                      >
+                                        <FileText className="w-3.5 h-3.5" />
+                                        <span>عرض الأمر الإداري</span>
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openLinkAttachmentModal({
+                                            targetKind: 'permanent_group',
+                                            targetId: group.key,
+                                            title: group.title,
+                                            defaultOrderNo: String(group.orderNo || ''),
+                                          });
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 transition-all"
+                                        title="ربط الأمر الإداري لتشكيل اللجنة من البريد الوارد أو الصادر"
+                                      >
+                                        <Link2 className="w-3.5 h-3.5" />
+                                        <span>ربط الأمر الإداري</span>
+                                      </button>
+                                    )}
+                                    {att && canLink && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openLinkAttachmentModal({
+                                            targetKind: 'permanent_group',
+                                            targetId: group.key,
+                                            title: group.title,
+                                            defaultOrderNo: String(group.orderNo || ''),
+                                            currentAtt: att,
+                                          });
+                                        }}
+                                        className="p-1 rounded-lg bg-slate-800 hover:bg-amber-500/25 text-slate-400 hover:text-amber-300 border border-slate-700 transition-all"
+                                        title="تعديل أو تغيير الأمر الإداري المرفق"
+                                      >
+                                        <Edit className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </span>
                                 );
                               })()}
                             </div>
@@ -9219,30 +9445,74 @@ export default function CommitteesTab({
                                     <div className="font-bold text-cyan-300">{refInfo.num !== '-' ? refInfo.num : (cItem.adminOrderNumber || cItem.orderNumber || '-')}</div>
                                     {refInfo.date && <div className="text-[10px] text-slate-400 font-bold">{refInfo.date}</div>}
                                     {(() => {
-                                      const coreNo = extractCoreOrderNo(refInfo.num !== '-' ? refInfo.num : (cItem.adminOrderNumber || cItem.orderNumber));
-                                      const att = coreNo ? orderAttachmentsMap[coreNo] : undefined;
-                                      if (!att) return null;
+                                      const rawRef = refInfo.num !== '-' ? refInfo.num : (cItem.adminOrderNumber || cItem.orderNumber);
+                                      const coreNo = extractCoreOrderNo(rawRef);
+                                      const caseKey = String(cItem.id || '');
+                                      const att = resolveOrderAttachment(coreNo, (cItem as any).customOrderAttachment, caseKey);
+                                      const canLink = canEditComms && !isUserRestrictedToEntity && Boolean(caseKey);
+                                      if (!att && !canLink) return null;
                                       return (
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setPreviewOrderAttachment({
-                                              url: att.url,
-                                              downloadUrl: att.downloadUrl,
-                                              label: att.label,
-                                              bookNo: att.bookNo || coreNo,
-                                              subject: att.subject,
-                                              bookDate: att.bookDate,
-                                              fileName: att.fileName,
-                                            });
-                                          }}
-                                          className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-all"
-                                          title={`عرض ${att.label} رقم (${att.bookNo || coreNo})`}
-                                        >
-                                          <FileText className="w-3 h-3" />
-                                          <span>{att.label}</span>
-                                        </button>
+                                        <div className="mt-1 inline-flex items-center justify-center gap-1">
+                                          {att ? (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                setPreviewOrderAttachment({
+                                                  url: att.url,
+                                                  downloadUrl: att.downloadUrl || att.url,
+                                                  label: att.label || 'كتاب الوارد',
+                                                  bookNo: att.bookNo || coreNo,
+                                                  subject: att.subject,
+                                                  bookDate: att.bookDate,
+                                                  fileName: att.fileName,
+                                                });
+                                              }}
+                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-all"
+                                              title={`عرض ${att.label} رقم (${att.bookNo || coreNo})`}
+                                            >
+                                              <FileText className="w-3 h-3" />
+                                              <span>{att.label}</span>
+                                            </button>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                openLinkAttachmentModal({
+                                                  targetKind: 'committee',
+                                                  targetId: caseKey,
+                                                  title: String(cItem.subject || cItem.name || `كتاب ${rawRef || ''}`),
+                                                  defaultOrderNo: String(rawRef || ''),
+                                                });
+                                              }}
+                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700 transition-all"
+                                              title="ربط كتاب الإحالة من البريد الوارد أو الصادر"
+                                            >
+                                              <Link2 className="w-3 h-3" />
+                                              <span>ربط كتاب</span>
+                                            </button>
+                                          )}
+                                          {att && canLink && (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                openLinkAttachmentModal({
+                                                  targetKind: 'committee',
+                                                  targetId: caseKey,
+                                                  title: String(cItem.subject || cItem.name || `كتاب ${rawRef || ''}`),
+                                                  defaultOrderNo: String(rawRef || ''),
+                                                  currentAtt: att,
+                                                });
+                                              }}
+                                              className="p-0.5 rounded-md bg-slate-800 hover:bg-amber-500/25 text-slate-400 hover:text-amber-300 border border-slate-700 transition-all"
+                                              title="تعديل أو تغيير الكتاب المرفق"
+                                            >
+                                              <Edit className="w-2.5 h-2.5" />
+                                            </button>
+                                          )}
+                                        </div>
                                       );
                                     })()}
                                   </td>
@@ -12150,10 +12420,141 @@ export default function CommitteesTab({
         })()}
       </AnimatePresence>
 
+      {/* نافذة تعديل / تغيير / إلغاء ربط الكتاب المرفق للجنة (بدون زيادة مساحة) */}
+      {linkAttModal && (
+        <div
+          className="fixed inset-0 z-[360] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          dir="rtl"
+          onClick={() => setLinkAttModal(null)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[88vh] rounded-2xl bg-[#0d1f17] border border-emerald-500/40 text-white shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-700/80 flex items-center justify-between bg-slate-900/90">
+              <div className="min-w-0">
+                <h4 className="text-sm font-black flex items-center gap-2">
+                  <Link2 className="w-4 h-4 text-emerald-400" />
+                  <span>تعديل / ربط الكتاب المرفق</span>
+                </h4>
+                <p className="text-[11px] text-slate-400 truncate mt-0.5">{linkAttModal.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLinkAttModal(null)}
+                className="p-1.5 rounded-xl bg-rose-500/20 text-rose-300 hover:bg-rose-500/30"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 border-b border-slate-800">
+              <div className="text-[11px] text-emerald-300/90 font-bold bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3 py-2">
+                يتم الربط مباشرةً بالنسخة الأصلية في البريد الوارد أو الصادر أو الأرشيف دون نسخ الملف (0 بايت مساحة إضافية).
+              </div>
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={linkAttQuery}
+                  onChange={(e) => setLinkAttQuery(e.target.value)}
+                  placeholder="ابحث برقم الكتاب المفرد، الموضوع، الجهة، أو رئيس اللجنة..."
+                  className="w-full h-10 pr-9 pl-3 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:border-emerald-500 outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+              {linkAttLoading ? (
+                <div className="py-10 text-center text-xs text-slate-400 font-bold">جاري البحث في البريد والأرشيف...</div>
+              ) : linkAttResults.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400 font-bold">
+                  لا توجد كتب مطابقة. جرّب البحث برقم مختلف أو جزء من الموضوع.
+                </div>
+              ) : (
+                linkAttResults.map((r) => (
+                  <div
+                    key={r.id}
+                    className="p-2.5 rounded-xl bg-slate-900/70 hover:bg-emerald-950/40 border border-slate-800 hover:border-emerald-500/40 flex items-center justify-between gap-3 transition-all"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${r.type === 'outgoing' ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'}`}>
+                          {r.label}
+                        </span>
+                        <span className="font-mono font-black text-cyan-300">{r.bookNo || 'بدون رقم'}</span>
+                        {r.bookDate && <span className="text-[10px] text-slate-400" dir="ltr">{r.bookDate}</span>}
+                      </div>
+                      <div className="text-xs font-bold text-slate-200 truncate mt-1">{r.subject || r.fileName}</div>
+                      {r.party && <div className="text-[10px] text-slate-400 truncate">{r.party}</div>}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewOrderAttachment({
+                          url: r.url,
+                          downloadUrl: r.downloadUrl,
+                          label: r.label,
+                          bookNo: r.bookNo,
+                          subject: r.subject,
+                          bookDate: r.bookDate,
+                          fileName: r.fileName,
+                        })}
+                        className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+                        title="معاينة قبل الربط"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={linkAttSaving}
+                        onClick={() => saveCommitteeAttachmentOverride(r)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black"
+                      >
+                        ربط هذا الكتاب
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="px-4 py-3 border-t border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={linkAttSaving}
+                  onClick={() => saveCommitteeAttachmentOverride({ none: true })}
+                  className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold"
+                >
+                  إلغاء ربط المرفق
+                </button>
+                <button
+                  type="button"
+                  disabled={linkAttSaving}
+                  onClick={() => saveCommitteeAttachmentOverride(null)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold"
+                >
+                  إعادة الربط التلقائي
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLinkAttModal(null)}
+                className="px-4 py-1.5 rounded-xl border border-slate-600 text-slate-300 text-xs font-bold hover:bg-slate-800"
+              >
+                إغلاق
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* نافذة معاينة مرفق الأمر الإداري المربوط تلقائياً من البريد الوارد/الصادر/الأرشيف */}
       {previewOrderAttachment && (
         <div
-          className="fixed inset-0 z-[350] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          className="fixed inset-0 z-[380] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
           dir="rtl"
           onClick={() => setPreviewOrderAttachment(null)}
         >
