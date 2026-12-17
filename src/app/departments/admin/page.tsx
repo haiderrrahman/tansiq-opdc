@@ -708,21 +708,21 @@ function AdminContent() {
                          )}
                          {/* وحدة الوارد - تستقبل من وحدة الإبراق وتحول لمدير القسم */}
                          {(isDeptManager || canView('admin_incoming_mail') || canView('u_incoming')) ? (
-                            <HomeCard id="incoming_mail" title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
+                            <HomeCard id="incoming_mail" title="وحدة الوارد" count={mail.filter((m: any) => m.type === 'وارد').length} countLabel="كتاب وارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400"/>} bg="bg-rose-500/20" borderC="border-rose-500/50" />
                          ) : (
-                            <HomeCard id="incoming_mail" title="وحدة الوارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                            <HomeCard id="incoming_mail" title="وحدة الوارد" count={mail.filter((m: any) => m.type === 'وارد').length} countLabel="كتاب وارد" icon={<Mail className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
                          )}
                          {/* وحدة الصادر - يستقبل من الشعب ويحول لمدير القسم للتوقيع ثم الإبراق */}
                          {(isDeptManager || canView('admin_outgoing_mail') || canView('u_outgoing')) ? (
-                            <HomeCard id="outgoing_mail" title="وحدة الصادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
+                            <HomeCard id="outgoing_mail" title="وحدة الصادر" count={mail.filter((m: any) => m.type === 'صادر' || m.stage === 'awaiting_manager_signature' || m.stage === 'ready_for_outgoing_issuance').length} countLabel="كتاب صادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-cyan-400"/>} bg="bg-cyan-500/20" borderC="border-cyan-500/50" />
                          ) : (
-                            <HomeCard id="outgoing_mail" title="وحدة الصادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                            <HomeCard id="outgoing_mail" title="وحدة الصادر" count={mail.filter((m: any) => m.type === 'صادر' || m.stage === 'awaiting_manager_signature' || m.stage === 'ready_for_outgoing_issuance').length} countLabel="كتاب صادر" icon={<Send className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
                          )}
                          {/* وحدة الأرشفة - تحتوي الوارد والصادر بعد الإنجاز */}
                          {(isDeptManager || canView('u_archive')) ? (
-                            <HomeCard id="archive_unit" title="وحدة الأرشفة" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
+                            <HomeCard id="archive_unit" title="وحدة الأرشفة" count={mail.length} countLabel="كتاب مؤرشف" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-400"/>} bg="bg-emerald-500/20" borderC="border-emerald-500/50" />
                          ) : (
-                            <HomeCard id="archive_unit" title="وحدة الأرشفة" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
+                            <HomeCard id="archive_unit" title="وحدة الأرشفة" count={mail.length} countLabel="كتاب مؤرشف" icon={<Archive className="w-10 h-10 sm:w-12 sm:h-12 text-slate-400"/>} bg="bg-slate-500/10" borderC="border-slate-500/30" />
                          )}
                          {/* وحدة الإبراق - مصدر البريد الخارجي الوارد وجهة البريد الصادر الخارجي */}
                          {(isDeptManager || canView('u_papers')) ? (

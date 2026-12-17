@@ -796,6 +796,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       outgoing: 0,
       total: 0,
   });
+  const [deptMailStats, setDeptMailStats] = useState<Record<string, { inTotal: number; inUnread: number; outTotal: number; outPending: number }>>({});
+  const [centralMailStats, setCentralMailStats] = useState({
+      incoming: 0,
+      outgoing: 0,
+      outgoingReady: 0,
+      archived: 0,
+      directorIn: 0,
+      directorInPending: 0,
+      directorOut: 0,
+      directorOutPending: 0,
+  });
   useEffect(() => {
       if (!pathname?.startsWith('/departments/logistics')) return;
       let active = true;
@@ -1223,6 +1234,61 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     }
                 });
                 setLogisticsMailCounts({ incomingTotal: incTotal, incomingUnread: incUnread, outgoingTotal: outTotal, outgoingPending: outPending });
+
+                // حساب عدادات البريد لكل شعب ووحدات القسم + الإدارة + مكتب المدير (بدون أي استعلامات إضافية)
+                const DEPTS = [
+                    'شعبة المتابعة اللوجستية',
+                    'شعبة متابعة الجنوبية وواسط',
+                    'شعبة متابعة الفرات الاوسط',
+                    'المتابعة المركزية',
+                    'متابعة الغربية وكركوك',
+                    'شعبة متابعة الحوضيات',
+                    'شعبة متابعة النقل الأهلي',
+                    'وحدة تقييم الأداء',
+                    'وحدة شؤون المكتب',
+                    'الإدارة والحاسبة',
+                ];
+                const dMap: Record<string, { inTotal: number; inUnread: number; outTotal: number; outPending: number }> = {};
+                DEPTS.forEach((d) => { dMap[d] = { inTotal: 0, inUnread: 0, outTotal: 0, outPending: 0 }; });
+
+                let cIn = 0, cOut = 0, cOutReady = 0, cArch = 0, dirIn = 0, dirInPend = 0, dirOut = 0, dirOutPend = 0;
+                allMail.forEach((m: any) => {
+                    const fwds = Array.isArray(m.forwardedTo) ? m.forwardedTo : [];
+                    const isAwait = m.stage === 'awaiting_director_margin' || m.status === 'بانتظار تهميش الإدارة العليا' || (m.type === 'وارد' && !m.directorMargin && !m.stage);
+                    const isOut = m.type === 'صادر' || m.stage === 'employee_draft_submitted' || m.stage === 'awaiting_manager_signature' || m.stage === 'ready_for_outgoing_issuance' || Boolean(m.outgoingProcedure);
+                    if (m.type === 'وارد') {
+                        cIn++;
+                        dirIn++;
+                        if (isAwait) dirInPend++;
+                    }
+                    if (isOut) {
+                        cOut++;
+                        dirOut++;
+                        if (m.stage === 'ready_for_outgoing_issuance' || (m.managerSignature && !m.isIssued)) cOutReady++;
+                        if ((m.stage === 'awaiting_manager_signature' || m.isDraft) && !m.managerSignature) dirOutPend++;
+                    }
+                    if (m.isIssued || m.stage === 'archived_outgoing' || m.stage === 'completed' || m.status === 'منجز' || Boolean(m.archivedAt)) {
+                        cArch++;
+                    }
+
+                    DEPTS.forEach((d) => {
+                        const mFwd = fwds.find((f: any) => isSameDepartment(typeof f === 'string' ? f : f?.department || '', d));
+                        const isSrc = isSameDepartment(m.sourceDepartment || m.department || '', d);
+                        const isTgt = isSameDepartment(m.targetEmployeeDepartment || '', d);
+                        if (!isAwait && (mFwd || (m.type === 'وارد' && isSrc))) {
+                            dMap[d].inTotal++;
+                            const isRd = Boolean(typeof mFwd === 'object' && mFwd?.readAt) || Boolean(m.isReadByDivision);
+                            if (!isRd) dMap[d].inUnread++;
+                        }
+                        if (isOut && (isSrc || mFwd || isTgt)) {
+                            dMap[d].outTotal++;
+                            const isDone = m.stage === 'completed' || m.status === 'منجز' || Boolean(m.isIssued);
+                            if (!isDone) dMap[d].outPending++;
+                        }
+                    });
+                });
+                setDeptMailStats(dMap);
+                setCentralMailStats({ incoming: cIn, outgoing: cOut, outgoingReady: cOutReady, archived: cArch || allMail.length, directorIn: dirIn, directorInPending: dirInPend, directorOut: dirOut, directorOutPending: dirOutPend });
             }
 
             // Generate Notifications
@@ -2288,6 +2354,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                          icon={<FolderLock className="w-5 h-5 text-emerald-400"/>}
                          label="الإدارة والأرشفة"
                          active={['admin_archive', 'incoming_mail', 'outgoing_mail', 'archive'].includes(currentTab)}
+                         unreadCount={(() => {
+                           const key = isSouthern ? 'شعبة متابعة الجنوبية وواسط' : isMiddleEuphrates ? 'شعبة متابعة الفرات الاوسط' : isWestern ? 'متابعة الغربية وكركوك' : 'المتابعة المركزية';
+                           return (deptMailStats[key]?.inUnread || 0) + (deptMailStats[key]?.outPending || 0);
+                         })()}
+                         totalCount={(() => {
+                           const key = isSouthern ? 'شعبة متابعة الجنوبية وواسط' : isMiddleEuphrates ? 'شعبة متابعة الفرات الاوسط' : isWestern ? 'متابعة الغربية وكركوك' : 'المتابعة المركزية';
+                           return (deptMailStats[key]?.inTotal || 0) + (deptMailStats[key]?.outTotal || 0);
+                         })()}
                        />
                      )}
 
@@ -2349,10 +2423,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     <NavItem theme={theme} href="/departments/department-followup?tab=home" icon={<Home className="w-5 h-5"/>} label="الرئيسية" active={currentTab === 'home' && !isFuelReports} />
                     
                     {/* بريد وتهميش مدير القسم */}
-                    {canView('manager_mail') && <NavItem theme={theme} href="/departments/department-followup?tab=manager_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="بريد وتهميش المدير" active={currentTab === 'manager_mail'} />}
+                    {canView('manager_mail') && <NavItem theme={theme} href="/departments/department-followup?tab=manager_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="بريد وتهميش المدير" active={currentTab === 'manager_mail'} unreadCount={centralMailStats.directorInPending} totalCount={centralMailStats.directorIn} />}
 
                     {/* البريد الصادر وتوقيع مدير القسم */}
-                    {canView('manager_mail') && <NavItem theme={theme} href="/departments/department-followup?tab=manager_outgoing" icon={<FileSignature className="w-5 h-5 text-cyan-400"/>} label="البريد الصادر وتوقيع المدير" active={currentTab === 'manager_outgoing'} />}
+                    {canView('manager_mail') && <NavItem theme={theme} href="/departments/department-followup?tab=manager_outgoing" icon={<FileSignature className="w-5 h-5 text-cyan-400"/>} label="البريد الصادر وتوقيع المدير" active={currentTab === 'manager_outgoing'} unreadCount={centralMailStats.directorOutPending} totalCount={centralMailStats.directorOut} />}
 
                     {/* متابعة إنجاز البريد المركزي */}
                     {canView('mail_tracking') && <NavItem theme={theme} href="/departments/department-followup?tab=mail_tracking" icon={<Clock className="w-5 h-5 text-indigo-400"/>} label="متابعة إنجاز البريد" active={currentTab === 'mail_tracking'} />}
@@ -2440,7 +2514,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                              {staffTool('staff_activity_log') && <NavItem theme={theme} href="/departments/performance?tab=staff_activity_log" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الوحدة" active={currentTab === 'staff_activity_log'} />}
                           </>
                        )}
-                       {(canView('performance_archive') || canView('performance_incoming_mail') || canView('performance_outgoing_mail')) && <NavItem theme={theme} href="/departments/performance?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />}
+                       {(canView('performance_archive') || canView('performance_incoming_mail') || canView('performance_outgoing_mail')) && <NavItem theme={theme} href="/departments/performance?tab=archive" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} unreadCount={(deptMailStats['وحدة تقييم الأداء']?.inUnread || 0) + (deptMailStats['وحدة تقييم الأداء']?.outPending || 0)} totalCount={(deptMailStats['وحدة تقييم الأداء']?.inTotal || 0) + (deptMailStats['وحدة تقييم الأداء']?.outTotal || 0)} />}
                        {canView('performance_stationery') && <NavItem theme={theme} href="/departments/performance?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الوحدة" active={currentTab === 'stationery'} />}
                     </div>
                  </>
@@ -2466,7 +2540,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                           {staffTool('activity_logs') && <NavItem theme={theme} href="/departments/office-unit?tab=activity_logs" icon={<Activity className="w-5 h-5 text-cyan-400"/>} label="سجل حركات موظفي الوحدة" active={currentTab === 'activity_logs'} />}
                        </>
                     )}
-                    <NavItem theme={theme} href="/departments/office-unit?tab=archive" icon={<Archive className="w-5 h-5 text-blue-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} />
+                    <NavItem theme={theme} href="/departments/office-unit?tab=archive" icon={<Archive className="w-5 h-5 text-blue-400"/>} label="البريد الوارد والصادر" active={currentTab === 'archive'} unreadCount={(deptMailStats['وحدة شؤون المكتب']?.inUnread || 0) + (deptMailStats['وحدة شؤون المكتب']?.outPending || 0)} totalCount={(deptMailStats['وحدة شؤون المكتب']?.inTotal || 0) + (deptMailStats['وحدة شؤون المكتب']?.outTotal || 0)} />
                     <NavItem theme={theme} href="/departments/office-unit?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الوحدة" active={currentTab === 'stationery'} />
                     <NavItem theme={theme} href="/departments/office-unit?tab=suggestions" icon={<Lightbulb className="w-5 h-5 text-yellow-400"/>} label="اقتراحات الموظفين" active={currentTab === 'suggestions'} />
                  </>
@@ -2511,9 +2585,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                           <NavItem theme={theme} href="/departments/private-transport?tab=unit_admin" icon={<Briefcase className="w-5 h-5 text-blue-400"/>} label="وحدة الإدارة" active={['unit_admin', 'incoming_mail', 'outgoing_mail', 'archive'].includes(currentTab)} />
                           {['unit_admin', 'incoming_mail', 'outgoing_mail', 'archive'].includes(currentTab) && (
                              <div className="mr-6 pr-2 border-r-2 border-slate-200 dark:border-slate-700 space-y-1 mt-1 mb-2">
-                                {canView('private_transport_incoming_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=incoming_mail" icon={<Mail className="w-4 h-4 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} />}
-                                {canView('private_transport_outgoing_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=outgoing_mail" icon={<Send className="w-4 h-4 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} />}
-                                {canView('private_transport_archive') && <NavItem theme={theme} href="/departments/private-transport?tab=archive" icon={<Archive className="w-4 h-4 text-emerald-400"/>} label="أرشيف ومراسلات الشعبة" active={currentTab === 'archive'} />}
+                                {canView('private_transport_incoming_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=incoming_mail" icon={<Mail className="w-4 h-4 text-rose-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} unreadCount={deptMailStats['شعبة متابعة النقل الأهلي']?.inUnread || 0} totalCount={deptMailStats['شعبة متابعة النقل الأهلي']?.inTotal || 0} />}
+                                {canView('private_transport_outgoing_mail') && <NavItem theme={theme} href="/departments/private-transport?tab=outgoing_mail" icon={<Send className="w-4 h-4 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} unreadCount={deptMailStats['شعبة متابعة النقل الأهلي']?.outPending || 0} totalCount={deptMailStats['شعبة متابعة النقل الأهلي']?.outTotal || 0} />}
+                                {canView('private_transport_archive') && <NavItem theme={theme} href="/departments/private-transport?tab=archive" icon={<Archive className="w-4 h-4 text-emerald-400"/>} label="أرشيف ومراسلات الشعبة" active={currentTab === 'archive'} totalCount={(deptMailStats['شعبة متابعة النقل الأهلي']?.inTotal || 0) + (deptMailStats['شعبة متابعة النقل الأهلي']?.outTotal || 0)} />}
                              </div>
                           )}
                        </>
@@ -2583,13 +2657,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         </>
                      )}
                      {(canView('u_incoming') || canView('admin_incoming_mail')) && (
-                        <NavItem theme={theme} href="/departments/admin?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="وحدة الوارد" active={currentTab === 'incoming_mail'} />
+                        <NavItem theme={theme} href="/departments/admin?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-rose-400"/>} label="وحدة الوارد" active={currentTab === 'incoming_mail'} unreadCount={centralMailStats.directorInPending} totalCount={centralMailStats.incoming} />
                      )}
                      {(canView('u_outgoing') || canView('admin_outgoing_mail')) && (
-                        <NavItem theme={theme} href="/departments/admin?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-cyan-400"/>} label="وحدة الصادر" active={currentTab === 'outgoing_mail'} />
+                        <NavItem theme={theme} href="/departments/admin?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-cyan-400"/>} label="وحدة الصادر" active={currentTab === 'outgoing_mail'} unreadCount={centralMailStats.outgoingReady} totalCount={centralMailStats.outgoing} />
                      )}
                      {(canView('u_archive') || canView('admin_archive')) && (
-                        <NavItem theme={theme} href="/departments/admin?tab=archive_unit" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="وحدة الأرشفة" active={currentTab === 'archive_unit'} />
+                        <NavItem theme={theme} href="/departments/admin?tab=archive_unit" icon={<Archive className="w-5 h-5 text-emerald-400"/>} label="وحدة الأرشفة" active={currentTab === 'archive_unit'} totalCount={centralMailStats.archived} />
                      )}
                      {canView('u_papers') && (
                         <NavItem theme={theme} href="/departments/admin?tab=papers_unit" icon={<Radio className="w-5 h-5 text-amber-500"/>} label="وحدة الإبراق" active={currentTab === 'papers_unit'} />
@@ -2630,7 +2704,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                      {canView('u_tankers_middle') && <NavItem theme={theme} href="/departments/tankers?tab=middle" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="وحدة متابعة الحوضيات / الفرات الأوسط" active={currentTab === 'middle'} />}
                      {canView('u_tankers_south') && <NavItem theme={theme} href="/departments/tankers?tab=south" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="وحدة متابعة الحوضيات / الجنوبية" active={currentTab === 'south'} />}
                      {canView('u_tankers_west') && <NavItem theme={theme} href="/departments/tankers?tab=west" icon={<Truck className="w-5 h-5 text-slate-400"/>} label="وحدة متابعة الحوضيات / الغربية" active={currentTab === 'west'} />}
-                     {canView('u_tankers_archive') && <NavItem theme={theme} href="/departments/tankers?tab=archive" icon={<Archive className="w-5 h-5 text-rose-500"/>} label="وحدة إدارة الأرشفة" active={['archive', 'incoming_mail', 'outgoing_mail'].includes(currentTab)} />}
+                     {canView('u_tankers_archive') && <NavItem theme={theme} href="/departments/tankers?tab=archive" icon={<Archive className="w-5 h-5 text-rose-500"/>} label="وحدة إدارة الأرشفة" active={['archive', 'incoming_mail', 'outgoing_mail'].includes(currentTab)} unreadCount={(deptMailStats['شعبة متابعة الحوضيات']?.inUnread || 0) + (deptMailStats['شعبة متابعة الحوضيات']?.outPending || 0)} totalCount={(deptMailStats['شعبة متابعة الحوضيات']?.inTotal || 0) + (deptMailStats['شعبة متابعة الحوضيات']?.outTotal || 0)} />}
                      
                      {/* نظام الحوضيات والتصحيحات */}
                      {(canView('tankers_chat') || canView('tankers_corrections') || canView('tankers_system')) && (
@@ -3404,7 +3478,7 @@ function NavItem({ href, icon, label, active, theme, unreadCount, totalCount }: 
                            : 'bg-slate-200 text-slate-700 dark:bg-slate-700/80 dark:text-slate-200'
                      }`}
                   >
-                     {totalCount}
+                     {totalCount.toLocaleString('en-US')}
                   </span>
                )}
             </div>

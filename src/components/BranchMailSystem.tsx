@@ -1653,6 +1653,19 @@ export default function BranchMailSystem({
 
     const isCentralOutgoingUnit = mode === 'outgoing' && departmentName === 'الإدارة والحاسبة';
     const isLogisticsDept = isSameDepartment(departmentName, 'شعبة المتابعة اللوجستية');
+    const [logisticsArchiveCount, setLogisticsArchiveCount] = useState(0);
+    useEffect(() => {
+        if (!isLogisticsDept) return;
+        let active = true;
+        fetch('/api/archives/logistics/search?limit=1')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (!active || !d?.ok || !d?.ready) return;
+                setLogisticsArchiveCount(Number(mode === 'incoming' ? (d.stats?.incoming_rows || 0) : (d.stats?.outgoing_rows || 0)));
+            })
+            .catch(() => {});
+        return () => { active = false; };
+    }, [isLogisticsDept, mode]);
 
     const outgoingCounts = useMemo(() => {
         if (!isCentralOutgoingUnit) {
@@ -1785,6 +1798,9 @@ export default function BranchMailSystem({
                 <h3 className={`text-xl font-black text-slate-800 dark:text-white flex items-center gap-3`}>
                     {mode === 'incoming' ? <Mail className="w-6 h-6 text-indigo-400"/> : <Send className="w-6 h-6 text-sky-400"/>} 
                     {mode === 'incoming' ? `البريد الوارد (${departmentName})` : (isCentralOutgoingUnit ? 'وحدة الصادر (شعبة الإدارة والحاسبة)' : `البريد الصادر (${departmentName})`)}
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                        {(displayedList.length + (isLogisticsDept ? logisticsArchiveCount : 0)).toLocaleString('en-US')}
+                    </span>
                 </h3>
                 <div className="flex items-center gap-3">
                     {mode === 'incoming' && uncompletedCount > 0 && (

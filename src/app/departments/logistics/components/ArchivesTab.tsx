@@ -341,6 +341,23 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
   const [selectedForAttach, setSelectedForAttach] = useState<string | null>(null);
   const [attachType, setAttachType] = useState<'incoming' | 'outgoing'>('incoming');
   const [quickSearch, setQuickSearch] = useState('');
+  const [serverArchiveStats, setServerArchiveStats] = useState({ total: 0, incoming: 0, outgoing: 0 });
+  useEffect(() => {
+    if (!isLogisticsDept) return;
+    let active = true;
+    fetch('/api/archives/logistics/search?limit=1')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d?.ok || !d?.ready) return;
+        setServerArchiveStats({
+          total: Number(d.totalRecords || 0),
+          incoming: Number(d.stats?.incoming_rows || 0),
+          outgoing: Number(d.stats?.outgoing_rows || 0),
+        });
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [isLogisticsDept]);
   
   const [theme, setTheme] = useState('dark');
   useEffect(() => {
@@ -551,9 +568,9 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
       {/* ── Stats ── */}
       {showStats && (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          <StatCard icon={<Database className="w-4 h-4 text-slate-800 dark:text-white"/>} label="إجمالي السجلات" value={stats.total} color="bg-slate-50/80 dark:bg-slate-800/80 border-slate-300/40 dark:border-slate-600/40 text-slate-800 dark:text-white"/>
-          <StatCard icon={<ArrowDownToLine className="w-4 h-4 text-blue-300"/>} label="الوارد" value={stats.incoming} color="bg-blue-950/60 border-blue-500/30 text-blue-200"/>
-          <StatCard icon={<ArrowUpFromLine className="w-4 h-4 text-emerald-300"/>} label="الصادر" value={stats.outgoing} color="bg-emerald-950/60 border-emerald-500/30 text-emerald-200"/>
+          <StatCard icon={<Database className="w-4 h-4 text-slate-800 dark:text-white"/>} label="إجمالي السجلات" value={stats.total + serverArchiveStats.total} color="bg-slate-50/80 dark:bg-slate-800/80 border-slate-300/40 dark:border-slate-600/40 text-slate-800 dark:text-white"/>
+          <StatCard icon={<ArrowDownToLine className="w-4 h-4 text-blue-300"/>} label="الوارد" value={stats.incoming + serverArchiveStats.incoming} color="bg-blue-950/60 border-blue-500/30 text-blue-200"/>
+          <StatCard icon={<ArrowUpFromLine className="w-4 h-4 text-emerald-300"/>} label="الصادر" value={stats.outgoing + serverArchiveStats.outgoing} color="bg-emerald-950/60 border-emerald-500/30 text-emerald-200"/>
           <StatCard icon={<AlertCircle className="w-4 h-4 text-amber-300"/>} label="تحتاج متابعة" value={stats.followUp} color="bg-amber-950/60 border-amber-500/30 text-amber-200"/>
           <StatCard icon={<Paperclip className="w-4 h-4 text-violet-300"/>} label="بها ملفات" value={stats.withFiles} color="bg-violet-950/60 border-violet-500/30 text-violet-200"/>
           <StatCard icon={<Clock className="w-4 h-4 text-cyan-300"/>} label="هذا الشهر" value={stats.monthInc} color="bg-cyan-950/60 border-cyan-500/30 text-cyan-200"/>
