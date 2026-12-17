@@ -4,11 +4,13 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   Search, Eye, Download, X, ChevronLeft, ChevronRight,
   Archive, ArrowDownToLine, ArrowUpFromLine, UserCheck,
-  Loader2, RefreshCw, ExternalLink, Pencil, Sparkles, Save, ArrowLeftRight
+  Loader2, RefreshCw, ExternalLink, Pencil, Sparkles, Save, ArrowLeftRight, Printer, Upload
 } from 'lucide-react';
 import { STAFF_DATA } from '@/lib/staffData';
 import { auth } from '@/lib/firebase';
 import { globalShowAlert } from '@/components/UIProvider';
+import { scannerPing, scannerFetchScan, openScannerSetup, pagesToPdf } from '@/lib/scannerBridge';
+import { compressDocumentScan } from '@/lib/imageCompression';
 
 export interface LogisticsArchiveItem {
   id: string;
@@ -83,6 +85,9 @@ export default function LogisticsArchiveExplorer({
   const [editItem, setEditItem] = useState<LogisticsArchiveItem | null>(null);
   const [editSaving, setEditSaving] = useState(false);
   const [editOcrBusy, setEditOcrBusy] = useState(false);
+  const [editScanBusy, setEditScanBusy] = useState(false);
+  const [editPendingFile, setEditPendingFile] = useState<{ base64: string; name: string } | null>(null);
+  const editFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const debounceRef = useRef<any>(null);
 
@@ -166,6 +171,7 @@ export default function LogisticsArchiveExplorer({
           committeeChair: editItem.committeeChair || '',
           notes: editItem.notes || '',
           auditedByAi: Boolean((editItem as any).auditedByAi),
+          ...(editPendingFile ? { fileBase64: editPendingFile.base64, fileName: editPendingFile.name } : {}),
         }),
       });
       const data = await res.json().catch(() => null);
@@ -175,11 +181,71 @@ export default function LogisticsArchiveExplorer({
       }
       globalShowAlert('تم حفظ التعديلات وتحديث التصنيف بنجاح ✓', 'success');
       setEditItem(null);
+      setEditPendingFile(null);
       fetchArchive(page);
     } catch {
       globalShowAlert('حدث خطأ أثناء الحفظ', 'error');
     } finally {
       setEditSaving(false);
+    }
+  };
+
+  const handleEditManualFile = async (file: File) => {
+    setEditScanBusy(true);
+    try {
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      if (isPdf) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('read_error'));
+          reader.readAsDataURL(file);
+        });
+        setEditPendingFile({ base64: dataUrl, name: file.name });
+      } else {
+        const rawUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('read_error'));
+          reader.readAsDataURL(file);
+        });
+        const compressed = await compressDocumentScan(rawUrl);
+        const pdfUrl = await pagesToPdf([compressed]);
+        const pdfName = file.name.replace(/\.[^.]+$/, '') + '.pdf';
+        setEditPendingFile({ base64: pdfUrl, name: pdfName });
+      }
+      globalShowAlert('تم تجهيز وضغط الملف — اضغط «حفظ التعديلات» لتثبيته ✓', 'success');
+    } catch {
+      globalShowAlert('تعذر قراءة الملف المختار', 'error');
+    } finally {
+      setEditScanBusy(false);
+      if (editFileInputRef.current) editFileInputRef.current.value = '';
+    }
+  };
+
+  const handleEditScan = async () => {
+    setEditScanBusy(true);
+    try {
+      const ping = await scannerPing();
+      if (!ping?.ok) {
+        openScannerSetup();
+        globalShowAlert('برنامج السكنر المحلي غير متصل — يرجى تشغيله أو الإرفاق يدوياً', 'warning');
+        return;
+      }
+      const res = await scannerFetchScan({ color: 'gray' });
+      if (!res.ok) throw new Error('scan_failed');
+      const data = await res.json();
+      const pages: string[] = Array.isArray(data?.pages) ? data.pages : (data?.image ? [data.image] : []);
+      if (pages.length === 0) throw new Error('no_pages');
+      const compressedPages = await Promise.all(pages.map((p) => compressDocumentScan(p)));
+      const pdfUrl = await pagesToPdf(compressedPages);
+      const name = `scan_${editItem?.bookNo || Date.now()}.pdf`;
+      setEditPendingFile({ base64: pdfUrl, name });
+      globalShowAlert(`تم سحب وضغط ${compressedPages.length} صفحة من السكنر — اضغط «حفظ التعديلات» ✓`, 'success');
+    } catch {
+      globalShowAlert('تعذر السحب من السكنر — يمكنك الإرفاق يدوياً', 'error');
+    } finally {
+      setEditScanBusy(false);
     }
   };
 
@@ -511,7 +577,7 @@ export default function LogisticsArchiveExplorer({
                         )}
                         <button
                           type="button"
-                          onClick={() => setEditItem({ ...item })}
+                          onClick={() => { setEditPendingFile(null); setEditItem({ ...item }); }}
                           className={`p-1.5 rounded-lg border transition-all ${
                             isDark
                               ? 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25'
@@ -717,10 +783,54 @@ export default function LogisticsArchiveExplorer({
                 />
               </div>
 
+              {/* إرفاق أو استبدال المرفق (سكنر / يدوي) */}
+              <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-700/80 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="font-bold text-slate-300">المرفق (سكنر / إرفاق يدوي PDF أو صورة)</label>
+                  {editPendingFile ? (
+                    <span className="text-[11px] font-black text-emerald-400">✓ جاهز للحفظ: {editPendingFile.name}</span>
+                  ) : editItem.filePath ? (
+                    <span className="text-[11px] font-bold text-slate-400 truncate max-w-[200px]">الحالي: {editItem.fileName || 'مرفق PDF'}</span>
+                  ) : (
+                    <span className="text-[11px] font-bold text-amber-400">لا يوجد مرفق حالياً</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={editScanBusy}
+                    onClick={handleEditScan}
+                    className="h-10 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 disabled:opacity-50 text-indigo-300 border border-indigo-500/35 font-black flex items-center justify-center gap-1.5 transition-all"
+                  >
+                    {editScanBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
+                    <span>سحب من السكنر</span>
+                  </button>
+                  <input
+                    ref={editFileInputRef}
+                    type="file"
+                    accept="application/pdf,image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleEditManualFile(f);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={editScanBusy}
+                    onClick={() => editFileInputRef.current?.click()}
+                    className="h-10 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 border border-slate-600 font-black flex items-center justify-center gap-1.5 transition-all"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>إرفاق ملف يدوياً</span>
+                  </button>
+                </div>
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-700/80">
                 <button
                   type="button"
-                  onClick={() => setEditItem(null)}
+                  onClick={() => { setEditItem(null); setEditPendingFile(null); }}
                   className="px-4 py-2 rounded-xl border border-slate-600 text-slate-300 font-bold hover:bg-slate-800"
                 >
                   إلغاء

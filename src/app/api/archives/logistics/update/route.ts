@@ -79,6 +79,25 @@ export async function POST(req: NextRequest) {
     if (typeof body.committeeChair === 'string') rec.committeeChair = body.committeeChair.trim().slice(0, 160);
     if (typeof body.notes === 'string') rec.notes = body.notes.trim().slice(0, 500);
     if (typeof body.auditedByAi === 'boolean') rec.auditedByAi = body.auditedByAi;
+
+    // إرفاق أو استبدال ملف PDF (من السكنر أو الرفع اليدوي)
+    if (typeof body.fileBase64 === 'string' && body.fileBase64.trim()) {
+      const rawB64 = body.fileBase64.trim();
+      const m = rawB64.match(/^data:application\/pdf;base64,(.+)$/i);
+      const b64Data = m ? m[1] : rawB64;
+      const buf = Buffer.from(b64Data, 'base64');
+      if (buf.length < 100 || buf.length > 25 * 1024 * 1024) {
+        return NextResponse.json({ ok: false, error: 'حجم الملف غير صالح (الحد الأقصى 25 ميجابايت)' }, { status: 400 });
+      }
+      const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'doc';
+      const relPath = `main/att_${safeId}_${Date.now()}.pdf`;
+      const mainDir = path.join(ARCHIVE_ROOT, 'main');
+      if (!fs.existsSync(mainDir)) fs.mkdirSync(mainDir, { recursive: true });
+      fs.writeFileSync(path.join(ARCHIVE_ROOT, relPath), buf);
+      rec.filePath = relPath;
+      rec.fileName = String(body.fileName || `${rec.bookNo || safeId}.pdf`).replace(/[\r\n"]/g, '').slice(0, 140);
+    }
+
     rec.updatedAt = new Date().toISOString();
 
     records[idx] = rec;
