@@ -5,6 +5,9 @@
  * - لا يُحفظ الملف في الخادم إطلاقاً.
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { STAFF_DATA } from '@/lib/staffData';
+import fs from 'fs';
+import path from 'path';
 
 export const runtime = 'nodejs';
 export const maxDuration = 45;
@@ -86,23 +89,31 @@ function parseJsonLoose(text: string): any {
   try { return JSON.parse(cleaned); } catch { return null; }
 }
 
-function buildPrompt(direction: 'incoming' | 'outgoing'): string {
+function buildPrompt(direction: 'incoming' | 'outgoing', isLogistics: boolean): string {
   const partyRule = direction === 'outgoing'
-    ? `- "party": الجهة الصادر إليها الكتاب (المكتوبة بعد كلمة «إلى /» مباشرةً، مثال: "قسم العلاقات العامة المركزي" أو "فرع توزيع بغداد") بدون كلمة «إلى/» أو «المحترم».`
-    : `- "party": الجهة المُرسِلة (الوارد منها الكتاب) فقط! استخرجها من الترويسة العليا للكتاب تحت «شركة توزيع المنتجات النفطية» مباشرةً (مثال: "هيأة إدارة وتنمية الموارد البشرية" أو "هيأة توزيع المنطقة الغربية / فرع الانبار") ومن عنوان الموقّع أسفل الكتاب (مثال: "مدير هيأة إدارة وتنمية الموارد البشرية" أو "مدير فرع الانبار"). **تحذير مهم جداً:** لا تأخذ أبداً ما هو مكتوب بعد كلمة «إلى /» لأن ذلك هو المستلم وليس الجهة الوارد منها الكتاب!`;
+    ? `- "party": الجهة الصادر إليها الكتاب (المكتوبة بعد كلمة «إلى /» مباشرةً، مثال: "هيأة الشؤون القانونية" أو "فرع توزيع بغداد") بدون كلمة «إلى/» أو «المحترم».`
+    : `- "party": الجهة المُرسِلة (الوارد منها الكتاب) فقط! استخرجها من الترويسة العليا للكتاب تحت «شركة توزيع المنتجات النفطية» مباشرةً (مثال: "هيأة إدارة وتنمية الموارد البشرية" أو "هيأة توزيع المنطقة الغربية / فرع الانبار") ومن عنوان الموقّع أسفل الكتاب. **تحذير مهم جداً:** لا تأخذ أبداً ما هو مكتوب بعد كلمة «إلى /» لأن ذلك هو المستلم وليس الجهة الوارد منها الكتاب!`;
+
+  const chairRule = isLogistics
+    ? `\n- "committeeChair": اسم رئيس اللجنة التحقيقية أو الإدارية فقط إذا ذُكر صراحةً في الكتاب (بدون كلمة «رئيس اللجنة» أو «السيد»)، وإلا اجعلها "".`
+    : '';
+
+  const staffNamesHint = STAFF_DATA.map((s: any) => s?.name).filter(Boolean).slice(0, 80).join('، ');
 
   return `أنت تقرأ صورة كتاب إداري رسمي عراقي (شركة توزيع المنتجات النفطية / وزارة النفط).
 استخرج الحقول التالية بدقة فائقة:
+- "direction": إذا كان الكتاب صادراً من «قسم التنسيق والمتابعة المركزي» أو «شعبة المتابعة اللوجستية» اجعلها "outgoing"، وإذا كان وارداً إليهما من جهة أخرى اجعلها "incoming".
 - "number": الرقم التسلسلي الأساسي الواحد فقط للكتاب أو المذكرة أو الأمر الإداري أو البرقية بأرقام لاتينية (مثال: إذا كان العدد «١٠٢/أ / ٣٣٨٧» استخرج فقط "3387"، وإذا كان «١ / ١٥١٨٧» استخرج فقط "15187"، وإذا كان «ق.ت/١٣٣٩» استخرج فقط "1339") — بدون رمز الشعبة أو القسم أو الحروف أو الشارحة أو كلمة "العدد". دقّق جيداً في الأرقام المكتوبة بخط اليد (خاصة الفرق بين ٢ و ٣ و ٧ و ٨).
 - "date": تاريخ الكتاب الأصلي بصيغة YYYY-MM-DD (مثال: "2026-11-04")، من حقل «التاريخ» أعلى الكتاب أو تحت التوقيع، وتجاهل تاريخ أختام الوارد الدائرية أو المربعة المضافة لاحقاً.
 ${partyRule}
 - "subject": موضوع الكتاب المكتوب بعد كلمة «م/» أو «الموضوع:» بدقة وبشكل واضح ومختصر بدون كلمة «م/».
+- "author": اسم المحرر المكتوب أسفل الكتاب بجانب كلمة «المحرر/» (إن وُجد). إن كان قريباً من أحد أسماء جدول الملاك الرسمي فاختر الاسم الرسمي المطابق من هذه القائمة: (${staffNamesHint}).${chairRule}
 
 قواعد:
 - إذا لم تجد حقلاً واضحاً اجعل قيمته سلسلة فارغة "".
 - لا تخترع أي معلومة غير موجودة في الكتاب.
 - أعد JSON فقط بهذا الشكل بلا أي نص إضافي:
-{"number":"","date":"","party":"","subject":""}`;
+${isLogistics ? '{"direction":"incoming","number":"","date":"","party":"","subject":"","author":"","committeeChair":""}' : '{"direction":"incoming","number":"","date":"","party":"","subject":"","author":""}'}`;
 }
 
 export async function POST(req: NextRequest) {
@@ -112,15 +123,30 @@ export async function POST(req: NextRequest) {
   let body: any;
   try { body = await req.json(); } catch { return NextResponse.json({ ok: false, error: 'طلب غير صالح' }, { status: 400 }); }
 
-  const rawDataUrl = String(body?.image || '');
   const direction: 'incoming' | 'outgoing' = body?.direction === 'outgoing' ? 'outgoing' : 'incoming';
-  const PROMPT = buildPrompt(direction);
-  const match = rawDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,(.+)$/i);
-  if (!match) {
-    return NextResponse.json({ ok: false, error: 'صيغة الصورة غير مدعومة للقراءة التلقائية' }, { status: 400 });
+  const isLogistics = Boolean(body?.isLogistics) || String(body?.departmentName || '').includes('اللوجستية');
+  const PROMPT = buildPrompt(direction, isLogistics);
+
+  let mime = 'application/pdf';
+  let b64 = '';
+  const archivePath = String(body?.archivePath || '').trim();
+  if (archivePath && /^(main|y2024|old)\/[a-zA-Z0-9_-]+\.pdf$/.test(archivePath)) {
+    const ARCHIVE_ROOT = process.env.LOGISTICS_ARCHIVE_DIR || '/var/www/tansiq-archives/logistics';
+    const fullPath = path.resolve(ARCHIVE_ROOT, archivePath);
+    if (!fullPath.startsWith(path.resolve(ARCHIVE_ROOT) + path.sep) || !fs.existsSync(fullPath)) {
+      return NextResponse.json({ ok: false, error: 'ملف الأرشيف غير موجود' }, { status: 404 });
+    }
+    b64 = fs.readFileSync(fullPath).toString('base64');
+    mime = 'application/pdf';
+  } else {
+    const rawDataUrl = String(body?.image || '');
+    const match = rawDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,(.+)$/i);
+    if (!match) {
+      return NextResponse.json({ ok: false, error: 'صيغة الصورة غير مدعومة للقراءة التلقائية' }, { status: 400 });
+    }
+    mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+    b64 = match[2];
   }
-  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
-  const b64 = match[2];
 
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY;
@@ -229,10 +255,13 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     fields: {
+      direction: parsed.direction === 'outgoing' ? 'outgoing' : (parsed.direction === 'incoming' ? 'incoming' : direction),
       number: extractSingleBookNumber(String(parsed.number || '')).slice(0, 30),
       date: normalizeDateIso(String(parsed.date || '')),
       party: String(parsed.party || '').trim().slice(0, 160),
       subject: String(parsed.subject || '').trim().slice(0, 300),
+      author: String(parsed.author || '').trim().slice(0, 120),
+      ...(isLogistics ? { committeeChair: String(parsed.committeeChair || '').trim().slice(0, 140) } : {}),
     },
   });
 }

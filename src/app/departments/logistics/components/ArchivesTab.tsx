@@ -533,12 +533,12 @@ export default function ArchivesTab({ dbUser, departmentName = "شعبة الم�
 
       {view === 'incoming' && hasIncomingSystemPerm && (
         <div className={`rounded-3xl p-6 shadow-xl border mb-6 ${theme === 'dark' ? 'bg-[#0a1c13]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
-            <BranchMailSystem departmentName={departmentName} mode="incoming" theme={theme} allowAddIncoming={true} />
+            <BranchMailSystem departmentName={departmentName} mode="incoming" theme={theme} allowAddIncoming={true} hideArchiveExplorer={true} />
         </div>
       )}
       {view === 'outgoing' && hasOutgoingSystemPerm && (
         <div className={`rounded-3xl p-6 shadow-xl border mb-6 ${theme === 'dark' ? 'bg-[#0a1c13]/40 border-slate-700/50' : 'bg-white border-slate-200'}`}>
-            <BranchMailSystem departmentName={departmentName} mode="outgoing" theme={theme} allowAddIncoming={true} />
+            <BranchMailSystem departmentName={departmentName} mode="outgoing" theme={theme} allowAddIncoming={true} hideArchiveExplorer={true} />
         </div>
       )}
 

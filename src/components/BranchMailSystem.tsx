@@ -182,12 +182,14 @@ export default function BranchMailSystem({
     departmentName, 
     mode = 'incoming', 
     theme = 'dark',
-    allowAddIncoming = true 
+    allowAddIncoming = true,
+    hideArchiveExplorer = false
 }: { 
     departmentName: string, 
     mode: 'incoming' | 'outgoing', 
     theme?: string,
-    allowAddIncoming?: boolean 
+    allowAddIncoming?: boolean,
+    hideArchiveExplorer?: boolean
 }) {
     const [mail, setMail] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -1434,7 +1436,8 @@ export default function BranchMailSystem({
         const safeDate    = sanitize(fields.date,    20);
         const safeParty   = sanitize(fields.party,   160);
         const safeSubject = sanitize(fields.subject, 300);
-        if (!safeNumber && !safeDate && !safeParty && !safeSubject) return false;
+        const safeChair   = sanitize((fields as any).committeeChair, 140);
+        if (!safeNumber && !safeDate && !safeParty && !safeSubject && !safeChair) return false;
 
         setIncomingMailData(prev => ({
             ...prev,
@@ -1442,12 +1445,14 @@ export default function BranchMailSystem({
             date:    safeDate    || prev.date,
             party:   safeParty   || prev.party,
             subject: safeSubject || prev.subject,
+            ...(isLogisticsDept && safeChair ? { committeeChair: safeChair } : {}),
         }));
         setNewMail(prev => ({
             ...prev,
             number:  safeNumber  || prev.number,
             subject: safeSubject || prev.subject,
             to:      safeParty   || prev.to,
+            ...(isLogisticsDept && safeChair ? { committeeChair: safeChair } : {}),
         }));
         return true;
     };
@@ -1505,6 +1510,8 @@ export default function BranchMailSystem({
                     body: JSON.stringify({
                         image: compressedImage,
                         direction: showCreateForm ? 'outgoing' : 'incoming',
+                        departmentName,
+                        isLogistics: isLogisticsDept,
                     }),
                 });
                 const j = await res.json().catch(() => null);
@@ -2138,7 +2145,7 @@ export default function BranchMailSystem({
                                         </td>
                                     )}
                                     <td className="p-4 max-w-[150px] truncate" title={displayParty}>{displayParty}</td>
-                                    {isLogisticsDept && (
+                                    {isLogisticsDept && !hideArchiveExplorer && (
                                         <td className="p-4 max-w-[160px] truncate" title={m.committeeChair || ''}>
                                             {m.committeeChair ? (
                                                 <span className="px-2 py-0.5 rounded-lg text-xs font-black bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
@@ -2212,7 +2219,7 @@ export default function BranchMailSystem({
                 </table>
             </div>
 
-            {isLogisticsDept && (
+            {isLogisticsDept && !hideArchiveExplorer && (
                 <div className="mt-6">
                     <LogisticsArchiveExplorer
                         defaultType={mode === 'incoming' ? 'incoming' : 'outgoing'}
@@ -2272,7 +2279,7 @@ export default function BranchMailSystem({
                                         <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">رقم الكتاب (إن وجد)</label>
                                         <input type="text" value={newMail.number} onChange={e => setNewMail({...newMail, number: e.target.value})} className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-sky-500" placeholder="مثال: 3387" />
                                     </div>
-                                    {isLogisticsDept && (
+                                    {isLogisticsDept && !hideArchiveExplorer && (
                                         <div className="col-span-2">
                                             <label className="block text-sm font-bold text-amber-600 dark:text-amber-400 mb-1.5">اسم رئيس اللجنة (إن وجد)</label>
                                             <input type="text" value={newMail.committeeChair} onChange={e => setNewMail({...newMail, committeeChair: e.target.value})} className="w-full h-11 rounded-xl border border-amber-400/50 dark:border-amber-500/40 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500" placeholder="مثال: رئيس لجنة / ..." />
@@ -3479,7 +3486,7 @@ export default function BranchMailSystem({
                                         />
                                     </div>
 
-                                    {isLogisticsDept && (
+                                    {isLogisticsDept && !hideArchiveExplorer && (
                                         <div>
                                             <label className="block text-xs font-bold text-amber-600 dark:text-amber-400 mb-1.5">اسم رئيس اللجنة (إن وجد)</label>
                                             <input 

@@ -2,10 +2,13 @@
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
-  Search, FileText, Eye, Download, X, ChevronLeft, ChevronRight,
-  Archive, ArrowDownToLine, ArrowUpFromLine, FolderArchive, UserCheck,
-  Loader2, RefreshCw, ExternalLink
+  Search, Eye, Download, X, ChevronLeft, ChevronRight,
+  Archive, ArrowDownToLine, ArrowUpFromLine, UserCheck,
+  Loader2, RefreshCw, ExternalLink, Pencil, Sparkles, Save, ArrowLeftRight
 } from 'lucide-react';
+import { STAFF_DATA } from '@/lib/staffData';
+import { auth } from '@/lib/firebase';
+import { globalShowAlert } from '@/components/UIProvider';
 
 export interface LogisticsArchiveItem {
   id: string;
@@ -42,9 +45,6 @@ interface Props {
 const TYPE_LABELS: Record<string, { label: string; badge: string }> = {
   incoming: { label: 'وارد', badge: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30' },
   outgoing: { label: 'صادر', badge: 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30' },
-  archive_2024: { label: 'أرشفة 2024', badge: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30' },
-  archive_old: { label: 'أرشفة قديمة', badge: 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30' },
-  unindexed: { label: 'مرفق إضافي', badge: 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30' },
 };
 
 export default function LogisticsArchiveExplorer({
@@ -80,6 +80,9 @@ export default function LogisticsArchiveExplorer({
   const [stats, setStats] = useState<Record<string, number>>({});
   const [years, setYears] = useState<number[]>([]);
   const [previewItem, setPreviewItem] = useState<LogisticsArchiveItem | null>(null);
+  const [editItem, setEditItem] = useState<LogisticsArchiveItem | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editOcrBusy, setEditOcrBusy] = useState(false);
 
   const debounceRef = useRef<any>(null);
 
@@ -140,15 +143,98 @@ export default function LogisticsArchiveExplorer({
     return `/api/archives/logistics/file?${p.toString()}`;
   };
 
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editItem) return;
+    setEditSaving(true);
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => '');
+      const res = await fetch('/api/archives/logistics/update', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          id: editItem.id,
+          type: editItem.type === 'outgoing' ? 'outgoing' : 'incoming',
+          bookNo: editItem.bookNo || '',
+          bookDate: editItem.bookDate || '',
+          subject: editItem.subject || '',
+          party: editItem.party || '',
+          author: editItem.author || '',
+          committeeChair: editItem.committeeChair || '',
+          notes: editItem.notes || '',
+          auditedByAi: Boolean((editItem as any).auditedByAi),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        globalShowAlert(data?.error || 'تعذر حفظ التعديل', 'error');
+        return;
+      }
+      globalShowAlert('تم حفظ التعديلات وتحديث التصنيف بنجاح ✓', 'success');
+      setEditItem(null);
+      fetchArchive(page);
+    } catch {
+      globalShowAlert('حدث خطأ أثناء الحفظ', 'error');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleOcrAuditEdit = async () => {
+    if (!editItem?.filePath) return;
+    setEditOcrBusy(true);
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => '');
+      const res = await fetch('/api/mail/ocr-extract', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          archivePath: editItem.filePath,
+          direction: editItem.type === 'outgoing' ? 'outgoing' : 'incoming',
+          isLogistics: true,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok || !data?.fields) {
+        globalShowAlert(data?.error || 'تعذرت القراءة التلقائية للكتاب', 'error');
+        return;
+      }
+      const f = data.fields;
+      const toDmy = (iso: string) => {
+        const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+      };
+      setEditItem((prev) => prev ? ({
+        ...prev,
+        type: f.direction === 'outgoing' ? 'outgoing' : (f.direction === 'incoming' ? 'incoming' : prev.type),
+        bookNo: f.number || prev.bookNo,
+        bookDate: f.date ? toDmy(f.date) : prev.bookDate,
+        party: f.party || prev.party,
+        subject: f.subject || prev.subject,
+        author: f.author || prev.author,
+        committeeChair: f.committeeChair || prev.committeeChair,
+        auditedByAi: true,
+      } as any) : null);
+      globalShowAlert('تمت قراءة الكتاب وتعبئة الحقول تلقائياً — راجعها ثم اضغط حفظ ✓', 'success');
+    } catch {
+      globalShowAlert('حدث خطأ أثناء القراءة التلقائية', 'error');
+    } finally {
+      setEditOcrBusy(false);
+    }
+  };
+
   const isDark = theme === 'dark';
 
   const typeTabs = [
-    { id: 'all', label: 'الأرشيف الكلي', count: (stats.incoming_rows || 0) + (stats.outgoing_rows || 0) + (stats.archive_2024_rows || 0) + (stats.archive_old_rows || 0) + (stats.unindexed_rows || 0), icon: Archive },
-    { id: 'incoming', label: 'الوارد', count: stats.incoming_rows || 0, icon: ArrowDownToLine },
-    { id: 'outgoing', label: 'الصادر', count: stats.outgoing_rows || 0, icon: ArrowUpFromLine },
-    { id: 'archive_2024', label: 'أرشفة 2024', count: stats.archive_2024_rows || 0, icon: FolderArchive },
-    { id: 'archive_old', label: 'أرشفة قديمة', count: stats.archive_old_rows || 0, icon: FolderArchive },
-    { id: 'unindexed', label: 'مرفقات إضافية', count: stats.unindexed_rows || 0, icon: FileText },
+    { id: 'all', label: 'الأرشيف الكلي (الوارد + الصادر)', count: (stats.incoming_rows || 0) + (stats.outgoing_rows || 0), icon: Archive },
+    { id: 'incoming', label: 'البريد الوارد', count: stats.incoming_rows || 0, icon: ArrowDownToLine },
+    { id: 'outgoing', label: 'البريد الصادر', count: stats.outgoing_rows || 0, icon: ArrowUpFromLine },
   ];
 
   const effectiveType = lockType ? defaultType : activeType;
@@ -172,10 +258,10 @@ export default function LogisticsArchiveExplorer({
             <h3 className="text-base sm:text-lg font-black">
               {title || (
                 effectiveType === 'incoming'
-                  ? 'أرشيف البريد الوارد لشعبة المتابعة اللوجستية (المدقق والمضغوط)'
+                  ? 'سجل البريد الوارد لشعبة المتابعة اللوجستية'
                   : effectiveType === 'outgoing'
-                  ? 'أرشيف البريد الصادر لشعبة المتابعة اللوجستية (المدقق والمضغوط)'
-                  : 'الأرشيف الشامل لشعبة المتابعة اللوجستية (الوارد والصادر وأرشفة 2024 والقديمة)'
+                  ? 'سجل البريد الصادر لشعبة المتابعة اللوجستية'
+                  : 'الأرشيف الشامل لشعبة المتابعة اللوجستية (الوارد والصادر)'
               )}
             </h3>
             <p className="text-xs font-bold text-slate-400">
@@ -326,8 +412,8 @@ export default function LogisticsArchiveExplorer({
               <th className="py-2.5 px-2.5 font-black whitespace-nowrap">
                 {effectiveType === 'outgoing' ? 'الجهة المرسل إليها' : 'الجهة المرسلة / المصدر'}
               </th>
-              {effectiveType === 'outgoing' && <th className="py-2.5 px-2.5 font-black whitespace-nowrap">المحرر</th>}
-              <th className="py-2.5 px-2.5 font-black whitespace-nowrap text-center">المرفق (PDF)</th>
+              <th className="py-2.5 px-2.5 font-black whitespace-nowrap">المحرر</th>
+              <th className="py-2.5 px-2.5 font-black whitespace-nowrap text-center">المرفق / إجراء</th>
             </tr>
           </thead>
           <tbody>
@@ -391,39 +477,51 @@ export default function LogisticsArchiveExplorer({
                     <td className="py-2 px-2.5 font-bold max-w-[180px] truncate">
                       {item.party || '—'}
                     </td>
-                    {effectiveType === 'outgoing' && (
-                      <td className="py-2 px-2.5 font-bold whitespace-nowrap text-slate-400">
-                        {item.author || '—'}
-                      </td>
-                    )}
+                    <td className="py-2 px-2.5 font-bold whitespace-nowrap text-slate-400">
+                      {item.author || '—'}
+                    </td>
                     <td className="py-2 px-2.5 whitespace-nowrap text-center">
-                      {item.filePath ? (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setPreviewItem(item)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1 transition-all"
-                            title={item.fileName || 'معاينة PDF'}
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            عرض
-                          </button>
-                          <a
-                            href={fileUrl(item, true)}
-                            download
-                            className={`p-1.5 rounded-lg border transition-all ${
-                              isDark
-                                ? 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
-                                : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
-                            }`}
-                            title="تحميل الملف"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                          </a>
-                        </div>
-                      ) : (
-                        <span className="text-[10px] text-slate-500">بدون مرفق</span>
-                      )}
+                      <div className="inline-flex items-center gap-1.5">
+                        {item.filePath ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewItem(item)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1 transition-all"
+                              title={item.fileName || 'معاينة PDF'}
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              عرض
+                            </button>
+                            <a
+                              href={fileUrl(item, true)}
+                              download
+                              className={`p-1.5 rounded-lg border transition-all ${
+                                isDark
+                                  ? 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                                  : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                              }`}
+                              title="تحميل الملف"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </a>
+                          </>
+                        ) : (
+                          <span className="text-[10px] text-slate-500 px-1">بدون مرفق</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setEditItem({ ...item })}
+                          className={`p-1.5 rounded-lg border transition-all ${
+                            isDark
+                              ? 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25'
+                              : 'bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100'
+                          }`}
+                          title="تعديل البيانات أو التبديل بين الوارد والصادر"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -460,6 +558,183 @@ export default function LogisticsArchiveExplorer({
             >
               التالي <ChevronLeft className="w-4 h-4" />
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Edit / Reclassify Modal */}
+      {editItem && (
+        <div
+          className="fixed inset-0 z-[320] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          dir="rtl"
+          onClick={() => setEditItem(null)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-2xl bg-[#0d1f17] border border-emerald-500/40 text-white shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-700/80 flex items-center justify-between bg-slate-900/90">
+              <div className="flex items-center gap-2">
+                <Pencil className="w-4 h-4 text-amber-400" />
+                <h4 className="text-sm font-black">تعديل بيانات الكتاب / تبديل الوارد والصادر</h4>
+              </div>
+              <div className="flex items-center gap-2">
+                {editItem.filePath && (
+                  <button
+                    type="button"
+                    disabled={editOcrBusy}
+                    onClick={handleOcrAuditEdit}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-black flex items-center gap-1.5"
+                  >
+                    {editOcrBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span>{editOcrBusy ? 'جاري القراءة...' : 'تدقيق تلقائي من الكتاب (OCR)'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setEditItem(null)}
+                  className="p-1.5 rounded-xl bg-rose-500/20 text-rose-300 hover:bg-rose-500/30"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="p-5 space-y-3.5 text-xs">
+              {/* تبديل وارد / صادر */}
+              <div>
+                <label className="block font-bold text-slate-300 mb-1.5 flex items-center gap-1">
+                  <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-400" /> التصنيف (وارد / صادر)
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditItem({ ...editItem, type: 'incoming' })}
+                    className={`py-2.5 rounded-xl font-black border flex items-center justify-center gap-1.5 transition-all ${
+                      editItem.type !== 'outgoing'
+                        ? 'bg-emerald-600 border-emerald-400 text-white shadow-md'
+                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <ArrowDownToLine className="w-4 h-4" /> بريد وارد
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditItem({ ...editItem, type: 'outgoing' })}
+                    className={`py-2.5 rounded-xl font-black border flex items-center justify-center gap-1.5 transition-all ${
+                      editItem.type === 'outgoing'
+                        ? 'bg-sky-600 border-sky-400 text-white shadow-md'
+                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <ArrowUpFromLine className="w-4 h-4" /> بريد صادر
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">رقم الكتاب (مفرد)</label>
+                  <input
+                    type="text"
+                    value={editItem.bookNo || ''}
+                    onChange={(e) => setEditItem({ ...editItem, bookNo: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-700 font-bold text-white focus:border-emerald-500 outline-none"
+                    placeholder="مثال: 3387"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">التاريخ (DD/MM/YYYY)</label>
+                  <input
+                    type="text"
+                    value={editItem.bookDate || ''}
+                    onChange={(e) => setEditItem({ ...editItem, bookDate: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-700 font-bold text-white focus:border-emerald-500 outline-none"
+                    placeholder="29/07/2025"
+                    dir="ltr"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">
+                    {editItem.type === 'outgoing' ? 'الجهة المرسل إليها' : 'الجهة المرسلة'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editItem.party || ''}
+                    onChange={(e) => setEditItem({ ...editItem, party: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-700 font-bold text-white focus:border-emerald-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">المحرر (من جدول الملاك)</label>
+                  <input
+                    type="text"
+                    list="official-staff-roster-list"
+                    value={editItem.author || ''}
+                    onChange={(e) => setEditItem({ ...editItem, author: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-700 font-bold text-white focus:border-emerald-500 outline-none"
+                    placeholder="اختر أو اكتب اسم المحرر..."
+                  />
+                  <datalist id="official-staff-roster-list">
+                    {STAFF_DATA.map((s) => (
+                      <option key={s.id} value={s.name} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-amber-400 mb-1">رئيس اللجنة (إن وجد)</label>
+                <input
+                  type="text"
+                  value={editItem.committeeChair || ''}
+                  onChange={(e) => setEditItem({ ...editItem, committeeChair: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl bg-slate-900 border border-amber-500/40 font-bold text-white focus:border-amber-500 outline-none"
+                  placeholder="اسم رئيس اللجنة..."
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-300 mb-1">الموضوع</label>
+                <textarea
+                  rows={2}
+                  value={editItem.subject || ''}
+                  onChange={(e) => setEditItem({ ...editItem, subject: e.target.value })}
+                  className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 font-bold text-white focus:border-emerald-500 outline-none resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-300 mb-1">الملاحظات</label>
+                <input
+                  type="text"
+                  value={editItem.notes || ''}
+                  onChange={(e) => setEditItem({ ...editItem, notes: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-700 font-bold text-white focus:border-emerald-500 outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-700/80">
+                <button
+                  type="button"
+                  onClick={() => setEditItem(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-600 text-slate-300 font-bold hover:bg-slate-800"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black flex items-center gap-1.5"
+                >
+                  {editSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  <span>{editSaving ? 'جاري الحفظ...' : 'حفظ التعديلات'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
