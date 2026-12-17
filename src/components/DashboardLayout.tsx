@@ -791,6 +791,27 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       outgoingTotal: 0,
       outgoingPending: 0,
   });
+  const [logisticsArchiveCounts, setLogisticsArchiveCounts] = useState({
+      incoming: 0,
+      outgoing: 0,
+      total: 0,
+  });
+  useEffect(() => {
+      if (!pathname?.startsWith('/departments/logistics')) return;
+      let active = true;
+      fetch('/api/archives/logistics/search?limit=1')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+              if (!active || !d?.ok || !d?.ready) return;
+              setLogisticsArchiveCounts({
+                  incoming: Number(d.stats?.incoming_rows || 0),
+                  outgoing: Number(d.stats?.outgoing_rows || 0),
+                  total: Number(d.totalRecords || 0),
+              });
+          })
+          .catch(() => {});
+      return () => { active = false; };
+  }, [pathname]);
   const [mailAndScheduleNotifs, setMailAndScheduleNotifs] = useState<any[]>([]);
   const [broadcastNotifs, setBroadcastNotifs] = useState<any[]>([]);
   const [inquiryNotifs, setInquiryNotifs] = useState<any[]>([]);
@@ -2202,9 +2223,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     )}
                      {(canView('archive') || canView('logistics_incoming_mail') || canView('logistics_outgoing_mail')) && (
                         <>
-                           <NavItem theme={theme} href="/departments/logistics?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} unreadCount={logisticsMailCounts.incomingUnread} totalCount={logisticsMailCounts.incomingTotal} />
-                           <NavItem theme={theme} href="/departments/logistics?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} unreadCount={logisticsMailCounts.outgoingPending} totalCount={logisticsMailCounts.outgoingTotal} />
-                           <NavItem theme={theme} href="/departments/logistics?tab=archive" icon={<Archive className="w-5 h-5 text-teal-400"/>} label="الأرشفة المحلية" active={currentTab === 'archive'} />
+                           <NavItem theme={theme} href="/departments/logistics?tab=incoming_mail" icon={<Mail className="w-5 h-5 text-emerald-400"/>} label="البريد الوارد" active={currentTab === 'incoming_mail'} unreadCount={logisticsMailCounts.incomingUnread} totalCount={logisticsMailCounts.incomingTotal + logisticsArchiveCounts.incoming} />
+                           <NavItem theme={theme} href="/departments/logistics?tab=outgoing_mail" icon={<Send className="w-5 h-5 text-sky-400"/>} label="البريد الصادر" active={currentTab === 'outgoing_mail'} unreadCount={logisticsMailCounts.outgoingPending} totalCount={logisticsMailCounts.outgoingTotal + logisticsArchiveCounts.outgoing} />
+                           <NavItem theme={theme} href="/departments/logistics?tab=archive" icon={<Archive className="w-5 h-5 text-teal-400"/>} label="الأرشفة المحلية" active={currentTab === 'archive'} totalCount={logisticsArchiveCounts.total} />
                         </>
                      )}
                      {canView('logistics_stationery') && <NavItem theme={theme} href="/departments/logistics?tab=stationery" icon={<PenTool className="w-5 h-5 text-purple-400"/>} label="احتياجات الشعبة" active={currentTab === 'stationery'} />}

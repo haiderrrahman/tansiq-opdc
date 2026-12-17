@@ -88,6 +88,25 @@ function LogisticsContent() {
     stationery: 0,
   });
 
+  // عدادات أرشيف شعبة المتابعة اللوجستية المدقق على السيرفر
+  const [archiveStats, setArchiveStats] = useState({ incoming: 0, outgoing: 0, total: 0 });
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/archives/logistics/search?limit=1')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d?.ok || !d?.ready) return;
+        setArchiveStats({
+          incoming: Number(d.stats?.incoming_rows || 0),
+          outgoing: Number(d.stats?.outgoing_rows || 0),
+          total: Number(d.totalRecords || 0),
+        });
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   useEffect(() => {
       setTheme(localStorage.getItem('opdc_theme') || 'dark');
       const handleThemeChange = () => setTheme(localStorage.getItem('opdc_theme') || 'dark');
@@ -373,7 +392,7 @@ function LogisticsContent() {
       borderC: theme === 'dark' ? 'border-emerald-500/50' : 'border-emerald-200',
       badge: counts.incomingUnread > 0 ? `${counts.incomingUnread} غير مقروء` : undefined,
       badgeColor: 'bg-rose-500 text-white',
-      count: counts.incomingTotal,
+      count: counts.incomingTotal + archiveStats.incoming,
       countLabel: 'كتاب وارد'
     },
     { 
@@ -386,7 +405,7 @@ function LogisticsContent() {
       borderC: theme === 'dark' ? 'border-sky-500/50' : 'border-sky-200',
       badge: counts.outgoingPending > 0 ? `${counts.outgoingPending} غير مقروء` : undefined,
       badgeColor: 'bg-amber-500 text-white',
-      count: counts.outgoingTotal,
+      count: counts.outgoingTotal + archiveStats.outgoing,
       countLabel: 'كتاب صادر'
     },
     { 
@@ -397,7 +416,7 @@ function LogisticsContent() {
       icon: <Archive className="w-8 h-8 sm:w-12 sm:h-12 text-teal-400"/>, 
       bg: theme === 'dark' ? 'bg-teal-500/20' : 'bg-teal-50', 
       borderC: theme === 'dark' ? 'border-teal-500/50' : 'border-teal-200',
-      count: counts.archives,
+      count: counts.archives + archiveStats.total,
       countLabel: 'كتاب مؤرشف'
     },
     { 
@@ -520,7 +539,7 @@ function LogisticsContent() {
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي سجلات الشعبة:</span>
                 <span className="text-sm font-black text-cyan-600 dark:text-cyan-400">
-                  {effectiveCommitteesCount + effectiveTechnicalCount + effectiveCorrespondenceCount + counts.archives}
+                  {(effectiveCommitteesCount + effectiveTechnicalCount + effectiveCorrespondenceCount + counts.archives + archiveStats.total).toLocaleString('en-US')}
                 </span>
              </div>
            </div>
