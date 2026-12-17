@@ -8,7 +8,7 @@ import {
   Sun, Calendar, CheckCircle2, Clock, Users, UserCheck, 
   Plane, AlertTriangle, Printer, Download, Eye, Edit3, 
   RefreshCw, Building2, Sparkles, Plus, ShieldCheck, ArrowRight,
-  Search, Filter, X, User, Briefcase, FileSpreadsheet,
+  Search, Filter, X, User, Briefcase, FileSpreadsheet, Upload,
   CheckCircle, ChevronLeft, Table2, Layers
 } from 'lucide-react';
 import { db, auth } from '@/lib/firebase';
@@ -22,6 +22,7 @@ import {
   getTodayDateString, 
   listenDailyMorningStatus,
   getDefaultStaffForDepartment,
+  saveDivisionMorningStatus,
   normalizeArabicText,
   readStaffCache,
   canUserManageMorningStatus
@@ -31,6 +32,7 @@ import { isNameMatch } from '@/lib/syncEngine';
 import { getOfficialDivisionHead } from '@/lib/departments';
 // MorningStatusModal removed: CentralMorningStatusDashboard is strictly view-only for Fingerprint Unit monitoring
 import { exportReportXlsx, XlsxField } from '@/lib/xlsxReports';
+import { loadExcelJS, loadXLSX } from '@/lib/lazyLibs';
 import { globalShowAlert } from '@/components/UIProvider';
 import type { LeaveApprovalRow } from '@/components/MorningLeaveApprovalsPanel';
 import { approveMorningLeave } from '@/lib/leaveApprovals';
@@ -359,10 +361,14 @@ export default function CentralMorningStatusDashboard({
             globalRecordByName.get(norm) ||
             Array.from(globalRecordByName.values()).find((r) => isNameMatch(r.employeeName || '', def.employeeName));
 
-          // إذا كان السجل المحفوظ "حضور" بينما جدول الملاك في وحدة الجودة يشير إلى أمومة/إجازة 5 سنوات/عجز طبي نعتمد حالة جدول الملاك ما لم يكتب ملاحظة مخصصة
-          const effectiveStatus = (rec?.status && (rec.status !== 'حضور' || def.status === 'حضور'))
-            ? rec.status
-            : (def.status || 'حضور');
+          // إذا كان جدول الملاك في وحدة الجودة يشير إلى حالة طويلة ثابتة (أمومة/إجازة 5 سنوات/عجز طبي/منسب خارج القسم) نعتمدها فوق "حضور" أو أي حالة طويلة قديمة مخالفة
+          const fixedSet = new Set(['أمومة', 'إجازة 5 سنوات', 'عجز طبي', 'منسب خارج القسم']);
+          const rosterOverridesStale =
+            fixedSet.has(def.status) &&
+            (!rec?.status || rec.status === 'حضور' || (fixedSet.has(rec.status) && rec.status !== def.status));
+          const effectiveStatus = rosterOverridesStale
+            ? def.status
+            : ((rec?.status && (rec.status !== 'حضور' || def.status === 'حضور')) ? rec.status : (def.status || 'حضور'));
 
           list.push({
             employeeId: def.employeeId,
@@ -386,7 +392,7 @@ export default function CentralMorningStatusDashboard({
             statusNotes: def.statusNotes || '',
             employmentType: def.employmentType || 'ملاك',
             status: effectiveStatus,
-            notes: (rec?.notes && rec.notes.trim()) ? rec.notes : (def.notes || ''),
+            notes: rosterOverridesStale ? (def.notes || '') : ((rec?.notes && rec.notes.trim()) ? rec.notes : (def.notes || '')),
             isDivisionSubmitted: true,
             submittedBy: rosterHead || st.submittedBy || '',
             dataEntryBy: st.dataEntryBy || st.submittedBy || '',
@@ -652,6 +658,246 @@ export default function CentralMorningStatusDashboard({
     setStatusFilter('all');
   };
 
+  // سحب إكسل شامل محدث لوحدة البصمة (ملف واحد يحتوي على شيت ملخص الشعب + شيت الكادر التفصيلي الكامل بآخر تحديث)
+  const excelImportInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [importingExcel, setImportingExcel] = useState(false);
+
+  const handleExportFullMorningWorkbook = async () => {
+    try {
+      const ExcelJS = await loadExcelJS();
+      const wb = new ExcelJS.Workbook();
+
+      // الشيت 1: كادر القسم التفصيلي الكلي المحدث
+      const wsCadre = wb.addWorksheet('كادر القسم التفصيلي', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 3 }] });
+      const cadreCols = [
+        { header: 'ت', width: 7 },
+        { header: 'اسم الموظف', width: 32 },
+        { header: 'الشعبة / التشكيل', width: 30 },
+        { header: 'الوحدة', width: 24 },
+        { header: 'العنوان الوظيفي', width: 22 },
+        { header: 'الصفة', width: 12 },
+        { header: 'حالة الدوام', width: 18 },
+        { header: 'الملاحظات', width: 34 },
+        { header: 'حالة الإرسال', width: 18 },
+      ];
+      cadreCols.forEach((c, i) => { wsCadre.getColumn(i + 1).width = c.width; });
+      wsCadre.mergeCells('A1:I1');
+      wsCadre.getCell('A1').value = 'وزارة النفط - شركة توزيع المنتجات النفطية / قسم التنسيق والمتابعة المركزي — وحدة البصمة';
+      wsCadre.getCell('A1').font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+      wsCadre.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+      wsCadre.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
+      wsCadre.getRow(1).height = 28;
+
+      wsCadre.mergeCells('A2:I2');
+      wsCadre.getCell('A2').value = `الموقف الصباحي الكلي المحدث ليوم ${selectedDate} | الإجمالي: ${totalStats.totalStaff} | حضور: ${totalStats.present}`;
+      wsCadre.getCell('A2').font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FF0369A1' } };
+      wsCadre.getCell('A2').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0F9FF' } };
+      wsCadre.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
+      wsCadre.getRow(2).height = 24;
+
+      const hRow = wsCadre.getRow(3);
+      hRow.height = 28;
+      cadreCols.forEach((c, i) => {
+        const cell = hRow.getCell(i + 1);
+        cell.value = c.header;
+        cell.font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      });
+      wsCadre.autoFilter = 'A3:I3';
+
+      unifiedCadre.forEach((item, idx) => {
+        const r = wsCadre.getRow(idx + 4);
+        r.values = [
+          idx + 1,
+          item.employeeName,
+          item.departmentName,
+          item.unit || '—',
+          item.jobTitle || '—',
+          item.employmentType || 'ملاك',
+          item.status,
+          item.notes || '',
+          item.isDivisionSubmitted ? 'تم الإرسال' : 'بانتظار الإرسال',
+        ];
+        r.eachCell((cell, col) => {
+          cell.font = { name: 'Arial', size: 10, bold: col === 1 || col === 7 };
+          cell.alignment = { vertical: 'middle', horizontal: [1, 6, 7, 9].includes(col) ? 'center' : 'right', wrapText: true };
+          cell.border = { top: { style: 'thin', color: { argb: 'FFE2E8F0' } }, bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } }, left: { style: 'thin', color: { argb: 'FFE2E8F0' } }, right: { style: 'thin', color: { argb: 'FFE2E8F0' } } };
+        });
+      });
+
+      // الشيت 2: ملخص الشعب
+      const wsSum = wb.addWorksheet('ملخص الشعب', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 2 }] });
+      const sumCols = ['ت', 'الشعبة / الوحدة', 'الكلي', 'حضور', 'إجازة', 'مرضية', 'أمومة', 'إجازة 5 سنوات', 'عجز طبي', 'زمنية', 'استراحة', 'غياب', 'إيفاد', 'واجب عمل', 'منسب خارج'];
+      sumCols.forEach((_, i) => { wsSum.getColumn(i + 1).width = i === 1 ? 34 : 13; });
+      wsSum.mergeCells('A1:O1');
+      wsSum.getCell('A1').value = `ملخص الموقف الصباحي الكلي حسب الشعب — ${selectedDate}`;
+      wsSum.getCell('A1').font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+      wsSum.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+      wsSum.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
+      wsSum.getRow(1).height = 28;
+      const shRow = wsSum.getRow(2);
+      shRow.values = sumCols;
+      shRow.height = 26;
+      shRow.eachCell((cell) => {
+        cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      });
+      MORNING_STATUS_DIVISIONS.forEach((div, idx) => {
+        const di = unifiedCadre.filter((c) => c.departmentId === div.id);
+        const cnt = (s: string) => di.filter((c) => c.status === s).length;
+        const r = wsSum.getRow(idx + 3);
+        r.values = [idx + 1, div.name, di.length, cnt('حضور'), cnt('إجازة'), cnt('مرضية'), cnt('أمومة'), cnt('إجازة 5 سنوات'), cnt('عجز طبي'), cnt('زمنية'), cnt('استراحة'), cnt('غياب'), cnt('إيفاد'), cnt('واجب عمل'), cnt('منسب خارج القسم')];
+        r.eachCell((cell, col) => {
+          cell.font = { name: 'Arial', size: 10, bold: col <= 3 };
+          cell.alignment = { horizontal: col === 2 ? 'right' : 'center', vertical: 'middle' };
+        });
+      });
+
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `الموقف_الصباحي_الكلي_المحدث_${selectedDate}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error(e);
+      globalShowAlert?.('تعذر تصدير ملف الإكسل الكلي', 'error');
+    }
+  };
+
+  // رفع / استيراد ملف إكسل محدث من وحدة البصمة وتطبيق التعديلات على الموقف الصباحي ليوم selectedDate
+  const handleImportMorningExcel = async (file: File) => {
+    setImportingExcel(true);
+    try {
+      const XLSX = await loadXLSX();
+      const ab = await file.arrayBuffer();
+      const wb = XLSX.read(ab, { type: 'array' });
+      const targetSheetName = wb.SheetNames.find((n: string) => n.includes('كادر') || n.includes('تفصيل')) || wb.SheetNames[0];
+      const ws = wb.Sheets[targetSheetName];
+      const matrix: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }) as any[][];
+      const headerIdx = matrix.findIndex((row) => row.some((c) => String(c || '').includes('اسم الموظف')));
+      if (headerIdx === -1) {
+        globalShowAlert?.('لم يُعثر على عمود «اسم الموظف» في ملف الإكسل المرفوع', 'error');
+        return;
+      }
+      const headers = matrix[headerIdx].map((c) => String(c || '').trim());
+      const nameCol = headers.findIndex((h) => h.includes('اسم الموظف'));
+      const statusCol = headers.findIndex((h) => h.includes('حالة الدوام'));
+      const notesCol = headers.findIndex((h) => h.includes('الملاحظات') || h.includes('ملاحظات'));
+      if (nameCol === -1 || statusCol === -1) {
+        globalShowAlert?.('يجب أن يحتوي الملف على عمودي «اسم الموظف» و«حالة الدوام»', 'error');
+        return;
+      }
+
+      const VALID_STATUSES: MorningAttendanceStatus[] = ['حضور', 'إجازة', 'مرضية', 'زمنية', 'استراحة', 'أمومة', 'إجازة 5 سنوات', 'عجز طبي', 'غياب', 'إيفاد', 'واجب عمل', 'منسب خارج القسم'];
+      const mapStatus = (raw: string): MorningAttendanceStatus | null => {
+        const s = normalizeArabicText(raw);
+        if (!s) return null;
+        if (s.includes('اموم')) return 'أمومة';
+        if (s.includes('5 سنوات') || s.includes('خمس سنوات')) return 'إجازة 5 سنوات';
+        if (s.includes('عجز')) return 'عجز طبي';
+        if (s.includes('مرضي')) return 'مرضية';
+        if (s.includes('زمني')) return 'زمنية';
+        if (s.includes('استراح')) return 'استراحة';
+        if (s.includes('غياب') || s.includes('غائب')) return 'غياب';
+        if (s.includes('ايفاد') || s.includes('موفد')) return 'إيفاد';
+        if (s.includes('واجب')) return 'واجب عمل';
+        if (s.includes('منسب')) return 'منسب خارج القسم';
+        if (s.includes('اجاز') || s.includes('مجاز')) return 'إجازة';
+        if (s.includes('حضور') || s.includes('حاضر')) return 'حضور';
+        const exact = VALID_STATUSES.find((v) => normalizeArabicText(v) === s);
+        return exact || null;
+      };
+
+      const updatesByName = new Map<string, { status: MorningAttendanceStatus; notes?: string }>();
+      for (let r = headerIdx + 1; r < matrix.length; r++) {
+        const row = matrix[r];
+        const nm = String(row[nameCol] || '').trim();
+        const st = mapStatus(String(row[statusCol] || ''));
+        if (!nm || !st) continue;
+        const nt = notesCol >= 0 ? String(row[notesCol] || '').trim() : undefined;
+        updatesByName.set(normalizeArabicText(nm), { status: st, notes: nt === '—' ? '' : nt });
+      }
+
+      if (updatesByName.size === 0) {
+        globalShowAlert?.('لم تُقرأ أي حالات دوام صالحة من ملف الإكسل', 'error');
+        return;
+      }
+
+      let updatedCount = 0;
+      let savedDivs = 0;
+      const actorName = (profile as any)?.name || user?.displayName || 'وحدة البصمة';
+
+      for (const div of MORNING_STATUS_DIVISIONS) {
+        const divItems = unifiedCadre.filter((c) => c.departmentId === div.id);
+        let changed = false;
+        const nextRecords: MorningStaffRecord[] = divItems.map((item) => {
+          const norm = normalizeArabicText(item.employeeName);
+          const upd = updatesByName.get(norm);
+          if (upd && (upd.status !== item.status || (upd.notes !== undefined && upd.notes !== (item.notes || '')))) {
+            changed = true;
+            updatedCount++;
+            return {
+              employeeId: item.employeeId,
+              employeeName: item.employeeName,
+              jobTitle: item.jobTitle,
+              position: item.position,
+              education: item.education,
+              unit: item.unit,
+              employmentType: item.employmentType,
+              employmentStatus: item.employmentStatus,
+              status: upd.status,
+              notes: upd.notes !== undefined ? upd.notes : (item.notes || ''),
+            };
+          }
+          return {
+            employeeId: item.employeeId,
+            employeeName: item.employeeName,
+            jobTitle: item.jobTitle,
+            position: item.position,
+            education: item.education,
+            unit: item.unit,
+            employmentType: item.employmentType,
+            employmentStatus: item.employmentStatus,
+            status: (item.status === 'بانتظار الإرسال' ? 'حضور' : item.status) as MorningAttendanceStatus,
+            notes: item.notes || '',
+          };
+        });
+
+        if (changed) {
+          await saveDivisionMorningStatus({
+            date: selectedDate,
+            departmentId: div.id,
+            departmentName: div.name,
+            records: nextRecords,
+            isSubmitted: true,
+            submittedBy: actorName,
+            dataEntryBy: actorName,
+            submittedAt: new Date().toISOString(),
+          } as any, profile || user);
+          savedDivs++;
+        }
+      }
+
+      globalShowAlert?.(
+        updatedCount > 0
+          ? `تم تحديث ${updatedCount} موظفاً في ${savedDivs} شعبة من ملف الإكسل المرفوع ليوم ${selectedDate} ✓`
+          : 'ملف الإكسل مطابق تماماً للموقف الحالي — لا توجد تغييرات جديدة.',
+        'success'
+      );
+    } catch (e) {
+      console.error(e);
+      globalShowAlert?.('تعذر قراءة أو رفع ملف الإكسل', 'error');
+    } finally {
+      setImportingExcel(false);
+      if (excelImportInputRef.current) excelImportInputRef.current.value = '';
+    }
+  };
+
   // تصدير إكسل
   const handleExportExcel = async () => {
     try {
@@ -843,12 +1089,34 @@ export default function CentralMorningStatusDashboard({
             </button>
 
             <button
-              onClick={handleExportExcel}
+              onClick={handleExportFullMorningWorkbook}
               type="button"
               className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-2xl shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition-colors cursor-pointer"
+              title="سحب ملف إكسل شامل محدث (كادر القسم التفصيلي + ملخص الشعب)"
             >
               <Download className="w-4 h-4" />
-              <span>تصدير إكسل</span>
+              <span>سحب إكسل الموقف الكلي</span>
+            </button>
+
+            <input
+              ref={excelImportInputRef}
+              type="file"
+              accept=".xlsx,.xls"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleImportMorningExcel(f);
+              }}
+            />
+            <button
+              onClick={() => excelImportInputRef.current?.click()}
+              disabled={importingExcel}
+              type="button"
+              className="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-xs rounded-2xl shadow-lg shadow-sky-500/25 flex items-center gap-2 transition-colors cursor-pointer"
+              title="رفع ملف إكسل محدث لتطبيق التعديلات على الموقف الصباحي ليوم محدد"
+            >
+              <Upload className="w-4 h-4" />
+              <span>{importingExcel ? 'جاري الرفع...' : 'رفع إكسل محدث'}</span>
             </button>
           </div>
         </div>

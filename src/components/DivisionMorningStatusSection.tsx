@@ -332,11 +332,16 @@ export default function DivisionMorningStatusSection({
         const norm = byIdKey || normalizeArabicText(r.employeeName);
         const def = map.get(norm);
         if (def) {
-          // إذا لم يكن الموقف مرسلاً بعد وكانت حالة المنتسب السابقة "حضور" بينما جدول الملاك يشير إلى أمومة/5 سنوات/عجز طبي، نعتمد حالة جدول الملاك
-          const effectiveStatus = (!savedStatus?.isSubmitted && !isEditingRef.current && r.status === 'حضور' && def.status !== 'حضور')
+          // إذا كان جدول الملاك يشير إلى حالة طويلة ثابتة (أمومة/5 سنوات/عجز طبي/منسب خارج القسم) نعتمدها فوق "حضور" أو أي حالة طويلة قديمة مخالفة
+          const fixedSet = new Set(['أمومة', 'إجازة 5 سنوات', 'عجز طبي', 'منسب خارج القسم']);
+          const rosterOverridesStale =
+            !isEditingRef.current &&
+            fixedSet.has(def.status) &&
+            (r.status === 'حضور' || (fixedSet.has(r.status) && r.status !== def.status));
+          const effectiveStatus = (!savedStatus?.isSubmitted && !isEditingRef.current && r.status === 'حضور' && def.status !== 'حضور') || rosterOverridesStale
             ? def.status
             : r.status;
-          const effectiveNotes = (r.notes && r.notes.trim()) ? r.notes : (def.notes || '');
+          const effectiveNotes = rosterOverridesStale ? (def.notes || '') : ((r.notes && r.notes.trim()) ? r.notes : (def.notes || ''));
           map.set(norm, {
             ...def,
             status: effectiveStatus,
@@ -429,10 +434,17 @@ export default function DivisionMorningStatusSection({
             );
           }
           if (def) {
+            const fixedSet = new Set(['أمومة', 'إجازة 5 سنوات', 'عجز طبي', 'منسب خارج القسم']);
+            const savedSt = (r.status as MorningAttendanceStatus) || def.status || 'حضور';
+            const rosterOverridesStale =
+              fixedSet.has(def.status) &&
+              (savedSt === 'حضور' || (fixedSet.has(savedSt) && savedSt !== def.status));
             map.set(normalizeArabicText(def.employeeName), {
               ...def,
-              status: (r.status as MorningAttendanceStatus) || def.status || 'حضور',
-              notes: (r.notes !== undefined && r.notes !== null && String(r.notes).trim() !== '') ? r.notes : (def.notes || ''),
+              status: rosterOverridesStale ? def.status : savedSt,
+              notes: rosterOverridesStale
+                ? (def.notes || '')
+                : ((r.notes !== undefined && r.notes !== null && String(r.notes).trim() !== '') ? r.notes : (def.notes || '')),
               // الإبقاء على موافقة مدير القسم حتى لا تضيع عند إعادة حفظ الموقف
               ...((r as any).directorApproved ? { directorApproved: true, directorApprovedAt: (r as any).directorApprovedAt || '', directorApprovedBy: (r as any).directorApprovedBy || '' } : {}),
             } as any);

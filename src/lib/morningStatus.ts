@@ -356,35 +356,47 @@ export function inferDefaultMorningStatusFromRoster(s: any): {
   if (isDepIn) {
     return { status: 'حضور', notes: `منسب إلى القسم${depEntity ? ` من: ${depEntity}` : ''}${until}` };
   }
-  if (s.employmentStatus === 'مجاز' && until) {
-    return { status: 'إجازة', notes: `مجاز${s.statusNotes ? ` - ${String(s.statusNotes).trim()}` : ''}${until}` };
-  }
-  const combined = `${s.position || ''} ${s.statusNotes || ''} ${s.notes || ''} ${s.employmentStatus || ''}`;
+  const combined = `${s.leaveType || ''} ${s.statusNotes || ''} ${s.position || ''} ${s.notes || ''} ${s.employmentStatus || ''}`;
   const norm = normalizeArabicText(combined);
 
+  // فحص نوع الإجازة الطويلة بدقة قبل الفحص العام لكلمة "مجاز" حتى لا تتحول الأمومة أو الـ 5 سنوات إلى "إجازة" عامة
   if (norm.includes('اموم') || norm.includes('ولاده') || norm.includes('وضع')) {
+    const base = String(s.statusNotes || s.leaveType || s.position || 'إجازة أمومة').trim();
     return {
       status: 'أمومة',
-      notes: String(s.statusNotes || s.position || 'إجازة أمومة').trim(),
+      notes: until && !base.includes('لغاية') ? `${base}${until}` : base,
     };
   }
   if (norm.includes('خمس سنوات') || norm.includes('5 سنوات') || norm.includes('٥ سنوات')) {
+    const base = String(s.statusNotes || s.leaveType || s.position || 'إجازة خمس سنوات').trim();
     return {
       status: 'إجازة 5 سنوات',
-      notes: String(s.statusNotes || s.position || 'إجازة خمس سنوات').trim(),
+      notes: until && !base.includes('لغاية') ? `${base}${until}` : base,
     };
   }
   if (norm.includes('عجز طبي') || norm.includes('عجز صح') || norm.includes('لجنه طبيه')) {
+    const base = String(s.statusNotes || s.leaveType || s.position || 'عجز طبي').trim();
     return {
       status: 'عجز طبي',
-      notes: String(s.statusNotes || s.position || 'عجز طبي').trim(),
+      notes: until && !base.includes('لغاية') ? `${base}${until}` : base,
+    };
+  }
+  if (norm.includes('منسب') && !norm.includes('منسب الى القسم') && !norm.includes('منسب إلى القسم')) {
+    const base = String(s.statusNotes || s.position || 'منسب خارج القسم').trim();
+    return {
+      status: 'منسب خارج القسم',
+      notes: until && !base.includes('لغاية') ? `${base}${until}` : base,
     };
   }
   if (norm.includes('مرضي')) {
+    const base = String(s.statusNotes || s.leaveType || s.position || 'إجازة مرضية').trim();
     return {
       status: 'مرضية',
-      notes: String(s.statusNotes || s.position || 'إجازة مرضية').trim(),
+      notes: until && !base.includes('لغاية') ? `${base}${until}` : base,
     };
+  }
+  if (s.employmentStatus === 'مجاز' && until) {
+    return { status: 'إجازة', notes: `مجاز${s.statusNotes ? ` - ${String(s.statusNotes).trim()}` : ''}${until}` };
   }
   if (norm.includes('اجاز') || s.employmentStatus === 'مجاز') {
     return {
@@ -447,10 +459,10 @@ export function getDefaultStaffForDepartment(
   for (const s of divisionStaff) {
     if (!s) continue;
     if (s.isDeleted === true || s.isTransferred === true) continue;
-    const st = String(s.employmentStatus || '');
-    if (st === 'منقول' || st === 'متقاعد' || st === 'منفصل' || st === 'مستقيل' || st === 'مفصول' || st === 'إنهاء خدمة') continue;
-    const notesStr = String(s.statusNotes || '') + ' ' + String(s.notes || '') + ' ' + String(s.position || '');
-    if (notesStr.includes('منقول خارج ملاك') || notesStr.includes('انفكاك') || notesStr.includes('تقاعد') ||
+    const st = normalizeArabicText(s.employmentStatus || '');
+    if (st.includes('منقول') || st.includes('متقاعد') || st.includes('تقاعد') || st.includes('منفصل') || st.includes('مستقيل') || st.includes('مفصول') || st.includes('انهاء خدمه') || st.includes('انفكاك')) continue;
+    const notesStr = normalizeArabicText(`${s.statusNotes || ''} ${s.notes || ''} ${s.position || ''}`);
+    if (notesStr.includes('منقول') || notesStr.includes('انفكاك') || notesStr.includes('تقاعد') || notesStr.includes('متقاعد') ||
         s.id === 'salima_khidhir' ||
         s.id === 'abduladhim_raheem' ||
         s.id === 'anwar_subhi' ||
