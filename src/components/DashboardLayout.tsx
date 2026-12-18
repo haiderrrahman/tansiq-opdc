@@ -5,7 +5,7 @@ import { isWriteLevel, hasStaffToolPerm, expandInternalDivisionPermissions } fro
 import React, { useState, Suspense, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info, MoreVertical, MessagesSquare } from 'lucide-react';
+import { Briefcase, Users, ShieldCheck, ShieldAlert, Plus, Trash2, Edit, X, Eye, EyeOff, Search, CheckCircle2, AlertTriangle, Activity, History, Key, Home, Archive, BookOpen, ClipboardList, PenTool, Fingerprint, Mail, Send, FileText, Settings, Radio, Zap, Cpu, UserCheck, User, MapPin, Droplet, Factory, Warehouse, Wrench, RefreshCw, Truck, MessageSquare, MessageSquareCode, Ban, Unlock, ArrowDownCircle, LayoutDashboard, BarChart, CheckSquare, BarChart3, Building, Scale, Layers, FileSpreadsheet, Clock, Globe, TrendingUp, ClipboardCheck, FileSignature, Menu, ArrowRight, ArrowLeft, Sparkles, RefreshCcw, Sun, Moon, Bell, UserCircle, LogOut, Megaphone, Download, UploadCloud, Building2, MapPinned, Fuel, Flame, Wheat, Store, Droplets, CreditCard, PackageCheck, Package, Banknote, PieChart, BarChart2, Calendar, Play, Check, CheckCheck, UserPlus, DownloadCloud, CheckCircle, Plane, Table2, GraduationCap, Lightbulb, Award, Network, FolderLock, HelpCircle, Map, Target, Bus, Info, MoreVertical, MessagesSquare, HardDriveDownload } from 'lucide-react';
 import { auth, db } from '@/lib/firebase';
 import { signOut, updatePassword, updateProfile } from 'firebase/auth';
 import { loadCommitteesForNotif } from '@/lib/committeesNotifFeed';
@@ -49,6 +49,8 @@ const TheatricalCommitteesAlert = dynamic(() => import('@/components/TheatricalC
 const TheatricalProfileAlert = dynamic(() => import('@/components/TheatricalProfileAlert'), { ssr: false, loading: () => null });
 const WorkdayGreeting = dynamic(() => import('@/components/WorkdayGreeting'), { ssr: false, loading: () => null });
 const TheatricalMorningStatusAlert = dynamic(() => import('@/components/TheatricalMorningStatusAlert'), { ssr: false, loading: () => null });
+const WeeklyBackupManager = dynamic(() => import('@/components/WeeklyBackupManager'), { ssr: false, loading: () => null });
+const openWeeklyBackup = () => { try { window.dispatchEvent(new CustomEvent('openWeeklyBackupModal')); } catch { /* */ } };
 const DocumentZoomViewer = dynamic(() => import('@/components/DocumentZoomViewer'), { ssr: false, loading: () => null });
 const SuggestionsBox = dynamic(() => import('@/components/SuggestionsBox'), { ssr: false });
 const StaffChat = dynamic(() => import('@/components/StaffChat'), { ssr: false, loading: () => null });
@@ -1033,6 +1035,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (!n) return false;
       // التحقق الصارم حتى للإشعارات المحفوظة محلياً في المتصفح لمنع بقاء إشعارات بعد إطفاء الجرس أو تبديل الحساب
       if (n.localTheatrical) {
+        if (n.type === 'backup_theatrical') return !isExternalUser;
         if (n.type === 'committees_theatrical') return isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees', 'logistics_follow_up']);
         if (n.type === 'morning_theatrical') {
           const myMeta = resolveDivisionNotifMeta(effectiveUser?.department || effectiveUser?.workplace);
@@ -2895,6 +2898,19 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
 
 
+              {/* النسخة الاحتياطية الأسبوعية للشعبة - للموظفين الداخليين فقط */}
+              {!isExternalUser && (
+                <button
+                  type="button"
+                  onClick={openWeeklyBackup}
+                  aria-label="النسخة الاحتياطية الأسبوعية للشعبة"
+                  className="hidden sm:flex relative p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:border-emerald-700/70 dark:text-emerald-300 dark:hover:bg-emerald-900/60 active:scale-95"
+                  title="النسخة الاحتياطية الأسبوعية للشعبة (كل خميس 11:00 صباحاً)"
+                >
+                  <HardDriveDownload className="w-4 h-4" />
+                </button>
+              )}
+
               {/* الإشعارات - ظاهر دائماً على الآيفون والكمبيوتر */}
               <button onClick={() => setShowNotifications(true)} aria-label={`الإشعارات${unreadNotifs.length ? ` (${unreadNotifs.length} غير مقروء)` : ''}`} className="flex relative p-2 rounded-full transition-transform duration-200 items-center justify-center border shadow-sm bg-white border-slate-200 text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-700 active:scale-95" title="الإشعارات">
                  <Bell className="w-5 h-5 sm:w-4 sm:h-4" />
@@ -2945,6 +2961,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                          <MessageSquareCode className="w-5 h-5 text-rose-600 dark:text-rose-400" aria-hidden />
                          {isProgrammer ? 'محادثات الموظفين' : 'محادثة الدعم مع المبرمج'}{supportUnreadCount > 0 ? ` (${supportUnreadCount})` : ''}
                       </button>
+                      {!isExternalUser && (
+                        <button type="button" role="menuitem" onClick={() => { openWeeklyBackup(); setMobileMoreOpen(false); }}
+                           className="w-full h-12 px-4 rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 flex items-center gap-3 text-base font-bold text-emerald-800 dark:text-emerald-200">
+                           <HardDriveDownload className="w-5 h-5 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                           النسخة الاحتياطية الأسبوعية
+                        </button>
+                      )}
                       <button type="button" role="menuitem" onClick={() => window.location.reload()}
                          className="w-full h-12 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 flex items-center gap-3 text-base font-bold text-slate-900 dark:text-white">
                          <RefreshCcw className="w-5 h-5" aria-hidden /> تحديث الصفحة
@@ -3126,6 +3149,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           <TheatricalProfileAlert />
           <WorkdayGreeting />
           <TheatricalMorningStatusAlert />
+          <WeeklyBackupManager />
         </>
       )}
 
@@ -3137,12 +3161,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                if (n.isSummary) { setShowNotifications(true); return; }
                markAsRead(n.id);
                if (n.type === 'dev_chat') { setIsChatOpen(true); setSupportTheatricalAlert(null); return; }
+                                 if (n.type === 'backup_theatrical') { openWeeklyBackup(); return; }
                const dest = resolveNotificationTarget(n, effectiveUser);
                if (dest.openInbox) setShowInbox(true);
                else if (dest.url) router.push(dest.url);
                else setShowNotifications(true);
             };
-            const icon = n.isSummary ? <Bell className="w-6 h-6" /> : n.type === 'mail' || n.type === 'mail_theatrical' ? <Mail className="w-6 h-6" /> : n.type === 'weekly' || n.type === 'monthly' || n.type === 'report_update' ? <FileText className="w-6 h-6" /> : String(n.type || '').includes('committee') || n.broadcastType === 'committee_update' ? <ShieldCheck className="w-6 h-6" /> : n.type === 'morning_theatrical' ? <Sun className="w-6 h-6" /> : n.type === 'profile_theatrical' ? <UserCircle className="w-6 h-6" /> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6" /> : <Bell className="w-6 h-6" />;
+            const icon = n.isSummary ? <Bell className="w-6 h-6" /> : n.type === 'mail' || n.type === 'mail_theatrical' ? <Mail className="w-6 h-6" /> : n.type === 'weekly' || n.type === 'monthly' || n.type === 'report_update' ? <FileText className="w-6 h-6" /> : String(n.type || '').includes('committee') || n.broadcastType === 'committee_update' ? <ShieldCheck className="w-6 h-6" /> : n.type === 'morning_theatrical' ? <Sun className="w-6 h-6" /> : n.type === 'backup_theatrical' ? <HardDriveDownload className="w-6 h-6" /> : n.type === 'profile_theatrical' ? <UserCircle className="w-6 h-6" /> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6" /> : <Bell className="w-6 h-6" />;
             return (
             <motion.div
                key={n.id}
@@ -3232,13 +3257,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                  setShowNotifications(false); 
                                  markAsRead(n.id);
                                  if (n.type === 'dev_chat') { setIsChatOpen(true); setSupportTheatricalAlert(null); return; }
+                                 if (n.type === 'backup_theatrical') { openWeeklyBackup(); return; }
                                  const dest = resolveNotificationTarget(n, effectiveUser);
                                  if (dest.openInbox) setShowInbox(true);
                                  else if (dest.url) router.push(dest.url);
                              }} className={`p-4 rounded-2xl border shadow-sm flex items-start gap-4 transition-all cursor-pointer relative overflow-hidden group ${isRead ? 'opacity-60 bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700' : (n.type === 'dept_margin' || n.type === 'committee_reminder') ? 'bg-amber-500/10 border-amber-500/40 hover:bg-amber-500/20 dark:bg-amber-950/30 dark:border-amber-700/60' : n.type === 'mail' ? 'bg-white border-rose-200/50 hover:bg-rose-50/50 dark:bg-slate-900 dark:border-rose-900/30 dark:hover:bg-slate-800' : n.type === 'weekly' ? 'bg-white border-indigo-200/50 hover:bg-indigo-50/50 dark:bg-slate-900 dark:border-indigo-900/30 dark:hover:bg-slate-800' : n.type === 'monthly' ? 'bg-white border-purple-200/50 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-900/30 dark:hover:bg-slate-800' : n.broadcastType === 'stationery' ? 'bg-white border-purple-300 hover:bg-purple-50/50 dark:bg-slate-900 dark:border-purple-800/40 dark:hover:bg-slate-800' : n.broadcastType === 'committee_update' ? 'bg-white border-cyan-300 hover:bg-cyan-50/50 dark:bg-slate-900 dark:border-cyan-800/50 dark:hover:bg-slate-800' : n.type === 'broadcast' ? 'bg-white border-amber-200/50 hover:bg-amber-50/50 dark:bg-slate-900 dark:border-amber-900/30 dark:hover:bg-slate-800' : 'bg-white border-emerald-200/50 hover:bg-emerald-50/50 dark:bg-slate-900 dark:border-emerald-900/30 dark:hover:bg-slate-800'}`}>
                                  {!isRead && <div className={`absolute top-0 right-0 w-1.5 h-full ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500' : n.type === 'mail' ? 'bg-rose-500' : n.type === 'weekly' ? 'bg-indigo-500' : n.type === 'monthly' ? 'bg-purple-500' : n.broadcastType === 'stationery' ? 'bg-purple-500' : n.broadcastType === 'committee_update' ? 'bg-cyan-500' : n.type === 'broadcast' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>}
                                  <div className={`p-3 rounded-2xl flex-shrink-0 z-10 ${n.type === 'dept_margin' || n.type === 'committee_reminder' ? 'bg-amber-500/20 text-amber-500 dark:bg-amber-500/30 dark:text-amber-400 shadow-md shadow-amber-500/20' : n.type === 'mail' ? 'bg-rose-100/50 text-rose-500 dark:bg-rose-500/20 dark:text-rose-400' : n.type === 'weekly' ? 'bg-indigo-100/50 text-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-400' : n.type === 'monthly' ? 'bg-purple-100/50 text-purple-500 dark:bg-purple-500/20 dark:text-purple-400' : n.broadcastType === 'stationery' ? 'bg-purple-100/70 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300 shadow-md shadow-purple-500/20' : n.broadcastType === 'committee_update' ? 'bg-cyan-100/80 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300 shadow-md shadow-cyan-500/20' : n.type === 'broadcast' ? 'bg-amber-100/50 text-amber-500 dark:bg-amber-500/20 dark:text-amber-400' : 'bg-emerald-100/50 text-emerald-500 dark:bg-emerald-500/20 dark:text-emerald-400'}`}>
-                                     {n.type === 'dept_margin' ? <Zap className="w-6 h-6 animate-pulse"/> : n.type === 'committee_reminder' ? <ShieldAlert className="w-6 h-6 animate-pulse text-amber-500"/> : n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.broadcastType === 'stationery' ? <Package className="w-6 h-6"/> : n.broadcastType === 'committee_update' ? <ShieldCheck className="w-6 h-6 text-cyan-600 dark:text-cyan-400"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
+                                     {n.type === 'dept_margin' ? <Zap className="w-6 h-6 animate-pulse"/> : n.type === 'committee_reminder' ? <ShieldAlert className="w-6 h-6 animate-pulse text-amber-500"/> : n.type === 'backup_theatrical' ? <HardDriveDownload className="w-6 h-6 text-emerald-500"/> : n.type === 'mail' ? <Mail className="w-6 h-6"/> : n.type === 'weekly' || n.type === 'monthly' ? <FileText className="w-6 h-6"/> : n.broadcastType === 'stationery' ? <Package className="w-6 h-6"/> : n.broadcastType === 'committee_update' ? <ShieldCheck className="w-6 h-6 text-cyan-600 dark:text-cyan-400"/> : n.type === 'broadcast' ? <Megaphone className="w-6 h-6"/> : <BarChart3 className="w-6 h-6"/>}
                                  </div>
                                  <div className="z-10 flex-1">
                                      <div className="flex items-center justify-between mb-1 gap-2">
