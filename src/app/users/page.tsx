@@ -662,23 +662,73 @@ function buildMergedUsersList(remoteDocs: any[] = [], extraDeletedMap: Record<st
 
   const baseDocs = Array.from(dedupedMap.values());
 
-  // الحفاظ على أسماء الحسابات المحفوظة كما هي — لا يُستبدل الاسم من جدول الملاك إلا إذا كان حقل الاسم فارغاً تماماً
-  if (Array.isArray(staffCache) && staffCache.length > 0) {
-    baseDocs.forEach((u) => {
-      if (u.accountType === 'external' || u.isExternalEntity || u.externalEntity) return;
-      if (String(u.name || '').trim()) return;
-      const uIds = new Set([u.id, u.uid, u.officialId, u.username].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean));
-      const rosterHit = staffCache.find((sc: any) => {
-        if (!sc || sc.isDeleted === true) return false;
-        const scIds = [sc.id, sc.firestoreDocId, sc.uid, sc.officialId, sc.username].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean);
-        return scIds.some((id) => uIds.has(id));
-      });
-      const canonicalName = String(rosterHit?.fullName || rosterHit?.name || '').trim();
-      if (canonicalName) {
-        u.name = canonicalName;
-      }
+  // الحفاظ على أسماء الحسابات المحفوظة كما هي — لا يُستبدل الاسم من جدول الملاك أو القائمة الرسمية إلا إذا كان حقل الاسم فارغاً أو شرطة (-)
+  const isMissingDisplayName = (v: any) => {
+    const s = String(v || '').trim();
+    return !s || s === '-' || s === '—' || s === 'undefined' || s === 'null';
+  };
+  baseDocs.forEach((u) => {
+    if (u.accountType === 'external' || u.isExternalEntity || u.externalEntity) return;
+    if (!isMissingDisplayName(u.name)) return;
+    if (!isMissingDisplayName(u.displayName)) { u.name = String(u.displayName).trim(); return; }
+    if (!isMissingDisplayName(u.fullName)) { u.name = String(u.fullName).trim(); return; }
+
+    const expandId = (val: any) => {
+      const s = String(val || '').trim().toLowerCase();
+      if (!s) return [];
+      const base = s.includes('@') ? s.split('@')[0] : s;
+      return Array.from(new Set([base, base.replace(/\./g, '_'), base.replace(/_/g, '.')]));
+    };
+    const uIds = new Set<string>([
+      ...expandId(u.id),
+      ...expandId(u.uid),
+      ...expandId(u.officialId),
+      ...expandId(u.username),
+      ...expandId(u.email),
+    ]);
+
+    const pool: any[] = [...(Array.isArray(staffCache) ? staffCache : []), ...STAFF_DATA];
+    // 1) مطابقة مباشرة بالمعرّف أو اسم المستخدم (مع تبديل النقطة والشرطة السفلية)
+    let hit = pool.find((sc: any) => {
+      if (!sc || sc.isDeleted === true || isMissingDisplayName(sc.fullName || sc.name)) return false;
+      const scIds = [
+        ...expandId(sc.id),
+        ...expandId(sc.firestoreDocId),
+        ...expandId(sc.uid),
+        ...expandId(sc.officialId),
+        ...expandId(sc.username),
+        ...expandId(getOfficialStaffUsername(sc)),
+      ];
+      return scIds.some((id) => uIds.has(id));
     });
-  }
+
+    // 2) مطابقة باسم مستخدم قصير مفرد (مثل bushra أو wisam) ضمن نفس الشعبة/الوحدة
+    if (!hit) {
+      const shortUser = String(u.username || u.email?.split('@')[0] || u.id || '').trim().toLowerCase();
+      const uDept = String(u.department || u.workplace || '').trim();
+      if (shortUser && /^[a-z0-9]{3,}$/.test(shortUser)) {
+        const candidates = pool.filter((sc: any) => {
+          if (!sc || sc.isDeleted === true || isMissingDisplayName(sc.fullName || sc.name)) return false;
+          const scId = String(sc.id || sc.username || '').trim().toLowerCase();
+          const scOff = String(getOfficialStaffUsername(sc) || '').trim().toLowerCase();
+          return scId.startsWith(`${shortUser}_`) || scId.startsWith(`${shortUser}.`) || scOff.startsWith(`${shortUser}.`) || scOff.startsWith(`${shortUser}_`);
+        });
+        if (candidates.length === 1) {
+          hit = candidates[0];
+        } else if (candidates.length > 1 && uDept) {
+          hit = candidates.find((sc: any) => {
+            const d = String(sc.department || sc.workplace || '');
+            return d && (d.includes(uDept.slice(0, 12)) || uDept.includes(d.slice(0, 12)));
+          }) || candidates[0];
+        }
+      }
+    }
+
+    const canonicalName = String(hit?.fullName || hit?.name || '').trim();
+    if (!isMissingDisplayName(canonicalName)) {
+      u.name = canonicalName;
+    }
+  });
 
   const matchedIds = new Set<string>();
   const matchedNames = new Set<string>();
@@ -4736,7 +4786,7 @@ function UsersContent() {
                                 }`} aria-hidden>{initials(safeStr(u.name))}</div>
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <div className="text-base font-black text-slate-900 dark:text-white">{safeStr(u.name) || '-'}</div>
+                                    <div className="text-base font-black text-slate-900 dark:text-white">{safeStr(u.name) || safeStr(u.displayName) || safeStr(u.fullName) || '-'}</div>
                                     {isSelectedRow && (
                                       <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 shadow-sm">
                                         وصلت هنا
@@ -4812,7 +4862,7 @@ function UsersContent() {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <div className="text-lg font-black text-slate-900 dark:text-white">{safeStr(u.name) || '-'}</div>
+                                <div className="text-lg font-black text-slate-900 dark:text-white">{safeStr(u.name) || safeStr(u.displayName) || safeStr(u.fullName) || '-'}</div>
                                 {isSelectedRow && (
                                   <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-500 text-slate-950">وصلت هنا</span>
                                 )}
