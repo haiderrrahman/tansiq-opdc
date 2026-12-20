@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { 
   FileSpreadsheet, FileDown, ShieldCheck, Droplet, Factory, Zap, 
   Layers, CheckCircle2, FileCheck2, ArrowLeft, BarChart3, Sparkles, ShieldAlert,
-  TrendingUp, Clock, Calendar, Check, AlertCircle, RefreshCw
+  TrendingUp, Clock, Calendar, Check, AlertCircle, RefreshCw, Search, FileText
 } from 'lucide-react';
 import { 
   BRANCH_REPORTS, DIVISION_PROVINCES, getReportsByCategory, isUserAllowedReport,
@@ -70,6 +70,10 @@ export default function BranchPositionsTab({
 
   // وضع قياس النسبة: افتراضياً قياس على الشهر السابق كما طلب المستخدم، مع إمكانية التبديل للأسبوع السابق أو آخر شهر مدخل
   const [periodMode, setPeriodMode] = useState<CompliancePeriodMode>('prev_month');
+  // تبسيط التصفح: تصفية مباشرة بالتصنيف والبحث والحالة للوصول لأي موقف بنقرة واحدة
+  const [selectedCat, setSelectedCat] = useState<'all' | 'admin' | 'products' | 'factories' | 'stations'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'filled' | 'empty'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   // خريطة السجلات المحدثة لحظياً لكل مجموعة
   const [recordsMap, setRecordsMap] = useState<Record<string, any[]>>({});
@@ -260,6 +264,7 @@ export default function BranchPositionsTab({
       factories: { total: 0, completed: 0, pct: 0 },
       stations: { total: 0, completed: 0, pct: 0 },
     };
+    const reportStats: Record<string, { count: number; isComplete: boolean; pct: number }> = {};
 
     let totalApplicable = 0;
     let totalCompleted = 0;
@@ -303,18 +308,27 @@ export default function BranchPositionsTab({
 
       // التحقق من اكتمال الإدخال
       let isComplete = false;
+      let repPct = 0;
+      const effCount = report.key === 'committees_monthly' ? rows.length : periodRows.length;
       if (report.key === 'committees_monthly') {
         isComplete = rows.length > 0;
+        repPct = isComplete ? 100 : 0;
       } else if (report.key === 'hse_monthly_performance_report') {
         isComplete = periodRows.length > 0 || evaluationMeta.month === '2026-10';
+        repPct = isComplete ? 100 : 0;
       } else if (isRestricted && cleanUserBranch) {
         isComplete = periodRows.some(r => isMatchingBranch(r.branch, cleanUserBranch));
+        repPct = isComplete ? 100 : 0;
       } else if (provinces.length <= 1) {
         isComplete = periodRows.length > 0;
+        repPct = isComplete ? 100 : 0;
       } else {
         const submitted = provinces.filter(p => periodRows.some(r => isMatchingBranch(r.branch, p)));
         isComplete = submitted.length === provinces.length || (submitted.length > 0 && periodRows.length >= provinces.length);
+        repPct = isComplete ? 100 : Math.min(99, Math.round((submitted.length / provinces.length) * 100));
       }
+
+      reportStats[report.key] = { count: effCount, isComplete, pct: repPct };
 
       if (isComplete) {
         catStats[catKey].completed += 1;
@@ -332,11 +346,12 @@ export default function BranchPositionsTab({
 
     return {
       catStats,
+      reportStats,
       totalApplicable,
       totalCompleted,
       overallPct
     };
-  }, [allowedReports, normalizedPrefix, recordsMap, evaluationMeta, isRestricted, cleanUserBranch, provinces, prevWeekInfo]);
+  }, [allowedReports, normalizedPrefix, recordsMap, evaluationMeta, isRestricted, cleanUserBranch, provinces, prevWeekInfo, periodMode]);
 
   const categories = [
     {
@@ -409,72 +424,107 @@ export default function BranchPositionsTab({
     },
   ];
 
+  const visibleCategories = categories.filter((cat) => {
+    if (isCentral && cat.id === 'stations') return false;
+    return cat.reportsCount > 0 && canViewTab(cat.permKey);
+  });
+
+  const directReportsList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allowedReports.filter((r) => {
+      if (selectedCat !== 'all' && r.category !== selectedCat) return false;
+      if (!canViewTab(`${tabPrefix}_${r.category}`)) return false;
+      const st = complianceData.reportStats[r.key];
+      const hasData = (st?.count || 0) > 0;
+      if (statusFilter === 'filled' && !hasData) return false;
+      if (statusFilter === 'empty' && hasData) return false;
+      if (q) {
+        const hay = `${r.title || ''} ${r.subtitle || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allowedReports, selectedCat, statusFilter, searchQuery, complianceData.reportStats, canViewTab, tabPrefix]);
+
+  const catLabelMap: Record<string, string> = {
+    admin: 'الإدارة والأمن',
+    products: 'حركة المنتجات',
+    factories: 'المعامل ودوائر الدولة',
+    stations: 'المحطات والمولدات',
+  };
+
   return (
-    <div className="rounded-[2.5rem] p-4 sm:p-8 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/80 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60 space-y-6 animate-in fade-in duration-300">
+    <div className="rounded-[2rem] p-4 sm:p-6 shadow-xl min-h-[55vh] no-print border transition-colors bg-white/85 border-slate-200 dark:bg-slate-800/60 dark:backdrop-blur-2xl dark:border-slate-600/60 space-y-4 animate-in fade-in duration-300" dir="rtl">
       
-      {/* 1. الشريط العلوي: العنوان الرئيسي وأزرار التبديل القياسي وزر تحميل المواقف الفارغة */}
-      <div className="flex items-center justify-between flex-wrap gap-4 pb-4 border-b border-slate-200 dark:border-slate-700">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-teal-500/20 border border-teal-500/40 flex items-center justify-center shadow-sm">
-            <FileSpreadsheet className="w-6 h-6 text-teal-500 dark:text-teal-400" />
+      {/* 1. الشريط العلوي المبسط: العنوان + نسبة الإنجاز + اختيار الفترة + تحميل فارغ */}
+      <div className="flex items-center justify-between flex-wrap gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-700">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-2xl bg-teal-500/20 border border-teal-500/40 flex items-center justify-center shrink-0">
+            <FileSpreadsheet className="w-5 h-5 text-teal-500 dark:text-teal-400" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white">المواقف الرسمية</h3>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">المواقف الرسمية</h3>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
                 {departmentName}
               </span>
+              <span className={`px-2.5 py-0.5 rounded-full text-xs font-black border ${
+                complianceData.overallPct >= 80
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                  : complianceData.overallPct >= 40
+                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+              }`}>
+                مكتمل {complianceData.totalCompleted} من {complianceData.totalApplicable} ({complianceData.overallPct}%)
+              </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
-              متابعة وتدقيق وتصدير كافة المواقف التوزيعية مع قياس دقيق لنسب الإدخال للشهر والأسبوع السابق
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
+              اضغط على أي موقف أدناه لفتحه مباشرةً وإدخال أو استيراد بياناته — {evaluationMeta.label}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* أزرار اختيار فترة قياس نسبة الإدخال */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-900/90 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-inner">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* أزرار اختيار الفترة */}
+          <div className="flex items-center bg-slate-100 dark:bg-slate-900/90 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
             <button
               type="button"
               onClick={() => setPeriodMode('prev_month')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
                 periodMode === 'prev_month'
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 scale-[1.02]'
+                  ? 'bg-blue-600 text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
-              title={`قياس على الشهر السابق: ${prevCalendarMonth}`}
             >
               <Calendar className="w-3.5 h-3.5" />
-              <span>الشهر السابق ({prevCalendarMonth})</span>
+              <span>الشهر ({prevCalendarMonth})</span>
             </button>
 
             <button
               type="button"
               onClick={() => setPeriodMode('prev_week')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
                 periodMode === 'prev_week'
-                  ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30 scale-[1.02]'
+                  ? 'bg-purple-600 text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
-              title={`قياس على الأسبوع السابق: W${prevWeekInfo.weekNumber}`}
             >
               <Clock className="w-3.5 h-3.5" />
-              <span>الأسبوع السابق (W{prevWeekInfo.weekNumber})</span>
+              <span>الأسبوع (W{prevWeekInfo.weekNumber})</span>
             </button>
 
             {latestRecordedMonth && latestRecordedMonth !== prevCalendarMonth && (
               <button
                 type="button"
                 onClick={() => setPeriodMode('latest_filled')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 cursor-pointer ${
                   periodMode === 'latest_filled'
-                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 scale-[1.02]'
+                    ? 'bg-emerald-600 text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
-                title={`قياس على آخر شهر مدخل: ${latestRecordedMonth}`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>آخر شهر مدخل ({latestRecordedMonth})</span>
+                <span>آخر مدخل ({latestRecordedMonth})</span>
               </button>
             )}
           </div>
@@ -483,217 +533,168 @@ export default function BranchPositionsTab({
             <button 
               type="button"
               onClick={onDownloadAllEmpty} 
-              className="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-2 shadow-lg shadow-emerald-600/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
             >
               <FileDown className="w-4 h-4" />
-              <span className="hidden sm:inline">تحميل المواقف الفارغة (Excel)</span>
-              <span className="sm:hidden">إكسل فارغ</span>
+              <span>نماذج فارغة (Excel)</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* 2. شريط العداد الإجمالي الشامل لكافة تصنيفات ومواقف الشعبة مع بطاقة نسبة الإدخال الذكية */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* أ) إجمالي التصنيفات */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">تصنيفات المواقف</span>
-            <div className="w-8 h-8 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center font-black">
-              <Layers className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono">
-              {isCentral ? 3 : 4}
-            </span>
-            <span className="text-xs font-bold text-teal-600 dark:text-teal-400">تصنيفات رئيسية</span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
-            {isCentral ? 'الإدارة، المنتجات، المعامل' : 'الإدارة، المنتجات، المعامل، المحطات'}
-          </p>
-        </div>
-
-        {/* ب) إجمالي المواقف المعتمدة */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-              {isRestricted ? 'المواقف المصرح بها لحسابك' : 'إجمالي المواقف الرسمية'}
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-black">
-              <FileCheck2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono">
-              {isRestricted ? `${userTotalCount} / ${totalReportsCount}` : totalReportsCount}
-            </span>
-            <span className="text-xs font-bold text-slate-500">
-              {isRestricted ? 'موقف مصرح لك' : 'موقف رسمي معتمد'}
-            </span>
-          </div>
-          <p className="text-[11px] text-blue-600/80 dark:text-blue-400/80 mt-1 font-semibold truncate">
-            {isRestricted ? 'مصنفة ومقيدة لحسابك بدقة' : 'معتمدة في سجلات قسم التنسيق'}
-          </p>
-        </div>
-
-        {/* ج) أكبر تصنيف بالتقارير */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">توزيع تقارير المواقف</span>
-            <div className="w-8 h-8 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center font-black">
-              <BarChart3 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-purple-600 dark:text-purple-400 font-mono">
-              {productsReportsCount}
-            </span>
-            <span className="text-xs font-bold text-slate-500">موقف لحركة المنتجات</span>
-          </div>
-          <p className="text-[11px] text-purple-600/80 dark:text-purple-400/80 mt-1 font-semibold truncate">
-            {adminReportsCount} إدارة و {factoriesReportsCount} معامل {stationsReportsCount > 0 ? `و ${stationsReportsCount} محطات` : ''}
-          </p>
-        </div>
-
-        {/* د) بطاقة نسبة إدخال المواقف المقاسة (بدلاً من الجاهزية الثابتة 100%) */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md flex flex-col justify-between relative overflow-hidden">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">نسبة إدخال المواقف</span>
-              <div className="flex items-center gap-1.5">
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
-                  complianceData.overallPct >= 80 
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                    : complianceData.overallPct >= 40
-                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                    : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30'
-                }`}>
-                  {evaluationMeta.badgeText}
-                </span>
-                <div className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center font-black">
-                  <TrendingUp className="w-4 h-4" />
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className={`text-2xl sm:text-3xl font-black font-mono ${
-                complianceData.overallPct >= 80 ? 'text-emerald-600 dark:text-emerald-400' :
-                complianceData.overallPct >= 40 ? 'text-amber-600 dark:text-amber-400' :
-                'text-rose-600 dark:text-rose-400'
-              }`}>
-                {complianceData.overallPct}%
-              </span>
-              <span className="text-xs font-bold text-slate-500">
-                ({complianceData.totalCompleted} من {complianceData.totalApplicable} موقف)
-              </span>
-            </div>
-
-            {/* شريط التقدم الفخم لنسبة الإدخال */}
-            <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full mt-2.5 overflow-hidden">
-              <div 
-                className={`h-full transition-all duration-700 rounded-full ${
-                  complianceData.overallPct >= 80 ? 'bg-gradient-to-r from-emerald-500 to-teal-400' :
-                  complianceData.overallPct >= 40 ? 'bg-gradient-to-r from-amber-500 to-yellow-400' :
-                  complianceData.overallPct > 0 ? 'bg-gradient-to-r from-rose-500 to-orange-400' : 'bg-slate-300 dark:bg-slate-700'
-                }`}
-                style={{ width: `${complianceData.overallPct}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between text-[11px] text-slate-400 font-semibold mt-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
-            <span className="truncate">{evaluationMeta.label}</span>
-            <span className="font-mono text-cyan-600 dark:text-cyan-400 font-bold shrink-0">
-              {complianceData.overallPct === 100 ? 'مكتمل بنسبة 100%' : `${complianceData.totalApplicable - complianceData.totalCompleted} موقف شاغر`}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. شبكة بطاقات تصنيفات المواقف مع العداد البارز ونسبة إدخال كل تصنيف */}
-      <div className={`grid grid-cols-2 md:grid-cols-2 ${isCentral ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3 sm:gap-6 justify-center items-stretch pt-2`}>
-        {categories.filter((cat) => {
-          if (isCentral && cat.id === 'stations') return false;
-          return cat.reportsCount > 0;
-        }).map((cat) => {
-          if (!canViewTab(cat.permKey)) return null;
-
-          return (
-            <Link
+      {/* 2. شريط التصنيفات السريعة + البحث + التصفية */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/70 rounded-2xl p-2.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setSelectedCat('all')}
+            className={`px-3 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
+              selectedCat === 'all'
+                ? 'bg-teal-600 text-white shadow-md'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-teal-400'
+            }`}
+          >
+            الكل ({allowedReports.length})
+          </button>
+          {visibleCategories.map((cat) => (
+            <button
               key={cat.id}
-              href={`${baseHref}?tab=${cat.id}`}
-              prefetch={true}
-              className={`group relative p-5 sm:p-6 rounded-[2rem] border shadow-lg transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl overflow-hidden text-center flex flex-col justify-between items-center h-full bg-white border-slate-200 dark:bg-[#0a1c13]/70 dark:border-slate-700/80 ${cat.hoverBorder}`}
+              type="button"
+              onClick={() => setSelectedCat(cat.id as any)}
+              className={`px-3 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                selectedCat === cat.id
+                  ? 'bg-teal-600 text-white shadow-md'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-teal-400'
+              }`}
             >
-              {/* توهج خفيف للبطاقة */}
-              <div className="absolute top-0 right-0 w-28 h-28 bg-cyan-500/5 rounded-full blur-2xl group-hover:bg-cyan-500/10 transition-colors pointer-events-none" />
+              <span>{cat.title}</span>
+              <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                selectedCat === cat.id ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400'
+              }`}>
+                {cat.reportsCount}
+              </span>
+            </button>
+          ))}
+        </div>
 
-              {/* بادج العداد العلوي ونسبة الإدخال */}
-              <div className="w-full flex items-center justify-between mb-3 gap-2">
-                <span className={`text-[11px] font-black px-2.5 py-1 rounded-full border shadow-sm ${cat.badgeBg}`}>
-                  {cat.reportsCount} موقف رسمي
-                </span>
-                
-                {/* نسبة إدخال التصنيف */}
-                <span className={`text-[11px] font-black px-2 py-0.5 rounded-full border ${
-                  cat.completionPct >= 80 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' :
-                  cat.completionPct >= 40 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30' :
-                  'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-300 dark:border-slate-700'
-                }`}>
-                  إدخال: {cat.completionPct}%
-                </span>
-              </div>
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center bg-white dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
+            <button
+              type="button"
+              onClick={() => setStatusFilter('all')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-black cursor-pointer ${
+                statusFilter === 'all' ? 'bg-slate-800 dark:bg-slate-600 text-white' : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              الكل
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('filled')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-black cursor-pointer ${
+                statusFilter === 'filled' ? 'bg-emerald-600 text-white' : 'text-emerald-600 dark:text-emerald-400'
+              }`}
+            >
+              مدخل
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('empty')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-black cursor-pointer ${
+                statusFilter === 'empty' ? 'bg-amber-500 text-slate-950' : 'text-amber-600 dark:text-amber-400'
+              }`}
+            >
+              شاغر
+            </button>
+          </div>
 
-              {/* أيقونة التصنيف الفخمة */}
-              <div className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-xl group-hover:scale-110 transition-transform duration-300 ${cat.iconBoxBg}`}>
-                {cat.icon}
-              </div>
-
-              {/* عنوان ووصف التصنيف */}
-              <div className="flex-1 flex flex-col justify-center my-3">
-                <h4 className="text-base sm:text-xl font-black leading-snug text-slate-900 dark:text-white group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors">
-                  {cat.title}
-                </h4>
-                <p className="text-xs font-bold mt-2 text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                  {cat.desc}
-                </p>
-              </div>
-
-              {/* شريط تقدم نسبة الإنجاز للتصنيف للشهر/الأسبوع السابق */}
-              <div className="w-full my-2 px-1">
-                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1">
-                  <span>مكتمل ({cat.completedCount} من {cat.reportsCount})</span>
-                  <span className="font-mono font-black">{cat.completionPct}%</span>
-                </div>
-                <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      cat.completionPct >= 80 ? 'bg-emerald-500' :
-                      cat.completionPct >= 40 ? 'bg-amber-500' :
-                      cat.completionPct > 0 ? 'bg-rose-500' : 'bg-slate-300 dark:bg-slate-700'
-                    }`}
-                    style={{ width: `${cat.completionPct}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* العداد السفلي التفصيلي للتصنيف مع رابط فتح */}
-              <div className="w-full pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300 flex items-center justify-between">
-                <div className="flex items-center gap-1.5 truncate">
-                  <BarChart3 className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
-                  <span className="truncate">{cat.bottomSummary}</span>
-                </div>
-                <span className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 flex items-center gap-0.5 shrink-0">
-                  <span>فتح</span>
-                  <ArrowLeft className="w-3 h-3 group-hover:-translate-x-1 transition-transform" />
-                </span>
-              </div>
-            </Link>
-          );
-        })}
+          <div className="relative flex-1 sm:w-60">
+            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ابحث باسم الموقف..."
+              className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl pr-9 pl-3 py-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-teal-500"
+            />
+          </div>
+        </div>
       </div>
+
+      {/* 3. القائمة المباشرة للمواقف — نقرة واحدة تفتح الموقف فوراً بدون تنقل معقد */}
+      {directReportsList.length === 0 ? (
+        <div className="p-10 text-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+          <AlertCircle className="w-8 h-8 text-amber-500 mx-auto mb-2" />
+          <p className="text-sm font-black text-slate-700 dark:text-slate-200">لا توجد مواقف مطابقة للبحث الحالي</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          {directReportsList.map((report) => {
+            const st = complianceData.reportStats[report.key] || { count: 0, isComplete: false, pct: 0 };
+            const hasData = st.count > 0;
+            const periodTag =
+              report.period === 'daily'
+                ? 'يومي'
+                : report.period === 'weekly'
+                ? 'أسبوعي'
+                : report.period === 'bimonthly' || report.key === 'stopped_quantities_monthly'
+                ? 'كل شهرين'
+                : 'شهري';
+
+            return (
+              <Link
+                key={report.key}
+                href={`${baseHref}?tab=${report.category}&report=${report.key}`}
+                prefetch={true}
+                className={`group p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 shadow-sm hover:shadow-md hover:-translate-y-0.5 ${
+                  hasData
+                    ? 'bg-white dark:bg-[#0a1e15]/85 border-emerald-500/35 hover:border-emerald-400'
+                    : 'bg-white dark:bg-slate-900/70 border-slate-200 dark:border-slate-700/80 hover:border-teal-400'
+                }`}
+              >
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <div className={`p-2.5 rounded-xl shrink-0 mt-0.5 ${
+                    hasData
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                  }`}>
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-white group-hover:text-teal-600 dark:group-hover:text-teal-300 leading-snug line-clamp-2">
+                      {report.title}
+                    </h4>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        {catLabelMap[report.category] || report.category}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-blue-500/10 text-blue-700 dark:text-blue-300">
+                        {periodTag}
+                      </span>
+                      {hasData ? (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" />
+                          {st.count} قيد ({st.pct}%)
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          بانتظار الإدخال
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <span className="shrink-0 px-3 py-2 rounded-xl bg-teal-500/10 group-hover:bg-teal-600 text-teal-700 dark:text-teal-300 group-hover:text-white font-black text-xs flex items-center gap-1 transition-all">
+                  <span>فتح</span>
+                  <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
     </div>
   );

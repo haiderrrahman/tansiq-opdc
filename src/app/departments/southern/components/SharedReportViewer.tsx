@@ -1876,7 +1876,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     });
   }, [rows, fields, report.totalFields, report.key]);
 
-  const [showExecutiveDashboard, setShowExecutiveDashboard] = useState(true);
+  const [showExecutiveDashboard, setShowExecutiveDashboard] = useState(false);
+  const [showExtraTools, setShowExtraTools] = useState(false);
 
   const executiveStats = useMemo(() => {
     if (rows.length === 0) return null;
@@ -3114,33 +3115,22 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             </div>
           </div>
 
-          {/* شريط الأدوات المنظم والمصنف */}
-          <div className="no-print bg-white/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-3 flex-wrap">
-            {/* 1. أدوات الإدخال والاستيراد */}
+          {/* شريط الأدوات المبسط والواضح — 4 أزرار رئيسية فقط + قائمة أدوات إضافية عند الحاجة */}
+          <div className="no-print bg-white/80 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 flex items-center justify-between gap-2.5 flex-wrap">
+            {/* الإجراءات الأساسية الواضحة */}
             <div className="flex items-center gap-2 flex-wrap">
               {canWriteAny && (
                 <>
-                  {canAdd && <button
-                    type="button"
-                    onClick={() => { setEditingItem(null); setPrefillBranch(''); setShowForm(true); }}
-                    className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>إدخال يدوي</span>
-                  </button>}
-
-                  {(canAdd || canEdit) && <button
-                    type="button"
-                    onClick={() => setShowAddColumnModal(true)}
-                    title="إضافة عمود أو فقرة جديدة إلى أعمدة هذا الجدول"
-                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
-                  >
-                    <Columns3 className="w-4 h-4" />
-                    <span>إضافة فقرة / عمود</span>
-                    {customFields.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] font-mono">{customFields.length}</span>
-                    )}
-                  </button>}
+                  {canAdd && (
+                    <button
+                      type="button"
+                      onClick={() => { setEditingItem(null); setPrefillBranch(''); setShowForm(true); }}
+                      className="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>إضافة قيد جديد</span>
+                    </button>
+                  )}
 
                   <input
                     ref={fileRef}
@@ -3149,17 +3139,6 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     className="hidden"
                     onChange={(e) => e.target.files?.[0] && handleSelectExcelForImport(e.target.files[0])}
                   />
-                  {canImport && <button
-                    type="button"
-                    disabled={!!smartReading}
-                    onClick={() => fileRef.current?.click()}
-                    title="يقبل ملف إكسل (بعنوان أو بدون، مع المجموع أو بدونه) أو Word أو PDF أو صورة للموقف — تُستخرج البيانات فقط ولا يُحفظ الملف الأصلي"
-                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95"
-                  >
-                    {smartReading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                    <span>{smartReading ? 'جاري القراءة…' : 'استيراد ذكي (إكسل / Word / صورة / PDF)'}</span>
-                  </button>}
-
                   <input
                     ref={wordFileRef}
                     type="file"
@@ -3167,97 +3146,114 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                     className="hidden"
                     onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleSelectExcelForImport(f); }}
                   />
-                  {canImport && <button
-                    type="button"
-                    onClick={() => wordFileRef.current?.click()}
-                    className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
-                  >
-                    <FileText className="w-4 h-4 text-blue-200" />
-                    <span>استيراد Word</span>
-                  </button>}
-
                   <input
                     ref={attachmentFileRef}
                     type="file"
                     accept=".docx,.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xlsm,.xls,.csv,image/*"
                     className="hidden"
                     onChange={(e) => {
-                      // المواقف لا تحفظ ملفات (إكسل/Word/صورة/PDF): الملف المرفوع تُستخرج منه البيانات فقط وتُحفظ في قاعدة البيانات
                       const f = e.target.files?.[0];
                       e.target.value = '';
                       if (f) handleSelectExcelForImport(f);
                     }}
                   />
-                  {canEdit && <button
-                    type="button"
-                    onClick={() => attachmentFileRef.current?.click()}
-                    className={`px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm text-white flex items-center gap-1.5 shadow transition-all active:scale-95 ${monthAttachment
-                      ? 'bg-emerald-700 hover:bg-emerald-600'
-                      : 'bg-slate-700 hover:bg-slate-600'
-                      }`}
-                    title="رفع كتاب أو ورقة الموقف (إكسل/Word/صورة/PDF): تُستخرج البيانات فقط ولا يُحفظ الملف"
-                  >
-                    <Paperclip className="w-4 h-4 text-cyan-300" />
-                    <span>رفع كتاب الموقف (بيانات فقط)</span>
-                  </button>}
+
+                  {(canImport || canEdit) && (
+                    <button
+                      type="button"
+                      disabled={!!smartReading}
+                      onClick={() => fileRef.current?.click()}
+                      title="ارفع ملف الموقف (إكسل أو Word أو PDF أو صورة) وسيقرأ النظام الجدول ويحفظه تلقائياً"
+                      className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
+                    >
+                      {smartReading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                      <span>{smartReading ? 'جاري القراءة…' : 'رفع ملف الموقف (إكسل / Word / PDF / صورة)'}</span>
+                    </button>
+                  )}
                 </>
               )}
             </div>
 
-            {/* 2. أدوات التصدير والطباعة والدعم */}
+            {/* التصدير والطباعة + أدوات إضافية */}
             <div className="flex items-center gap-2 flex-wrap">
-              {canExport && <button
-                type="button"
-                onClick={() => exportXls(false)}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
-              >
-                <Download className="w-4 h-4" />
-                <span>تصدير إكسل</span>
-              </button>}
+              {canExport && (
+                <button
+                  type="button"
+                  onClick={() => exportXls(false)}
+                  className="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>تصدير إكسل</span>
+                </button>
+              )}
 
-              {canExport && <button
-                type="button"
-                onClick={() => exportXls(true)}
-                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
-              >
-                <FileDown className="w-4 h-4 text-cyan-500" />
-                <span>نموذج فارغ</span>
-              </button>}
-
-              {canPrint && <button
-                type="button"
-                onClick={handleSavePdf}
-                className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
-              >
-                <FileText className="w-4 h-4" />
-                <span>PDF</span>
-              </button>}
-
-              {canPrint && <button
-                type="button"
-                onClick={handleSavePdf}
-                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
-              >
-                <Printer className="w-4 h-4" />
-                <span>طباعة</span>
-              </button>}
+              {canPrint && (
+                <button
+                  type="button"
+                  onClick={handleSavePdf}
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4 text-rose-500" />
+                  <span>طباعة / PDF</span>
+                </button>
+              )}
 
               <button
                 type="button"
-                onClick={() => {
-                  if (typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent('open-dev-chat', {
-                      detail: { pageTitle: officialReportTitle, pageUrl: window.location.href }
-                    }));
-                  }
-                }}
-                className="px-3 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-all active:scale-95"
-                title="محادثة المبرمج"
+                onClick={() => setShowExtraTools((v) => !v)}
+                className={`px-3 py-2.5 rounded-xl border text-xs font-black flex items-center gap-1 transition-all cursor-pointer ${
+                  showExtraTools
+                    ? 'bg-indigo-600 text-white border-indigo-500'
+                    : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-cyan-500'
+                }`}
               >
-                <MessageSquareCode className="w-4 h-4 text-cyan-300" />
-                <span>محادثة المبرمج</span>
+                <span>أدوات إضافية</span>
+                {showExtraTools ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
             </div>
+
+            {/* قائمة الأدوات الإضافية (مخفية افتراضياً لعدم تشتيت الموظف) */}
+            {showExtraTools && (
+              <div className="w-full pt-2 mt-1 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2 flex-wrap">
+                {canWriteAny && (canAdd || canEdit) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddColumnModal(true)}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Columns3 className="w-3.5 h-3.5" />
+                    <span>إضافة فقرة / عمود</span>
+                    {customFields.length > 0 && (
+                      <span className="px-1.5 py-0.2 rounded bg-white/20 text-[10px] font-mono">{customFields.length}</span>
+                    )}
+                  </button>
+                )}
+                {canExport && (
+                  <button
+                    type="button"
+                    onClick={() => exportXls(true)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-cyan-500" />
+                    <span>تحميل نموذج Excel فارغ</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== 'undefined') {
+                      window.dispatchEvent(new CustomEvent('open-dev-chat', {
+                        detail: { pageTitle: officialReportTitle, pageUrl: window.location.href }
+                      }));
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-purple-600/90 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <MessageSquareCode className="w-3.5 h-3.5 text-cyan-200" />
+                  <span>محادثة المبرمج</span>
+                </button>
+              </div>
+            )}
           </div>
 
             {/* نافذة تحديد وتأكيد فترة الاستيراد (الشهر والأسبوع) */}
@@ -3572,33 +3568,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                   )}
                 </div>
               </div>
-            ) : (
-              <div className="p-4 rounded-2xl bg-slate-900/40 border border-dashed border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-slate-300">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-slate-800 text-slate-400">
-                    <Paperclip className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-xs sm:text-sm font-bold text-slate-200">
-                      كتاب / ورقة الموقف الرسمي {isDaily ? `ليوم ${selectedDate}` : isBimonthly ? `لدورة ${selectedMonth}` : `لشهر ${selectedMonth}`} — لم تُرفع بياناته بعد
-                    </p>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      ارفع ملف الموقف (إكسل، Word، PDF أو صورة) وسيملأ النظام الجدول تلقائياً ويحفظ البيانات في قاعدة البيانات — الملف نفسه لا يُحفظ.
-                    </p>
-                  </div>
-                </div>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => attachmentFileRef.current?.click()}
-                    className="px-4 py-2 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-2 shrink-0 shadow-md transition-all"
-                  >
-                    <Paperclip className="w-4 h-4" />
-                    <span>رفع ملف الموقف (استخراج البيانات)</span>
-                  </button>
-                )}
-              </div>
-            )}
+            ) : null}
           </div>
 
           {/* أزرار التنقل السريع بين الأسابيع مع بيان عدد القيود في كل أسبوع */}
@@ -3753,205 +3723,74 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
                 </div>
               )}
 
-              {/* عداد داخل الموقف: إحصائيات السجلات والقيود المنجزة للفترة المحددة */}
-              <div className="no-print grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                {/* 1. إجمالي السجلات والقيود المدخلة */}
-                <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي السجلات المدخلة</span>
-                    <div className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center font-black">
-                      <BarChart3 className="w-4 h-4" />
-                    </div>
+              {/* شريط ملخص مضغوط بسطر واحد حتى يظهر الجدول فوراً أمام الموظف */}
+              <div className="no-print flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/70 shadow-sm text-xs">
+                <div className="flex items-center gap-4 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <BarChart3 className="w-4 h-4 text-cyan-500 shrink-0" />
+                    <span className="font-bold text-slate-500 dark:text-slate-400">القيود:</span>
+                    <span className="font-black text-slate-900 dark:text-white font-mono text-sm">{rows.length}</span>
                   </div>
-                  <div className="mt-3 flex items-baseline gap-2">
-                    <span className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono">
-                      {rows.length}
-                    </span>
-                    <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400">
-                      {rows.length === 1 ? 'قيد مسجل' : rows.length === 2 ? 'قيدان مسجلان' : rows.length <= 10 ? 'قيود مسجلة' : 'قيد مسجل'}
+                  <div className="flex items-center gap-1.5">
+                    <Building className="w-4 h-4 text-blue-500 shrink-0" />
+                    <span className="font-bold text-slate-500 dark:text-slate-400">الفروع:</span>
+                    <span className="font-black text-blue-600 dark:text-blue-400 font-mono text-sm">
+                      {coveredBranchesCount} / {expectedBranchesCount}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
-                    {periodLabel}
-                  </p>
-                </div>
-
-                {/* 2. الفروع المغطاة ونسبة التغطية */}
-                <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">الفروع المغطاة بالبيانات</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className={`text-[11px] font-black font-mono px-2 py-0.5 rounded-full border ${coveragePct === 100
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                          : coveragePct > 0
-                            ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30'
-                            : 'bg-slate-500/15 text-slate-500 border-slate-500/20'
-                          }`}>
-                          {coveragePct}%
-                        </span>
-                        <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-black">
-                          <Building className="w-4 h-4" />
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-3 flex items-baseline gap-2">
-                      <span className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono">
-                        {coveredBranchesCount}
-                      </span>
-                      <span className="text-xs font-bold text-slate-500">
-                        من أصل {expectedBranchesCount} {expectedBranchesCount === 1 ? 'فرع' : 'فروع'}
-                      </span>
-                    </div>
-                    {/* شريط نسبة التغطية */}
-                    <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden mt-2.5">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${coveragePct === 100
-                          ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
-                          : coveragePct > 0
-                            ? 'bg-gradient-to-r from-blue-600 to-cyan-500'
-                            : 'bg-slate-500'
-                          }`}
-                        style={{ width: `${coveragePct}%` }}
-                      />
-                    </div>
-                  </div>
-                  <p className="text-[11px] text-blue-600/80 dark:text-blue-400/80 mt-2 font-semibold truncate">
-                    {(() => {
-                      const bList = Array.from(new Set(rows.map((r: any) => String(r.branch || '').trim()).filter(Boolean)));
-                      return bList.length > 0 ? bList.slice(0, 3).join('، ') + (bList.length > 3 ? '...' : '') : (rows.length > 0 ? 'تم تسجيل بيانات عامة' : 'لم تسجل فروع بعد');
-                    })()}
-                  </p>
-                </div>
-
-                {/* 3. نسبة اكتمال الموقف وحالة الإدخال */}
-                <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                        {isWeekly && selectedWeek !== 'all' ? `نسبة إنجاز الأسبوع ${selectedWeek}` : 'نسبة اكتمال الموقف'}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span className={`text-[11px] font-black font-mono px-2 py-0.5 rounded-full border ${periodCompletionPct === 100
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                          : periodCompletionPct > 0
-                            ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/30'
-                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                          }`}>
-                          {periodCompletionPct}%
-                        </span>
-                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black ${periodCompletionPct === 100
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : periodCompletionPct > 0
-                            ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400'
-                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                          }`}>
-                          {periodCompletionPct === 100 ? <CheckCircle2 className="w-4 h-4" /> : periodCompletionPct > 0 ? <Activity className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-3 flex items-baseline gap-2">
-                      <span className="text-2xl sm:text-3xl font-black font-mono text-slate-900 dark:text-white">
-                        {periodCompletionPct}%
-                      </span>
-                      <span className={`text-xs font-bold ${periodCompletionPct === 100
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : periodCompletionPct > 0
-                          ? 'text-cyan-600 dark:text-cyan-400'
-                          : 'text-amber-600 dark:text-amber-400'
-                        }`}>
-                        {periodCompletionPct === 100 ? 'مكتمل بالكامل ✓' : periodCompletionPct > 0 ? 'إنجاز جزئي' : 'بانتظار الإدخال'}
-                      </span>
-                    </div>
-                    {/* شريط التقدم الرقمي لنسبة الإنجاز */}
-                    <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden mt-2.5">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${periodCompletionPct === 100
-                          ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
-                          : periodCompletionPct > 0
-                            ? 'bg-gradient-to-r from-cyan-500 to-blue-500'
-                            : 'bg-slate-500'
-                          }`}
-                        style={{ width: `${periodCompletionPct}%` }}
-                      />
-                    </div>
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-semibold truncate">
-                    {isWeekly && selectedWeek !== 'all'
-                      ? `تغطية الأسبوع ${selectedWeek}: ${weeksStats[selectedWeek as 1 | 2 | 3 | 4]?.branchCount || 0} من ${expectedBranchesCount} فرع`
-                      : isWeekly && selectedWeek === 'all'
-                        ? `الموقف الشهري الشامل: ${monthlyCompletionStats.completedWeeksCount} من 4 أسابيع مكتملة`
-                        : rows.length > 0
-                          ? 'تم تسجيل وحفظ بيانات الموقف للشهر'
-                          : 'لا توجد بيانات لهذا الشهر'}
-                  </p>
-                </div>
-
-                {/* 4. استخراج البيانات والمرفق المؤقت */}
-                <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-700/80 shadow-md">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">استيراد بيانات الموقف</span>
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black ${(monthAttachment || rows.length > 0) ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-slate-500/15 text-slate-400'
-                      }`}>
-                      <Paperclip className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="mt-3 flex items-baseline gap-2">
-                    <span className={`text-sm sm:text-base font-black truncate ${(monthAttachment || rows.length > 0) ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                      {monthAttachment?.fileUrl
-                        ? 'ملف مؤقت (يُزال بعد يومين)'
-                        : monthAttachment
-                          ? 'بيانات مستخرجة وموثقة ✓'
-                          : rows.length > 0
-                            ? 'بيانات محفوظة ✓ (بدون ملفات)'
-                            : 'بانتظار استخراج البيانات'}
+                  <div className="flex items-center gap-1.5">
+                    {periodCompletionPct === 100 ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    ) : (
+                      <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                    )}
+                    <span className="font-bold text-slate-500 dark:text-slate-400">الإنجاز:</span>
+                    <span className={`font-black font-mono text-sm ${
+                      periodCompletionPct === 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                    }`}>
+                      {periodCompletionPct}%
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
-                    {monthAttachment?.fileUrl
-                      ? `${monthAttachment.fileName || 'ملف'} — يُزال تلقائياً بعد 48 ساعة`
-                      : monthAttachment
-                        ? `${monthAttachment.lastImport?.rows ?? ''} قيد — ${monthAttachment.lastImport?.by || ''} (الملف لا يُحفظ)`
-                        : 'الملفات تُستخرج بياناتها فقط ولا تُحفظ أكثر من يومين'}
-                  </p>
+                </div>
+                <div className="flex items-center gap-2 min-w-[140px] flex-1 max-w-[220px]">
+                  <div className="flex-1 bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        periodCompletionPct === 100
+                          ? 'bg-emerald-500'
+                          : periodCompletionPct > 0
+                            ? 'bg-cyan-500'
+                            : 'bg-slate-400'
+                      }`}
+                      style={{ width: `${periodCompletionPct}%` }}
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* لوحة المؤشرات والنمو بالمنتجات (Executive Dashboard) */}
+              {/* لوحة المؤشرات والنمو بالمنتجات (مضغوطة افتراضياً حتى يظهر الجدول مباشرةً) */}
               {executiveStats && (
-                <div className="rounded-[2.5rem] bg-gradient-to-br from-slate-900/95 via-slate-900/85 to-slate-950/95 border border-cyan-500/30 p-6 shadow-2xl backdrop-blur-xl relative overflow-hidden no-print">
-                  {/* خلفية جمالية متوهجة */}
-                  <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-                  <div className="absolute bottom-0 left-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20" />
-
-                  {/* ترويسة اللوحة */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-700/60 relative z-10">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25">
-                        <Activity className="w-6 h-6 animate-pulse" />
+                <div className="rounded-2xl bg-slate-900/80 border border-cyan-500/25 px-4 py-3 shadow-md relative overflow-hidden no-print">
+                  <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 relative z-10 ${showExecutiveDashboard ? 'pb-4 border-b border-slate-700/60' : ''}`}>
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center text-white shrink-0">
+                        <Activity className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-xl sm:text-2xl font-black text-white tracking-wide">
-                            لوحة المؤشرات والنمو بالمنتجات
-                          </h3>
-                          <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 tracking-wider">
-                            Executive Dashboard
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-400 font-medium mt-0.5">
-                          تحليل الأداء، الحصص السوقية، ومعدلات النمو بالفروع والمنتجات النفطية
-                        </p>
+                        <h3 className="text-sm sm:text-base font-black text-white">
+                          لوحة المؤشرات والتحليل الإحصائي (اختياري)
+                        </h3>
                       </div>
                     </div>
 
                     <button
+                      type="button"
                       onClick={() => setShowExecutiveDashboard(prev => !prev)}
-                      className="self-start sm:self-auto flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 text-xs font-bold transition-all border border-slate-700 hover:border-cyan-500/50"
+                      className="self-start sm:self-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 text-xs font-bold transition-all border border-slate-700 hover:border-cyan-500/50 cursor-pointer"
                     >
                       {showExecutiveDashboard ? (
                         <>
-                          <span>طي لوحة المؤشرات</span>
+                          <span>إخفاء المؤشرات</span>
                           <ChevronUp className="w-4 h-4 text-cyan-400" />
                         </>
                       ) : (

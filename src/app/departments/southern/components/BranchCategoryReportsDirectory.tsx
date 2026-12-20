@@ -881,88 +881,35 @@ export default function BranchCategoryReportsDirectory({
         </div>
       )}
 
-      {/* 2. شريط العداد الإجمالي لكافة المواقف في الفترة المحددة */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* أ) إجمالي القيود المدخلة */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-800 shadow-lg relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي السجلات المدخلة</span>
-            <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center font-black">
-              <BarChart3 className="w-4 h-4" />
+      {/* 2. شريط ملخص مضغوط وواضح (بدلاً من 4 بطاقات ضخمة تأخذ نصف الشاشة) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/70 shadow-sm text-xs">
+        <div className="flex items-center gap-4 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <BarChart3 className="w-4 h-4 text-blue-500 shrink-0" />
+            <span className="font-bold text-slate-500 dark:text-slate-400">القيود:</span>
+            <span className="font-black text-slate-900 dark:text-white font-mono text-sm">{totalEntriesSum.toLocaleString()}</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span className="font-bold text-slate-500 dark:text-slate-400">مكتمل:</span>
+            <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono text-sm">{completedReportsCount} / {totalReportsCount}</span>
+          </div>
+          {pendingReportsCount > 0 && (
+            <div className="flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="font-bold text-slate-500 dark:text-slate-400">شاغر:</span>
+              <span className="font-black text-amber-600 dark:text-amber-400 font-mono text-sm">{pendingReportsCount}</span>
             </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono">
-              {totalEntriesSum.toLocaleString()}
-            </span>
-            <span className="text-xs font-bold text-blue-600 dark:text-blue-400">قيد مسجل</span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1 font-semibold truncate">
-            {isDailyCategory ? formatArabicDate(selectedDate) : formatArabicMonth(selectedMonth)}
-          </p>
+          )}
         </div>
-
-        {/* ب) المواقف المكتملة */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-800 shadow-lg relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">المواقف المكتملة</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center font-black">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
+        <div className="flex items-center gap-2.5 min-w-[160px] flex-1 max-w-xs">
+          <div className="flex-1 bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+            <div
+              className={`h-full bg-gradient-to-r ${colorStyles.progress} transition-all duration-500 rounded-full`}
+              style={{ width: `${completionPercentage}%` }}
+            />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-              {completedReportsCount}
-            </span>
-            <span className="text-xs font-bold text-slate-500">من أصل {totalReportsCount} موقف</span>
-          </div>
-          <p className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 mt-1 font-semibold">
-            {isDailyCategory ? 'تحتوي على بيانات لهذا اليوم' : 'تحتوي على بيانات لهذا الشهر'}
-          </p>
-        </div>
-
-        {/* ج) المواقف بانتظار الإدخال */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-800 shadow-lg relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">بانتظار الإدخال</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center font-black">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 font-mono">
-              {pendingReportsCount}
-            </span>
-            <span className="text-xs font-bold text-slate-500">موقف شاغر</span>
-          </div>
-          <p className="text-[11px] text-amber-600/80 dark:text-amber-400/80 mt-1 font-semibold">
-            لم تُسجل بها قيود بعد
-          </p>
-        </div>
-
-        {/* د) نسبة الإنجاز مع شريط التقدم */}
-        <div className="p-4 rounded-3xl bg-gradient-to-br from-white/90 via-white/70 to-slate-50/50 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-950/90 border border-slate-200 dark:border-slate-800 shadow-lg relative overflow-hidden flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">نسبة اكتمال المواقف</span>
-              <span className="text-xs font-black px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-600 dark:text-cyan-400">
-                {completionPercentage}%
-              </span>
-            </div>
-            <div className="w-full bg-slate-200 dark:bg-slate-800 h-2.5 rounded-full mt-3 overflow-hidden">
-              <div 
-                className={`h-full bg-gradient-to-r ${colorStyles.progress} transition-all duration-500 rounded-full`}
-                style={{ width: `${completionPercentage}%` }}
-              />
-            </div>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-bold truncate">
-            {completedReportsCount === totalReportsCount 
-              ? '🎉 تم إنجاز كافة المواقف بنجاح' 
-              : isDailyCategory 
-                ? `متبقي ${pendingReportsCount} موقف لإكمال اليوم`
-                : `متبقي ${pendingReportsCount} موقف لإكمال الشهر`}
-          </p>
+          <span className="font-black text-cyan-600 dark:text-cyan-400 font-mono">{completionPercentage}%</span>
         </div>
       </div>
 
