@@ -1374,6 +1374,13 @@ const PERMISSION_GROUPS = [
       { key: 'office_unit_staff_evaluations', label: 'تقييم موظفي الوحدة (المكتب) — العرض للاطلاع، والإضافة/الاعتماد للتقييم', shortLabel: 'تقييم موظفي الوحدة', indent: 2, sensitive: true, icon: <Award className="w-4 h-4 text-yellow-400" /> },
       { key: 'office_unit_staff_activity_log', label: 'سجل عمليات وحركات موظفي الوحدة (المكتب)', shortLabel: 'سجل العمليات والحركات', indent: 2, sensitive: true, icon: <Activity className="w-4 h-4 text-cyan-400" /> },
     ]
+  },
+  {
+    title: 'النسخ الاحتياطي والأرشفة الأسبوعية',
+    divisionKey: 'weekly_backup',
+    permissions: [
+      { key: 'weekly_backup', label: 'النسخ الاحتياطي والأرشفة الأسبوعية للشعبة (تنزيل ومزامنة البيانات والملفات + إشعار الخميس 11:00 صباحاً)', shortLabel: 'النسخ الاحتياطي الأسبوعي', indent: 0, icon: <Archive className="w-4 h-4 text-emerald-400" /> },
+    ]
   }
 ];
 
@@ -1432,6 +1439,7 @@ const LEGACY_PERM_TITLES: Record<string, string> = {
   u_admin: 'وحدة الإدارة',
   u_stats: 'وحدة الإحصاء',
   u_archive_mgmt: 'وحدة إدارة الأرشفة',
+  weekly_backup: 'النسخ الاحتياطي والأرشفة الأسبوعية للشعبة',
 };
 
 const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap(g => g.permissions).filter(p => !(p as any).isHeader);

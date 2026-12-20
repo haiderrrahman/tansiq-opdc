@@ -1005,9 +1005,130 @@ export default function CommitteesTab({
   const [loadingLogisticsMails, setLoadingLogisticsMails] = useState(false);
   // ربط رقم الأمر الإداري (وكتاب الإحالة) تلقائياً بمرفق الـ PDF من البريد الوارد أو الصادر أو الأرشيف
   const [orderAttachmentsMap, setOrderAttachmentsMap] = useState<
-    Record<string, { url: string; downloadUrl: string; label: string; type: string; fileName?: string; subject?: string; bookDate?: string; bookNo?: string }>
+    Record<string, { url: string; downloadUrl: string; label: string; type: string; fileName?: string; subject?: string; bookDate?: string; bookNo?: string; verifiedBy?: string[]; matchScore?: number }>
+  >({});
+  // ربط مدقّق لكل لجنة (بالمعرّف) حسب رقم الأمر + اسم رئيس اللجنة + أوليات الموضوع + التاريخ
+  const [committeeAttachmentsMap, setCommitteeAttachmentsMap] = useState<
+    Record<string, { url: string; downloadUrl: string; label: string; type: string; fileName?: string; subject?: string; bookDate?: string; bookNo?: string; verifiedBy?: string[]; matchScore?: number }>
   >({});
   const checkedOrderNosRef = useRef<Set<string>>(new Set());
+  const checkedCommitteeIdsRef = useRef<Set<string>>(new Set());
+  type LiveMailPoolItem = {
+    id: string;
+    url: string;
+    type: 'incoming' | 'outgoing';
+    label: string;
+    bookNo: string;
+    bookNoCore: string;
+    bookDate: string;
+    year: number;
+    subject: string;
+    party: string;
+    chair: string;
+    haystack: string;
+  };
+  const liveMailPoolRef = useRef<LiveMailPoolItem[] | null>(null);
+  const liveMailPromiseRef = useRef<Promise<LiveMailPoolItem[]> | null>(null);
+
+  const normMatchAr = useCallback((raw: any): string => {
+    return String(raw || '')
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/[ىي]/g, 'ي')
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }, []);
+
+  const extractMailAttUrl = useCallback((m: any): string => {
+    if (!m || typeof m !== 'object') return '';
+    const fields = ['attachment', 'attachmentUrl', 'fileUrl', 'pdfUrl', 'scanUrl', 'documentUrl', 'outgoingAttachment'];
+    for (const f of fields) {
+      const v = m[f];
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+    if (Array.isArray(m.attachments)) {
+      for (const it of m.attachments) {
+        if (typeof it === 'string' && it.trim()) return it.trim();
+        if (it && typeof it === 'object') {
+          const u = it.url || it.dataUrl || it.fileUrl || it.src || it.attachment;
+          if (typeof u === 'string' && u.trim()) return u.trim();
+        }
+      }
+    }
+    return '';
+  }, []);
+
+  const extractCommitteeChairName = useCallback((c: any): string => {
+    if (!c) return '';
+    const direct = String(c.chairman || c.president || c.chair || c.committeeChair || '').trim();
+    if (direct) return direct.split('/')[0].trim();
+    const rawMembers = String(c.members || c.committeeMembers || '').trim();
+    if (!rawMembers) return '';
+    const lines = rawMembers.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const chairLine = lines.find((l) => /ر\.\s*اللجن|رئيس\s*اللجن/.test(l)) || lines[0] || '';
+    return chairLine.split('/')[0].trim();
+  }, []);
+
+  const ensureLiveMailPool = useCallback(async () => {
+    if (liveMailPoolRef.current) return liveMailPoolRef.current;
+    if (liveMailPromiseRef.current) return liveMailPromiseRef.current;
+    liveMailPromiseRef.current = (async () => {
+      const [adminSnap, branchSnap] = await Promise.all([
+        getDocs(query(collection(db, 'admin_mail'), limit(2500))).catch(() => null),
+        getDocs(query(collection(db, 'branch_mail'), limit(1000))).catch(() => null),
+      ]);
+      const pool: LiveMailPoolItem[] = [];
+      const seen = new Set<string>();
+      const ingest = (snap: any, prefix: string) => {
+        if (!snap) return;
+        snap.docs.forEach((d: any) => {
+          const m: any = d.data();
+          const url = extractMailAttUrl(m);
+          if (!url) return;
+          const uid = `${prefix}_${d.id}`;
+          if (seen.has(uid)) return;
+          seen.add(uid);
+          const isOut = m.type === 'صادر';
+          const bookNo = String(m.number || m.bookNo || m.incomingNumber || '').trim();
+          const bookDate = String(m.date || m.incomingDate || m.bookDate || '').trim();
+          const subject = String(m.subject || m.title || '').trim();
+          const party = String(m.party || m.sender || m.from || m.to || '').trim();
+          const chair = String(m.committeeChair || '').trim();
+          const yMatch = normMatchAr(bookDate).match(/(20[12]\d)/);
+          const year = yMatch ? Number(yMatch[1]) : 0;
+          const core = normMatchAr(bookNo).replace(/^0+(?=\d)/, '');
+          const hay = normMatchAr([bookNo, m.incomingNumber, chair, subject, party, bookDate, m.notes, m.directorMargin].filter(Boolean).join(' '));
+          pool.push({
+            id: uid,
+            url,
+            type: isOut ? 'outgoing' : 'incoming',
+            label: isOut ? 'كتاب الصادر' : 'كتاب الوارد',
+            bookNo,
+            bookNoCore: core,
+            bookDate,
+            year,
+            subject,
+            party,
+            chair,
+            haystack: hay,
+          });
+        });
+      };
+      ingest(adminSnap, 'am');
+      ingest(branchSnap, 'bm');
+      liveMailPoolRef.current = pool;
+      return pool;
+    })();
+    try {
+      return await liveMailPromiseRef.current;
+    } finally {
+      liveMailPromiseRef.current = null;
+    }
+  }, [extractMailAttUrl, normMatchAr]);
   const [previewOrderAttachment, setPreviewOrderAttachment] = useState<{
     url: string;
     downloadUrl: string;
@@ -1058,7 +1179,7 @@ export default function CommitteesTab({
         const res = await fetch(`/api/archives/logistics/search?${params.toString()}`);
         const data = res.ok ? await res.json() : null;
         const items: any[] = Array.isArray(data?.items) ? data.items : [];
-        const mapped = items.map((m) => {
+        const mappedArchive = items.map((m) => {
           const p = new URLSearchParams();
           p.set('path', m.filePath);
           if (m.fileName) p.set('name', m.fileName);
@@ -1078,7 +1199,32 @@ export default function CommitteesTab({
             fileName: m.fileName || '',
           };
         });
-        setLinkAttResults(mapped);
+
+        // البحث أيضاً في البريد الحي (الوارد والصادر في admin_mail و branch_mail) لكتب 2026 الحديثة
+        const livePool = await ensureLiveMailPool();
+        const qNorm = normMatchAr(qStr);
+        const qCore = qNorm.replace(/^0+(?=\d)/, '');
+        const mappedLive = livePool
+          .filter((m) => {
+            if (!qNorm) return true;
+            if (qCore && (m.bookNoCore === qCore || m.bookNoCore.split(/[\/\-\\\s]+/).includes(qCore))) return true;
+            return m.haystack.includes(qNorm);
+          })
+          .slice(0, 25)
+          .map((m) => ({
+            id: m.id,
+            url: m.url,
+            downloadUrl: m.url,
+            type: m.type,
+            label: `${m.label} (حي)`,
+            bookNo: m.bookNo,
+            bookDate: m.bookDate,
+            subject: m.subject,
+            party: m.party,
+            fileName: '',
+          }));
+
+        setLinkAttResults([...mappedLive, ...mappedArchive].slice(0, 40));
       } catch {
         setLinkAttResults([]);
       } finally {
@@ -1086,16 +1232,19 @@ export default function CommitteesTab({
       }
     }, 220);
     return () => clearTimeout(t);
-  }, [linkAttModal, linkAttQuery]);
+  }, [linkAttModal, linkAttQuery, ensureLiveMailPool, normMatchAr]);
 
   const resolveOrderAttachment = useCallback(
     (coreNo: string, customAtt?: any, overrideKey?: string) => {
       const ov = overrideKey && overrideKey in localOrderOverrides ? localOrderOverrides[overrideKey] : customAtt;
       if (ov && ov.none === true) return undefined;
       if (ov && ov.url) return ov;
+      if (overrideKey && committeeAttachmentsMap[overrideKey]) {
+        return committeeAttachmentsMap[overrideKey];
+      }
       return coreNo ? orderAttachmentsMap[coreNo] : undefined;
     },
-    [orderAttachmentsMap, localOrderOverrides]
+    [orderAttachmentsMap, committeeAttachmentsMap, localOrderOverrides]
   );
 
   const openLinkAttachmentModal = (opts: {
@@ -5344,17 +5493,37 @@ export default function CommitteesTab({
     });
   };
 
-  // جلب مرفقات أوامر التشكيل وكتب الإحالة تلقائياً من البريد الوارد/الصادر وأرشيف اللوجستية
+  // جلب مرفقات أوامر التشكيل وكتب الإحالة تلقائياً بتدقيق ذكي (رقم الأمر + رئيس اللجنة + أوليات الموضوع + التاريخ) من البريد الوارد الحي وأرشيف اللوجستية
   useEffect(() => {
     if (isUserRestrictedToEntity) return;
     const numsToCheck = new Set<string>();
+    const committeeDescriptors: Array<{
+      id: string;
+      orderNo: string;
+      orderDate: string;
+      chair: string;
+      subject: string;
+      referralNo: string;
+    }> = [];
+
     const collect = (list: CommitteeItem[]) => {
       list.forEach((c) => {
-        const n1 = extractCoreOrderNo(c.orderNumber || c.adminOrderNumber || c.adminOrderNumberAndDate);
-        if (n1 && !checkedOrderNosRef.current.has(n1)) numsToCheck.add(n1);
+        const orderNo = extractCoreOrderNo(c.orderNumber || c.adminOrderNumber || c.adminOrderNumberAndDate);
         const ref = extractReferralInfo(c);
-        const n2 = extractCoreOrderNo(ref.num);
-        if (n2 && !checkedOrderNosRef.current.has(n2)) numsToCheck.add(n2);
+        const refNo = extractCoreOrderNo(ref.num);
+        const rowId = String(c.id || '');
+        if (rowId && !checkedCommitteeIdsRef.current.has(rowId) && (orderNo || refNo)) {
+          checkedCommitteeIdsRef.current.add(rowId);
+          committeeDescriptors.push({
+            id: rowId,
+            orderNo,
+            orderDate: String(c.orderDate || c.adminOrderDate || '').trim(),
+            chair: extractCommitteeChairName(c),
+            subject: String(c.subject || c.name || c.referralBook || '').trim(),
+            referralNo: refNo,
+          });
+        }
+        if (refNo && !checkedOrderNosRef.current.has(refNo)) numsToCheck.add(refNo);
       });
     };
     collect(filteredCommittees);
@@ -5364,16 +5533,163 @@ export default function CommitteesTab({
       if (gn && !checkedOrderNosRef.current.has(gn)) numsToCheck.add(gn);
       if (Array.isArray(g.cases)) collect(g.cases);
     });
-    if (numsToCheck.size === 0) return;
+    if (numsToCheck.size === 0 && committeeDescriptors.length === 0) return;
 
     const allNums = Array.from(numsToCheck);
     allNums.forEach((n) => checkedOrderNosRef.current.add(n));
 
+    const STOPWORDS = new Set([
+      'في', 'من', 'على', 'الى', 'إلى', 'عن', 'مع', 'او', 'أو', 'ان', 'أن', 'لا', 'ما',
+      'حول', 'بشأن', 'بشان', 'بخصوص', 'لجنة', 'لجنه', 'تحقيقية', 'تحقيقيه', 'تشكيل',
+      'امر', 'أمر', 'اداري', 'إداري', 'كتاب', 'الكتاب', 'رقم', 'العدد', 'ذات', 'بتاريخ',
+      'للوقوف', 'اسباب', 'أسباب', 'موضوع', 'شركة', 'شركه', 'قسم', 'شعبة', 'شعبه', 'فرع',
+      'هيئة', 'هيأه', 'هياه', 'توزيع', 'المنتجات', 'النفطية', 'جاء', 'بمطالعة', 'قرار', 'مجلس', 'ادارة',
+    ]);
+    const getSubjTokens = (s: string) =>
+      Array.from(
+        new Set(
+          normMatchAr(s)
+            .replace(/[^\u0621-\u064A0-9\s]/g, ' ')
+            .split(/\s+/)
+            .filter((w) => w.length >= 3 && !STOPWORDS.has(w) && !/^\d+$/.test(w))
+        )
+      ).slice(0, 18);
+    const getChairTokens = (s: string) =>
+      normMatchAr(s)
+        .replace(/[^\u0621-\u064A\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 2 && !['رئيس', 'اللجنة', 'اللجنه', 'السيد', 'السيدة', 'المهندس', 'الدكتور', 'عضو', 'مدير', 'اقدم'].includes(w))
+        .slice(0, 4);
+    const getYear = (raw: string) => {
+      const s = normMatchAr(raw);
+      const m4 = s.match(/(20[12]\d)/);
+      if (m4) return Number(m4[1]);
+      const m2 = s.match(/^\d{1,2}[\/\-]\d{1,2}[\/\-](\d{2})$/);
+      return m2 ? 2000 + Number(m2[1]) : 0;
+    };
+
     let cancelled = false;
     (async () => {
       try {
-        const nextEntries: Record<string, { url: string; downloadUrl: string; label: string; type: string; fileName?: string; subject?: string; bookDate?: string; bookNo?: string }> = {};
-        // 1) البحث الدفعي على دفعات (400 رقم لكل دفعة) في أرشيف شعبة اللوجستية — ربط مباشر بالنسخة الأصلية بدون أي تكرار للمساحة
+        const nextOrderEntries: Record<string, { url: string; downloadUrl: string; label: string; type: string; fileName?: string; subject?: string; bookDate?: string; bookNo?: string; verifiedBy?: string[]; matchScore?: number }> = {};
+        const nextCommitteeEntries: Record<string, { url: string; downloadUrl: string; label: string; type: string; fileName?: string; subject?: string; bookDate?: string; bookNo?: string; verifiedBy?: string[]; matchScore?: number }> = {};
+
+        // 1) مطابقة ذكية ومدقّقة في أرشيف شعبة اللوجستية (POST /api/archives/logistics/search) حسب رقم الأمر + رئيس اللجنة + أوليات الموضوع + التاريخ
+        for (let i = 0; i < committeeDescriptors.length; i += 250) {
+          if (cancelled) return;
+          const chunk = committeeDescriptors.slice(i, i + 250);
+          const res = await fetch('/api/archives/logistics/search', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: chunk }),
+          }).catch(() => null);
+          if (res && res.ok) {
+            const data = await res.json();
+            const matches = data?.matches || {};
+            Object.keys(matches).forEach((cid) => {
+              const m = matches[cid];
+              if (!m?.filePath) return;
+              const p = new URLSearchParams();
+              p.set('path', m.filePath);
+              if (m.fileName) p.set('name', m.fileName);
+              const url = `/api/archives/logistics/file?${p.toString()}`;
+              p.set('download', '1');
+              const downloadUrl = `/api/archives/logistics/file?${p.toString()}`;
+              nextCommitteeEntries[cid] = {
+                url,
+                downloadUrl,
+                label: m.type === 'outgoing' ? 'كتاب الصادر' : 'كتاب الوارد',
+                type: m.type,
+                fileName: m.fileName,
+                subject: m.subject,
+                bookDate: m.bookDate,
+                bookNo: m.bookNo,
+                verifiedBy: Array.isArray(m.verifiedBy) ? m.verifiedBy : undefined,
+                matchScore: Number(m.matchScore || 0),
+              };
+            });
+          }
+        }
+
+        // 2) مطابقة ذكية ومدقّقة أيضاً في البريد الحي (admin_mail + branch_mail) لكتب 2026 الحديثة والكتب غير المؤرشفة
+        const livePool = await ensureLiveMailPool();
+        if (!cancelled && livePool.length > 0) {
+          for (const desc of committeeDescriptors) {
+            const targetCore = normMatchAr(desc.orderNo).replace(/^0+(?=\d)/, '');
+            const refCore = normMatchAr(desc.referralNo).replace(/^0+(?=\d)/, '');
+            const chairTokens = getChairTokens(desc.chair);
+            const subjTokens = getSubjTokens(desc.subject);
+            const targetYear = getYear(desc.orderDate);
+
+            let bestLive: { item: (typeof livePool)[number]; score: number; verified: string[] } | null = null;
+
+            for (const m of livePool) {
+              const segs = m.bookNoCore.split(/[\/\-\\\s]+/).map((s: string) => s.replace(/^0+(?=\d)/, ''));
+              const hasBookNo = Boolean(targetCore && (m.bookNoCore === targetCore || segs.includes(targetCore)));
+              const chairHits = chairTokens.length >= 2 ? chairTokens.filter((t) => m.haystack.includes(t)).length : 0;
+              if (!hasBookNo && chairHits < 2) continue;
+
+              let score = 0;
+              const verified: string[] = [];
+              if (hasBookNo) {
+                score += 60;
+                verified.push('رقم الأمر');
+              }
+              if (chairHits >= 2) {
+                score += 40 + Math.min(10, (chairHits - 2) * 5);
+                verified.push('رئيس اللجنة');
+              }
+              if (refCore && refCore.length >= 2 && m.haystack.includes(refCore)) {
+                score += 25;
+                verified.push('رقم الإحالة');
+              }
+              if (subjTokens.length > 0) {
+                const subjHits = subjTokens.filter((t) => m.haystack.includes(t)).length;
+                if (subjHits >= 2) {
+                  score += Math.min(35, subjHits * 7);
+                  verified.push('أوليات الموضوع');
+                } else if (subjHits === 1) {
+                  score += 5;
+                }
+              }
+              if (targetYear > 0 && m.year > 0) {
+                if (targetYear === m.year) {
+                  score += 12;
+                  verified.push('السنة');
+                } else if (Math.abs(targetYear - m.year) >= 1) {
+                  score -= 30;
+                }
+              }
+              if (m.type === 'incoming') score += 6;
+
+              const accepted = hasBookNo ? score >= 50 : score >= 70 && verified.includes('رئيس اللجنة');
+              if (!accepted) continue;
+
+              if (!bestLive || score > bestLive.score) {
+                bestLive = { item: m, score, verified };
+              }
+            }
+
+            if (bestLive) {
+              const existing = nextCommitteeEntries[desc.id];
+              if (!existing || bestLive.score > (existing.matchScore || 0)) {
+                nextCommitteeEntries[desc.id] = {
+                  url: bestLive.item.url,
+                  downloadUrl: bestLive.item.url,
+                  label: bestLive.item.label,
+                  type: bestLive.item.type,
+                  subject: bestLive.item.subject,
+                  bookDate: bestLive.item.bookDate,
+                  bookNo: bestLive.item.bookNo || desc.orderNo,
+                  verifiedBy: bestLive.verified,
+                  matchScore: bestLive.score,
+                };
+              }
+            }
+          }
+        }
+
+        // 3) البحث الدفعي لبقية أرقام أوامر اللجان الدائمية وكتب الإحالة (orderAttachmentsMap)
         for (let i = 0; i < allNums.length; i += 400) {
           if (cancelled) return;
           const chunk = allNums.slice(i, i + 400);
@@ -5390,11 +5706,10 @@ export default function CommitteesTab({
               const url = `/api/archives/logistics/file?${p.toString()}`;
               p.set('download', '1');
               const downloadUrl = `/api/archives/logistics/file?${p.toString()}`;
-              const label = m.type === 'outgoing' ? 'كتاب الصادر' : 'كتاب الوارد';
-              nextEntries[k] = {
+              nextOrderEntries[k] = {
                 url,
                 downloadUrl,
-                label,
+                label: m.type === 'outgoing' ? 'كتاب الصادر' : 'كتاب الوارد',
                 type: m.type,
                 fileName: m.fileName,
                 subject: m.subject,
@@ -5405,45 +5720,33 @@ export default function CommitteesTab({
           }
         }
 
-        // 2) البحث في البريد الحي (الإدارة + اللوجستية: admin_mail و branch_mail) عن أي كتب حديثة لها مرفق ولم تُوجد في الأرشيف بعد
-        const missing = allNums.filter((n) => !nextEntries[n]);
-        if (missing.length > 0 && !cancelled) {
-          const [adminSnap, branchSnap] = await Promise.all([
-            getDocs(query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'), limit(400))).catch(() => null),
-            getDocs(query(collection(db, 'branch_mail'), orderBy('timestamp', 'desc'), limit(300))).catch(() => null),
-          ]);
-          const missingSet = new Set(missing);
-          const ingestLive = (snap: any) => {
-            if (!snap) return;
-            snap.docs.forEach((d: any) => {
-              const m: any = d.data();
-              const att = typeof m.attachment === 'string' && m.attachment.trim() ? m.attachment.trim() : '';
-              if (!att) return;
-              const numCore = extractCoreOrderNo(m.number || m.incomingNumber);
-              if (!numCore || !missingSet.has(numCore) || nextEntries[numCore]) return;
-              const isOut = m.type === 'صادر';
-              nextEntries[numCore] = {
-                url: att,
-                downloadUrl: att,
-                label: isOut ? 'كتاب الصادر' : 'كتاب الوارد',
-                type: isOut ? 'outgoing' : 'incoming',
-                subject: m.subject,
-                bookDate: m.date || m.incomingDate,
-                bookNo: m.number || numCore,
-              };
-            });
-          };
-          ingestLive(adminSnap);
-          ingestLive(branchSnap);
+        const missingNums = allNums.filter((n) => !nextOrderEntries[n]);
+        if (missingNums.length > 0 && !cancelled && livePool.length > 0) {
+          const missingSet = new Set(missingNums);
+          for (const m of livePool) {
+            if (!m.bookNoCore || !missingSet.has(m.bookNoCore) || nextOrderEntries[m.bookNoCore]) continue;
+            nextOrderEntries[m.bookNoCore] = {
+              url: m.url,
+              downloadUrl: m.url,
+              label: m.label,
+              type: m.type,
+              subject: m.subject,
+              bookDate: m.bookDate,
+              bookNo: m.bookNo || m.bookNoCore,
+            };
+          }
         }
 
-        if (!cancelled && Object.keys(nextEntries).length > 0) {
-          setOrderAttachmentsMap((prev) => ({ ...prev, ...nextEntries }));
+        if (!cancelled && Object.keys(nextCommitteeEntries).length > 0) {
+          setCommitteeAttachmentsMap((prev) => ({ ...prev, ...nextCommitteeEntries }));
+        }
+        if (!cancelled && Object.keys(nextOrderEntries).length > 0) {
+          setOrderAttachmentsMap((prev) => ({ ...prev, ...nextOrderEntries }));
         }
       } catch {}
     })();
     return () => { cancelled = true; };
-  }, [filteredCommittees, allCommittees, permanentCommitteesList, isUserRestrictedToEntity, extractCoreOrderNo]);
+  }, [filteredCommittees, allCommittees, permanentCommitteesList, isUserRestrictedToEntity, extractCoreOrderNo, extractCommitteeChairName, ensureLiveMailPool, normMatchAr]);
 
   const handleSynchronizedExcelExport = () => {
     let itemsToExport = filteredCommittees;
@@ -8503,7 +8806,7 @@ export default function CommitteesTab({
                                         });
                                       }}
                                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border transition-all ${badgeCls}`}
-                                      title={`فتح ${att.label} رقم (${att.bookNo || coreNo})${att.subject ? ` — ${att.subject}` : ''}`}
+                                      title={`فتح ${att.label} رقم (${att.bookNo || coreNo})${att.subject ? ` — ${att.subject}` : ''}${Array.isArray(att.verifiedBy) && att.verifiedBy.length > 0 ? ` | تم التدقيق حسب: ${att.verifiedBy.join(' + ')}` : ''}`}
                                     >
                                       <FileText className="w-3 h-3" />
                                       <span>{att.label}</span>

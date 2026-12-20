@@ -267,6 +267,40 @@ export function isCentralBackupManager(effectiveUser: any): boolean {
   );
 }
 
+/**
+ * التحقق مما إذا كان المستخدم يملك صلاحية «النسخ الاحتياطي والأرشفة الأسبوعية» (weekly_backup).
+ * المدير العام للنظام (admin) والمبرمج يملكانها تلقائياً، وبقية الموظفين حسب الصلاحية الممنوحة في إدارة الحسابات.
+ */
+export function hasWeeklyBackupPermission(effectiveUser: any): boolean {
+  if (!effectiveUser || isExternalAccount(effectiveUser)) return false;
+  const role = String(effectiveUser?.role || '');
+  if (role === 'admin' || effectiveUser?.isProgrammer === true || isProgrammerRole(effectiveUser)) {
+    return true;
+  }
+  const perms = effectiveUser?.permissions;
+  if (!perms || typeof perms !== 'object') return false;
+  const val = perms['weekly_backup'];
+  return Boolean(val && val !== 'none' && val !== false);
+}
+
+/**
+ * التحقق مما إذا كان إشعار وتنبيه الخميس 11:00 صباحاً مفعّلاً لهذا المستخدم.
+ */
+export function hasWeeklyBackupNotificationEnabled(effectiveUser: any): boolean {
+  if (!hasWeeklyBackupPermission(effectiveUser)) return false;
+  const notifs = effectiveUser?.notifications;
+  if (notifs && typeof notifs === 'object' && 'weekly_backup' in notifs) {
+    const v = notifs['weekly_backup'];
+    return v === true || v === 'true';
+  }
+  // للأدمن/المبرمج: مفعّل افتراضياً ما لم يُغلق صراحةً؛ ولمن مُنح الصلاحية ولم يضبط الإشعارات بعد يُفعّل فقط إذا كان الجرس غير معطّل
+  const role = String(effectiveUser?.role || '');
+  if (role === 'admin' || effectiveUser?.isProgrammer === true || isProgrammerRole(effectiveUser)) {
+    return true;
+  }
+  return false;
+}
+
 export function resolveUserDivision(effectiveUser: any): MorningDivisionDef | undefined {
   if (!effectiveUser || isExternalAccount(effectiveUser)) return undefined;
   const fieldsToTry = [

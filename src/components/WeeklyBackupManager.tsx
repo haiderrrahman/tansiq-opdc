@@ -28,6 +28,8 @@ import {
   getCurrentBackupCycle,
   isCentralBackupManager,
   isExternalAccount,
+  hasWeeklyBackupPermission,
+  hasWeeklyBackupNotificationEnabled,
   resolveUserDivision,
   listenWeeklyBackupStatus,
   runDivisionWeeklyBackup,
@@ -57,6 +59,11 @@ export default function WeeklyBackupManager() {
   const { user, profile } = useAuth() as any;
   const effectiveUser = useMemo(() => profile || user || null, [profile, user]);
   const isExternal = useMemo(() => isExternalAccount(effectiveUser), [effectiveUser]);
+  const canUseBackup = useMemo(() => hasWeeklyBackupPermission(effectiveUser), [effectiveUser]);
+  const canReceiveBackupAlert = useMemo(
+    () => hasWeeklyBackupNotificationEnabled(effectiveUser),
+    [effectiveUser]
+  );
   const isCentral = useMemo(() => isCentralBackupManager(effectiveUser), [effectiveUser]);
   const userDivision = useMemo(() => resolveUserDivision(effectiveUser), [effectiveUser]);
 
@@ -96,17 +103,17 @@ export default function WeeklyBackupManager() {
 
   // الاستماع اللحظي لحالة تنزيل النسخ الاحتياطية لجميع الشعب
   useEffect(() => {
-    if (!user || isExternal) return;
+    if (!user || isExternal || !canUseBackup) return;
     const unsub = listenWeeklyBackupStatus((map) => {
       setStatusMap(map);
       setStatusLoaded(true);
     });
     return () => unsub();
-  }, [user, isExternal]);
+  }, [user, isExternal, canUseBackup]);
 
   // تحديث الساعة/الدورة كل 60 ثانية حتى ينطلق التنبيه تلقائياً فور حلول الخميس 11:00 صباحاً
   useEffect(() => {
-    if (!user || isExternal) return;
+    if (!user || isExternal || !canUseBackup) return;
     const tick = () => setCycle(getCurrentBackupCycle());
     tick();
     const timer = window.setInterval(tick, 60 * 1000);
@@ -116,11 +123,11 @@ export default function WeeklyBackupManager() {
       window.clearInterval(timer);
       window.removeEventListener('opdc_clock_synced', onClockSync);
     };
-  }, [user, isExternal]);
+  }, [user, isExternal, canUseBackup]);
 
-  // إطلاق التنبيه الأسبوعي تلقائياً كل خميس الساعة 11:00 صباحاً بتوقيت بغداد
+  // إطلاق التنبيه الأسبوعي تلقائياً كل خميس الساعة 11:00 صباحاً بتوقيت بغداد (لمن يملك صلاحية الإشعار فقط)
   useEffect(() => {
-    if (!user || isExternal || !statusLoaded) return;
+    if (!user || isExternal || !canReceiveBackupAlert || !statusLoaded) return;
     if (!cycle.isDueWindowActive) return;
 
     const myDiv = userDivision;
@@ -165,12 +172,12 @@ export default function WeeklyBackupManager() {
     try {
       soundEffects.playTheatricalChime();
     } catch { /* */ }
-  }, [user, isExternal, statusLoaded, cycle, userDivision, isCentral, statusMap]);
+  }, [user, isExternal, canReceiveBackupAlert, statusLoaded, cycle, userDivision, isCentral, statusMap]);
 
   // فتح النافذة يدوياً من زر الشريط العلوي أو من جرس الإشعارات
   useEffect(() => {
     const handleOpen = (ev: Event) => {
-      if (isExternal) return;
+      if (isExternal || !canUseBackup) return;
       const custom = ev as CustomEvent<{ divisionId?: string }>;
       if (custom?.detail?.divisionId) {
         setSelectedDivId(custom.detail.divisionId);
@@ -183,7 +190,7 @@ export default function WeeklyBackupManager() {
     };
     window.addEventListener(OPEN_WEEKLY_BACKUP_EVENT, handleOpen);
     return () => window.removeEventListener(OPEN_WEEKLY_BACKUP_EVENT, handleOpen);
-  }, [isExternal, userDivision, selectedDivId]);
+  }, [isExternal, canUseBackup, userDivision, selectedDivId]);
 
   const activeDivId = isCentral
     ? (selectedDivId || userDivision?.id || 'admin')
@@ -337,7 +344,7 @@ export default function WeeklyBackupManager() {
     }
   };
 
-  if (!isOpen || !user || isExternal) return null;
+  if (!isOpen || !user || isExternal || !canUseBackup) return null;
 
   const isIncrementalSelected = hasBaseline && backupMode === 'incremental';
 

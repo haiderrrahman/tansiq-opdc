@@ -234,3 +234,213 @@ export async function GET(req: NextRequest) {
     items,
   });
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   مطابقة ذكية ومدقّقة لأوامر اللجان التحقيقية (رقم الأمر + رئيس اللجنة + أوليات الموضوع + التاريخ)
+   ─────────────────────────────────────────────────────────────────────────── */
+
+const ARABIC_STOPWORDS = new Set([
+  'في', 'من', 'على', 'الى', 'إلى', 'عن', 'مع', 'او', 'أو', 'ان', 'أن', 'لا', 'ما',
+  'هذا', 'هذه', 'ذلك', 'تلك', 'التي', 'الذي', 'الذين', 'حول', 'بشأن', 'بشان', 'بخصوص',
+  'لجنة', 'لجنه', 'تحقيقية', 'تحقيقيه', 'تشكيل', 'امر', 'أمر', 'اداري', 'إداري',
+  'كتاب', 'الكتاب', 'رقم', 'العدد', 'ذات', 'بتاريخ', 'تاريخ', 'بموجب', 'استنادا', 'استناداً',
+  'للوقوف', 'اسباب', 'أسباب', 'موضوع', 'الموضوع', 'شركة', 'شركه', 'قسم', 'شعبة', 'شعبه',
+  'هيئة', 'هيأه', 'هياه', 'دائرة', 'دائره', 'فرع', 'توزيع', 'المنتجات', 'النفطية', 'النفطيه',
+  'جاء', 'بمطالعة', 'بمطالعه', 'قرار', 'مجلس', 'ادارة', 'إدارة', 'لغرض', 'وحسب', 'عدم',
+]);
+
+function extractSubjectTokens(text: string): string[] {
+  const cleaned = normArabic(text).replace(/[^\u0621-\u064A0-9\s]/g, ' ');
+  const parts = cleaned.split(/\s+/).filter((w) => w.length >= 3 && !ARABIC_STOPWORDS.has(w) && !/^\d+$/.test(w));
+  return Array.from(new Set(parts)).slice(0, 18);
+}
+
+function extractChairTokens(chair: string): string[] {
+  const cleaned = normArabic(chair).replace(/[^\u0621-\u064A\s]/g, ' ');
+  const ignore = new Set(['رئيس', 'اللجنة', 'اللجنه', 'السيد', 'السيدة', 'السيده', 'المهندس', 'الدكتور', 'دكتور', 'مهندس', 'قانوني', 'اقدم', 'مدير', 'عضو', 'ملاحظ']);
+  const parts = cleaned.split(/\s+/).filter((w) => w.length >= 2 && !ignore.has(w));
+  return parts.slice(0, 4);
+}
+
+function extractYearFromDateStr(raw?: string): number {
+  const s = normArabic(raw || '');
+  if (!s) return 0;
+  const m4 = s.match(/(20[12]\d)/);
+  if (m4) return Number(m4[1]);
+  const m2 = s.match(/^\d{1,2}[\/\-]\d{1,2}[\/\-](\d{2})$/);
+  if (m2) return 2000 + Number(m2[1]);
+  return 0;
+}
+
+function parseDmyTuple(raw?: string): [number, number, number] | null {
+  const s = normArabic(raw || '');
+  if (!s) return null;
+  let m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (m) {
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    return [y, Number(m[2]), Number(m[1])];
+  }
+  m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+  return null;
+}
+
+function bookNoCoreMatches(recordBookNoNorm: string, targetCore: string): boolean {
+  if (!recordBookNoNorm || !targetCore) return false;
+  const rCore = recordBookNoNorm.replace(/^0+(?=\d)/, '');
+  if (rCore === targetCore) return true;
+  const segs = recordBookNoNorm.split(/[\/\-\\\s]+/).map((s) => s.replace(/^0+(?=\d)/, ''));
+  return segs.includes(targetCore);
+}
+
+interface SmartMatchQueryItem {
+  id: string;
+  orderNo?: string;
+  orderDate?: string;
+  chair?: string;
+  subject?: string;
+  referralNo?: string;
+}
+
+export async function POST(req: NextRequest) {
+  const idx = loadIndex();
+  if (!idx) {
+    return NextResponse.json({ ok: true, ready: false, matches: {} });
+  }
+
+  let body: any = null;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const queries: SmartMatchQueryItem[] = Array.isArray(body?.items) ? body.items.slice(0, 500) : [];
+  if (queries.length === 0) {
+    return NextResponse.json({ ok: true, ready: true, matches: {} });
+  }
+
+  // فهرس سريع برقم الكتاب لتسريع البحث
+  const byBookNo = new Map<string, IndexedRecord[]>();
+  for (let i = 0; i < idx.records.length; i++) {
+    const r = idx.records[i];
+    if (!r.filePath || !r._bookNoNorm) continue;
+    const keys = new Set<string>([
+      r._bookNoNorm.replace(/^0+(?=\d)/, ''),
+      ...r._bookNoNorm.split(/[\/\-\\\s]+/).map((s) => s.replace(/^0+(?=\d)/, '')),
+    ]);
+    keys.forEach((k) => {
+      if (!k || k === 'بلا') return;
+      const arr = byBookNo.get(k);
+      if (arr) arr.push(r);
+      else byBookNo.set(k, [r]);
+    });
+  }
+
+  const matches: Record<string, LogisticsArchiveItem & { matchScore: number; verifiedBy: string[] }> = {};
+
+  for (const qItem of queries) {
+    if (!qItem?.id) continue;
+    const targetCore = normArabic(qItem.orderNo || '').replace(/^0+(?=\d)/, '');
+    const chairTokens = extractChairTokens(qItem.chair || '');
+    const subjectTokens = extractSubjectTokens(qItem.subject || '');
+    const refCore = normArabic(qItem.referralNo || '').replace(/^0+(?=\d)/, '');
+    const targetYear = extractYearFromDateStr(qItem.orderDate);
+    const targetDmy = parseDmyTuple(qItem.orderDate);
+
+    // 1) المرشحون المطابقون لرقم الأمر
+    let candidates: IndexedRecord[] = targetCore ? (byBookNo.get(targetCore) || []) : [];
+
+    // 2) إذا لم نجد برقم الأمر وكان لدينا اسم رئيس لجنة واضح، نبحث بالاسم + أوليات الموضوع
+    if (candidates.length === 0 && chairTokens.length >= 2) {
+      const firstTwo = `${chairTokens[0]} ${chairTokens[1]}`;
+      candidates = idx.records.filter((r) => r.filePath && (r._chairNorm.includes(firstTwo) || r._haystack.includes(firstTwo)));
+    }
+
+    if (candidates.length === 0) continue;
+
+    let best: (IndexedRecord & { _score: number; _verified: string[] }) | null = null;
+
+    for (const r of candidates) {
+      let score = 0;
+      const verified: string[] = [];
+
+      const hasBookNo = Boolean(targetCore && bookNoCoreMatches(r._bookNoNorm, targetCore));
+      if (hasBookNo) {
+        score += 60;
+        verified.push('رقم الأمر');
+      }
+
+      // تدقيق اسم رئيس اللجنة
+      if (chairTokens.length >= 2) {
+        const hitCount = chairTokens.filter((t) => r._chairNorm.includes(t) || r._haystack.includes(t)).length;
+        if (hitCount >= 2) {
+          score += 40 + Math.min(10, (hitCount - 2) * 5);
+          verified.push('رئيس اللجنة');
+        }
+      }
+
+      // تدقيق رقم كتاب الإحالة
+      if (refCore && refCore.length >= 2 && r._haystack.includes(refCore)) {
+        score += 25;
+        verified.push('رقم الإحالة');
+      }
+
+      // تدقيق أوليات الموضوع
+      if (subjectTokens.length > 0) {
+        let subjHits = 0;
+        for (const tok of subjectTokens) {
+          if (r._haystack.includes(tok) || (tok.startsWith('ال') && tok.length >= 4 && r._haystack.includes(tok.slice(2)))) {
+            subjHits++;
+          }
+        }
+        if (subjHits >= 2) {
+          score += Math.min(35, subjHits * 7);
+          verified.push('أوليات الموضوع');
+        } else if (subjHits === 1) {
+          score += 5;
+        }
+      }
+
+      // تدقيق التاريخ والسنة
+      const recYear = r.year || extractYearFromDateStr(r.bookDate);
+      const recDmy = parseDmyTuple(r.bookDate);
+      if (targetDmy && recDmy && targetDmy[0] === recDmy[0] && targetDmy[1] === recDmy[1] && targetDmy[2] === recDmy[2]) {
+        score += 22;
+        verified.push('التاريخ');
+      } else if (targetYear > 0 && recYear > 0) {
+        if (targetYear === recYear) {
+          score += 12;
+          verified.push('السنة');
+        } else if (Math.abs(targetYear - recYear) >= 1) {
+          score -= 30; // سنة مختلفة — عقوبة قوية لتجنّب ربط كتاب من سنة أخرى بنفس الرقم
+        }
+      }
+
+      // تفضيل البريد الوارد كما طلب المستخدم
+      if (r.type === 'incoming') score += 5;
+      else if (r.type === 'outgoing') score += 2;
+
+      // حد القبول:
+      // - إذا تطابق رقم الأمر: يكفي >= 55 (أي نفس السنة أو وجود تأكيد إضافي) — وإذا وُجدت عدة كتب بنفس الرقم فالأعلى نقاطاً يفوز
+      // - إذا لم يتطابق رقم الأمر: يشترط وجود اسم رئيس اللجنة + أوليات الموضوع/الإحالة (>= 70)
+      const accepted = hasBookNo ? score >= 50 : score >= 70 && verified.includes('رئيس اللجنة');
+      if (!accepted) continue;
+
+      if (!best || score > best._score) {
+        best = { ...r, _score: score, _verified: verified };
+      }
+    }
+
+    if (best) {
+      const { _haystack, _chairNorm, _bookNoNorm, _score, _verified, ...clean } = best;
+      matches[qItem.id] = {
+        ...clean,
+        matchScore: _score,
+        verifiedBy: _verified,
+      };
+    }
+  }
+
+  return NextResponse.json({ ok: true, ready: true, matches });
+}

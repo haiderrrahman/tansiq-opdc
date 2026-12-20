@@ -1035,7 +1035,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       if (!n) return false;
       // التحقق الصارم حتى للإشعارات المحفوظة محلياً في المتصفح لمنع بقاء إشعارات بعد إطفاء الجرس أو تبديل الحساب
       if (n.localTheatrical) {
-        if (n.type === 'backup_theatrical') return !isExternalUser;
+        if (n.type === 'backup_theatrical') return !isExternalUser && isNotificationEnabledForKeys(['weekly_backup']);
         if (n.type === 'committees_theatrical') return isNotificationEnabledForKeys(['committees', 'committees_alert', 'u_investigative_committees', 'logistics_follow_up']);
         if (n.type === 'morning_theatrical') {
           const myMeta = resolveDivisionNotifMeta(effectiveUser?.department || effectiveUser?.workplace);
@@ -2898,8 +2898,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
 
 
-              {/* النسخة الاحتياطية الأسبوعية للشعبة - للموظفين الداخليين فقط */}
-              {!isExternalUser && (
+              {/* النسخة الاحتياطية الأسبوعية للشعبة - حسب صلاحية weekly_backup */}
+              {!isExternalUser && (isProgrammer || effectiveUser?.role === 'admin' || (effectiveUser?.permissions?.weekly_backup && effectiveUser?.permissions?.weekly_backup !== 'none')) && (
                 <button
                   type="button"
                   onClick={openWeeklyBackup}
@@ -2961,7 +2961,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                          <MessageSquareCode className="w-5 h-5 text-rose-600 dark:text-rose-400" aria-hidden />
                          {isProgrammer ? 'محادثات الموظفين' : 'محادثة الدعم مع المبرمج'}{supportUnreadCount > 0 ? ` (${supportUnreadCount})` : ''}
                       </button>
-                      {!isExternalUser && (
+                      {!isExternalUser && (isProgrammer || effectiveUser?.role === 'admin' || (effectiveUser?.permissions?.weekly_backup && effectiveUser?.permissions?.weekly_backup !== 'none')) && (
                         <button type="button" role="menuitem" onClick={() => { openWeeklyBackup(); setMobileMoreOpen(false); }}
                            className="w-full h-12 px-4 rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 flex items-center gap-3 text-base font-bold text-emerald-800 dark:text-emerald-200">
                            <HardDriveDownload className="w-5 h-5 text-emerald-600 dark:text-emerald-400" aria-hidden />
