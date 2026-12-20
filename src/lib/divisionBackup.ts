@@ -53,6 +53,9 @@ export const BACKUP_DUE_HOUR_BAGHDAD = 11; // 11:00 صباحاً بتوقيت ب
 export const BACKUP_DUE_MINUTE_BAGHDAD = 0;
 export const BACKUP_DUE_WEEKDAY = 4; // الخميس (0=الأحد .. 4=الخميس .. 6=السبت)
 
+export type BackupMode = 'full' | 'incremental';
+export type BackupDelivery = 'zip' | 'folder';
+
 export interface DivisionBackupSummary {
   incomingMail: number;
   outgoingMail: number;
@@ -63,6 +66,8 @@ export interface DivisionBackupSummary {
   specializedRecords: number;
   attachmentsSaved: number;
   attachmentsFailed: number;
+  attachmentsSkippedExisting?: number;
+  logisticsNewPdfsSaved?: number;
 }
 
 export interface DivisionBackupRecord {
@@ -76,6 +81,13 @@ export interface DivisionBackupRecord {
   fileName: string;
   fileSizeBytes: number;
   previousFileName?: string;
+  mode?: BackupMode;
+  delivery?: BackupDelivery;
+  hasFullBackup?: boolean;
+  lastFullBackupAtMs?: number;
+  sinceMs?: number;
+  folderName?: string;
+  logisticsArchiveFullDownloadedAtMs?: number;
   summary: DivisionBackupSummary;
 }
 
@@ -318,6 +330,165 @@ export async function recordDivisionBackupDownload(record: DivisionBackupRecord)
   );
 }
 
+export async function recordLogisticsArchiveFullDownload(existingRecord?: DivisionBackupRecord): Promise<void> {
+  const ref = doc(db, WEEKLY_BACKUP_SETTINGS_DOC[0], WEEKLY_BACKUP_SETTINGS_DOC[1]);
+  const ts = nowMs();
+  await setDoc(
+    ref,
+    {
+      divisions: {
+        logistics: {
+          ...(existingRecord || {}),
+          divisionId: 'logistics',
+          divisionName: existingRecord?.divisionName || 'شعبة المتابعة اللوجستية',
+          logisticsArchiveFullDownloadedAtMs: ts,
+        },
+      },
+      updatedAt: serverTimestamp(),
+      updatedAtIso: new Date(ts).toISOString(),
+    },
+    { merge: true }
+  );
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   المزامنة المباشرة مع مجلد على الحاسوب (File System Access API + IndexedDB)
+   ─────────────────────────────────────────────────────────────────────────── */
+
+const HANDLE_DB_NAME = 'opdc_weekly_backup_handles_v1';
+const HANDLE_STORE = 'dir_handles';
+
+export function supportsDirectFolderSync(): boolean {
+  return typeof window !== 'undefined' && typeof (window as any).showDirectoryPicker === 'function';
+}
+
+function openHandleDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(HANDLE_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const idb = req.result;
+      if (!idb.objectStoreNames.contains(HANDLE_STORE)) {
+        idb.createObjectStore(HANDLE_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function getSavedBackupFolderHandle(divisionId: string): Promise<any | null> {
+  if (!supportsDirectFolderSync()) return null;
+  try {
+    const idb = await openHandleDb();
+    return await new Promise((resolve) => {
+      const tx = idb.transaction(HANDLE_STORE, 'readonly');
+      const req = tx.objectStore(HANDLE_STORE).get(divisionId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function saveBackupFolderHandle(divisionId: string, handle: any): Promise<void> {
+  if (!supportsDirectFolderSync()) return;
+  try {
+    const idb = await openHandleDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = idb.transaction(HANDLE_STORE, 'readwrite');
+      tx.objectStore(HANDLE_STORE).put(handle, divisionId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function clearSavedBackupFolderHandle(divisionId: string): Promise<void> {
+  if (!supportsDirectFolderSync()) return;
+  try {
+    const idb = await openHandleDb();
+    await new Promise<void>((resolve) => {
+      const tx = idb.transaction(HANDLE_STORE, 'readwrite');
+      tx.objectStore(HANDLE_STORE).delete(divisionId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function pickBackupFolder(divisionId: string): Promise<{ handle: any; name: string }> {
+  if (!supportsDirectFolderSync()) {
+    throw new Error('متصفحك الحالي لا يدعم المزامنة المباشرة مع مجلد الحاسوب — استخدم تنزيل ملف التحديث (ZIP).');
+  }
+  const handle = await (window as any).showDirectoryPicker({
+    id: `opdc_backup_${divisionId}`,
+    mode: 'readwrite',
+  });
+  await saveBackupFolderHandle(divisionId, handle);
+  return { handle, name: String(handle?.name || 'مجلد النسخة الاحتياطية') };
+}
+
+async function ensureDirWritePermission(handle: any): Promise<boolean> {
+  if (!handle) return false;
+  try {
+    if (typeof handle.queryPermission === 'function') {
+      const perm = await handle.queryPermission({ mode: 'readwrite' });
+      if (perm === 'granted') return true;
+    }
+    if (typeof handle.requestPermission === 'function') {
+      const perm = await handle.requestPermission({ mode: 'readwrite' });
+      return perm === 'granted';
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function writeFileToDirectory(
+  rootHandle: any,
+  relPath: string,
+  data: Uint8Array | ArrayBuffer | string
+): Promise<number> {
+  const parts = relPath.split('/').filter(Boolean);
+  const fileName = parts.pop();
+  if (!fileName) return 0;
+  let dir = rootHandle;
+  for (const segment of parts) {
+    dir = await dir.getDirectoryHandle(segment, { create: true });
+  }
+  const fileHandle = await dir.getFileHandle(fileName, { create: true });
+  const writable = await fileHandle.createWritable();
+  try {
+    await writable.write(data as any);
+  } finally {
+    await writable.close();
+  }
+  if (typeof data === 'string') return new TextEncoder().encode(data).byteLength;
+  return data.byteLength;
+}
+
+async function fileExistsInDirectory(rootHandle: any, relPath: string): Promise<boolean> {
+  try {
+    const parts = relPath.split('/').filter(Boolean);
+    const fileName = parts.pop();
+    if (!fileName) return false;
+    let dir = rootHandle;
+    for (const segment of parts) {
+      dir = await dir.getDirectoryHandle(segment, { create: false });
+    }
+    await dir.getFileHandle(fileName, { create: false });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function formatBytesArabic(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 بايت';
   if (bytes < 1024) return `${bytes} بايت`;
@@ -500,6 +671,63 @@ interface AttachmentTask {
   folder: string; // e.g. 'الوارد', 'الصادر', 'اللجان', 'أخرى'
   label: string;  // e.g. 'كتاب_3387_2026-05-01'
   src: string;    // data:... or /api/files/... or https://...
+  docTsMs: number;
+}
+
+function parseAnyTimestampMs(val: any): number {
+  if (val === null || val === undefined || val === '') return 0;
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val) || val <= 0) return 0;
+    return val < 1e12 ? val * 1000 : val;
+  }
+  if (typeof val === 'object') {
+    if (typeof val.seconds === 'number') return val.seconds * 1000;
+    if (typeof val.toMillis === 'function') {
+      try { return Number(val.toMillis()) || 0; } catch { return 0; }
+    }
+    if (typeof val.toDate === 'function') {
+      try { return val.toDate().getTime() || 0; } catch { return 0; }
+    }
+    return 0;
+  }
+  if (typeof val === 'string') {
+    const s = val.trim();
+    if (!s) return 0;
+    // DD/MM/YYYY
+    const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dmy) {
+      const dt = Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 12, 0, 0);
+      return Number.isFinite(dt) ? dt : 0;
+    }
+    const parsed = Date.parse(s);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+function extractDocTimestampMs(docObj: any): number {
+  if (!docObj || typeof docObj !== 'object') return 0;
+  const fields = [
+    'updatedAt',
+    'lastModified',
+    'modifiedAt',
+    'editedAt',
+    'completedAt',
+    'archivedAt',
+    'uploadedAt',
+    'createdAt',
+    'timestamp',
+    'submittedAt',
+    'date',
+    'incomingDate',
+    'bookDate',
+  ];
+  let best = 0;
+  for (const f of fields) {
+    const t = parseAnyTimestampMs(docObj[f]);
+    if (t > best) best = t;
+  }
+  return best;
 }
 
 function guessExtFromMimeOrUrl(src: string, contentType?: string): string {
@@ -521,6 +749,7 @@ function collectAttachmentsFromDoc(
   seenSrc: Set<string>
 ) {
   if (!docObj || typeof docObj !== 'object') return;
+  const docTsMs = extractDocTimestampMs(docObj);
   const pushSrc = (val: any, suffix = '') => {
     if (typeof val !== 'string') return;
     const s = val.trim();
@@ -536,6 +765,7 @@ function collectAttachmentsFromDoc(
       folder,
       label: sanitizeFileName(suffix ? `${baseLabel}_${suffix}` : baseLabel, 'مرفق'),
       src: s,
+      docTsMs,
     });
   };
 
@@ -742,6 +972,11 @@ const MAIL_COLUMNS = [
 export interface RunBackupOptions {
   divisionId: string;
   includeAttachments?: boolean;
+  mode?: BackupMode;
+  delivery?: BackupDelivery;
+  sinceMs?: number;
+  directoryHandle?: any;
+  previousRecord?: DivisionBackupRecord;
   userName: string;
   userUid?: string;
   previousFileName?: string;
@@ -757,14 +992,64 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
   };
 
   const includeAttachments = opts.includeAttachments !== false;
+  const delivery: BackupDelivery = opts.delivery === 'folder' && opts.directoryHandle ? 'folder' : 'zip';
+  const prevRec = opts.previousRecord;
+  const effectiveSinceMs = opts.sinceMs || prevRec?.downloadedAtMs || 0;
+  const mode: BackupMode =
+    opts.mode === 'incremental' && effectiveSinceMs > 0
+      ? 'incremental'
+      : opts.mode === 'full'
+        ? 'full'
+        : effectiveSinceMs > 0
+          ? 'incremental'
+          : 'full';
+
+  if (delivery === 'folder') {
+    const granted = await ensureDirWritePermission(opts.directoryHandle);
+    if (!granted) {
+      throw new Error('لم يتم منح صلاحية الكتابة على المجلد المختار. يرجى الموافقة عند ظهور رسالة المتصفح أو اختيار المجلد من جديد.');
+    }
+  }
+
   const cycle = getCurrentBackupCycle();
   const slug = DIVISION_SAFE_SLUG[div.id] || div.id;
-  const fileName = `نسخة_احتياطية_${slug}_${cycle.todayDate}.zip`;
+  const fileName =
+    delivery === 'folder'
+      ? `مجلد: ${String(opts.directoryHandle?.name || slug)}`
+      : mode === 'incremental'
+        ? `تحديث_اسبوعي_${slug}_${cycle.todayDate}.zip`
+        : `نسخة_كاملة_${slug}_${cycle.todayDate}.zip`;
 
-  const JSZip = (await import('jszip')).default;
-  const zip = new JSZip();
-  const jsonFolder = zip.folder('06_نسخة_خام_JSON');
-  const specFolder = zip.folder('04_بيانات_الشعبة_التخصصية');
+  const JSZip = delivery === 'zip' ? (await import('jszip')).default : null;
+  const zip = JSZip ? new JSZip() : null;
+  let folderWrittenBytes = 0;
+
+  // كاتب موحّد يعمل مع ZIP أو مع مجلد الحاسوب مباشرة
+  const writeOutput = async (
+    relPath: string,
+    data: Uint8Array | ArrayBuffer | string,
+    compression: 'DEFLATE' | 'STORE' = 'DEFLATE'
+  ) => {
+    if (delivery === 'folder' && opts.directoryHandle) {
+      folderWrittenBytes += await writeFileToDirectory(opts.directoryHandle, relPath, data);
+    } else if (zip) {
+      zip.file(relPath, data, { compression });
+    }
+  };
+
+  // دالة متوافقة للنداءات السابقة على specFolder / jsonFolder
+  const pendingWrites: Promise<void>[] = [];
+  const queueWrite = (relPath: string, data: Uint8Array | ArrayBuffer | string, compression: 'DEFLATE' | 'STORE' = 'DEFLATE') => {
+    pendingWrites.push(writeOutput(relPath, data, compression));
+  };
+  const jsonFolder = {
+    file: (name: string, content: string) => queueWrite(`06_نسخة_خام_JSON/${name}`, content, 'DEFLATE'),
+  };
+  const specFolder = {
+    file: (name: string, data: ArrayBuffer | Uint8Array | string, _opts?: any) =>
+      queueWrite(`04_بيانات_الشعبة_التخصصية/${name}`, data, 'DEFLATE'),
+  };
+
   const attTasks: AttachmentTask[] = [];
   const seenAttSrc = new Set<string>();
 
@@ -778,6 +1063,8 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
     specializedRecords: 0,
     attachmentsSaved: 0,
     attachmentsFailed: 0,
+    attachmentsSkippedExisting: 0,
+    logisticsNewPdfsSaved: 0,
   };
 
   /* ── 1. البريد الوارد والصادر ── */
@@ -917,7 +1204,7 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
     });
   }
 
-  zip.file('01_البريد_الوارد_والصادر.xlsx', await buildStyledWorkbookBuffer(mailSheets), { compression: 'DEFLATE' });
+  await writeOutput('01_البريد_الوارد_والصادر.xlsx', await buildStyledWorkbookBuffer(mailSheets), 'DEFLATE');
   jsonFolder?.file('mail_incoming.json', JSON.stringify(stripBase64Deep(combinedIncoming), null, 2));
   jsonFolder?.file('mail_outgoing.json', JSON.stringify(stripBase64Deep(outgoingMail), null, 2));
   if (divBranchMail.length) jsonFolder?.file('mail_branch.json', JSON.stringify(stripBase64Deep(divBranchMail), null, 2));
@@ -1065,7 +1352,7 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
     },
   ];
 
-  zip.file('02_الموقف_الصباحي_والملاك.xlsx', await buildStyledWorkbookBuffer(msSheets), { compression: 'DEFLATE' });
+  await writeOutput('02_الموقف_الصباحي_والملاك.xlsx', await buildStyledWorkbookBuffer(msSheets), 'DEFLATE');
   jsonFolder?.file('morning_statuses.json', JSON.stringify(stripBase64Deep(allMs), null, 2));
   jsonFolder?.file('staff_roster.json', JSON.stringify(stripBase64Deep(divStaff), null, 2));
 
@@ -1115,7 +1402,7 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
     buildGenericSheet('الاستفسارات', `الاستفسارات — ${div.name}`, divInquiries),
   ];
 
-  zip.file('03_التبليغات_واللجان_والتقييمات.xlsx', await buildStyledWorkbookBuffer(commonSheets), { compression: 'DEFLATE' });
+  await writeOutput('03_التبليغات_واللجان_والتقييمات.xlsx', await buildStyledWorkbookBuffer(commonSheets), 'DEFLATE');
   jsonFolder?.file('broadcasts.json', JSON.stringify(stripBase64Deep(divBroadcasts), null, 2));
 
   if (includeAttachments) {
@@ -1331,12 +1618,26 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
     }
   }
 
-  /* ── 5. تحميل وتضمين المرفقات (PDF والصور) ── */
+  // انتظار إتمام كتابة ملفات Excel و JSON المجدولة
+  await Promise.all(pendingWrites);
+
+  /* ── 5. تحميل وتضمين المرفقات (PDF والصور) — كلي أول مرة أو إضافي (الجديد فقط) ── */
   const failedLinks: string[] = [];
   if (includeAttachments && attTasks.length > 0) {
-    const attRoot = zip.folder('05_المرفقات_وملفات_PDF');
     const usedPaths = new Set<string>();
-    const total = attTasks.length;
+    const cutoffMs = mode === 'incremental' && effectiveSinceMs > 0 ? effectiveSinceMs - 60_000 : 0;
+
+    // في وضع التحديث الإضافي عبر ZIP: نفلتر مسبقاً على المرفقات المضافة/المعدّلة بعد آخر نسخة فقط
+    const tasksToProcess =
+      mode === 'incremental' && delivery === 'zip' && cutoffMs > 0
+        ? attTasks.filter((t) => {
+            const isNew = t.docTsMs > 0 && t.docTsMs >= cutoffMs;
+            if (!isNew) summary.attachmentsSkippedExisting = (summary.attachmentsSkippedExisting || 0) + 1;
+            return isNew;
+          })
+        : attTasks;
+
+    const total = tasksToProcess.length;
 
     const makeUniqueRel = (folder: string, label: string, ext: string) => {
       let rel = `${folder}/${label}${ext}`;
@@ -1351,18 +1652,40 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
     // معالجة على دفعات صغيرة (4 بالتوازي) حتى لا نثقل المتصفح
     const BATCH = 4;
     for (let i = 0; i < total; i += BATCH) {
-      const slice = attTasks.slice(i, i + BATCH);
-      const pct = 60 + Math.round(((i + slice.length) / total) * 28);
-      report(pct, `جاري تنزيل المرفقات وملفات PDF (${Math.min(i + slice.length, total)} / ${total})...`);
+      const slice = tasksToProcess.slice(i, i + BATCH);
+      const pct = 58 + Math.round(((i + slice.length) / Math.max(1, total)) * 24);
+      report(
+        pct,
+        mode === 'incremental'
+          ? `جاري فحص وتنزيل المرفقات الجديدة فقط (${Math.min(i + slice.length, total)} / ${total})...`
+          : `جاري تنزيل المرفقات وملفات PDF (${Math.min(i + slice.length, total)} / ${total})...`
+      );
 
       await Promise.all(
         slice.map(async (task) => {
           try {
+            const preExt = guessExtFromMimeOrUrl(task.src);
+            // في وضع المزامنة المباشرة مع مجلد الحاسوب: إذا كان الملف موجوداً مسبقاً على القرص نتخطاه فوراً بدون إعادة تحميل!
+            if (delivery === 'folder' && opts.directoryHandle) {
+              const candidateRel = `${task.folder}/${task.label}${preExt}`;
+              if (!usedPaths.has(candidateRel)) {
+                const exists = await fileExistsInDirectory(
+                  opts.directoryHandle,
+                  `05_المرفقات_وملفات_PDF/${candidateRel}`
+                );
+                if (exists) {
+                  usedPaths.add(candidateRel);
+                  summary.attachmentsSkippedExisting = (summary.attachmentsSkippedExisting || 0) + 1;
+                  return;
+                }
+              }
+            }
+
             if (task.src.startsWith('data:')) {
               const bytes = dataUrlToUint8Array(task.src);
               const ext = guessExtFromMimeOrUrl(task.src);
               const rel = makeUniqueRel(task.folder, task.label, ext);
-              attRoot?.file(rel, bytes, { compression: 'STORE' });
+              await writeOutput(`05_المرفقات_وملفات_PDF/${rel}`, bytes, 'STORE');
               summary.attachmentsSaved++;
             } else {
               const res = await fetch(task.src);
@@ -1371,7 +1694,7 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
               const buf = await res.arrayBuffer();
               const ext = guessExtFromMimeOrUrl(task.src, ct);
               const rel = makeUniqueRel(task.folder, task.label, ext);
-              attRoot?.file(rel, buf, { compression: 'STORE' });
+              await writeOutput(`05_المرفقات_وملفات_PDF/${rel}`, buf, 'STORE');
               summary.attachmentsSaved++;
             }
           } catch {
@@ -1385,61 +1708,154 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
     }
 
     if (failedLinks.length > 0) {
-      attRoot?.file(
-        'ملفات_تعذر_تنزيلها_تلقائياً.txt',
-        `تعذر تنزيل الملفات التالية تلقائياً بسبب قيود الاتصال/المتصفح، يمكنك فتح روابطها مباشرة:\n\n${failedLinks.join('\n')}`
+      await writeOutput(
+        '05_المرفقات_وملفات_PDF/ملفات_تعذر_تنزيلها_تلقائياً.txt',
+        `تعذر تنزيل الملفات التالية تلقائياً بسبب قيود الاتصال/المتصفح، يمكنك فتح روابطها مباشرة:\n\n${failedLinks.join('\n')}`,
+        'DEFLATE'
       );
     }
   }
 
-  /* ── 0. ملف اقرأني بتعليمات مسح النسخة القديمة ── */
+  /* ── 5ب. لشعبة اللوجستية في التحديث الإضافي: تضمين ملفات PDF الجديدة فقط من الأرشيف الإلكتروني تلقائياً ── */
+  if (div.id === 'logistics' && includeAttachments && mode === 'incremental' && effectiveSinceMs > 0) {
+    try {
+      report(84, 'جاري فحص ملفات PDF الجديدة في الأرشيف اللوجستي...');
+      const checkRes = await fetch(
+        `/api/archives/logistics/backup-bundle?check=1&since=${Math.floor(effectiveSinceMs)}`,
+        { cache: 'no-store' }
+      );
+      if (checkRes.ok) {
+        const info = await checkRes.json();
+        const newFilesList: { relPath: string; size: number }[] = Array.isArray(info?.files) ? info.files : [];
+        const totalNewBytes = Number(info?.newBytes || 0);
+        // نضمّنها تلقائياً إذا كان مجموعها أقل من 250 ميجابايت (الإضافات الأسبوعية الاعتيادية)
+        if (newFilesList.length > 0 && totalNewBytes <= 250 * 1024 * 1024) {
+          const BATCH = 4;
+          for (let i = 0; i < newFilesList.length; i += BATCH) {
+            const slice = newFilesList.slice(i, i + BATCH);
+            const pct = 84 + Math.round(((i + slice.length) / newFilesList.length) * 6);
+            report(
+              pct,
+              `جاري إضافة ملفات PDF الجديدة من الأرشيف اللوجستي (${Math.min(i + slice.length, newFilesList.length)} / ${newFilesList.length})...`
+            );
+            await Promise.all(
+              slice.map(async (f) => {
+                try {
+                  const destRel = `05_المرفقات_وملفات_PDF/الأرشيف_اللوجستي/${f.relPath}`;
+                  if (delivery === 'folder' && opts.directoryHandle) {
+                    if (await fileExistsInDirectory(opts.directoryHandle, destRel)) {
+                      summary.attachmentsSkippedExisting = (summary.attachmentsSkippedExisting || 0) + 1;
+                      return;
+                    }
+                  }
+                  const r = await fetch(`/api/archives/logistics/file?path=${encodeURIComponent(f.relPath)}`);
+                  if (!r.ok) return;
+                  const buf = await r.arrayBuffer();
+                  await writeOutput(destRel, buf, 'STORE');
+                  summary.logisticsNewPdfsSaved = (summary.logisticsNewPdfsSaved || 0) + 1;
+                  summary.attachmentsSaved++;
+                } catch {
+                  summary.attachmentsFailed++;
+                }
+              })
+            );
+          }
+        }
+      }
+    } catch {
+      /* يتابع بدون إيقاف التحديث */
+    }
+  }
+
+  /* ── 0. ملف اقرأني بتعليمات النسخة الكاملة أو التحديث الإضافي ── */
   const nowTimestamp = nowMs();
+  const isIncremental = mode === 'incremental';
   const readmeLines = [
     '====================================================================',
-    `النسخة الاحتياطية الأسبوعية — ${div.name}`,
+    `${isIncremental ? 'تحديث أسبوعي إضافي (الجديد فقط)' : 'النسخة الاحتياطية الكاملة'} — ${div.name}`,
     'وزارة النفط — شركة توزيع المنتجات النفطية',
     'قسم التنسيق والمتابعة المركزي',
     '====================================================================',
     '',
+    `نوع النسخة: ${isIncremental ? 'تحديث إضافي فوق النسخة السابقة (الإضافات الجديدة فقط)' : 'نسخة كاملة شاملة (الأساس الأول)'}`,
+    `طريقة الحفظ: ${delivery === 'folder' ? `مزامنة مباشرة داخل مجلد الحاسوب (${String(opts.directoryHandle?.name || slug)})` : 'ملف مضغوط ZIP'}`,
     `تاريخ ووقت الإنشاء (بتوقيت بغداد): ${formatBaghdadDateTime(nowTimestamp)}`,
+    isIncremental && effectiveSinceMs > 0
+      ? `يشمل المرفقات المضافة بعد: ${formatBaghdadDateTime(effectiveSinceMs)}`
+      : '',
     `دورة يوم الخميس: ${cycle.cycleKey}`,
-    `تم التنزيل بواسطة: ${opts.userName}`,
+    `تم بواسطة: ${opts.userName}`,
     '',
-    '⚠️ تعليمات مهمة جداً للحفاظ على عملكم:',
+    '⚠️ تعليمات مهمة للحفاظ على عملكم:',
     '--------------------------------------------------------------------',
-    '1. هذه النسخة الاحتياطية شاملة ومحدثة حتى لحظة التنزيل أعلاه.',
-    '2. يرجى مسح النسخة الاحتياطية السابقة من حاسوب الشعبة والاعتماد',
-    '   على هذه النسخة الجديدة فقط لتجنّب تضارب الملفات وتوفير المساحة.',
-    opts.previousFileName ? `   (اسم النسخة السابقة المسجّلة: ${opts.previousFileName})` : '',
-    '3. موعد النسخة الاحتياطية القادمة: كل يوم خميس الساعة 11:00 صباحاً.',
+    delivery === 'folder'
+      ? '1. تم تحديث ملفات الإكسل وإضافة المرفقات الجديدة فقط مباشرة فوق المجلد السابق دون إعادة تحميل الملفات القديمة.'
+      : isIncremental
+        ? '1. هذا التحديث يحتوي على ملفات الإكسل المحدثة بالكامل + ملفات PDF والمرفقات الجديدة فقط منذ آخر نسخة.'
+        : '1. هذه هي النسخة الكاملة الأساسية وتحتوي على كافة البيانات والمرفقات حتى اليوم.',
+    delivery === 'folder'
+      ? '2. لا تقم بحذف المجلد؛ فقط اضغط «تحديث النسخة» كل خميس الساعة 11:00 صباحاً وسيُضاف الجديد تلقائياً فوقه.'
+      : isIncremental
+        ? '2. لا تمسح مجلد النسخة الكاملة السابقة! قُم بفك هذا التحديث ونسخ محتوياته فوق مجلد النسخة السابقة (مع الموافقة على استبدال ملفات الإكسل المحدثة وإضافة ملفات PDF الجديدة).'
+        : '2. فُكّ ضغط هذه النسخة في مجلد ثابت على حاسوب الشعبة، وفي الأسابيع القادمة ستنزّل التحديث الإضافي الصغير فقط وتضيفه فوقها.',
+    '3. موعد التحديث الأسبوعي القادم: كل يوم خميس الساعة 11:00 صباحاً.',
     '',
-    '📊 ملخص محتويات هذه النسخة:',
+    '📊 ملخص محتويات هذه العملية:',
     '--------------------------------------------------------------------',
     `- البريد الوارد: ${summary.incomingMail.toLocaleString('en-US')} سجل`,
     `- البريد الصادر: ${summary.outgoingMail.toLocaleString('en-US')} سجل`,
     div.id === 'logistics'
-      ? `- فهرس الأرشيف الإلكتروني اللوجستي: ${summary.archiveRecords.toLocaleString('en-US')} سجل (ولتجميع ملفات الـ PDF الكاملة 6,216 ملف يُستخدم زر حزمة PDF الكاملة)`
+      ? `- فهرس الأرشيف الإلكتروني اللوجستي: ${summary.archiveRecords.toLocaleString('en-US')} سجل`
       : '',
     `- المواقف الصباحية: ${summary.morningStatuses.toLocaleString('en-US')} موقف يومي`,
     `- جدول الملاك: ${summary.staffCount.toLocaleString('en-US')} موظف`,
     `- التبليغات والأعمامات: ${summary.broadcasts.toLocaleString('en-US')} تبليغ`,
     `- السجلات التخصصية والتقارير: ${summary.specializedRecords.toLocaleString('en-US')} سجل`,
-    `- المرفقات وملفات PDF المضمّنة: ${summary.attachmentsSaved.toLocaleString('en-US')} ملف`,
+    `- المرفقات وملفات PDF المضافة الآن: ${summary.attachmentsSaved.toLocaleString('en-US')} ملف`,
+    (summary.logisticsNewPdfsSaved || 0) > 0
+      ? `- منها ملفات PDF جديدة من الأرشيف اللوجستي: ${(summary.logisticsNewPdfsSaved || 0).toLocaleString('en-US')} ملف`
+      : '',
+    (summary.attachmentsSkippedExisting || 0) > 0
+      ? `- مرفقات قديمة تم تخطيها (موجودة في النسخة السابقة): ${(summary.attachmentsSkippedExisting || 0).toLocaleString('en-US')} ملف`
+      : '',
     summary.attachmentsFailed > 0
       ? `- مرفقات تعذر تنزيلها تلقائياً (روابطها في مجلد المرفقات): ${summary.attachmentsFailed}`
       : '',
   ].filter((l) => l !== '');
 
-  zip.file('00_اقرأني_تعليمات_مهمة.txt', '\uFEFF' + readmeLines.join('\r\n'), { compression: 'DEFLATE' });
+  await writeOutput('00_اقرأني_تعليمات_مهمة.txt', '\uFEFF' + readmeLines.join('\r\n'), 'DEFLATE');
 
-  /* ── 6. ضغط وتنزيل ملف ZIP ── */
-  report(92, 'جاري تجهيز ملف النسخة الاحتياطية (ZIP)...', fileName);
-  const blob = await zip.generateAsync({ type: 'blob' }, (meta) => {
-    report(92 + Math.round((meta.percent / 100) * 7), 'جاري ضغط الملفات...', `${Math.round(meta.percent)}%`);
-  });
+  if (delivery === 'folder' && opts.directoryHandle) {
+    await writeOutput(
+      '.tansiq_backup_manifest.json',
+      JSON.stringify(
+        {
+          divisionId: div.id,
+          divisionName: div.name,
+          lastSyncAtMs: nowTimestamp,
+          lastSyncAtIso: new Date(nowTimestamp).toISOString(),
+          mode,
+          cycleKey: cycle.cycleKey,
+          summary,
+        },
+        null,
+        2
+      ),
+      'DEFLATE'
+    );
+  }
 
-  const { saveAs } = await import('file-saver');
-  saveAs(blob, fileName);
+  /* ── 6. إتمام الحفظ (مجلد مباشر أو ضغط وتنزيل ZIP) ── */
+  let finalSizeBytes = folderWrittenBytes;
+  if (delivery === 'zip' && zip) {
+    report(92, 'جاري تجهيز ملف النسخة الاحتياطية (ZIP)...', fileName);
+    const blob = await zip.generateAsync({ type: 'blob' }, (meta) => {
+      report(92 + Math.round((meta.percent / 100) * 7), 'جاري ضغط الملفات...', `${Math.round(meta.percent)}%`);
+    });
+    finalSizeBytes = blob.size;
+    const { saveAs } = await import('file-saver');
+    saveAs(blob, fileName);
+  }
 
   const record: DivisionBackupRecord = {
     divisionId: div.id,
@@ -1450,8 +1866,15 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
     downloadedBy: opts.userName || 'موظف',
     downloadedByUid: opts.userUid || '',
     fileName,
-    fileSizeBytes: blob.size,
-    previousFileName: opts.previousFileName || undefined,
+    fileSizeBytes: finalSizeBytes,
+    previousFileName: opts.previousFileName || prevRec?.fileName || undefined,
+    mode,
+    delivery,
+    hasFullBackup: mode === 'full' ? true : Boolean(prevRec?.hasFullBackup ?? true),
+    lastFullBackupAtMs: mode === 'full' ? nowTimestamp : (prevRec?.lastFullBackupAtMs || prevRec?.downloadedAtMs || nowTimestamp),
+    sinceMs: isIncremental ? effectiveSinceMs : undefined,
+    folderName: delivery === 'folder' ? String(opts.directoryHandle?.name || '') : prevRec?.folderName,
+    logisticsArchiveFullDownloadedAtMs: prevRec?.logisticsArchiveFullDownloadedAtMs,
     summary,
   };
 
@@ -1461,6 +1884,14 @@ export async function runDivisionWeeklyBackup(opts: RunBackupOptions): Promise<D
     console.warn('[weeklyBackup] Failed to record download in Firestore:', e);
   }
 
-  report(100, 'تم تنزيل النسخة الاحتياطية بنجاح!', fileName);
+  report(
+    100,
+    delivery === 'folder'
+      ? 'تمت مزامنة التحديث مباشرة داخل مجلد الحاسوب بنجاح!'
+      : isIncremental
+        ? 'تم تنزيل التحديث الأسبوعي (الإضافات الجديدة فقط) بنجاح!'
+        : 'تم تنزيل النسخة الاحتياطية الكاملة بنجاح!',
+    fileName
+  );
   return record;
 }

@@ -10,12 +10,14 @@ import {
   FileSpreadsheet,
   FileText,
   FolderArchive,
-  Trash2,
+  FolderSync,
+  Layers,
   ShieldCheck,
   Loader2,
   Building2,
   Download,
   RefreshCw,
+  FolderOpen,
 } from 'lucide-react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { MORNING_STATUS_DIVISIONS } from '@/lib/morningStatus';
@@ -29,14 +31,27 @@ import {
   resolveUserDivision,
   listenWeeklyBackupStatus,
   runDivisionWeeklyBackup,
+  recordLogisticsArchiveFullDownload,
+  supportsDirectFolderSync,
+  getSavedBackupFolderHandle,
+  pickBackupFolder,
   formatBytesArabic,
   formatBaghdadDateTime,
+  type BackupMode,
+  type BackupDelivery,
   type WeeklyBackupStatusMap,
   type BackupProgress,
   type DivisionBackupRecord,
 } from '@/lib/divisionBackup';
 
 const SNOOZE_KEY_PREFIX = 'opdc_weekly_backup_snooze_';
+
+interface LogisticsArchiveCheck {
+  totalFiles: number;
+  totalBytes: number;
+  newFiles: number;
+  newBytes: number;
+}
 
 export default function WeeklyBackupManager() {
   const { user, profile } = useAuth() as any;
@@ -52,6 +67,14 @@ export default function WeeklyBackupManager() {
   const [cycle, setCycle] = useState(() => getCurrentBackupCycle());
   const [selectedDivId, setSelectedDivId] = useState<string>('');
   const [includeAttachments, setIncludeAttachments] = useState(true);
+  const [backupMode, setBackupMode] = useState<BackupMode>('full');
+
+  const [canFolderSync, setCanFolderSync] = useState(false);
+  const [savedFolderHandle, setSavedFolderHandle] = useState<any | null>(null);
+  const [savedFolderName, setSavedFolderName] = useState<string>('');
+
+  const [logisticsCheck, setLogisticsCheck] = useState<LogisticsArchiveCheck | null>(null);
+  const [logisticsChecking, setLogisticsChecking] = useState(false);
 
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<BackupProgress | null>(null);
@@ -59,6 +82,10 @@ export default function WeeklyBackupManager() {
   const [completedRecord, setCompletedRecord] = useState<DivisionBackupRecord | null>(null);
 
   const autoTriggeredRef = useRef<string>('');
+
+  useEffect(() => {
+    setCanFolderSync(supportsDirectFolderSync());
+  }, []);
 
   // تحديد الشعبة الافتراضية
   useEffect(() => {
@@ -104,32 +131,33 @@ export default function WeeklyBackupManager() {
     ).length;
     const pendingCount = MORNING_STATUS_DIVISIONS.length - doneCount;
 
-    const myDone = myDiv ? statusMap[myDiv.id]?.cycleKey === cycle.cycleKey : pendingCount === 0;
+    const myRec = myDiv ? statusMap[myDiv.id] : undefined;
+    const myDone = myDiv ? myRec?.cycleKey === cycle.cycleKey : pendingCount === 0;
     const shouldRemind = myDiv ? !myDone : (isCentral && pendingCount > 0 && cycle.isThursdayAfter11);
 
     if (!shouldRemind) return;
 
     const triggerKey = `${myDiv?.id || 'central'}_${cycle.cycleKey}_${cycle.todayDate}`;
     const notifId = `weekly_backup_${myDiv?.id || 'central'}_${cycle.cycleKey}`;
+    const hasBaseline = Boolean(myRec?.downloadedAtMs);
 
-    // تسجيل التبليغ في جرس الإشعارات دائماً
     logTheatricalToBell({
       id: notifId,
-      title: 'موعد النسخة الاحتياطية الأسبوعية (الخميس 11:00 صباحاً)',
+      title: 'موعد التحديث الأسبوعي للنسخة الاحتياطية (الخميس 11:00 صباحاً)',
       body: myDiv
-        ? `يرجى تنزيل النسخة الاحتياطية الخاصة بـ ${myDiv.shortName} الآن على حاسوب الشعبة، ومسح النسخة السابقة والاعتماد على هذه النسخة الجديدة.`
-        : `تبقّى ${pendingCount} شعبة/وحدة لم تُنزّل النسخة الاحتياطية لهذا الأسبوع بعد.`,
+        ? hasBaseline
+          ? `يرجى تحميل التحديث الأسبوعي الإضافي (الجديد فقط) لـ ${myDiv.shortName} وإضافته فوق النسخة الاحتياطية السابقة على حاسوب الشعبة.`
+          : `يرجى تحميل النسخة الاحتياطية الكاملة الأولى لـ ${myDiv.shortName} الآن على حاسوب الشعبة، وفي الأسابيع القادمة سيتم تحميل الإضافات الجديدة فقط.`
+        : `تبقّى ${pendingCount} شعبة/وحدة لم تُحدّث النسخة الاحتياطية لهذا الأسبوع بعد.`,
       type: 'backup_theatrical',
       timestamp: Date.now(),
     });
 
-    // عدم إعادة فتح النافذة تلقائياً إذا أُغلقت اليوم لنفس الدورة
     if (autoTriggeredRef.current === triggerKey) return;
     try {
       if (sessionStorage.getItem(`${SNOOZE_KEY_PREFIX}${triggerKey}`) === '1') return;
     } catch { /* */ }
 
-    // على يوم الخميس بعد 11:00 صباحاً نفتح النافذة تلقائياً لجميع الشعب؛ وفي الأيام التالية (إن فاتهم) نفتحها مرة واحدة في الجلسة
     autoTriggeredRef.current = triggerKey;
     if (myDiv) setSelectedDivId(myDiv.id);
     setIsAutoAlert(true);
@@ -166,7 +194,65 @@ export default function WeeklyBackupManager() {
   );
 
   const lastRecord = activeDivId ? statusMap[activeDivId] : undefined;
+  const hasBaseline = Boolean(lastRecord?.downloadedAtMs);
   const isCurrentCycleDone = Boolean(lastRecord && lastRecord.cycleKey === cycle.cycleKey);
+
+  // اختيار الوضع تلقائياً: النسخة الكاملة أول مرة، ثم التحديث الإضافي (الجديد فقط) في كل مرة تالية
+  useEffect(() => {
+    setBackupMode(hasBaseline ? 'incremental' : 'full');
+  }, [activeDivId, hasBaseline]);
+
+  // قراءة المجلد المرتبط سابقاً على هذا الحاسوب (إن وُجد)
+  useEffect(() => {
+    if (!isOpen || !activeDivId || !canFolderSync) {
+      setSavedFolderHandle(null);
+      setSavedFolderName('');
+      return;
+    }
+    let cancelled = false;
+    getSavedBackupFolderHandle(activeDivId).then((h) => {
+      if (cancelled) return;
+      setSavedFolderHandle(h);
+      setSavedFolderName(h?.name ? String(h.name) : '');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeDivId, canFolderSync]);
+
+  // فحص عدد وحجم ملفات PDF الجديدة في الأرشيف اللوجستي منذ آخر تحميل
+  const logisticsSinceMs =
+    lastRecord?.logisticsArchiveFullDownloadedAtMs || lastRecord?.downloadedAtMs || 0;
+
+  useEffect(() => {
+    if (!isOpen || activeDiv?.id !== 'logistics') {
+      setLogisticsCheck(null);
+      return;
+    }
+    let cancelled = false;
+    setLogisticsChecking(true);
+    const url = logisticsSinceMs
+      ? `/api/archives/logistics/backup-bundle?check=1&since=${Math.floor(logisticsSinceMs)}`
+      : '/api/archives/logistics/backup-bundle?check=1';
+    fetch(url, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setLogisticsCheck({
+          totalFiles: Number(data.totalFiles || 0),
+          totalBytes: Number(data.totalBytes || 0),
+          newFiles: Number(data.newFiles || 0),
+          newBytes: Number(data.newBytes || 0),
+        });
+      })
+      .catch(() => { /* ignore */ })
+      .finally(() => {
+        if (!cancelled) setLogisticsChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeDiv?.id, logisticsSinceMs]);
 
   const completedDivisionsCount = useMemo(
     () => MORNING_STATUS_DIVISIONS.filter((d) => statusMap[d.id]?.cycleKey === cycle.cycleKey).length,
@@ -185,12 +271,41 @@ export default function WeeklyBackupManager() {
     setIsAutoAlert(false);
   };
 
-  const handleStartBackup = async () => {
+  const handleRunBackup = async (delivery: BackupDelivery, forcePickFolder = false) => {
     if (!activeDiv || running) return;
-    setRunning(true);
     setErrorMsg(null);
     setCompletedRecord(null);
-    setProgress({ percent: 2, stage: 'جاري تهيئة النسخة الاحتياطية...', detail: activeDiv.name });
+
+    let dirHandle: any = null;
+    if (delivery === 'folder') {
+      try {
+        if (!savedFolderHandle || forcePickFolder) {
+          const picked = await pickBackupFolder(activeDiv.id);
+          dirHandle = picked.handle;
+          setSavedFolderHandle(picked.handle);
+          setSavedFolderName(picked.name);
+        } else {
+          dirHandle = savedFolderHandle;
+        }
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return; // المستخدم ألغى اختيار المجلد
+        setErrorMsg(err?.message || 'تعذر اختيار مجلد النسخة الاحتياطية على الحاسوب.');
+        return;
+      }
+    }
+
+    setRunning(true);
+    const effectiveMode: BackupMode = hasBaseline ? backupMode : 'full';
+    setProgress({
+      percent: 2,
+      stage:
+        delivery === 'folder'
+          ? 'جاري المزامنة المباشرة مع مجلد الحاسوب...'
+          : effectiveMode === 'incremental'
+            ? 'جاري تجهيز التحديث الأسبوعي (الإضافات الجديدة فقط)...'
+            : 'جاري تجهيز النسخة الكاملة...',
+      detail: activeDiv.name,
+    });
 
     try {
       const userName =
@@ -199,16 +314,21 @@ export default function WeeklyBackupManager() {
         effectiveUser?.name ||
         effectiveUser?.username ||
         'موظف';
+
       const rec = await runDivisionWeeklyBackup({
         divisionId: activeDiv.id,
         includeAttachments,
+        mode: effectiveMode,
+        delivery,
+        sinceMs: effectiveMode === 'incremental' ? lastRecord?.downloadedAtMs : undefined,
+        directoryHandle: dirHandle,
+        previousRecord: lastRecord,
         userName: String(userName),
         userUid: String(effectiveUser?.uid || user?.uid || ''),
         previousFileName: lastRecord?.fileName,
         onProgress: (p) => setProgress(p),
       });
       setCompletedRecord(rec);
-      // تحديد الإشعار كمقروء تلقائياً بعد إتمام التنزيل
       markNotifAsRead(`weekly_backup_${activeDiv.id}_${cycle.cycleKey}`);
     } catch (err: any) {
       setErrorMsg(err?.message || 'حدث خطأ غير متوقع أثناء تجهيز النسخة الاحتياطية.');
@@ -218,6 +338,8 @@ export default function WeeklyBackupManager() {
   };
 
   if (!isOpen || !user || isExternal) return null;
+
+  const isIncrementalSelected = hasBaseline && backupMode === 'incremental';
 
   return (
     <div
@@ -269,20 +391,19 @@ export default function WeeklyBackupManager() {
                   <Clock className="w-3.5 h-3.5" />
                   كل يوم خميس • الساعة 11:00 صباحاً
                 </span>
-                {isAutoAlert && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-500/25 border border-rose-400/40 text-rose-200 animate-pulse">
-                    تبليغ أسبوعي إلزامي
-                  </span>
-                )}
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-cyan-500/20 border border-cyan-400/40 text-cyan-200">
+                  <Layers className="w-3.5 h-3.5" />
+                  كلي أول مرة + إضافات فقط أسبوعياً
+                </span>
                 {isCurrentCycleDone && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    تم التنزيل لهذا الأسبوع
+                    تم التحديث لهذا الأسبوع
                   </span>
                 )}
               </div>
               <h2 className="text-lg sm:text-2xl font-black text-white leading-tight">
-                النسخة الاحتياطية الأسبوعية للشعبة
+                النسخة الاحتياطية التراكمية للشعبة
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 font-medium">
                 {activeDiv ? activeDiv.name : 'اختر الشعبة المطلوبة أدناه'} •{' '}
@@ -291,23 +412,22 @@ export default function WeeklyBackupManager() {
             </div>
           </div>
 
-          {/* تحذير مهم بمسح النسخة السابقة */}
-          <div className="rounded-2xl border border-amber-400/45 bg-gradient-to-l from-amber-500/15 via-amber-500/10 to-orange-500/10 p-4 flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-amber-500/20 text-amber-300 shrink-0 mt-0.5">
-              <Trash2 className="w-5 h-5" />
+          {/* توضيح آلية العمل الذكية: كلي أول مرة ثم إضافات جديدة فقط فوق السابق */}
+          <div className="rounded-2xl border border-emerald-400/35 bg-gradient-to-l from-emerald-500/15 via-teal-500/10 to-cyan-500/10 p-4 flex items-start gap-3">
+            <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-300 shrink-0 mt-0.5">
+              <Layers className="w-5 h-5" />
             </div>
             <div className="space-y-1 text-xs sm:text-sm leading-relaxed">
-              <p className="font-black text-amber-200">
-                تنبيه مهم: يرجى مسح النسخة الاحتياطية السابقة والاعتماد على هذه النسخة الجديدة
+              <p className="font-black text-emerald-200">
+                {isIncrementalSelected
+                  ? 'وضع التحديث الإضافي مفعّل: سيتم تحميل الإضافات الجديدة فقط فوق نسختك السابقة!'
+                  : 'المرحلة الأولى: تحميل النسخة الكاملة مرة واحدة فقط لتكون الأساس على حاسوب الشعبة'}
               </p>
-              <p className="text-amber-100/90">
-                بعد حفظ ملف النسخة الجديدة على حاسوب الشعبة، قُم بحذف الملف المضغوط الخاص بالأسبوع الماضي والاحتفاظ بهذه النسخة المحدثة فقط للحفاظ على عملكم من الضياع ومنع تراكم الملفات أو اختلاطها.
+              <p className="text-emerald-50/90">
+                {isIncrementalSelected
+                  ? 'لا حاجة لإعادة تحميل الجيجابايتات القديمة كل أسبوع! هذا التحديث يحمّل ملفات الإكسل المحدّثة + ملفات PDF والمرفقات الجديدة المضافة بعد آخر نسخة فقط. لا تمسح النسخة الكاملة السابقة، بل أضِف هذا التحديث فوقها (أو استخدم المزامنة المباشرة ليتم الدمج تلقائياً).'
+                  : 'بعد حفظ النسخة الكاملة الأولى في مجلد ثابت على الحاسوب، سيتحول النظام تلقائياً كل خميس إلى «التحديث الإضافي» ليُضيف الجديد فقط فوق النسخة السابقة بحجم صغير وسرعة عالية.'}
               </p>
-              {lastRecord?.fileName && !completedRecord && (
-                <p className="text-[11px] sm:text-xs font-bold text-amber-300 bg-black/25 rounded-lg px-2.5 py-1.5 inline-block mt-1 border border-amber-400/25">
-                  النسخة السابقة المسجّلة: <span className="font-mono dir-ltr inline-block">{lastRecord.fileName}</span>
-                </p>
-              )}
             </div>
           </div>
 
@@ -340,6 +460,63 @@ export default function WeeklyBackupManager() {
             </div>
           )}
 
+          {/* اختيار نوع النسخة: تحديث إضافي (الجديد فقط) أو نسخة كاملة */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={!hasBaseline || running}
+              onClick={() => setBackupMode('incremental')}
+              className={`text-right rounded-2xl border p-3.5 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                isIncrementalSelected
+                  ? 'bg-emerald-500/15 border-emerald-400 shadow-md shadow-emerald-500/15'
+                  : 'bg-white/[0.03] border-white/10 hover:border-emerald-400/40'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="font-black text-xs sm:text-sm text-emerald-200 flex items-center gap-1.5">
+                  <RefreshCw className="w-4 h-4 text-emerald-400" />
+                  تحديث أسبوعي (الجديد فقط)
+                </span>
+                {hasBaseline && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/25 text-emerald-200">
+                    موصى به
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                {hasBaseline
+                  ? 'يحفظ ملفات الإكسل المحدثة + المرفقات وملفات PDF الجديدة فقط منذ آخر نسخة — حجم صغير جداً يُضاف فوق النسخة السابقة.'
+                  : 'يتفعّل تلقائياً بعد تحميل النسخة الكاملة الأولى.'}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              disabled={running}
+              onClick={() => setBackupMode('full')}
+              className={`text-right rounded-2xl border p-3.5 transition-all cursor-pointer disabled:opacity-45 ${
+                !isIncrementalSelected
+                  ? 'bg-amber-500/15 border-amber-400 shadow-md shadow-amber-500/15'
+                  : 'bg-white/[0.03] border-white/10 hover:border-amber-400/40'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="font-black text-xs sm:text-sm text-amber-200 flex items-center gap-1.5">
+                  <FolderArchive className="w-4 h-4 text-amber-400" />
+                  نسخة كاملة (أول مرة / حاسوب جديد)
+                </span>
+                {!hasBaseline && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/25 text-amber-200">
+                    الخطوة 1
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                تضم جميع السجلات وكافة المرفقات من البداية — تُحمّل مرة واحدة فقط أو عند الانتقال إلى حاسوب جديد.
+              </p>
+            </button>
+          </div>
+
           {/* حالة آخر تنزيل للشعبة المختارة */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-1">
@@ -351,11 +528,12 @@ export default function WeeklyBackupManager() {
                   </p>
                   <p className="text-slate-300">
                     بواسطة: <span className="font-bold text-white">{lastRecord.downloadedBy}</span> •{' '}
+                    {lastRecord.mode === 'incremental' ? 'تحديث إضافي' : 'نسخة كاملة'} •{' '}
                     {formatBytesArabic(lastRecord.fileSizeBytes)}
                   </p>
                 </>
               ) : (
-                <p className="font-bold text-amber-300 text-sm">لم يتم تسجيل أي تنزيل بعد</p>
+                <p className="font-bold text-amber-300 text-sm">لم يتم تسجيل أي تنزيل بعد (النسخة الكاملة مطلوبة أولاً)</p>
               )}
             </div>
             <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-1">
@@ -367,7 +545,7 @@ export default function WeeklyBackupManager() {
 
           {/* محتويات النسخة */}
           <div className="space-y-2">
-            <p className="text-xs font-black text-slate-300">ما الذي تتضمنه النسخة الاحتياطية (ملف ZIP واحد مرتّب):</p>
+            <p className="text-xs font-black text-slate-300">ما الذي يشمله التحديث:</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] sm:text-xs font-bold">
               <div className="flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 text-emerald-100">
                 <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -387,7 +565,7 @@ export default function WeeklyBackupManager() {
               </div>
               <div className="flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 text-emerald-100">
                 <FileText className="w-4 h-4 text-rose-400 shrink-0" />
-                ملفات PDF والمرفقات
+                {isIncrementalSelected ? 'ملفات PDF الجديدة فقط' : 'جميع ملفات PDF والمرفقات'}
               </div>
               <div className="flex items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 text-emerald-100">
                 <ShieldCheck className="w-4 h-4 text-indigo-400 shrink-0" />
@@ -403,7 +581,9 @@ export default function WeeklyBackupManager() {
                 disabled={running}
                 className="w-4 h-4 rounded accent-emerald-500 cursor-pointer"
               />
-              تضمين جميع ملفات PDF والصور المرفقة داخل النسخة المضغوطة (موصى به)
+              {isIncrementalSelected
+                ? 'تضمين ملفات PDF والصور الجديدة المضافة منذ آخر نسخة فقط (موصى به)'
+                : 'تضمين جميع ملفات PDF والصور المرفقة داخل النسخة الكاملة (موصى به)'}
             </label>
           </div>
 
@@ -437,15 +617,21 @@ export default function WeeklyBackupManager() {
             </div>
           )}
 
-          {/* رسالة النجاح بعد التنزيل */}
+          {/* رسالة النجاح بعد التنزيل / المزامنة */}
           {completedRecord && (
             <div className="rounded-2xl bg-emerald-500/15 border border-emerald-400/50 p-4 space-y-2.5">
               <div className="flex items-center gap-2 text-emerald-200 font-black text-sm sm:text-base">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                تم تنزيل النسخة الاحتياطية بنجاح على حاسوبك!
+                {completedRecord.delivery === 'folder'
+                  ? 'تمت مزامنة التحديث مباشرة داخل مجلد الحاسوب فوق النسخة السابقة!'
+                  : completedRecord.mode === 'incremental'
+                    ? 'تم تنزيل التحديث الأسبوعي (الإضافات الجديدة فقط) بنجاح!'
+                    : 'تم تنزيل النسخة الاحتياطية الكاملة بنجاح!'}
               </div>
               <p className="text-xs text-emerald-100/90 leading-relaxed">
-                اسم الملف: <span className="font-mono font-bold text-white">{completedRecord.fileName}</span> ({formatBytesArabic(completedRecord.fileSizeBytes)})
+                {completedRecord.delivery === 'folder' ? 'المجلد:' : 'اسم الملف:'}{' '}
+                <span className="font-mono font-bold text-white">{completedRecord.fileName}</span> (
+                {formatBytesArabic(completedRecord.fileSizeBytes)})
               </p>
               <div className="flex flex-wrap gap-2 text-[11px] font-bold text-emerald-100">
                 <span className="px-2 py-0.5 rounded-lg bg-black/25">وارد: {completedRecord.summary.incomingMail.toLocaleString('en-US')}</span>
@@ -453,25 +639,84 @@ export default function WeeklyBackupManager() {
                 {completedRecord.summary.archiveRecords > 0 && (
                   <span className="px-2 py-0.5 rounded-lg bg-black/25">فهرس الأرشيف: {completedRecord.summary.archiveRecords.toLocaleString('en-US')}</span>
                 )}
-                <span className="px-2 py-0.5 rounded-lg bg-black/25">مواقف صباحية: {completedRecord.summary.morningStatuses.toLocaleString('en-US')}</span>
+                <span className="px-2 py-0.5 rounded-lg bg-black/25">مواقف: {completedRecord.summary.morningStatuses.toLocaleString('en-US')}</span>
                 <span className="px-2 py-0.5 rounded-lg bg-black/25">ملاك: {completedRecord.summary.staffCount.toLocaleString('en-US')}</span>
-                <span className="px-2 py-0.5 rounded-lg bg-black/25">تقارير/سجلات: {completedRecord.summary.specializedRecords.toLocaleString('en-US')}</span>
-                <span className="px-2 py-0.5 rounded-lg bg-black/25">مرفقات PDF/صور: {completedRecord.summary.attachmentsSaved.toLocaleString('en-US')}</span>
+                <span className="px-2 py-0.5 rounded-lg bg-black/25">مرفقات جديدة محفوظة: {completedRecord.summary.attachmentsSaved.toLocaleString('en-US')}</span>
+                {(completedRecord.summary.attachmentsSkippedExisting || 0) > 0 && (
+                  <span className="px-2 py-0.5 rounded-lg bg-cyan-500/25 text-cyan-100">
+                    مرفقات قديمة تم تخطيها: {(completedRecord.summary.attachmentsSkippedExisting || 0).toLocaleString('en-US')}
+                  </span>
+                )}
               </div>
-              <div className="rounded-xl bg-amber-500/20 border border-amber-400/40 px-3 py-2 text-xs font-black text-amber-200 flex items-center gap-2">
-                <Trash2 className="w-4 h-4 shrink-0" />
-                تذكير الآن: يرجى مسح النسخة الاحتياطية السابقة من حاسوبك والاعتماد على هذه النسخة الجديدة فقط.
-              </div>
+              {completedRecord.delivery === 'zip' && completedRecord.mode === 'incremental' && (
+                <div className="rounded-xl bg-cyan-500/20 border border-cyan-400/40 px-3 py-2 text-xs font-bold text-cyan-100">
+                  💡 خطوة أخيرة: فُكّ ضغط هذا الملف الصغير وانسخ محتوياته فوق مجلد النسخة الكاملة السابقة (مع استبدال ملفات الإكسل وإضافة ملفات PDF الجديدة — بدون مسح النسخة السابقة).
+                </div>
+              )}
             </div>
           )}
 
-          {/* أزرار التنزيل */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+          {/* المزامنة المباشرة مع مجلد الحاسوب (تدمج الإضافات فوق القديم تلقائياً بدون ZIP) */}
+          {canFolderSync && (
+            <div className="rounded-2xl bg-gradient-to-l from-indigo-500/15 via-emerald-500/10 to-teal-500/10 border border-emerald-400/40 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div className="space-y-1 flex-1 min-w-[200px]">
+                  <p className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
+                    <FolderSync className="w-4 h-4 text-emerald-400 shrink-0" />
+                    المزامنة المباشرة مع مجلد الحاسوب (الأسهل — يضيف الجديد فوق القديم تلقائياً)
+                  </p>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    {savedFolderName
+                      ? `المجلد المرتبط حالياً: «${savedFolderName}» — عند الضغط يتم تحديث ملفات الإكسل وإضافة ملفات PDF الجديدة فقط مباشرة داخل المجلد دون إعادة تحميل الملفات الموجودة مسبقاً.`
+                      : 'اختر مجلداً ثابتاً على حاسوب الشعبة مرة واحدة، وسيقوم النظام في كل خميس بتحديث ملفات الإكسل وإضافة المرفقات الجديدة فقط فوق الملفات السابقة تلقائياً.'}
+                  </p>
+                </div>
+                {savedFolderName && (
+                  <button
+                    type="button"
+                    disabled={running}
+                    onClick={() => handleRunBackup('folder', true)}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-slate-200 cursor-pointer"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    تغيير المجلد
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRunBackup('folder', false)}
+                disabled={running || !activeDiv}
+                className="w-full flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm sm:text-base shadow-lg shadow-emerald-500/25 transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+              >
+                {running ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    جاري المزامنة...
+                  </>
+                ) : (
+                  <>
+                    <FolderSync className="w-5 h-5" />
+                    {savedFolderName
+                      ? `مزامنة وتحديث مجلد «${savedFolderName}» (إضافة الجديد فقط)`
+                      : 'اختيار مجلد على الحاسوب والمزامنة المباشرة الآن'}
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {/* أزرار تنزيل ملف ZIP */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <button
               type="button"
-              onClick={handleStartBackup}
+              onClick={() => handleRunBackup('zip')}
               disabled={running || !activeDiv}
-              className="flex-1 flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm sm:text-base shadow-lg shadow-emerald-500/25 transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+              className={`flex-1 flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-2xl font-black text-sm sm:text-base transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
+                canFolderSync
+                  ? 'bg-white/10 hover:bg-white/15 border border-emerald-400/40 text-emerald-100'
+                  : 'bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-lg shadow-emerald-500/25'
+              }`}
             >
               {running ? (
                 <>
@@ -481,7 +726,9 @@ export default function WeeklyBackupManager() {
               ) : (
                 <>
                   <Download className="w-5 h-5" />
-                  {isCurrentCycleDone ? 'إعادة تنزيل نسخة احتياطية محدثة الآن' : 'تنزيل النسخة الاحتياطية الآن (ZIP)'}
+                  {isIncrementalSelected
+                    ? 'تنزيل التحديث الإضافي (الجديد فقط - ZIP)'
+                    : 'تنزيل النسخة الكاملة الأولى (ZIP)'}
                 </>
               )}
             </button>
@@ -497,25 +744,65 @@ export default function WeeklyBackupManager() {
             )}
           </div>
 
-          {/* زر خاص بشعبة المتابعة اللوجستية لتنزيل حزمة الـ 6,216 ملف PDF التاريخية (1.3 GB) مباشرة من الخادم */}
+          {/* حزمة ملفات PDF للأرشيف الإلكتروني اللوجستي: كلي أول مرة (~1.3 GB) ثم الجديد فقط أسبوعياً */}
           {activeDiv?.id === 'logistics' && (
-            <div className="rounded-2xl bg-cyan-500/10 border border-cyan-400/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-0.5 text-xs">
-                <p className="font-black text-cyan-200">
-                  حزمة ملفات PDF الكاملة للأرشيف الإلكتروني اللوجستي (~1.3 جيجابايت)
-                </p>
-                <p className="text-cyan-100/80">
-                  فهرس الإكسل الكامل (6,282+ سجل) مُضمّن تلقائياً في الزر الأخضر أعلاه؛ ولتنزيل جميع ملفات الـ PDF المؤرشفة دفعة واحدة من الخادم استخدم هذا الزر:
-                </p>
+            <div className="rounded-2xl bg-cyan-500/10 border border-cyan-400/30 p-4 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1 text-xs">
+                  <p className="font-black text-cyan-200 flex items-center gap-1.5">
+                    <FolderArchive className="w-4 h-4 shrink-0" />
+                    ملفات PDF للأرشيف الإلكتروني اللوجستي (6,216+ ملف)
+                  </p>
+                  {logisticsChecking ? (
+                    <p className="text-cyan-100/80">جاري فحص الملفات الجديدة في الأرشيف...</p>
+                  ) : logisticsSinceMs > 0 && logisticsCheck ? (
+                    <p className="text-cyan-100/90 leading-relaxed">
+                      {logisticsCheck.newFiles > 0 ? (
+                        <>
+                          يوجد <span className="font-black text-white">{logisticsCheck.newFiles.toLocaleString('en-US')}</span> ملف PDF جديد فقط منذ آخر نسخة (بحجم{' '}
+                          <span className="font-black text-emerald-300">{formatBytesArabic(logisticsCheck.newBytes)}</span> بدلاً من{' '}
+                          {formatBytesArabic(logisticsCheck.totalBytes)}). وتُضمَّن تلقائياً داخل التحديث الإضافي أعلاه، أو يمكنك تنزيلها مباشرة:
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-emerald-300 font-black">لا توجد ملفات PDF جديدة</span> أُضيفت للأرشيف منذ آخر نسخة ✓ — لا حاجة لإعادة تحميل الـ {formatBytesArabic(logisticsCheck.totalBytes)}.
+                        </>
+                      )}
+                    </p>
+                  ) : (
+                    <p className="text-cyan-100/85 leading-relaxed">
+                      تُحمَّل الحزمة الكاملة ({logisticsCheck ? formatBytesArabic(logisticsCheck.totalBytes) : '~1.3 جيجابايت'}) <span className="font-black text-white">مرة واحدة فقط</span> في البداية، وبعدها سيتم تحميل الملفات الجديدة فقط كل أسبوع.
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {logisticsSinceMs > 0 && logisticsCheck && logisticsCheck.newFiles > 0 && (
+                    <a
+                      href={`/api/archives/logistics/backup-bundle?since=${Math.floor(logisticsSinceMs)}`}
+                      download
+                      onClick={() => recordLogisticsArchiveFullDownload(lastRecord).catch(() => {})}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-100 font-black text-xs transition-all"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      تنزيل الجديد فقط ({formatBytesArabic(logisticsCheck.newBytes)})
+                    </a>
+                  )}
+                  <a
+                    href="/api/archives/logistics/backup-bundle"
+                    download
+                    onClick={() => recordLogisticsArchiveFullDownload(lastRecord).catch(() => {})}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl font-black text-xs transition-all ${
+                      logisticsSinceMs > 0
+                        ? 'bg-white/5 hover:bg-white/10 border border-white/15 text-slate-300'
+                        : 'bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-400/50 text-cyan-100'
+                    }`}
+                  >
+                    <FolderArchive className="w-3.5 h-3.5" />
+                    {logisticsSinceMs > 0 ? 'إعادة تحميل الكل (1.3 GB)' : 'تنزيل الحزمة الكاملة أول مرة (~1.3 GB)'}
+                  </a>
+                </div>
               </div>
-              <a
-                href="/api/archives/logistics/backup-bundle"
-                download
-                className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-100 font-black text-xs transition-all"
-              >
-                <FolderArchive className="w-4 h-4" />
-                تنزيل حزمة PDF الكاملة
-              </a>
             </div>
           )}
 
@@ -525,7 +812,7 @@ export default function WeeklyBackupManager() {
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
                   <RefreshCw className="w-4 h-4 text-emerald-400" />
-                  موقف تنزيل النسخ الاحتياطية لجميع الشعب (دورة {cycle.cycleKey})
+                  موقف تحديث النسخ الاحتياطية لجميع الشعب (دورة {cycle.cycleKey})
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/15 border border-emerald-400/30 text-emerald-200">
                   {completedDivisionsCount} / {MORNING_STATUS_DIVISIONS.length} مكتمل
@@ -549,8 +836,8 @@ export default function WeeklyBackupManager() {
                         <p className="font-black truncate">{d.shortName}</p>
                         <p className="text-[10px] text-slate-400 truncate">
                           {rec
-                            ? `${done ? 'بواسطة' : 'آخر نسخة:'} ${rec.downloadedBy} • ${formatBaghdadDateTime(rec.downloadedAtMs)}`
-                            : 'لم تُنزّل أي نسخة بعد'}
+                            ? `${rec.mode === 'incremental' ? 'إضافي' : 'كلي'} • ${rec.downloadedBy} • ${formatBaghdadDateTime(rec.downloadedAtMs)}`
+                            : 'لم تُنزّل النسخة الكاملة بعد'}
                         </p>
                       </div>
                       <span
