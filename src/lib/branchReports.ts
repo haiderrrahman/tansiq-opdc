@@ -530,7 +530,7 @@ export const BRANCH_REPORTS: BranchReportConfig[] = [
     key: 'stopped_quantities_monthly',
     category: 'products',
     period: 'bimonthly',
-    allowedDivisions: ['central', 'middle', 'western'],
+    allowedDivisions: ['south', 'central', 'middle'],
     title: 'موقف الكميات الموقوفة (كل شهرين)',
     subtitle: 'موقف ثنائي الأشهر يُسحب كل شهرين (شهر 11، 1، 3، 5، 7، 9)',
     dbCollection: 'rep_stopped_quantities_monthly',
@@ -820,8 +820,8 @@ export const getReportsByCategory = (category: BranchReportConfig['category'], d
   if (division && normDiv) {
     list = list.filter((r) => !r.allowedDivisions || r.allowedDivisions.includes(normDiv as any) || r.allowedDivisions.includes(division as any));
   } else {
-    // إذا لم يتم تحديد الشعبة، تستبعد المواقف المحصورة بشعبة واحدة معينة فقط
-    list = list.filter((r) => !r.allowedDivisions || r.allowedDivisions.length > 1);
+    // إذا لم يتم تحديد الشعبة، تستبعد المواقف المحصورة بشعبة معينة
+    list = list.filter((r) => !r.allowedDivisions);
   }
   return list;
 };
