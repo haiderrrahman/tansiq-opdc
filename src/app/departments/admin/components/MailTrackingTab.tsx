@@ -8,6 +8,7 @@ import {
     CheckCircle, BookOpen, Layers, X
 } from 'lucide-react';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
+import MailLifecycleStepper, { resolveMailLifecycle } from '@/components/mail/shared/MailLifecycleStepper';
 
 const safeArray = (arr: any) => (Array.isArray(arr) ? arr : []);
 
@@ -359,6 +360,10 @@ export default function MailTrackingTab({ mail }: MailTrackingTabProps) {
                                                 <p className="text-sm font-black text-slate-900 dark:text-white line-clamp-2 leading-relaxed" title={b.subject}>
                                                     {b.subject}
                                                 </p>
+                                                <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">
+                                                    <span>يقف عند:</span>
+                                                    <span className="truncate max-w-[180px]">{resolveMailLifecycle(b.raw).currentHolder}</span>
+                                                </div>
                                                 {b.attachment && (
                                                     <button 
                                                         onClick={() => setViewAttachmentUrl(b.attachment)}
@@ -474,6 +479,9 @@ export default function MailTrackingTab({ mail }: MailTrackingTabProps) {
                                                                 جهة الورود: {b.party}
                                                             </span>
                                                         </div>
+
+                                                        {/* شريط التتبع البصري الكامل لرحلة الكتاب (7 محطات) */}
+                                                        <MailLifecycleStepper mail={b.raw} compact />
 
                                                         {/* خط سير المعاملة والمحطات (Timeline) */}
                                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

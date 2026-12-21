@@ -118,6 +118,13 @@ export function DivisionIncomingPanel({
             const isDeptStaff = profile?.department && isSameDepartment(profile.department, departmentName);
             const canCompleteAsBranch = canManageBranchMailStrict || hasIncomingPermission || isDeptStaff;
 
+            // رفع مرفق كتاب الرد مرة واحدة فقط على قرص VPS دون حفظ أي Base64 في Firestore
+            let finalCompletionUrl: string | null = completionAttachment;
+            if (completionAttachment && completionAttachment.startsWith('data:')) {
+                const uploaded = await uploadMailAttachmentWithMeta(completionAttachment, 'attachments', new Date().getFullYear());
+                finalCompletionUrl = uploaded.url;
+            }
+
             const updatedForwards = safeArray(viewMail.forwardedTo).map(f => {
                 const fDept = typeof f === 'string' ? f : f.department;
                 if (isSameDepartment(fDept, departmentName)) {
@@ -127,7 +134,7 @@ export function DivisionIncomingPanel({
                             status: 'منجز',
                             completionNote: completionNote,
                             replyNumber: replyNumber,
-                            completionAttachment: completionAttachment || f.completionAttachment || null,
+                            completionAttachment: finalCompletionUrl || f.completionAttachment || null,
                             completionAttachmentName: completionAttachmentName || f.completionAttachmentName || '',
                             completionDate: new Date().toISOString(),
                         };
@@ -138,7 +145,7 @@ export function DivisionIncomingPanel({
                                     ...a,
                                     status: 'منجز',
                                     actionTaken: completionNote + (replyNumber ? ` (كتاب رقم: ${replyNumber})` : ''),
-                                    completionAttachment: completionAttachment || a.completionAttachment || null,
+                                    completionAttachment: finalCompletionUrl || a.completionAttachment || null,
                                     completionAttachmentName: completionAttachmentName || a.completionAttachmentName || '',
                                     completionDate: new Date().toISOString(),
                                 };
@@ -151,7 +158,7 @@ export function DivisionIncomingPanel({
                             status: 'منجز',
                             completionNote: completionNote,
                             replyNumber: replyNumber,
-                            completionAttachment: completionAttachment || f.completionAttachment || null,
+                            completionAttachment: finalCompletionUrl || f.completionAttachment || null,
                             completionAttachmentName: completionAttachmentName || f.completionAttachmentName || '',
                         };
                     }
@@ -171,8 +178,8 @@ export function DivisionIncomingPanel({
                 forwardedTo: updatedForwards,
                 auditTrail: arrayUnion(auditEntry),
             };
-            if (completionAttachment) {
-                updatePayload.lastCompletionAttachment = completionAttachment;
+            if (finalCompletionUrl) {
+                updatePayload.lastCompletionAttachment = finalCompletionUrl;
                 updatePayload.lastCompletionAttachmentName = completionAttachmentName;
             }
 
@@ -182,8 +189,8 @@ export function DivisionIncomingPanel({
                 ...viewMail,
                 forwardedTo: updatedForwards,
                 auditTrail: [...safeArray(viewMail.auditTrail), auditEntry],
-                ...(completionAttachment ? {
-                    lastCompletionAttachment: completionAttachment,
+                ...(finalCompletionUrl ? {
+                    lastCompletionAttachment: finalCompletionUrl,
                     lastCompletionAttachmentName: completionAttachmentName,
                 } : {}),
             });

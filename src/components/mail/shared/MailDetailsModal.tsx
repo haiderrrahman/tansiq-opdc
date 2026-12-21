@@ -14,6 +14,7 @@ import {
     OfficialDocType,
 } from '@/lib/officialDocumentTemplates';
 import { safeArray } from './mailHelpers';
+import MailLifecycleStepper from './MailLifecycleStepper';
 import { AUDIT_ACTION_LABELS, RECEPTION_CHANNEL_LABELS, ReceptionChannel } from './mailAudit';
 import { DivisionIncomingPanel, DivisionOutgoingSignatureSection } from '../DivisionHeadMailPanel';
 import { DirectorOutgoingSignatureSection } from '../DirectorMarginPanel';
@@ -87,6 +88,9 @@ export default function MailDetailsModal({
                         </div>
 
                         <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
+                            {/* شريط التتبع الحي الكامل لمسار الكتاب من البداية للنهاية */}
+                            <MailLifecycleStepper mail={viewMail} />
+
                             <div className="space-y-4">
                                 {(mode === 'incoming' || viewMail.type === 'وارد') && (
                                     <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/10 border-2 border-indigo-500/30 dark:border-indigo-500/40 shadow-sm space-y-3">

@@ -11,6 +11,7 @@ import { readStaffCache, listenQualityStaffRoster, getActiveQualityStaffList, ge
 import { EVALUATEES_LIST } from '@/components/DivisionHeadsEvaluationTab';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
+import { logActivity } from '@/lib/activityLog';
 import { 
     Award, Star, User, Calendar, CheckCircle2, AlertTriangle, 
     FileText, Printer, Plus, Trash2, Edit3, Search, Filter, 
@@ -393,6 +394,14 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
         try {
             await addDoc(collection(db, 'division_staff_evaluations'), newEval);
+            try {
+                await logActivity(
+                    profile || user,
+                    'اعتماد تقييم حافز موظف',
+                    `تم تقييم الحافز للموظف (${incentiveForm.staffName}) للفترة (${incentiveForm.monthPeriod}) بدرجة (${incentiveTotal}/100) — الاستحقاق: ${getIncentiveStatusBadge(newEval.incentiveStatus, incentiveTotal).text}`,
+                    { department: departmentName, targetName: incentiveForm.staffName, score: incentiveTotal }
+                );
+            } catch {}
             soundEffects.playSuccessChime();
             globalShowAlert(`تم حفظ تقييم الحافز للموظف (${incentiveForm.staffName}) بنجاح، وأُرسلت نسخة إلى وحدة تقييم الأداء.`, 'success');
             setActiveSubTab('list');
@@ -474,6 +483,14 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
 
         try {
             await addDoc(collection(db, 'division_staff_evaluations'), newEval);
+            try {
+                await logActivity(
+                    profile || user,
+                    'اعتماد تقييم عمل وأداء موظف',
+                    `تم تقييم الأداء للموظف (${workForm.staffName}) للفترة (${workForm.evalPeriod}) بدرجة (${workTotal}/100) — التقدير: ${gradeInfo.grade}`,
+                    { department: departmentName, targetName: workForm.staffName, score: workTotal }
+                );
+            } catch {}
             soundEffects.playSuccessChime();
             globalShowAlert(`تم حفظ تقييم العمل والأداء للموظف (${workForm.staffName}) بنجاح، وأُرسلت نسخة إلى وحدة تقييم الأداء.`, 'success');
             setActiveSubTab('list');
@@ -1262,26 +1279,65 @@ export default function DivisionStaffEvaluationTab({ departmentName, performance
                                             </div>
 
                                             {/* Score Result */}
-                                            <div className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-between">
-                                                <div>
-                                                    <span className="text-[11px] font-bold text-slate-400 block">الدرجة الممنوحة:</span>
-                                                    <div className="flex items-baseline gap-1">
-                                                        <span className="text-2xl font-black text-white">{ev.totalScore}</span>
-                                                        <span className="text-xs font-bold text-slate-400">/ 100</span>
+                                            <div className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60 space-y-3">
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <span className="text-[11px] font-bold text-slate-400 block">الدرجة الممنوحة:</span>
+                                                        <div className="flex items-baseline gap-1">
+                                                            <span className="text-2xl font-black text-white">{ev.totalScore}</span>
+                                                            <span className="text-xs font-bold text-slate-400">/ 100</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-left">
+                                                        <span className="text-[11px] font-bold text-slate-400 block">النتيجة المعتمدة:</span>
+                                                        {isIncentive ? (
+                                                            <span className={`px-2 py-0.5 rounded text-xs font-black border ${getIncentiveStatusBadge(ev.incentiveStatus, ev.totalScore).color}`}>
+                                                                {getIncentiveStatusBadge(ev.incentiveStatus, ev.totalScore).text}
+                                                            </span>
+                                                        ) : (
+                                                            <span className={`px-2 py-0.5 rounded text-xs font-black border ${getWorkGrade(ev.totalScore).color}`}>
+                                                                {ev.grade || getWorkGrade(ev.totalScore).grade}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </div>
-                                                <div className="text-left">
-                                                    <span className="text-[11px] font-bold text-slate-400 block">النتيجة:</span>
-                                                    {isIncentive ? (
-                                                        <span className={`px-2 py-0.5 rounded text-xs font-black border ${getIncentiveStatusBadge(ev.incentiveStatus, ev.totalScore).color}`}>
-                                                            {getIncentiveStatusBadge(ev.incentiveStatus, ev.totalScore).text}
-                                                        </span>
-                                                    ) : (
-                                                        <span className={`px-2 py-0.5 rounded text-xs font-black border ${getWorkGrade(ev.totalScore).color}`}>
-                                                            {ev.grade || getWorkGrade(ev.totalScore).grade}
-                                                        </span>
-                                                    )}
-                                                </div>
+
+                                                {/* تفصيل الدرجة الشفاف حسب القوانين والمعايير المعتمدة (4 معايير × 25 = 100) */}
+                                                {ev.scores && (
+                                                    <div className="pt-2.5 border-t border-slate-700/60 space-y-1.5">
+                                                        <div className="text-[10px] font-black text-slate-400">تفصيل الدرجة حسب المعايير المعتمدة (من 25 لكل معيار):</div>
+                                                        {(isIncentive
+                                                            ? [
+                                                                { label: 'الدوام والانضباط', val: Number(ev.scores.attendance ?? 0) },
+                                                                { label: 'سرعة ودقة الإنجاز', val: Number(ev.scores.completion ?? 0) },
+                                                                { label: 'التعاون والجهد الإضافي', val: Number(ev.scores.cooperation ?? 0) },
+                                                                { label: 'الالتزام بالتعليمات', val: Number(ev.scores.discipline ?? 0) },
+                                                            ]
+                                                            : [
+                                                                { label: 'جودة العمل والمواقف', val: Number(ev.scores.technicalQuality ?? 0) },
+                                                                { label: 'البصمة والسلوك المهني', val: Number(ev.scores.attendanceDiscipline ?? 0) },
+                                                                { label: 'المبادرة والمسؤولية', val: Number(ev.scores.initiative ?? 0) },
+                                                                { label: 'التجاوب والتطوير', val: Number(ev.scores.responsiveness ?? 0) },
+                                                            ]
+                                                        ).map((c) => {
+                                                            const pct = Math.max(0, Math.min(100, Math.round((c.val / 25) * 100)));
+                                                            return (
+                                                                <div key={c.label} className="space-y-0.5">
+                                                                    <div className="flex items-center justify-between text-[10px] font-bold">
+                                                                        <span className="text-slate-300">{c.label}</span>
+                                                                        <span className="font-mono font-black text-amber-300">{c.val} / 25</span>
+                                                                    </div>
+                                                                    <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                                                                        <div
+                                                                            className={`h-full rounded-full ${pct >= 80 ? 'bg-emerald-500' : pct >= 60 ? 'bg-amber-500' : 'bg-rose-500'}`}
+                                                                            style={{ width: `${pct}%` }}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
                                             </div>
 
                                             {/* Notes / Evaluator */}

@@ -398,6 +398,10 @@ export default function DepartmentActivityLogsTab({
           if (!act.includes('تعديل') && !act.includes('حذف') && !act.includes('إضافة')) return false;
         } else if (selectedCategory === 'reports') {
           if (!act.includes('إكسل') && !act.includes('موقف') && !act.includes('تقرير')) return false;
+        } else if (selectedCategory === 'forms') {
+          if (!act.includes('استمار') && !act.includes('معلومات') && !act.includes('شهادات') && !act.includes('ملاك')) return false;
+        } else if (selectedCategory === 'evaluations') {
+          if (!act.includes('تقييم') && !act.includes('حافز') && !act.includes('أداء')) return false;
         }
       }
 
@@ -842,6 +846,8 @@ export default function DepartmentActivityLogsTab({
                 <option value="committees">⚖️ اللجان والقضايا المشتقة</option>
                 <option value="positions">🚚 المواقف اليومية وتقارير الشعب</option>
                 <option value="excel">📊 تنزيل وتصدير واستيراد الإكسل</option>
+                <option value="forms">📋 الاستمارات وملء المعلومات والملاك</option>
+                <option value="evaluations">⭐ تقييمات الموظفين والحوافز</option>
                 <option value="suggestions">💡 تقديم المقترحات والأفكار</option>
                 <option value="data_add">➕ إضافة بيانات وسجلات ومعاملات</option>
                 <option value="data_edit">✏️ تعديل وتحديث البيانات</option>

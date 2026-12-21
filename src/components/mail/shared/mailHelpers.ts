@@ -38,7 +38,7 @@ export const normMailSearch = (v: any): string =>
         .trim()
         .toLowerCase();
 
-// ضغط الصورة الممسوحة بالسكنر بدقة A4 واضحة وحجم خفيف جداً (~150KB) قبل تحويلها إلى PDF واحد مشترك
+// ضغط الصورة الممسوحة بالسكنر بدقة A4 عالية الوضوح للنص العربي وأقل حجم ممكن (~60-130KB) قبل تحويلها إلى PDF واحد مشترك
 export async function compressImageForPdf(rawDataUrl: string): Promise<{ dataUrl: string; width: number; height: number }> {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
         const el = new Image();
@@ -46,7 +46,7 @@ export async function compressImageForPdf(rawDataUrl: string): Promise<{ dataUrl
         el.onerror = reject;
         el.src = rawDataUrl;
     });
-    const maxDim = 1400;
+    const maxDim = 1350;
     const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
     const w = Math.max(1, Math.round(img.width * scale));
     const h = Math.max(1, Math.round(img.height * scale));
@@ -57,8 +57,56 @@ export async function compressImageForPdf(rawDataUrl: string): Promise<{ dataUrl
     if (ctx) {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, w, h);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
-        return { dataUrl: canvas.toDataURL('image/jpeg', 0.72), width: w, height: h };
+
+        // تحسين تباين النص العربي تلقائياً وتنظيف الخلفية الرمادية للسكنر مع الإبقاء على وضوح الأختام والتواقيع الملونة
+        try {
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const data = imgData.data;
+            let colorfulPixels = 0;
+            const totalSampled = Math.max(1, Math.floor((w * h) / 16));
+            for (let i = 0; i < data.length; i += 64) {
+                const maxC = Math.max(data[i], data[i + 1], data[i + 2]);
+                const minC = Math.min(data[i], data[i + 1], data[i + 2]);
+                if (maxC - minC > 28) colorfulPixels++;
+            }
+            const hasColorStamps = colorfulPixels / totalSampled > 0.012;
+
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                // تبييض الخلفية الورقية الباهتة لتقليل حجم الـ JPEG بشكل كبير وزيادة وضوح النص
+                if (lum > 224) {
+                    data[i] = 255;
+                    data[i + 1] = 255;
+                    data[i + 2] = 255;
+                } else if (!hasColorStamps) {
+                    // مستند نصي أحادي اللون: رمادي عالي التباين يقلل الحجم بنسبة كبيرة مع حدة ممتازة للحروف العربية
+                    const boosted = Math.max(0, Math.min(255, Math.round((lum - 128) * 1.28 + 128)));
+                    data[i] = boosted;
+                    data[i + 1] = boosted;
+                    data[i + 2] = boosted;
+                } else {
+                    // مستند يحتوي أختاماً أو تواقيع ملونة: تعزيز تباين لطيف مع الحفاظ على الألوان
+                    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+                    if (sat < 18) {
+                        const boosted = Math.max(0, Math.min(255, Math.round((lum - 128) * 1.22 + 128)));
+                        data[i] = boosted;
+                        data[i + 1] = boosted;
+                        data[i + 2] = boosted;
+                    }
+                }
+            }
+            ctx.putImageData(imgData, 0, 0);
+        } catch {
+            // في حال تعذر getImageData (مثل CORS)، نكمل بالرسم القياسي
+        }
+
+        return { dataUrl: canvas.toDataURL('image/jpeg', 0.64), width: w, height: h };
     }
     return { dataUrl: rawDataUrl, width: img.width, height: img.height };
 }
@@ -149,7 +197,7 @@ export async function uploadMailAttachmentWithMeta(
             };
         }
 
-        // 2) احتياط (توافق عكسي): /api/upload-image القديم أو حفظ inline Base64 مع البصمة إن وُجدت
+        // 2) احتياط على نفس قرص الخادم عبر /api/upload-image (ممنوع حفظ Base64 جديد داخل Firestore)
         const now = new Date();
         const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const fileName = `mail/${folder}/${ym}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.pdf`;
@@ -168,20 +216,15 @@ export async function uploadMailAttachmentWithMeta(
                     url: data.url,
                     sha256: mailData?.sha256,
                     sizeBytes: data.sizeBytes || mailData?.sizeBytes,
-                    storage: data.storage,
+                    storage: data.storage || 'vps_disk',
                 };
             }
         }
-        return {
-            url: rawAttachment,
-            sha256: mailData?.sha256,
-            sizeBytes: mailData?.sizeBytes,
-            storage: 'inline_base64',
-        };
-    } catch (e) {
-        console.warn('Server PDF upload fallback to inline:', e);
+        throw new Error('تعذر رفع الملف إلى الخادم، يرجى إعادة المحاولة');
+    } catch (e: any) {
+        console.error('Server PDF upload failed (Base64 Firestore fallback disabled):', e);
+        throw new Error(e?.message || 'تعذر رفع الملف إلى الخادم، يرجى إعادة المحاولة');
     }
-    return { url: rawAttachment, storage: 'inline_base64' };
 }
 
 export async function uploadMailAttachmentToServer(

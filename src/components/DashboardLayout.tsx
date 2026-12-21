@@ -131,6 +131,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const currentReport = searchParams.get('report') || '';
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [showWideSidebarHint, setShowWideSidebarHint] = useState(false);
+  const [sidebarHintDismissed, setSidebarHintDismissed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try { return sessionStorage.getItem('opdc_sidebar_hint_dismissed') === '1'; } catch { return false; }
+  });
   const layoutReady = !(loading || authStatus === 'loading');
   // «خمول الإقلاع»: الإشعارات والتنبيهات والاستماعات غير الأساسية تبدأ بعد ظهور الصفحة وبياناتها (فتح أول أسرع على كل الأجهزة)
   const [bootIdle, setBootIdle] = useState(false);
@@ -314,40 +319,42 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     })();
   }, [user, profile, layoutReady]);
 
-  // تسريع التنقل المسبق بين كافة الشعب والصفحات (Prefetching) عند خمول الشبكة
+  // إلغاء الإخفاء التلقائي للقائمة الجانبية على الحاسوب/اللابتوب؛
+  // بدلاً منه نُظهر تلميحاً ذكياً لطيفاً قابلاً للإغلاق في الشاشات العريضة (المواقف، الجداول، البريد، الأرشيف)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    // عند فتح الصفحة مباشرة (أو التحديث) تظهر شاشة التحميل أولاً بدون <main>، فيُعاد التشغيل بعد جاهزية الواجهة
-    if (!layoutReady) return;
-    sidebarUserToggledRef.current = false;
+    if (typeof window === 'undefined' || !layoutReady) return;
+    if (sidebarHintDismissed || window.innerWidth < 1024 || pathname === '/') {
+      setShowWideSidebarHint(false);
+      return;
+    }
     const main = mainRef.current;
-    if (!main) return;
-    const hasDataTable = () => Array.from(main.querySelectorAll('table')).some((t) => {
-      const el = t as HTMLTableElement;
-      if (el.closest('[data-keep-sidebar]')) return false;
-      const cols = el.tHead?.rows?.[0]?.cells?.length || el.rows?.[0]?.cells?.length || 0;
-      return cols >= 5 && (el.tBodies?.[0]?.rows?.length || 0) > 0;
-    });
-    let timer: any = null;
-    const collapseIfTable = () => {
-      if (sidebarUserToggledRef.current || window.innerWidth < 1024) return;
-      if (hasDataTable()) {
-        sidebarAutoCollapsedRef.current = true;
-        setIsSidebarOpen(false);
-      }
+    const wideTabKeys = ['mail', 'archive', 'positions', 'reports', 'committees', 'staff', 'morning', 'activity_logs', 'incoming', 'outgoing', 'logistics_archive'];
+    const isWideRoute = Boolean(
+      (currentTab && wideTabKeys.some((k) => String(currentTab).toLowerCase().includes(k))) ||
+      (currentReport && String(currentReport).length > 0) ||
+      (pathname && (pathname.includes('/fuel-reports') || pathname.includes('/reports')))
+    );
+    const hasDataTable = () => {
+      if (!main) return false;
+      return Array.from(main.querySelectorAll('table')).some((t) => {
+        const el = t as HTMLTableElement;
+        if (el.closest('[data-keep-sidebar]')) return false;
+        const cols = el.tHead?.rows?.[0]?.cells?.length || el.rows?.[0]?.cells?.length || 0;
+        return cols >= 5 && (el.tBodies?.[0]?.rows?.length || 0) > 0;
+      });
     };
-    collapseIfTable();
-    const checkAfterRender = setTimeout(collapseIfTable, 350);
-    // صفحة بلا جداول بعد صفحة جداول: تعود القائمة كما كانت (بعد مهلة حتى تُحمَّل الجداول دون وميض)
-    const restoreTimer = setTimeout(() => {
-      if (!sidebarUserToggledRef.current && sidebarAutoCollapsedRef.current && !hasDataTable()) {
-        sidebarAutoCollapsedRef.current = false;
-        setIsSidebarOpen(true);
+    const evaluateHint = () => {
+      if (window.innerWidth < 1024) {
+        setShowWideSidebarHint(false);
+        return;
       }
-    }, 1500);
-    return () => { clearTimeout(checkAfterRender); clearTimeout(restoreTimer); };
+      setShowWideSidebarHint(isWideRoute || hasDataTable());
+    };
+    evaluateHint();
+    const checkAfterRender = setTimeout(evaluateHint, 450);
+    return () => { clearTimeout(checkAfterRender); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, currentTab, currentReport, layoutReady]);
+  }, [pathname, currentTab, currentReport, layoutReady, sidebarHintDismissed]);
 
   const navStackRef = useRef<string[]>([]);
 
@@ -2783,21 +2790,52 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
               {/* زر القائمة الجانبية للشاشات الكبيرة والمتوسطة والمحمولة عند التدوير الأفقي */}
               {(!isHomePage || (!isLargeScreen && isLandscape)) && (
-                 <button 
-                    onClick={() => {
-                       if (isLargeScreen) {
-                          sidebarUserToggledRef.current = true;
-                          sidebarAutoCollapsedRef.current = false;
-                          setIsSidebarOpen(!isSidebarOpen);
-                       } else {
-                          setIsMobileMenuOpen(!isMobileMenuOpen);
-                       }
-                    }} 
-                    className={`flex p-1.5 sm:p-2 rounded-xl transition-transform duration-200 items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm active:scale-95`} 
-                    title="تبديل القائمة الجانبية"
-                 >
-                    <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
-                 </button>
+                 <div className="relative flex items-center gap-1.5">
+                    <button 
+                       onClick={() => {
+                          if (isLargeScreen) {
+                             sidebarUserToggledRef.current = true;
+                             sidebarAutoCollapsedRef.current = false;
+                             setIsSidebarOpen(!isSidebarOpen);
+                          } else {
+                             setIsMobileMenuOpen(!isMobileMenuOpen);
+                          }
+                       }} 
+                       className={`flex p-1.5 sm:p-2 rounded-xl transition-transform duration-200 items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm active:scale-95`} 
+                       title="تبديل القائمة الجانبية"
+                    >
+                       <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
+                    </button>
+
+                    {isLargeScreen && !isHomePage && isSidebarOpen && showWideSidebarHint && !sidebarHintDismissed && (
+                       <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-600/60 text-amber-900 dark:text-amber-200 text-[11px] font-bold shadow-sm animate-in fade-in duration-200">
+                          <button
+                             type="button"
+                             onClick={() => {
+                                sidebarUserToggledRef.current = true;
+                                setIsSidebarOpen(false);
+                             }}
+                             className="hover:underline text-right whitespace-nowrap"
+                             title="إخفاء القائمة الجانبية مؤقتاً لتوسيع مساحة العرض"
+                          >
+                             لاستغلال مساحة عرض أكبر، اضغط هنا لإخفاء القائمة مؤقتاً
+                          </button>
+                          <button
+                             type="button"
+                             onClick={() => {
+                                setSidebarHintDismissed(true);
+                                setShowWideSidebarHint(false);
+                                try { sessionStorage.setItem('opdc_sidebar_hint_dismissed', '1'); } catch {}
+                             }}
+                             className="p-0.5 rounded-md hover:bg-amber-200/60 dark:hover:bg-amber-800/60 text-amber-700 dark:text-amber-300 transition-colors"
+                             title="إغلاق التلميح لهذه الجلسة"
+                             aria-label="إغلاق التلميح"
+                          >
+                             <X className="w-3.5 h-3.5" />
+                          </button>
+                       </div>
+                    )}
+                 </div>
               )}
 
               {/* بادج ملفي الشخصي الظاهر دائماً في الموبايل والحاسوب */}
