@@ -93,9 +93,22 @@ export function parseArchiveFileNameMetadata(fileName: string): { number?: strin
     return out;
 }
 
-// تحويل أي كتاب ممسوح بالسكنر أو صورة إلى ملف PDF مضغوط خفيف الحجم وحفظه مرة واحدة فقط على السيرفر
-export async function uploadMailAttachmentToServer(rawAttachment: string | null, folder: 'incoming' | 'outgoing'): Promise<string | null> {
-    if (!rawAttachment || !rawAttachment.startsWith('data:')) return rawAttachment;
+export interface UploadedMailAttachment {
+    url: string | null;
+    sha256?: string;
+    sizeBytes?: number;
+    storage?: string;
+}
+
+// تحويل أي كتاب ممسوح بالسكنر أو صورة إلى ملف PDF مضغوط وحفظه على VPS عبر /api/mail/upload مع بصمة sha256
+export async function uploadMailAttachmentWithMeta(
+    rawAttachment: string | null,
+    folder: 'incoming' | 'outgoing' | 'attachments',
+    year?: number
+): Promise<UploadedMailAttachment> {
+    if (!rawAttachment || !rawAttachment.startsWith('data:')) {
+        return { url: rawAttachment };
+    }
     try {
         let pdfDataUrl = rawAttachment;
         if (!rawAttachment.startsWith('data:application/pdf')) {
@@ -115,6 +128,28 @@ export async function uploadMailAttachmentToServer(rawAttachment: string | null,
         }
 
         const token = await auth.currentUser?.getIdToken().catch(() => '') || '';
+        const targetYear = year || new Date().getFullYear();
+
+        // 1) الرفع عبر المسار المخصص للبريد على VPS (/var/www/tansiq-storage/mail/{YEAR}/{category}/) مع sha256
+        const mailRes = await fetch('/api/mail/upload', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ base64: pdfDataUrl, category: folder, year: targetYear }),
+        });
+        const mailData = await mailRes.json().catch(() => null);
+        if (mailRes.ok && mailData?.ok && mailData?.url) {
+            return {
+                url: mailData.url,
+                sha256: mailData.sha256,
+                sizeBytes: mailData.sizeBytes,
+                storage: mailData.storage,
+            };
+        }
+
+        // 2) احتياط (توافق عكسي): /api/upload-image القديم أو حفظ inline Base64 مع البصمة إن وُجدت
         const now = new Date();
         const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const fileName = `mail/${folder}/${ym}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.pdf`;
@@ -128,12 +163,33 @@ export async function uploadMailAttachmentToServer(rawAttachment: string | null,
         });
         if (res.ok) {
             const data = await res.json().catch(() => null);
-            if (data?.url) return data.url;
+            if (data?.url) {
+                return {
+                    url: data.url,
+                    sha256: mailData?.sha256,
+                    sizeBytes: data.sizeBytes || mailData?.sizeBytes,
+                    storage: data.storage,
+                };
+            }
         }
+        return {
+            url: rawAttachment,
+            sha256: mailData?.sha256,
+            sizeBytes: mailData?.sizeBytes,
+            storage: 'inline_base64',
+        };
     } catch (e) {
         console.warn('Server PDF upload fallback to inline:', e);
     }
-    return rawAttachment;
+    return { url: rawAttachment, storage: 'inline_base64' };
+}
+
+export async function uploadMailAttachmentToServer(
+    rawAttachment: string | null,
+    folder: 'incoming' | 'outgoing'
+): Promise<string | null> {
+    const res = await uploadMailAttachmentWithMeta(rawAttachment, folder);
+    return res.url;
 }
 
 export function sanitizeExtractedFields(fields: ExtractedLetterFields): ExtractedLetterFields | null {

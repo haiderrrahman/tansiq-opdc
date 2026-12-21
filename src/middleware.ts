@@ -26,7 +26,7 @@ function deny(status: number, error: string) {
 const VERIFY_PREFIXES = [
   '/api/admin/',
   '/api/staff/my-sheet',
-  '/api/mail/ocr-extract',
+  '/api/mail/',
   '/api/reports/ai-extract',
   '/api/forms/extract-schema',
   '/api/upload-image',

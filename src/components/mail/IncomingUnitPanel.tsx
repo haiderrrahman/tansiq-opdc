@@ -18,8 +18,9 @@ import {
     hasPerm,
     isPdfAttachment,
     scanDocumentFromBridge,
-    uploadMailAttachmentToServer,
+    uploadMailAttachmentWithMeta,
 } from './shared/mailHelpers';
+import { previewNextMailNumber, reserveNextMailNumber } from '@/lib/mailCounters';
 
 interface IncomingUnitPanelProps {
     departmentName: string;
@@ -57,6 +58,7 @@ export default function IncomingUnitPanel({
     const [ocrBusy, setOcrBusy] = useState(false);
     const [ocrStatus, setOcrStatus] = useState('');
     const [previewAttachmentZoom, setPreviewAttachmentZoom] = useState(false);
+    const [autoIncomingNumber, setAutoIncomingNumber] = useState(true);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const canAddIncoming =
@@ -82,6 +84,7 @@ export default function IncomingUnitPanel({
         const nextNum = getNextIncomingNumber();
         const now = new Date();
         const timeStr = now.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' });
+        setAutoIncomingNumber(true);
         setIncomingMailData({
             incomingNumber: nextNum,
             incomingDate: now.toISOString().split('T')[0],
@@ -95,6 +98,13 @@ export default function IncomingUnitPanel({
         setAttachment(null);
         setOcrStatus('');
         setShowIncomingMailForm(true);
+
+        // معاينة الرقم الذرّي التالي من mail_counters دون حجزه مسبقاً
+        void previewNextMailNumber('IN', now.getFullYear(), mail).then((previewNum) => {
+            if (previewNum) {
+                setIncomingMailData((prev) => ({ ...prev, incomingNumber: previewNum }));
+            }
+        });
     };
 
     const runAutoReadLetter = async (compressedImage: string) => {
@@ -159,18 +169,35 @@ export default function IncomingUnitPanel({
         const origNumber = incomingMailData.number?.trim() || 'بلا';
         const incDate = incomingMailData.incomingDate || now.toISOString().split('T')[0];
         const incTime = incomingMailData.incomingTime || now.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' });
-        const incNumber = incomingMailData.incomingNumber?.trim() || getNextIncomingNumber();
+        const incYear = parseInt(incDate.slice(0, 4), 10) || now.getFullYear();
 
         try {
+            let incNumber = incomingMailData.incomingNumber?.trim() || '';
+            let counterIdUsed: string | undefined;
+
+            // إذا لم يعدّل الموظف الرقم يدوياً (أو تركه فارغاً) نحجز رقماً ذرّياً عبر runTransaction
+            if (autoIncomingNumber || !incNumber) {
+                const reserved = await reserveNextMailNumber({
+                    type: 'IN',
+                    year: incYear,
+                    updatedBy: profile?.name || user?.email || `موظف وارد (${departmentName})`,
+                    updatedByUid: profile?.uid || user?.uid || '',
+                    localMailList: mail,
+                });
+                incNumber = reserved.number;
+                counterIdUsed = reserved.counterId;
+            }
+
             if (incomingMailData.party) {
                 registerKnownParty(incomingMailData.party);
             }
-            const storedIncomingAttachment = await uploadMailAttachmentToServer(attachment, 'incoming');
+            const uploaded = await uploadMailAttachmentWithMeta(attachment, 'incoming', incYear);
             await addDoc(collection(db, 'admin_mail'), {
                 // ── بيانات تسجيل الوارد لقسم التنسيق والمتابعة المركزي ──
                 incomingNumber: incNumber,
                 incomingDate: incDate,
                 incomingTime: incTime,
+                ...(counterIdUsed ? { incomingCounterId: counterIdUsed } : {}),
 
                 // ── بيانات الكتاب الوارد الأصلي القادم ──
                 number: origNumber,
@@ -182,7 +209,9 @@ export default function IncomingUnitPanel({
                 type: 'وارد',
                 stage: 'awaiting_director_margin',
                 status: 'بانتظار تهميش الإدارة العليا',
-                attachment: storedIncomingAttachment,
+                attachment: uploaded.url,
+                ...(uploaded.sha256 ? { attachmentSha256: uploaded.sha256 } : {}),
+                ...(uploaded.sizeBytes ? { attachmentSizeBytes: uploaded.sizeBytes } : {}),
                 timestamp: serverTimestamp(),
                 forwardedTo: [
                     {
@@ -277,13 +306,18 @@ export default function IncomingUnitPanel({
                                                 <div>
                                                     <div className="flex items-center justify-between mb-1">
                                                         <label className="text-xs font-black text-slate-700 dark:text-slate-300">رقم الوارد *</label>
-                                                        <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">تسلسلي رسمي</span>
+                                                        <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">
+                                                            {autoIncomingNumber ? 'ترقيم ذرّي تلقائي' : 'رقم يدوي'}
+                                                        </span>
                                                     </div>
                                                     <input
                                                         required
                                                         type="text"
                                                         value={incomingMailData.incomingNumber}
-                                                        onChange={e => setIncomingMailData({ ...incomingMailData, incomingNumber: e.target.value })}
+                                                        onChange={e => {
+                                                            setAutoIncomingNumber(false);
+                                                            setIncomingMailData({ ...incomingMailData, incomingNumber: e.target.value });
+                                                        }}
                                                         className="w-full h-11 rounded-xl border-2 border-indigo-400 dark:border-indigo-600 bg-white dark:bg-slate-800 px-3 text-base font-black font-mono text-indigo-700 dark:text-indigo-300 focus:outline-none focus:border-indigo-500 shadow-sm"
                                                         placeholder="رقم الوارد..."
                                                     />

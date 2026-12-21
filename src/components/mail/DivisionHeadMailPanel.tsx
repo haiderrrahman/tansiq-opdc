@@ -29,7 +29,7 @@ import {
     parseArchiveFileNameMetadata,
     safeArray,
     scanDocumentFromBridge,
-    uploadMailAttachmentToServer,
+    uploadMailAttachmentWithMeta,
 } from './shared/mailHelpers';
 import { DirectorIncomingActionButtons, DirectorRerouteForm } from './DirectorMarginPanel';
 
@@ -964,7 +964,7 @@ export function DivisionOutgoingCreator({
         }
 
         try {
-            const storedAttachment = await uploadMailAttachmentToServer(attachment, 'outgoing');
+            const uploaded = await uploadMailAttachmentWithMeta(attachment, 'outgoing', new Date().getFullYear());
             await addDoc(collection(db, 'admin_mail'), {
                 number: isCentralAdmin ? (newMail.number || 'قيد الإصدار') : (newMail.number || (isExternal ? 'قيد التوقيع والإصدار' : `صادر ${departmentName}/${Date.now().toString().slice(-4)}`)),
                 date: dateStr,
@@ -972,7 +972,9 @@ export function DivisionOutgoingCreator({
                 subject: newMail.subject,
                 ...(isLogisticsDept && newMail.committeeChair?.trim() ? { committeeChair: newMail.committeeChair.trim() } : {}),
                 type: 'صادر',
-                attachment: storedAttachment,
+                attachment: uploaded.url,
+                ...(uploaded.sha256 ? { attachmentSha256: uploaded.sha256 } : {}),
+                ...(uploaded.sizeBytes ? { attachmentSizeBytes: uploaded.sizeBytes } : {}),
                 timestamp: serverTimestamp(),
                 forwardedTo: forwards,
                 sourceDepartment: departmentName,

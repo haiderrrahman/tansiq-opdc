@@ -12,6 +12,7 @@ import { logActivity } from '@/lib/activityLog';
 import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { OutgoingStatusFilter } from './shared/mailTypes';
 import { safeArray } from './shared/mailHelpers';
+import { previewNextMailNumber, reserveNextMailNumber } from '@/lib/mailCounters';
 
 export function OutgoingUnitFilterToolbar({
     outgoingStatusFilter,
@@ -177,6 +178,7 @@ export function OutgoingIssuanceModal({
     profile: any;
 }) {
     const [issueNumber, setIssueNumber] = useState('');
+    const [autoIssueNumber, setAutoIssueNumber] = useState(true);
     const [issueDate, setIssueDate] = useState(new Date().toISOString().split('T')[0]);
     const [issueParty, setIssueParty] = useState('');
     const [issueDispatchMethod, setIssueDispatchMethod] = useState('بريد رسمي');
@@ -185,23 +187,38 @@ export function OutgoingIssuanceModal({
 
     useEffect(() => {
         if (!issueMailTarget) return;
+        const todayStr = new Date().toISOString().split('T')[0];
         setIssueParty(issueMailTarget.party && issueMailTarget.party !== 'خارج القسم' ? issueMailTarget.party : '');
-        setIssueDate(new Date().toISOString().split('T')[0]);
-        setIssueNumber(
+        setIssueDate(todayStr);
+        const existingValidNum =
             issueMailTarget.number &&
             issueMailTarget.number !== 'قيد التوقيع والإصدار' &&
             issueMailTarget.number !== 'بلا' &&
             issueMailTarget.number !== 'قيد الإصدار'
-                ? issueMailTarget.number
-                : ''
-        );
+                ? String(issueMailTarget.number).trim()
+                : '';
+
+        if (existingValidNum) {
+            setAutoIssueNumber(false);
+            setIssueNumber(existingValidNum);
+        } else {
+            setAutoIssueNumber(true);
+            setIssueNumber('');
+            const year = parseInt(todayStr.slice(0, 4), 10) || new Date().getFullYear();
+            void previewNextMailNumber('OUT', year).then((previewNum) => {
+                if (previewNum) {
+                    setIssueNumber((prev) => (prev ? prev : previewNum));
+                }
+            });
+        }
         setIssueDispatchMethod('بريد رسمي');
         setIssueNotes('');
     }, [issueMailTarget]);
 
     const handleIssueOfficialOutgoing = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!issueMailTarget || !issueNumber.trim()) {
+        if (!issueMailTarget) return;
+        if (!autoIssueNumber && !issueNumber.trim()) {
             globalShowAlert('يرجى إدخال رقم الصادر الرسمي', 'warning');
             return;
         }
@@ -211,6 +228,23 @@ export function OutgoingIssuanceModal({
             const timestamp = new Date().toISOString();
             const issuerName = profile?.name || user?.email || 'موظف وحدة الصادر';
             const issuerUid = profile?.uid || user?.uid;
+            const effectiveDate = issueDate || new Date().toISOString().split('T')[0];
+            const outYear = parseInt(effectiveDate.slice(0, 4), 10) || new Date().getFullYear();
+
+            let finalOutgoingNumber = issueNumber.trim();
+            let outgoingCounterIdUsed: string | undefined;
+
+            // إذا كان الترقيم تلقائياً (لم يُعدَّل يدوياً) نحجز رقماً ذرّياً عبر runTransaction
+            if (autoIssueNumber || !finalOutgoingNumber) {
+                const reserved = await reserveNextMailNumber({
+                    type: 'OUT',
+                    year: outYear,
+                    updatedBy: issuerName,
+                    updatedByUid: issuerUid || '',
+                });
+                finalOutgoingNumber = reserved.number;
+                outgoingCounterIdUsed = reserved.counterId;
+            }
 
             const forwards = safeArray(issueMailTarget.forwardedTo);
             const updatedForwards = forwards.map(f => {
@@ -219,7 +253,7 @@ export function OutgoingIssuanceModal({
                     return {
                         ...(typeof f === 'string' ? { department: f } : f),
                         status: 'منجز',
-                        completionNote: `تم منح رقم الصادر (${issueNumber.trim()}) وتصدير الكتاب رسمياً`,
+                        completionNote: `تم منح رقم الصادر (${finalOutgoingNumber}) وتصدير الكتاب رسمياً`,
                         completionDate: timestamp,
                     };
                 }
@@ -229,13 +263,13 @@ export function OutgoingIssuanceModal({
             updatedForwards.push({
                 department: 'الإدارة والحاسبة',
                 unit: 'وحدة الأرشفة',
-                directive: `نسخة مؤرشفة من الصادر النهائي رقم (${issueNumber.trim()}) بتاريخ (${issueDate || new Date().toISOString().split('T')[0]}) إلى (${issueParty.trim() || issueMailTarget.party}).`,
+                directive: `نسخة مؤرشفة من الصادر النهائي رقم (${finalOutgoingNumber}) بتاريخ (${effectiveDate}) إلى (${issueParty.trim() || issueMailTarget.party}).`,
                 status: 'مؤرشف_صادر_نهائي',
                 timestamp: timestamp,
                 isArchiveCopy: true,
                 archiveStage: 'outgoing_issuance',
-                archiveNumber: issueNumber.trim(),
-                archiveDate: issueDate || new Date().toISOString().split('T')[0],
+                archiveNumber: finalOutgoingNumber,
+                archiveDate: effectiveDate,
                 archivedBy: issuerName,
             });
 
@@ -245,8 +279,8 @@ export function OutgoingIssuanceModal({
                 stage: 'outgoing_issuance',
                 type: 'صادر_نهائي',
                 timestamp: timestamp,
-                outgoingNumber: issueNumber.trim(),
-                outgoingDate: issueDate || new Date().toISOString().split('T')[0],
+                outgoingNumber: finalOutgoingNumber,
+                outgoingDate: effectiveDate,
                 destination: issueParty.trim() || issueMailTarget.party,
                 dispatchMethod: issueDispatchMethod,
                 archivedBy: issuerName,
@@ -254,9 +288,10 @@ export function OutgoingIssuanceModal({
             });
 
             const outgoingUpdate: any = {
-                number: issueNumber.trim(),
-                date: issueDate || new Date().toISOString().split('T')[0],
+                number: finalOutgoingNumber,
+                date: effectiveDate,
                 party: issueParty.trim() || issueMailTarget.party,
+                ...(outgoingCounterIdUsed ? { outgoingCounterId: outgoingCounterIdUsed } : {}),
                 isIssued: true,
                 isDraft: false,
                 stage: 'archived_outgoing',
@@ -270,8 +305,8 @@ export function OutgoingIssuanceModal({
                 archivedCopies: currentArchiveCopies,
                 hasOutgoingArchiveCopy: true,
                 outgoingUnitStamp: {
-                    number: issueNumber.trim(),
-                    date: issueDate || new Date().toISOString().split('T')[0],
+                    number: finalOutgoingNumber,
+                    date: effectiveDate,
                     issuedBy: issuerName,
                     timestamp: timestamp,
                 },
@@ -280,8 +315,8 @@ export function OutgoingIssuanceModal({
             if (issueMailTarget.officialDocData) {
                 outgoingUpdate.officialDocData = {
                     ...issueMailTarget.officialDocData,
-                    outgoingNumber: issueNumber.trim(),
-                    outgoingDate: issueDate || new Date().toISOString().split('T')[0],
+                    outgoingNumber: finalOutgoingNumber,
+                    outgoingDate: effectiveDate,
                 };
             }
 
@@ -291,16 +326,16 @@ export function OutgoingIssuanceModal({
                 await logActivity(
                     profile || user,
                     'منح رقم صادر وتصدير رسمي',
-                    `تم منح رقم الصادر (${issueNumber.trim()}) وتصدير الكتاب (${issueMailTarget.subject}) إلى (${issueParty.trim() || issueMailTarget.party}) عبر (${issueDispatchMethod})`,
-                    { department: 'الإدارة والحاسبة', outgoingNumber: issueNumber.trim(), mailId: issueMailTarget.id }
+                    `تم منح رقم الصادر (${finalOutgoingNumber}) وتصدير الكتاب (${issueMailTarget.subject}) إلى (${issueParty.trim() || issueMailTarget.party}) عبر (${issueDispatchMethod})`,
+                    { department: 'الإدارة والحاسبة', outgoingNumber: finalOutgoingNumber, mailId: issueMailTarget.id }
                 );
             } catch {}
 
             if (issueMailTarget.originMailId) {
                 try {
                     await updateDoc(doc(db, 'admin_mail', issueMailTarget.originMailId), {
-                        replyOutgoingNumber: issueNumber.trim(),
-                        replyOutgoingDate: issueDate || new Date().toISOString().split('T')[0],
+                        replyOutgoingNumber: finalOutgoingNumber,
+                        replyOutgoingDate: effectiveDate,
                         replyOutgoingMailId: issueMailTarget.id,
                         status: 'منجز بالكامل - صدر كتاب إجابة رسمي',
                         stage: 'completed',
@@ -312,7 +347,7 @@ export function OutgoingIssuanceModal({
             }
 
             soundEffects.playSuccessChime();
-            globalShowAlert(`تم منح رقم الصادر (${issueNumber.trim()}) وتصدير الكتاب رسمياً بنجاح!`, 'success');
+            globalShowAlert(`تم منح رقم الصادر (${finalOutgoingNumber}) وتصدير الكتاب رسمياً بنجاح!`, 'success');
             onIssued(outgoingUpdate);
             onClose();
             setIssueNumber('');
@@ -357,12 +392,20 @@ export function OutgoingIssuanceModal({
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">رقم الصادر الرسمي *</label>
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">رقم الصادر الرسمي *</label>
+                                        <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                                            {autoIssueNumber ? 'ترقيم ذرّي تلقائي' : 'رقم يدوي'}
+                                        </span>
+                                    </div>
                                     <input
                                         required
                                         type="text"
                                         value={issueNumber}
-                                        onChange={e => setIssueNumber(e.target.value)}
+                                        onChange={e => {
+                                            setAutoIssueNumber(false);
+                                            setIssueNumber(e.target.value);
+                                        }}
                                         placeholder="مثال: 582"
                                         className="w-full h-11 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-3 text-sm font-black text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 font-mono"
                                     />
