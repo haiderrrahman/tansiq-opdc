@@ -77,7 +77,11 @@ export default function BranchPositionsTab({
 
   // خريطة السجلات المحدثة لحظياً لكل مجموعة
   const [recordsMap, setRecordsMap] = useState<Record<string, any[]>>({});
-  const [isLoadingRecords, setIsLoadingRecords] = useState(true);
+  const [loadedReportsMap, setLoadedReportsMap] = useState<Record<string, boolean>>({});
+  const [cachedSummary, setCachedSummary] = useState<{
+    reportStats: Record<string, { count: number; isComplete: boolean; pct: number }>;
+    latestRecordedMonth?: string;
+  } | null>(null);
 
   // حساب عدد المواقف الرسمية المعتمدة لكل تصنيف من الكتالوج المركزي
   const adminReportsCount = useMemo(() => getReportsByCategory('admin', tabPrefix).length, [tabPrefix]);
@@ -101,6 +105,27 @@ export default function BranchPositionsTab({
   const cleanUserBranch = useMemo(() => {
     return (dbUser?.assignedBranch || dbUser?.branch || '').trim();
   }, [dbUser]);
+
+  const summaryCacheKey = useMemo(
+    () => `opdc_branch_pos_summary_v1_${normalizedPrefix}_${periodMode}_${isRestricted ? cleanUserBranch || 'restricted' : 'all'}`,
+    [normalizedPrefix, periodMode, isRestricted, cleanUserBranch]
+  );
+
+  // استرجاع فوري لملخص آخر قراءة من التخزين المحلي لمنع وميض "بانتظار الإدخال / 0%" أثناء التحديث
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(summaryCacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && parsed.reportStats) {
+          setCachedSummary(parsed);
+          return;
+        }
+      }
+    } catch {}
+    setCachedSummary(null);
+  }, [summaryCacheKey]);
 
   const userAdminCount = useMemo(() => getReportsByCategory('admin', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'admin')).length, [dbUser, tabPrefix]);
   const userProductsCount = useMemo(() => getReportsByCategory('products', tabPrefix).filter(r => isUserAllowedReport(dbUser, r.key, 'products')).length, [dbUser, tabPrefix]);
@@ -135,33 +160,59 @@ export default function BranchPositionsTab({
     return applicableReports.filter(r => isUserAllowedReport(dbUser, r.key, r.category));
   }, [applicableReports, isRestricted, dbUser]);
 
-  // الاشتراك اللحظي بمجموعات المواقف وقراءة الكاش الفوري
+  // الاشتراك اللحظي بمجموعات المواقف وقراءة الكاش الفوري مع تتبع اكتمال تحميل كل موقف بدقة
   useEffect(() => {
     const unsubs: (() => void)[] = [];
     const initialMap: Record<string, any[]> = {};
+    const pendingCandidatesByReport: Record<string, Set<string>> = {};
+
+    setLoadedReportsMap({});
+
+    const markCandidateLoaded = (reportKey: string, colName: string) => {
+      const set = pendingCandidatesByReport[reportKey];
+      if (!set) return;
+      set.delete(colName);
+      if (set.size === 0) {
+        setLoadedReportsMap(prev => (prev[reportKey] ? prev : { ...prev, [reportKey]: true }));
+      }
+    };
 
     applicableReports.forEach((report) => {
       if (report.key === 'committees_monthly') {
         const divScope = normalizedPrefix === 'central' ? 'central' : normalizedPrefix === 'middle' ? 'middle' : normalizedPrefix === 'western' ? 'western' : 'south';
         try {
-          const unsubComm = onSnapshot(collection(db, 'committees'), (snap) => {
-            const docs = snap.docs
-              .map(d => ({ id: d.id, ...d.data() } as any))
-              .filter(d => d && d.isDeleted !== true && isCommitteeInDivision(d, divScope));
-            setRecordsMap(prev => ({
-              ...prev,
-              [`${normalizedPrefix}_rep_committees_monthly`]: docs
-            }));
-            setIsLoadingRecords(false);
-          });
+          const unsubComm = onSnapshot(
+            collection(db, 'committees'),
+            (snap) => {
+              const docs = snap.docs
+                .map(d => ({ id: d.id, ...d.data() } as any))
+                .filter(d => d && d.isDeleted !== true && isCommitteeInDivision(d, divScope));
+              setRecordsMap(prev => ({
+                ...prev,
+                [`${normalizedPrefix}_rep_committees_monthly`]: docs
+              }));
+              setLoadedReportsMap(prev => (prev[report.key] ? prev : { ...prev, [report.key]: true }));
+            },
+            () => {
+              setLoadedReportsMap(prev => (prev[report.key] ? prev : { ...prev, [report.key]: true }));
+            }
+          );
           unsubs.push(unsubComm);
-        } catch {}
+        } catch {
+          setLoadedReportsMap(prev => (prev[report.key] ? prev : { ...prev, [report.key]: true }));
+        }
         return;
       }
 
       const candidates = getCandidateCollectionNames(normalizedPrefix, report);
+      if (candidates.length === 0) {
+        setLoadedReportsMap(prev => (prev[report.key] ? prev : { ...prev, [report.key]: true }));
+        return;
+      }
+      pendingCandidatesByReport[report.key] = new Set(candidates);
+
       candidates.forEach((colName) => {
-        // قراءة فورية من التخزين المحلي
+        // قراءة فورية من التخزين المحلي إن وُجدت
         if (typeof window !== 'undefined') {
           try {
             const raw = localStorage.getItem(`opdc_shared_raw_${colName}`);
@@ -186,18 +237,20 @@ export default function BranchPositionsTab({
               ...prev,
               [colName]: docs
             }));
-            setIsLoadingRecords(false);
+            markCandidateLoaded(report.key, colName);
           }, (err) => {
             console.warn(`Error loading records for ${colName}:`, err);
+            markCandidateLoaded(report.key, colName);
           });
           unsubs.push(unsub);
-        } catch {}
+        } catch {
+          markCandidateLoaded(report.key, colName);
+        }
       });
     });
 
     if (Object.keys(initialMap).length > 0) {
       setRecordsMap(prev => ({ ...initialMap, ...prev }));
-      setIsLoadingRecords(false);
     }
 
     return () => unsubs.forEach(u => u());
@@ -223,8 +276,13 @@ export default function BranchPositionsTab({
       }
     });
     const sorted = Array.from(monthsSet).sort().reverse();
-    return sorted[0] || '2026-09';
-  }, [recordsMap]);
+    return sorted[0] || cachedSummary?.latestRecordedMonth || '2026-09';
+  }, [recordsMap, cachedSummary?.latestRecordedMonth]);
+
+  const allReportsSynced = useMemo(() => {
+    if (allowedReports.length === 0) return true;
+    return allowedReports.every((r) => Boolean(loadedReportsMap[r.key]));
+  }, [allowedReports, loadedReportsMap]);
 
   // معلومات الفترة المقاس عليها
   const evaluationMeta = useMemo(() => {
@@ -264,7 +322,7 @@ export default function BranchPositionsTab({
       factories: { total: 0, completed: 0, pct: 0 },
       stations: { total: 0, completed: 0, pct: 0 },
     };
-    const reportStats: Record<string, { count: number; isComplete: boolean; pct: number }> = {};
+    const reportStats: Record<string, { count: number; isComplete: boolean; pct: number; isPending?: boolean }> = {};
 
     let totalApplicable = 0;
     let totalCompleted = 0;
@@ -277,6 +335,9 @@ export default function BranchPositionsTab({
       catStats[catKey].total += 1;
       totalApplicable += 1;
 
+      const isLiveLoaded = Boolean(loadedReportsMap[report.key]);
+      const cachedRep = cachedSummary?.reportStats?.[report.key];
+
       // تجميع سجلات هذا الموقف من خريطة السجلات
       const candidates = getCandidateCollectionNames(normalizedPrefix, report);
       let rows: any[] = [];
@@ -285,6 +346,20 @@ export default function BranchPositionsTab({
           rows = rows.concat(recordsMap[c]);
         }
       });
+
+      // إذا لم يصل رد السحابة لهذا الموقف بعد وكانت لدينا نسخة محفوظة في الكاش نعرضها فوراً بدون وميض
+      if (!isLiveLoaded && rows.length === 0) {
+        if (cachedRep) {
+          reportStats[report.key] = { ...cachedRep, isPending: false };
+          if (cachedRep.isComplete) {
+            catStats[catKey].completed += 1;
+            totalCompleted += 1;
+          }
+          return;
+        }
+        reportStats[report.key] = { count: 0, isComplete: false, pct: 0, isPending: true };
+        return;
+      }
 
       // مطابقة الفترة
       const periodRows = rows.filter((r) => {
@@ -328,7 +403,7 @@ export default function BranchPositionsTab({
         repPct = isComplete ? 100 : Math.min(99, Math.round((submitted.length / provinces.length) * 100));
       }
 
-      reportStats[report.key] = { count: effCount, isComplete, pct: repPct };
+      reportStats[report.key] = { count: effCount, isComplete, pct: repPct, isPending: false };
 
       if (isComplete) {
         catStats[catKey].completed += 1;
@@ -351,7 +426,26 @@ export default function BranchPositionsTab({
       totalCompleted,
       overallPct
     };
-  }, [allowedReports, normalizedPrefix, recordsMap, evaluationMeta, isRestricted, cleanUserBranch, provinces, prevWeekInfo, periodMode]);
+  }, [allowedReports, normalizedPrefix, recordsMap, loadedReportsMap, cachedSummary, evaluationMeta, isRestricted, cleanUserBranch, provinces, prevWeekInfo, periodMode]);
+
+  // حفظ ملخص الإدخال المحدث في التخزين المحلي فور اكتمال مزامنة السحابة ليظهر فورياً عند أي رفرش لاحق
+  useEffect(() => {
+    if (!allReportsSynced || typeof window === 'undefined') return;
+    try {
+      const cleanStats: Record<string, { count: number; isComplete: boolean; pct: number }> = {};
+      Object.entries(complianceData.reportStats).forEach(([k, v]) => {
+        cleanStats[k] = { count: v.count, isComplete: v.isComplete, pct: v.pct };
+      });
+      localStorage.setItem(
+        summaryCacheKey,
+        JSON.stringify({
+          reportStats: cleanStats,
+          latestRecordedMonth,
+          updatedAt: Date.now(),
+        })
+      );
+    } catch {}
+  }, [allReportsSynced, complianceData.reportStats, latestRecordedMonth, summaryCacheKey]);
 
   const categories = [
     {
@@ -468,15 +562,23 @@ export default function BranchPositionsTab({
               <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
                 {departmentName}
               </span>
-              <span className={`px-2.5 py-0.5 rounded-full text-xs font-black border ${
-                complianceData.overallPct >= 80
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                  : complianceData.overallPct >= 40
-                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
-              }`}>
-                مكتمل {complianceData.totalCompleted} من {complianceData.totalApplicable} ({complianceData.overallPct}%)
-              </span>
+              {!allReportsSynced && !cachedSummary ? (
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-black border bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30 flex items-center gap-1.5">
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                  <span>جاري تحميل الموقف...</span>
+                </span>
+              ) : (
+                <span className={`px-2.5 py-0.5 rounded-full text-xs font-black border flex items-center gap-1.5 ${
+                  complianceData.overallPct >= 80
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                    : complianceData.overallPct >= 40
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                }`}>
+                  <span>مكتمل {complianceData.totalCompleted} من {complianceData.totalApplicable} ({complianceData.overallPct}%)</span>
+                  {!allReportsSynced && <RefreshCw className="w-3 h-3 animate-spin opacity-70" />}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5">
               اضغط على أي موقف أدناه لفتحه مباشرةً وإدخال أو استيراد بياناته — {evaluationMeta.label}
@@ -630,8 +732,9 @@ export default function BranchPositionsTab({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {directReportsList.map((report) => {
-            const st = complianceData.reportStats[report.key] || { count: 0, isComplete: false, pct: 0 };
-            const hasData = st.count > 0;
+            const st = complianceData.reportStats[report.key] || { count: 0, isComplete: false, pct: 0, isPending: !allReportsSynced };
+            const isPending = Boolean(st.isPending);
+            const hasData = !isPending && st.count > 0;
             const periodTag =
               report.period === 'daily'
                 ? 'يومي'
@@ -671,7 +774,12 @@ export default function BranchPositionsTab({
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-blue-500/10 text-blue-700 dark:text-blue-300">
                         {periodTag}
                       </span>
-                      {hasData ? (
+                      {isPending ? (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-300 flex items-center gap-1">
+                          <RefreshCw className="w-3 h-3 animate-spin" />
+                          جاري التحقق...
+                        </span>
+                      ) : hasData ? (
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3" />
                           {st.count} قيد ({st.pct}%)
