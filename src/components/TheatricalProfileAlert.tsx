@@ -173,24 +173,41 @@ export default function TheatricalProfileAlert() {
     return isUserNotificationEnabled(effectiveUser, keys);
   }, [effectiveUser]);
 
+  const isExternalAcc = React.useMemo(() => {
+    const u: any = effectiveUser;
+    return Boolean(
+      u?.accountType === 'external' ||
+      u?.isExternalEntity === true ||
+      u?.externalEntity ||
+      u?.assignedBranch ||
+      isExternalEntityUser(u)
+    );
+  }, [effectiveUser]);
+
   const triggerAlert = React.useCallback((item: ProfileAlertItem) => {
+    if (isExternalAcc) return;
     if (isNotifRead(item.id)) return;
-    if (!isTypeNotificationAllowed(item.type)) return;
+    const isFormItem = item.type === 'forms';
+    // أي استمارة تصل للملف الشخصي لأي موظف داخلي تُطلق إشعاراً في الجرس + إشعاراً مسرحياً فورياً دون اشتراط صلاحية إدارة الاستمارات
+    if (!isFormItem && !isTypeNotificationAllowed(item.type)) return;
 
     logTheatricalToBell({
       id: String(item.id),
-      title: String(item.title || 'تحديث في الملف الشخصي'),
-      body: String(item.details || ''),
+      title: String(item.title || 'استمارة جديدة في ملفك الشخصي'),
+      body: String(item.details || 'يرجى الدخول إلى ملفك الشخصي وملء المعلومات المطلوبة في الاستمارة.'),
       type: 'profile_theatrical',
       targetUrl: `/employee-profile?tab=${encodeURIComponent(item.type || 'home')}`,
     });
-    // لا نافذة كاملة: يذهب للجرس ويظهر منبثقاً صغيراً 3 ثوانٍ مرة واحدة
-    try {
-      void 0;
-    } catch (e) {
-      console.warn("Sound chime warning:", e);
+
+    if (isFormItem) {
+      setActiveAlert(item);
+      try {
+        soundEffects.playTheatricalChime();
+      } catch {
+        /* ignore */
+      }
     }
-  }, [isTypeNotificationAllowed]);
+  }, [isExternalAcc, isTypeNotificationAllowed]);
 
   const handleDismiss = () => {
     if (!activeAlert) return;
@@ -427,7 +444,7 @@ export default function TheatricalProfileAlert() {
         const isHigherDegEmp = isHigherDegreeMasterOrAbove(mergedEmp);
         for (const formRec of formsToCheck) {
           if ((formRec.permanentOnly || formRec.targetScope === 'permanent') && isContractEmp) continue;
-          if ((formRec.higherDegreesOnly || formRec.targetScope === 'higher_degrees' || formRec.id === OFFICIAL_HIGHER_DEGREES_FORM_ID) && !isHigherDegEmp) continue;
+          if ((formRec.higherDegreesOnly || formRec.targetScope === 'higher_degrees') && !isHigherDegEmp) continue;
           const fields = Array.isArray(formRec.customFields) ? (formRec.customFields as SmartFormField[]) : [];
           if (fields.length === 0) continue;
           const sub = subsMap[formRec.id];
@@ -442,12 +459,12 @@ export default function TheatricalProfileAlert() {
           }
         }
 
-        if (totalMissingFields > 0 && isTypeNotificationAllowed('forms') && !isNotifRead(dailyId) && !cancelled) {
-          const title = `تذكير يومي: لديك (${totalMissingFields}) معلومة ناقصة في ملفك الشخصي`;
+        if (totalMissingFields > 0 && !isExternalAcc && !isNotifRead(dailyId) && !cancelled) {
+          const title = `استمارات مطلوبة في ملفك الشخصي (${totalMissingFields} معلومة غير مكتملة)`;
           const details =
-            `تمت تعبئة بياناتك المتوفرة تلقائياً من جدول الملاك، وما تزال هناك معلومات ناقصة يرجى إكمالها في تبويب الاستمارات بملفك الشخصي:\n` +
+            `لديك استمارة/استمارات في ملفك الشخصي تحتاج إلى ملء أو استكمال المعلومات التالية:\n` +
             missingSummaries.join('\n') +
-            `\n\n(سيتكرر هذا التذكير يومياً لحين إكمال كافة المعلومات المطلوبة).`;
+            `\n\n(يرجى الدخول إلى «ملفي الشخصي ← الاستمارات» لملء البيانات — لحملة الشهادات العليا ماجستير فما فوق يرجى ملء استمارة الشهادات العليا).`;
 
           logTheatricalToBell({
             id: dailyId,
@@ -462,9 +479,14 @@ export default function TheatricalProfileAlert() {
             type: 'forms',
             title,
             details,
-            addedBy: 'شعبة الإدارة / وحدة الجودة (تذكير يومي)',
+            addedBy: 'شعبة الإدارة / وحدة الجودة (تذكير يومي بالاستمارات)',
             timestamp: new Date(),
           });
+          try {
+            soundEffects.playTheatricalChime();
+          } catch {
+            /* ignore */
+          }
         }
       } catch {}
     })();

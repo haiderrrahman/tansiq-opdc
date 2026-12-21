@@ -786,7 +786,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         const higherDeg = isHigherDegreeMasterOrAbove(mergedStaffSource);
         (records || []).forEach((rec: any) => {
             if (contract && (rec.permanentOnly || rec.targetScope === 'permanent')) return;
-            if (!higherDeg && (rec.higherDegreesOnly || rec.targetScope === 'higher_degrees' || rec.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) return;
+            if (!higherDeg && (rec.higherDegreesOnly || rec.targetScope === 'higher_degrees')) return;
             const fields = Array.isArray(rec?.customFields) ? (rec.customFields as SmartFormField[]) : [];
             if (!fields.length) return;
             const prefilled = prefillDynamicFormValues(fields, mergedStaffSource, formSubmissions[rec.id]?.dynamicValues);
@@ -798,7 +798,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             const miss = getMissingDynamicFormFields(OFFICIAL_HR_DATA_FIELDS, prefilled);
             if (miss.length) out[OFFICIAL_HR_DATA_FORM_ID] = miss;
         }
-        if (!out[OFFICIAL_HIGHER_DEGREES_FORM_ID] && higherDeg && !(records || []).some((r: any) => r.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) {
+        if (!out[OFFICIAL_HIGHER_DEGREES_FORM_ID] && !(records || []).some((r: any) => r.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) {
             const prefilled = prefillDynamicFormValues(OFFICIAL_HIGHER_DEGREES_FIELDS, mergedStaffSource, formSubmissions[OFFICIAL_HIGHER_DEGREES_FORM_ID]?.dynamicValues);
             const miss = getMissingDynamicFormFields(OFFICIAL_HIGHER_DEGREES_FIELDS, prefilled);
             if (miss.length) out[OFFICIAL_HIGHER_DEGREES_FORM_ID] = miss;
@@ -1374,7 +1374,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             })();
             const isFormEligibleForMe = (bf: any) => {
                 if (isContractEmp && (bf.permanentOnly || bf.targetScope === 'permanent')) return false;
-                if (!isHigherDegEmp && (bf.higherDegreesOnly || bf.targetScope === 'higher_degrees' || bf.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) return false;
+                if (!isHigherDegEmp && (bf.higherDegreesOnly || bf.targetScope === 'higher_degrees')) return false;
                 return true;
             };
 

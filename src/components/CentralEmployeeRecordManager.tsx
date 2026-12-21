@@ -1377,7 +1377,7 @@ export default function CentralEmployeeRecordManager({
                     if (record.targetEmployees && record.targetEmployees.length > 0) {
                         return { label: `موظفون محددون (${record.targetEmployees.length})`, tone: 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30' };
                     }
-                    if (record.higherDegreesOnly || record.targetScope === 'higher_degrees' || record.id === OFFICIAL_HIGHER_DEGREES_FORM_ID) {
+                    if (record.higherDegreesOnly || record.targetScope === 'higher_degrees') {
                         const cnt = employees.filter(emp => isHigherDegreeMasterOrAbove({ ...emp, sensitive: staffSensitiveMap[String(emp.id || '')] || staffSensitiveMap[String(emp.firestoreDocId || '')] || emp.sensitive || {} })).length;
                         return { label: `الشهادات العليا (${cnt})`, tone: 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30' };
                     }
@@ -2053,7 +2053,7 @@ export default function CentralEmployeeRecordManager({
                                             <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                                 {record.targetEmployees && record.targetEmployees.length > 0
                                                     ? `المستهدفون: ${record.targetEmployees.length} موظف`
-                                                    : (record.higherDegreesOnly || record.targetScope === 'higher_degrees' || record.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)
+                                                    : (record.higherDegreesOnly || record.targetScope === 'higher_degrees')
                                                         ? `حملة الشهادات العليا — ماجستير فما فوق (${employees.filter(emp => isHigherDegreeMasterOrAbove({ ...emp, sensitive: staffSensitiveMap[String(emp.id || '')] || staffSensitiveMap[String(emp.firestoreDocId || '')] || emp.sensitive || {} })).length} موظف)`
                                                         : (record.permanentOnly || record.targetScope === 'permanent')
                                                             ? `الملاك الدائم حصراً — بدون العقود (${employees.filter(isStaffPermanent).length} موظف)`
@@ -2337,7 +2337,7 @@ export default function CentralEmployeeRecordManager({
                 };
 
                 const permanentOnly = Boolean(viewingFormRecord.permanentOnly || viewingFormRecord.targetScope === 'permanent' || viewingFormRecord.id === OFFICIAL_HR_DATA_FORM_ID);
-                const higherDegreesOnly = Boolean(viewingFormRecord.higherDegreesOnly || viewingFormRecord.targetScope === 'higher_degrees' || viewingFormRecord.id === OFFICIAL_HIGHER_DEGREES_FORM_ID);
+                const higherDegreesOnly = Boolean(viewingFormRecord.higherDegreesOnly || viewingFormRecord.targetScope === 'higher_degrees');
                 const isAllStaff = viewingFormRecord.id === OFFICIAL_HR_DATA_FORM_ID || viewingFormRecord.id === OFFICIAL_HIGHER_DEGREES_FORM_ID || viewingFormRecord.targetScope === 'all' || viewingFormRecord.targetScope === 'permanent' || viewingFormRecord.targetScope === 'higher_degrees' || (targets.length === 0 && targetNames.length === 0);
 
                 let eligibleEmployees = employees;

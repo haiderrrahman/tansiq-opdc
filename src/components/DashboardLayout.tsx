@@ -1049,6 +1049,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           ]);
         }
         if (n.type === 'profile_theatrical') {
+          if (!isExternalUser && String(n.targetUrl || '').includes('tab=forms')) return true;
           const myMeta = resolveDivisionNotifMeta(effectiveUser?.department || effectiveUser?.workplace);
           return isNotificationEnabledForKeys([
             'forms', 'admin_forms', 'instructions_circulars', 'admin_instructions',
