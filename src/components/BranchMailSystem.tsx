@@ -1,19 +1,30 @@
 "use client";
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Mail, Eye, CheckCircle, Clock, Send, Search, Trash2, SlidersHorizontal, ChevronDown } from 'lucide-react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { isSameDepartment } from '@/lib/departments';
-import LogisticsArchiveExplorer from '@/components/LogisticsArchiveExplorer';
 import { useOfficialSignature } from '@/lib/officialSignatures';
 import { OfficialDocumentData } from '@/lib/officialDocumentTemplates';
 import { BranchMailSystemProps, DEPT_INCOMING_PERMISSION_MAP } from './mail/shared/mailTypes';
 import { hasPerm, safeArray } from './mail/shared/mailHelpers';
 import { useBranchMailData } from './mail/shared/useBranchMailData';
-import MailDetailsModal from './mail/shared/MailDetailsModal';
 import IncomingUnitPanel from './mail/IncomingUnitPanel';
-import { DivisionOfficialDocModal, DivisionOutgoingCreator } from './mail/DivisionHeadMailPanel';
-import { OutgoingIssuanceModal, OutgoingUnitFilterToolbar } from './mail/OutgoingUnitPanel';
+import { DivisionOutgoingCreator } from './mail/DivisionHeadMailPanel';
+import { OutgoingUnitFilterToolbar } from './mail/OutgoingUnitPanel';
+
+// تحميل كسول (Lazy Loading) للمكونات والنوافذ الثقيلة لتسريع الفتح الأولي على الموبايل واللابتوب
+const LogisticsArchiveExplorer = dynamic(() => import('@/components/LogisticsArchiveExplorer'), { ssr: false });
+const MailDetailsModal = dynamic(() => import('./mail/shared/MailDetailsModal'), { ssr: false });
+const OutgoingIssuanceModal = dynamic(
+    () => import('./mail/OutgoingUnitPanel').then((mod) => ({ default: mod.OutgoingIssuanceModal })),
+    { ssr: false }
+);
+const DivisionOfficialDocModal = dynamic(
+    () => import('./mail/DivisionHeadMailPanel').then((mod) => ({ default: mod.DivisionOfficialDocModal })),
+    { ssr: false }
+);
 
 export default function BranchMailSystem({
     departmentName,
@@ -609,49 +620,55 @@ export default function BranchMailSystem({
                 </div>
             )}
 
-            {/* نافذة تفاصيل الكتاب الموحّدة */}
-            <MailDetailsModal
-                viewMail={viewMail}
-                setViewMail={setViewMail}
-                mode={mode}
-                departmentName={departmentName}
-                isCentralOutgoingUnit={isCentralOutgoingUnit}
-                isProgrammer={isProgrammer}
-                branchUnits={branchUnits}
-                branchUsers={branchUsers}
-                user={user}
-                profile={profile}
-                signatureUrl={signatureUrl}
-                onDeleteMail={(id, num) => handleDeleteMail(id, num)}
-                onOpenOfficialDoc={(docData) => setEditingOfficialDoc(docData)}
-                onOpenIssueModal={(target) => setIssueMailTarget(target)}
-            />
+            {/* نافذة تفاصيل الكتاب الموحّدة (تُحمَّل فقط عند فتح كتاب) */}
+            {viewMail && (
+                <MailDetailsModal
+                    viewMail={viewMail}
+                    setViewMail={setViewMail}
+                    mode={mode}
+                    departmentName={departmentName}
+                    isCentralOutgoingUnit={isCentralOutgoingUnit}
+                    isProgrammer={isProgrammer}
+                    branchUnits={branchUnits}
+                    branchUsers={branchUsers}
+                    user={user}
+                    profile={profile}
+                    signatureUrl={signatureUrl}
+                    onDeleteMail={(id, num) => handleDeleteMail(id, num)}
+                    onOpenOfficialDoc={(docData) => setEditingOfficialDoc(docData)}
+                    onOpenIssueModal={(target) => setIssueMailTarget(target)}
+                />
+            )}
 
-            {/* مودال منح رقم الصادر وتصدير الكتاب رسمياً (وحدة الصادر) */}
-            <OutgoingIssuanceModal
-                issueMailTarget={issueMailTarget}
-                onClose={() => setIssueMailTarget(null)}
-                onIssued={(outgoingUpdate) => {
-                    if (viewMail?.id === issueMailTarget?.id) {
-                        setViewMail({ ...viewMail, ...outgoingUpdate });
-                    }
-                }}
-                user={user}
-                profile={profile}
-            />
+            {/* مودال منح رقم الصادر وتصدير الكتاب رسمياً (يُحمَّل فقط عند الفتح) */}
+            {issueMailTarget && (
+                <OutgoingIssuanceModal
+                    issueMailTarget={issueMailTarget}
+                    onClose={() => setIssueMailTarget(null)}
+                    onIssued={(outgoingUpdate) => {
+                        if (viewMail?.id === issueMailTarget?.id) {
+                            setViewMail({ ...viewMail, ...outgoingUpdate });
+                        }
+                    }}
+                    user={user}
+                    profile={profile}
+                />
+            )}
 
-            {/* مودال المحرر والمخاطبات الرسمية المعتمدة بنموذج Word كود IMS/04/F2 */}
-            <DivisionOfficialDocModal
-                isOpen={showOfficialDocModal}
-                editingOfficialDoc={editingOfficialDoc}
-                onClose={() => {
-                    setShowOfficialDocModal(false);
-                    setEditingOfficialDoc(null);
-                }}
-                departmentName={departmentName}
-                user={user}
-                profile={profile}
-            />
+            {/* مودال المحرر والمخاطبات الرسمية المعتمدة بنموذج Word (يُحمَّل فقط عند الفتح) */}
+            {(showOfficialDocModal || !!editingOfficialDoc) && (
+                <DivisionOfficialDocModal
+                    isOpen={showOfficialDocModal}
+                    editingOfficialDoc={editingOfficialDoc}
+                    onClose={() => {
+                        setShowOfficialDocModal(false);
+                        setEditingOfficialDoc(null);
+                    }}
+                    departmentName={departmentName}
+                    user={user}
+                    profile={profile}
+                />
+            )}
         </div>
     );
 }

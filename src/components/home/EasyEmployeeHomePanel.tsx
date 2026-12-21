@@ -13,8 +13,10 @@ import {
   LayoutGrid,
   Sparkles,
   AlertCircle,
+  Smartphone,
 } from 'lucide-react';
 import { isNameMatch } from '@/lib/syncEngine';
+import { isStandaloneMode } from '@/components/PwaInstaller';
 
 interface EasyEmployeeHomePanelProps {
   effectiveUser: any;
@@ -34,6 +36,24 @@ export default function EasyEmployeeHomePanel({
   const [pendingMailCount, setPendingMailCount] = useState<number>(0);
   const [returnedDraftCount, setReturnedDraftCount] = useState<number>(0);
   const [countsLoaded, setCountsLoaded] = useState(false);
+  const [isPwaInstalled, setIsPwaInstalled] = useState<boolean>(true);
+
+  useEffect(() => {
+    const syncInstalled = () => setIsPwaInstalled(isStandaloneMode());
+    syncInstalled();
+    window.addEventListener('appinstalled', syncInstalled);
+    window.addEventListener('pwa-installed-state-changed', syncInstalled);
+    return () => {
+      window.removeEventListener('appinstalled', syncInstalled);
+      window.removeEventListener('pwa-installed-state-changed', syncInstalled);
+    };
+  }, []);
+
+  const handleOpenPwaInstall = () => {
+    try {
+      window.dispatchEvent(new CustomEvent('open-pwa-install'));
+    } catch {}
+  };
 
   const uid = String(effectiveUser?.uid || '');
   const myName = String(effectiveUser?.name || displayName || '').trim();
@@ -142,20 +162,33 @@ export default function EasyEmployeeHomePanel({
           </div>
         </div>
 
-        {visibleDivisionsCount > 0 && (
-          <button
-            type="button"
-            onClick={onToggleShowAllDivisions}
-            className="self-start sm:self-auto min-h-[44px] px-4 py-2 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/90 hover:border-emerald-500 dark:hover:border-emerald-400 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-sm transition-all cursor-pointer"
-          >
-            <LayoutGrid className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>
-              {showAllDivisions
-                ? 'إخفاء التشكيلات (الوضع السهل)'
-                : `عرض كل التشكيلات (${visibleDivisionsCount})`}
-            </span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {!isPwaInstalled && (
+            <button
+              type="button"
+              onClick={handleOpenPwaInstall}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-md shadow-emerald-600/25 transition-all cursor-pointer"
+            >
+              <Smartphone className="w-4 h-4 shrink-0" />
+              <span>تثبيت النظام على هاتفك</span>
+            </button>
+          )}
+
+          {visibleDivisionsCount > 0 && (
+            <button
+              type="button"
+              onClick={onToggleShowAllDivisions}
+              className="min-h-[44px] px-4 py-2 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/90 hover:border-emerald-500 dark:hover:border-emerald-400 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+            >
+              <LayoutGrid className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>
+                {showAllDivisions
+                  ? 'إخفاء التشكيلات (الوضع السهل)'
+                  : `عرض كل التشكيلات (${visibleDivisionsCount})`}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 4 بطاقات كبيرة وواضحة جداً */}
