@@ -564,11 +564,36 @@ service cloud.firestore {
       );
     }
     function selfFillSheetUpdateOk(recId) {
-      return request.auth != null &&
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let newData = request.resource.data;
+      return isSignedIn() &&
         resource != null &&
-        request.resource.data.get('sheet', {}) is map &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sheet', 'updatedAt', 'updatedAtMs', 'selfFilledAt']) &&
-        safeMap(request.resource.data, 'sheet').diff(safeMap(resource.data, 'sheet')).removedKeys().size() == 0;
+        ownsRosterRecord(resource.data, recId) &&
+        affected.hasOnly([
+          'sheet', 'extraFormFields',
+          'phone', 'education', 'jobTitle', 'birthDate', 'hireDate', 'grade', 'stage',
+          'updatedAt', 'updatedAtMs', 'selfFilledAt'
+        ]) &&
+        (!affected.hasAny(['sheet']) || (
+          newData.get('sheet', null) is map &&
+          safeMap(newData, 'sheet').size() <= 250 &&
+          safeMap(newData, 'sheet').diff(safeMap(resource.data, 'sheet')).removedKeys().size() == 0
+        )) &&
+        (!affected.hasAny(['extraFormFields']) || (
+          newData.get('extraFormFields', null) is map &&
+          safeMap(newData, 'extraFormFields').size() <= 100 &&
+          safeMap(newData, 'extraFormFields').diff(safeMap(resource.data, 'extraFormFields')).removedKeys().size() == 0
+        )) &&
+        (!affected.hasAny(['phone']) || (newData.get('phone', null) is string && newData.phone.size() <= 60)) &&
+        (!affected.hasAny(['education']) || (newData.get('education', null) is string && newData.education.size() <= 200)) &&
+        (!affected.hasAny(['jobTitle']) || (newData.get('jobTitle', null) is string && newData.jobTitle.size() <= 200)) &&
+        (!affected.hasAny(['birthDate']) || (newData.get('birthDate', null) is string && newData.birthDate.size() <= 40)) &&
+        (!affected.hasAny(['hireDate']) || (newData.get('hireDate', null) is string && newData.hireDate.size() <= 40)) &&
+        (!affected.hasAny(['grade']) || ((newData.get('grade', null) is string && newData.grade.size() <= 40) || (newData.get('grade', null) is int && newData.grade >= 0 && newData.grade <= 100))) &&
+        (!affected.hasAny(['stage']) || ((newData.get('stage', null) is string && newData.stage.size() <= 40) || (newData.get('stage', null) is int && newData.stage >= 0 && newData.stage <= 100))) &&
+        (!affected.hasAny(['updatedAt']) || (newData.get('updatedAt', null) is timestamp || (newData.get('updatedAt', null) is string && newData.updatedAt.size() <= 64))) &&
+        (!affected.hasAny(['updatedAtMs']) || (newData.get('updatedAtMs', null) is int && newData.updatedAtMs >= 0)) &&
+        (!affected.hasAny(['selfFilledAt']) || (newData.get('selfFilledAt', null) is timestamp || (newData.get('selfFilledAt', null) is string && newData.selfFilledAt.size() <= 64)));
     }
     function ownsSensitiveRecord(recId, d) {
       return ownsRosterRecord(d, recId) ||

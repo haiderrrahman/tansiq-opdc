@@ -315,25 +315,63 @@ export async function POST(req: NextRequest) {
       return s === '' || s === '#NULL!' || s === '-' || s === '—' || s === 'غير محدد' || s === 'غير مسجل';
     };
 
+    const SAFE_TOP_LEVEL_KEYS = new Set(['phone', 'education', 'jobTitle', 'birthDate', 'hireDate', 'grade', 'stage']);
+    const incomingTopLevel = (body?.topLevel && typeof body.topLevel === 'object') ? body.topLevel : {};
+    const incomingExtraFields = (body?.extraFormFields && typeof body.extraFormFields === 'object') ? body.extraFormFields : {};
+
     const sheetPatch: Record<string, any> = {};
     const sensPatch: Record<string, any> = {};
+    const topLevelPatch: Record<string, string> = {};
+    const extraPatch: Record<string, any> = {};
     const skipped: string[] = [];
-    for (const f of SELF_FILL_FIELDS) {
-      if (!(f.key in incoming)) continue;
-      const v = String(incoming[f.key] ?? '').trim().slice(0, 300);
+
+    const selfFieldMap = new Map(SELF_FILL_FIELDS.map((f) => [f.key, f]));
+    for (const [k, rawVal] of Object.entries(incoming)) {
+      const v = String(rawVal ?? '').trim().slice(0, 300);
       if (!v) continue;
-      const current = f.sensitive ? (sensVals[f.key] ?? sheet[f.key]) : (sheet[f.key] ?? sensVals[f.key]);
-      if (!isEmpty(current)) { skipped.push(f.label); continue; }
-      if (f.sensitive) sensPatch[f.key] = v; else sheetPatch[f.key] = v;
+      const def = selfFieldMap.get(k);
+      if (def?.sensitive) sensPatch[k] = v;
+      else sheetPatch[k] = v;
     }
-    if (!Object.keys(sheetPatch).length && !Object.keys(sensPatch).length) {
-      return NextResponse.json({ ok: false, error: skipped.length ? `هذه الحقول مسجلة مسبقاً: ${skipped.join('، ')}` : 'لا توجد قيم للحفظ' }, { status: 400 });
+    for (const [k, rawVal] of Object.entries(incomingTopLevel)) {
+      if (!SAFE_TOP_LEVEL_KEYS.has(k)) continue;
+      const v = String(rawVal ?? '').trim().slice(0, 200);
+      if (v) topLevelPatch[k] = v;
+    }
+    const nowIso = new Date().toISOString();
+    for (const [k, rawObj] of Object.entries(incomingExtraFields)) {
+      if (!rawObj || typeof rawObj !== 'object') continue;
+      const v = String((rawObj as any).value ?? '').trim().slice(0, 300);
+      if (!v) continue;
+      extraPatch[k] = {
+        label: String((rawObj as any).label || k).slice(0, 120),
+        value: v,
+        formId: String((rawObj as any).formId || ''),
+        formTitle: String((rawObj as any).formTitle || '').slice(0, 150),
+        updatedAt: nowIso,
+      };
     }
 
-    const nowIso = new Date().toISOString();
+    if (
+      !Object.keys(sheetPatch).length &&
+      !Object.keys(sensPatch).length &&
+      !Object.keys(topLevelPatch).length &&
+      !Object.keys(extraPatch).length
+    ) {
+      return NextResponse.json({ ok: false, error: 'لا توجد قيم للحفظ' }, { status: 400 });
+    }
+
     const nowMs = Date.now();
-    if (Object.keys(sheetPatch).length) {
-      const payload = { sheet: sheetPatch, updatedAt: nowIso, updatedAtMs: nowMs, selfFilledAt: nowIso };
+    if (Object.keys(sheetPatch).length || Object.keys(topLevelPatch).length || Object.keys(extraPatch).length) {
+      const payload: Record<string, any> = {
+        ...topLevelPatch,
+        updatedAt: nowIso,
+        updatedAtMs: nowMs,
+        selfFilledAt: nowIso,
+      };
+      if (Object.keys(sheetPatch).length) payload.sheet = sheetPatch;
+      if (Object.keys(extraPatch).length) payload.extraFormFields = extraPatch;
+
       const hubTargets = matchedHubDocs.length > 0 ? matchedHubDocs.map((d: any) => d.id) : [canonicalRowId];
       for (const hid of Array.from(new Set([...hubTargets, rowId].filter(Boolean)))) {
         const hRef = adminDb.collection('quality_roster_hub').doc(hid);

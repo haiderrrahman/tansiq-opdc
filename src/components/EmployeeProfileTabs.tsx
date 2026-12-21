@@ -568,12 +568,14 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         return SELF_FILL_FIELDS.filter((f) => !hasValueInRoster(f));
     }, [mergedStaffSource, formSubmissions]);
 
-    // طابور إكمال النواقص: وثيقة واحدة لكل موظف (معرّفها UID دخوله) — يقرؤها هو ومن يملك تعديل الملاك فقط
+    // طابور التزامن ثنائي الاتجاه: وثيقة واحدة لكل موظف (معرّفها UID دخوله) — يحفظ الإكمالات والتصحيحات والحقول الجديدة من الاستمارات
     const queueSelfFillForApproval = async (
         sheetPatch: Record<string, string>,
         sensPatch: Record<string, string>,
         targetIds: string[],
-        nowIso: string
+        nowIso: string,
+        topLevelPatch?: Record<string, string>,
+        extraFormFieldsPatch?: Record<string, any>
     ): Promise<boolean> => {
         const uid = auth.currentUser?.uid || user?.uid;
         if (!uid) return false;
@@ -589,6 +591,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     targetIds,
                     sheet: sheetPatch,
                     sensitive: sensPatch,
+                    ...(topLevelPatch && Object.keys(topLevelPatch).length ? { topLevel: topLevelPatch } : {}),
+                    ...(extraFormFieldsPatch && Object.keys(extraFormFieldsPatch).length ? { extraFormFields: extraFormFieldsPatch } : {}),
                     status: 'pending',
                     updatedAt: nowIso,
                 }, { merge: true }).then(() => { clearTimeout(t); resolve(); }, (e) => { clearTimeout(t); reject(e); });
@@ -600,8 +604,16 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         }
     };
 
-    const persistSelfFillValuesToRoster = async (values: Record<string, string>, silent = false): Promise<boolean> => {
-        if (!Object.keys(values).length) return false;
+    const SAFE_TOP_LEVEL_ROSTER_KEYS = ['phone', 'education', 'jobTitle', 'birthDate', 'hireDate', 'grade', 'stage'] as const;
+
+    const persistSelfFillValuesToRoster = async (
+        values: Record<string, string>,
+        silent = false,
+        extraOpts?: {
+            topLevel?: Record<string, string>;
+            extraFormFields?: Record<string, { label: string; value: string; formId?: string; formTitle?: string; updatedAt?: string }>;
+        }
+    ): Promise<boolean> => {
         const withTimeout = <T,>(p: Promise<T>) => new Promise<T>((resolve, reject) => {
             const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'deadline-exceeded' })), 25000);
             p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
@@ -609,18 +621,58 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
         const sheetPatch: Record<string, string> = {};
         const sensPatch: Record<string, string> = {};
-        SELF_FILL_FIELDS.forEach((f) => {
-            if (values[f.key]) {
-                (f.sensitive ? sensPatch : sheetPatch)[f.key] = String(values[f.key]).trim().slice(0, 300);
-            }
+        const topLevelPatch: Record<string, string> = {};
+        const extraFormFieldsPatch: Record<string, any> = {};
+
+        const selfFieldMap = new Map(SELF_FILL_FIELDS.map((f) => [f.key, f]));
+        Object.entries(values || {}).forEach(([k, rawV]) => {
+            const s = String(rawV ?? '').trim().slice(0, 300);
+            if (!s) return;
+            const def = selfFieldMap.get(k);
+            if (def?.sensitive) sensPatch[k] = s;
+            else sheetPatch[k] = s;
         });
-        if (!Object.keys(sheetPatch).length && !Object.keys(sensPatch).length) return false;
+
+        if (extraOpts?.topLevel) {
+            SAFE_TOP_LEVEL_ROSTER_KEYS.forEach((tk) => {
+                const s = String(extraOpts.topLevel?.[tk] ?? '').trim().slice(0, 200);
+                if (s) topLevelPatch[tk] = s;
+            });
+        }
+        // مزامنة تلقائية لبعض حقول sheet/sensitive مع الحقول العليا في جدول الملاك
+        if (sensPatch['f_phone'] && !topLevelPatch.phone) topLevelPatch.phone = sensPatch['f_phone'];
+        const eduSheetKey = columnKeyFromHeader('التحصيل_الدراسي');
+        if (sheetPatch[eduSheetKey] && !topLevelPatch.education) topLevelPatch.education = sheetPatch[eduSheetKey];
 
         const nowIso = new Date().toISOString();
         const nowMs = Date.now();
+
+        if (extraOpts?.extraFormFields) {
+            Object.entries(extraOpts.extraFormFields).forEach(([k, obj]) => {
+                const val = String(obj?.value ?? '').trim().slice(0, 300);
+                if (!val) return;
+                extraFormFieldsPatch[k] = {
+                    label: String(obj.label || k).slice(0, 120),
+                    value: val,
+                    formId: String(obj.formId || ''),
+                    formTitle: String(obj.formTitle || '').slice(0, 150),
+                    updatedAt: obj.updatedAt || nowIso,
+                };
+            });
+        }
+
+        if (
+            !Object.keys(sheetPatch).length &&
+            !Object.keys(sensPatch).length &&
+            !Object.keys(topLevelPatch).length &&
+            !Object.keys(extraFormFieldsPatch).length
+        ) {
+            return false;
+        }
+
         let savedViaServer = false;
 
-        // 1. حفظ موثوق عبر الخادم (/api/staff/my-sheet) ليحدّث كافة النسخ الرديفة في quality_roster_hub و performance_staff_directory و staff_sensitive
+        // 1. حفظ موثوق عبر الخادم (/api/staff/my-sheet) إن توفر Admin SDK
         try {
             const token = (await user?.getIdToken?.()) || (await auth.currentUser?.getIdToken());
             if (token && selfFillRowId) {
@@ -630,7 +682,12 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${token}`,
                     },
-                    body: JSON.stringify({ rowId: selfFillRowId, values }),
+                    body: JSON.stringify({
+                        rowId: selfFillRowId,
+                        values,
+                        topLevel: topLevelPatch,
+                        extraFormFields: extraFormFieldsPatch,
+                    }),
                 });
                 const json = await res.json().catch(() => null);
                 if (res.ok && json?.ok) {
@@ -639,7 +696,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             }
         } catch {}
 
-        // 2. حفظ مباشر في Firestore أيضاً لضمان المزامنة الفورية حتى عند غياب Admin SDK
+        // 2. حفظ مباشر في Firestore (quality_roster_hub + performance_staff_directory + staff_sensitive) لضمان التزامن الفوري
         const targetIds = Array.from(
             new Set([staffSheetRow?.sheetDocId, staffSheetRow?.firestoreDocId, staffSheetRow?.id, selfFillRowId].map((x) => String(x || '').trim()).filter(Boolean))
         );
@@ -648,14 +705,15 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             let lastErr: any = null;
             for (const tid of targetIds) {
                 try {
-                    if (Object.keys(sheetPatch).length) {
-                        // التحقق أولاً من وجود الوثيقة قبل updateDoc لتجنب خطأ permission-denied على الوثائق غير الموجودة
+                    if (Object.keys(sheetPatch).length || Object.keys(topLevelPatch).length || Object.keys(extraFormFieldsPatch).length) {
                         const [hubSnap, dirSnap] = await Promise.all([
                             getDoc(doc(db, 'quality_roster_hub', tid)).catch(() => null),
                             getDoc(doc(db, 'performance_staff_directory', tid)).catch(() => null),
                         ]);
                         const args: any[] = [];
                         Object.entries(sheetPatch).forEach(([k, v]) => { args.push(new FieldPath('sheet', k), v); });
+                        Object.entries(extraFormFieldsPatch).forEach(([k, v]) => { args.push(new FieldPath('extraFormFields', k), v); });
+                        Object.entries(topLevelPatch).forEach(([k, v]) => { args.push(k, v); });
                         args.push('updatedAt', nowIso, 'updatedAtMs', nowMs, 'selfFilledAt', nowIso);
                         if (hubSnap?.exists()) {
                             await withTimeout((updateDoc as any)(doc(db, 'quality_roster_hub', tid), ...args));
@@ -680,29 +738,34 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 }
             }
             if (!anyDirectOk) {
-                // حفظ مضمون في طابور إكمال النواقص دون إضاعة أي بيانات
-                const queued = await queueSelfFillForApproval(sheetPatch, sensPatch, targetIds, nowIso);
+                const queued = await queueSelfFillForApproval(sheetPatch, sensPatch, targetIds, nowIso, topLevelPatch, extraFormFieldsPatch);
                 if (!queued && lastErr) {
                     if (!silent) throw lastErr;
                     return false;
                 }
             }
         } else if (!savedViaServer && targetIds.length === 0) {
-            const queued = await queueSelfFillForApproval(sheetPatch, sensPatch, targetIds, nowIso);
+            const queued = await queueSelfFillForApproval(sheetPatch, sensPatch, targetIds, nowIso, topLevelPatch, extraFormFieldsPatch);
             if (!queued) return false;
         }
 
-        // 3. تثبيت فوري في الذاكرة والكاش المحلي وكاش جدول الملاك لمنع رجوع الحقول لناقص بعد الحفظ أو التحديث
-        if (Object.keys(sheetPatch).length) {
-            localSelfFillSheetRef.current = { ...(localSelfFillSheetRef.current || {}), ...sheetPatch };
+        // 3. تثبيت فوري في الذاكرة والكاش المحلي وكاش جدول الملاك لتحديث الملف الشخصي والملاك والهيكلة فوراً
+        if (Object.keys(sheetPatch).length || Object.keys(topLevelPatch).length || Object.keys(extraFormFieldsPatch).length) {
+            if (Object.keys(sheetPatch).length) {
+                localSelfFillSheetRef.current = { ...(localSelfFillSheetRef.current || {}), ...sheetPatch };
+                try {
+                    localStorage.setItem(`opdc_staff_selffill_sheet_${employeeId}`, JSON.stringify(localSelfFillSheetRef.current));
+                } catch {}
+            }
             try {
-                localStorage.setItem(`opdc_staff_selffill_sheet_${employeeId}`, JSON.stringify(localSelfFillSheetRef.current));
                 const ovMap = readStaffOverridesCache();
                 targetIds.forEach((tid) => {
                     if (ovMap[tid]) {
                         ovMap[tid] = {
                             ...ovMap[tid],
+                            ...topLevelPatch,
                             sheet: { ...(ovMap[tid].sheet || {}), ...sheetPatch },
+                            extraFormFields: { ...(ovMap[tid].extraFormFields || {}), ...extraFormFieldsPatch },
                             updatedAt: nowIso,
                             updatedAtMs: nowMs,
                             selfFilledAt: nowIso,
@@ -714,14 +777,40 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 if (Array.isArray(curCache) && curCache.length > 0) {
                     const nextCache = curCache.map((c: any) =>
                         targetIds.includes(String(c?.id || '')) || targetIds.includes(String(c?.firestoreDocId || ''))
-                            ? { ...c, sheet: { ...(c.sheet || {}), ...sheetPatch }, updatedAt: nowIso, updatedAtMs: nowMs, selfFilledAt: nowIso }
+                            ? {
+                                ...c,
+                                ...topLevelPatch,
+                                sheet: { ...(c.sheet || {}), ...sheetPatch },
+                                extraFormFields: { ...(c.extraFormFields || {}), ...extraFormFieldsPatch },
+                                updatedAt: nowIso,
+                                updatedAtMs: nowMs,
+                                selfFilledAt: nowIso,
+                            }
                             : c
                     );
                     writeStaffCache(nextCache);
                 }
             } catch {}
-            setStaffSheetRow((prev: any) => prev ? { ...prev, sheet: { ...(prev.sheet || {}), ...sheetPatch } } : prev);
-            setEmployeeUserData((prev: any) => prev ? { ...prev, sheet: { ...(prev.sheet || {}), ...sheetPatch } } : prev);
+            setStaffSheetRow((prev: any) =>
+                prev
+                    ? {
+                        ...prev,
+                        ...topLevelPatch,
+                        sheet: { ...(prev.sheet || {}), ...sheetPatch },
+                        extraFormFields: { ...(prev.extraFormFields || {}), ...extraFormFieldsPatch },
+                    }
+                    : prev
+            );
+            setEmployeeUserData((prev: any) =>
+                prev
+                    ? {
+                        ...prev,
+                        ...topLevelPatch,
+                        sheet: { ...(prev.sheet || {}), ...sheetPatch },
+                        extraFormFields: { ...(prev.extraFormFields || {}), ...extraFormFieldsPatch },
+                    }
+                    : prev
+            );
         }
         if (Object.keys(sensPatch).length) {
             setStaffSensitive((prev) => {
@@ -734,27 +823,78 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         return true;
     };
 
+    const openSelfEditModal = () => {
+        const prefill: Record<string, string> = {};
+        const sheetObj = mergedStaffSource.sheet || {};
+        const sensObj = mergedStaffSource.sensitive || {};
+        SELF_FILL_FIELDS.forEach((f) => {
+            const cur = f.sensitive ? (sensObj[f.key] ?? sheetObj[f.key]) : (sheetObj[f.key] ?? sensObj[f.key]);
+            if (cur !== undefined && cur !== null && String(cur).trim() && String(cur).trim() !== '#NULL!') {
+                prefill[f.key] = String(cur).trim();
+            }
+        });
+        // الحقول الوظيفية الأساسية القابلة للتصحيح الذاتي
+        if (mergedStaffSource.phone) prefill['__top_phone'] = String(mergedStaffSource.phone);
+        if (mergedStaffSource.education) prefill['__top_education'] = String(mergedStaffSource.education);
+        if (mergedStaffSource.jobTitle) prefill['__top_jobTitle'] = String(mergedStaffSource.jobTitle);
+        if (mergedStaffSource.birthDate) prefill['__top_birthDate'] = String(mergedStaffSource.birthDate);
+        if (mergedStaffSource.hireDate) prefill['__top_hireDate'] = String(mergedStaffSource.hireDate);
+        if (mergedStaffSource.grade) prefill['__top_grade'] = String(mergedStaffSource.grade);
+        if (mergedStaffSource.stage) prefill['__top_stage'] = String(mergedStaffSource.stage);
+        // الحقول الإضافية القادمة من الاستمارات
+        const extras = (mergedStaffSource as any)?.extraFormFields || {};
+        Object.entries(extras).forEach(([k, obj]: [string, any]) => {
+            if (obj?.value) prefill[`__extra_${k}`] = String(obj.value);
+        });
+        setSelfFillVals(prefill);
+        setSelfFillOpen(true);
+    };
+
     const submitSelfFill = async () => {
-        const values: Record<string, string> = {};
-        Object.entries(selfFillVals).forEach(([k, v]) => { if (String(v || '').trim()) values[k] = String(v).trim(); });
-        if (!Object.keys(values).length) { globalShowAlert('املأ حقلاً واحداً على الأقل', 'warning'); return; }
+        const sheetValues: Record<string, string> = {};
+        const topLevel: Record<string, string> = {};
+        const extraFormFields: Record<string, { label: string; value: string; formId?: string; formTitle?: string }> = {};
+        const existingExtras = (mergedStaffSource as any)?.extraFormFields || {};
+
+        Object.entries(selfFillVals).forEach(([k, v]) => {
+            const s = String(v || '').trim();
+            if (!s) return;
+            if (k.startsWith('__top_')) {
+                topLevel[k.replace('__top_', '')] = s;
+            } else if (k.startsWith('__extra_')) {
+                const ek = k.replace('__extra_', '');
+                const meta = existingExtras[ek] || {};
+                extraFormFields[ek] = {
+                    label: meta.label || ek,
+                    value: s,
+                    formId: meta.formId || '',
+                    formTitle: meta.formTitle || '',
+                };
+            } else {
+                sheetValues[k] = s;
+            }
+        });
+
+        if (!Object.keys(sheetValues).length && !Object.keys(topLevel).length && !Object.keys(extraFormFields).length) {
+            globalShowAlert('املأ أو عدّل حقلاً واحداً على الأقل', 'warning');
+            return;
+        }
         setSelfFillSaving(true);
         try {
-            await persistSelfFillValuesToRoster(values, false);
-            void logActivity(profile || user, 'إكمال بيانات شخصية من الملف الشخصي',
-                `أكمل (${mergedStaffSource.name || ''}) الحقول: ${SELF_FILL_FIELDS.filter((f) => values[f.key]).map((f) => f.label).join('، ')}`,
+            await persistSelfFillValuesToRoster(sheetValues, false, { topLevel, extraFormFields });
+            void logActivity(profile || user, 'تعديل وتزامن البيانات الشخصية مع جدول الملاك',
+                `حدّث (${mergedStaffSource.name || ''}) بياناته الشخصية في الملف الشخصي وجدول الملاك`,
                 { employeeId, category: 'data_edit' }).catch(() => {});
             setSelfFillOpen(false);
             setSelfFillVals({});
-            globalShowAlert('تم حفظ بياناتك وإكمال النواقص بنجاح في جدول الملاك والاستمارة', 'success');
+            globalShowAlert('تم حفظ وتزامن بياناتك بنجاح مع جدول الملاك والملف الشخصي والاستمارات!', 'success');
         } catch (e: any) {
-            // لا تضيع البيانات: تُحفظ على هذا الجهاز ويُعاد إرسالها تلقائياً عند فتح الملف الشخصي لاحقاً
             try {
                 const k = `opdc_selffill_unsent_${auth.currentUser?.uid || employeeId}`;
                 const prev = JSON.parse(localStorage.getItem(k) || '{}');
-                localStorage.setItem(k, JSON.stringify({ ...prev, ...values }));
+                localStorage.setItem(k, JSON.stringify({ ...prev, ...sheetValues }));
             } catch {}
-            globalShowAlert(`${describeFirestoreError(e)} — بياناتك محفوظة على هذا الجهاز وسيُعاد إرسالها تلقائياً، لا حاجة لإعادة كتابتها.`, 'error');
+            globalShowAlert(`${describeFirestoreError(e)} — بياناتك محفوظة على هذا الجهاز وسيُعاد إرسالها تلقائياً.`, 'error');
         } finally {
             setSelfFillSaving(false);
         }
@@ -1078,39 +1218,78 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 await setDoc(doc(db, 'developer_chats', 'employee_form_submissions_hub', 'messages', subDocId), submissionPayload, { merge: true });
             } catch (_) {}
 
-            // مزامنة تلقائية لحقول الاستمارة المملوءة مع جدول الملاك (بحيث تختفي النواقص فوراً من بطاقة الملاك والاستمارة معاً)
+            // مزامنة كاملة ثنائية الاتجاه: كل حقل مملوء في أي استمارة يتزامن مع جدول الملاك والملف الشخصي (بما في ذلك تصحيح الأخطاء وإضافة أي حقول جديدة)
             try {
                 const backFill: Record<string, string> = {};
-                const addIfMissing = (sheetKey: string, val: any) => {
+                const topLevelBackFill: Record<string, string> = {};
+                const extraFormFieldsBackFill: Record<string, { label: string; value: string; formId?: string; formTitle?: string }> = {};
+                const putVal = (sheetKey: string, val: any) => {
                     const s = String(val ?? '').trim();
                     if (!s || s === 'لا يوجد' || s === 'غير محدد') return;
-                    if (selfFillMissing.some((mf) => mf.key === sheetKey)) {
-                        backFill[sheetKey] = s;
-                    }
+                    backFill[sheetKey] = s;
                 };
+                const mappedFormKeys = new Set<string>();
                 if (isDynamicForm) {
-                    addIfMissing(columnKeyFromHeader('اسم_الام_الثلاثي'), dynamicFormValues.motherFullName3);
-                    addIfMissing(columnKeyFromHeader('الجنس'), dynamicFormValues.gender);
-                    addIfMissing(columnKeyFromHeader('رقم_البطاقة_الموحدة'), dynamicFormValues.unifiedCardNumber);
-                    const mar = String(dynamicFormValues.maritalStatus || '');
-                    if (mar) addIfMissing(columnKeyFromHeader('حالة_الاجتماعية'), mar.split('/')[0].trim());
-                    addIfMissing(columnKeyFromHeader('التحصيل_الدراسي'), dynamicFormValues.appointmentDegree);
-                    addIfMissing(columnKeyFromHeader('الاختصاص_الدقيق'), dynamicFormValues.appointmentSpecialization);
-                    addIfMissing(columnKeyFromHeader('نوع_الدراسة'), dynamicFormValues.studyType);
-                    addIfMissing('f_inServiceDegree', dynamicFormValues.inServiceDegree);
-                    addIfMissing('f_resGov', dynamicFormValues.residenceGov);
-                    addIfMissing('f_resDistrict', dynamicFormValues.residenceDistrict);
-                    addIfMissing('f_resSub', dynamicFormValues.residenceSubdistrict);
-                    addIfMissing('f_phone', dynamicFormValues.phone || formInputs.phone);
+                    const mapKnown = (fKey: string, sheetKey: string, topKey?: string) => {
+                        const s = String(dynamicFormValues[fKey] ?? '').trim();
+                        if (!s || s === 'لا يوجد' || s === 'غير محدد') return;
+                        mappedFormKeys.add(fKey);
+                        backFill[sheetKey] = s;
+                        if (topKey) topLevelBackFill[topKey] = s;
+                    };
+                    mapKnown('motherFullName3', columnKeyFromHeader('اسم_الام_الثلاثي'));
+                    mapKnown('gender', columnKeyFromHeader('الجنس'));
+                    mapKnown('unifiedCardNumber', columnKeyFromHeader('رقم_البطاقة_الموحدة'));
+                    const mar = String(dynamicFormValues.maritalStatus || '').trim();
+                    if (mar) {
+                        mappedFormKeys.add('maritalStatus');
+                        putVal(columnKeyFromHeader('حالة_الاجتماعية'), mar.split('/')[0].trim());
+                    }
+                    mapKnown('appointmentDegree', columnKeyFromHeader('التحصيل_الدراسي'), 'education');
+                    mapKnown('appointmentSpecialization', columnKeyFromHeader('الاختصاص_الدقيق'));
+                    mapKnown('studyType', columnKeyFromHeader('نوع_الدراسة'));
+                    mapKnown('inServiceDegree', 'f_inServiceDegree');
+                    mapKnown('residenceGov', 'f_resGov');
+                    mapKnown('residenceDistrict', 'f_resDistrict');
+                    mapKnown('residenceSubdistrict', 'f_resSub');
+                    mapKnown('phone', 'f_phone', 'phone');
+                    if (dynamicFormValues.jobTitle) { mappedFormKeys.add('jobTitle'); topLevelBackFill.jobTitle = String(dynamicFormValues.jobTitle).trim(); }
+                    if (dynamicFormValues.birthDate) { mappedFormKeys.add('birthDate'); topLevelBackFill.birthDate = String(dynamicFormValues.birthDate).trim(); }
+                    if (dynamicFormValues.hireDate) { mappedFormKeys.add('hireDate'); topLevelBackFill.hireDate = String(dynamicFormValues.hireDate).trim(); }
+                    if (dynamicFormValues.grade) { mappedFormKeys.add('grade'); topLevelBackFill.grade = String(dynamicFormValues.grade).trim(); }
+                    if (dynamicFormValues.stage) { mappedFormKeys.add('stage'); topLevelBackFill.stage = String(dynamicFormValues.stage).trim(); }
+
+                    // حفظ أي حقل جديد في الاستمارة تلقائياً في extraFormFields + sheet ليظهر في الملف الشخصي وجدول الملاك
+                    const skipMetaKeys = new Set(['fullName4', 'fullName', 'divisionName', 'departmentName']);
+                    customFields.forEach((cf) => {
+                        if (mappedFormKeys.has(cf.key) || skipMetaKeys.has(cf.key)) return;
+                        const s = String(dynamicFormValues[cf.key] ?? '').trim();
+                        if (!s || s === 'لا يوجد' || s === 'غير محدد') return;
+                        extraFormFieldsBackFill[cf.key] = {
+                            label: cf.label || cf.key,
+                            value: s,
+                            formId: fillingFormRecord.id,
+                            formTitle: fillingFormRecord.title || '',
+                        };
+                        backFill[columnKeyFromHeader(cf.label || cf.key)] = s;
+                    });
                 } else {
-                    addIfMissing(columnKeyFromHeader('رقم_البطاقة_الموحدة'), formInputs.nationalId);
-                    addIfMissing(columnKeyFromHeader('جهة_الاصدار'), formInputs.civilIdIssuePlace);
-                    addIfMissing(columnKeyFromHeader('عنوان_السكن'), formInputs.residenceAddress);
-                    addIfMissing('f_phone', formInputs.phone);
-                    addIfMissing('f_blood', formInputs.bloodType);
+                    putVal(columnKeyFromHeader('رقم_البطاقة_الموحدة'), formInputs.nationalId);
+                    putVal(columnKeyFromHeader('جهة_الاصدار'), formInputs.civilIdIssuePlace);
+                    putVal(columnKeyFromHeader('عنوان_السكن'), formInputs.residenceAddress);
+                    putVal('f_phone', formInputs.phone);
+                    if (formInputs.phone.trim()) topLevelBackFill.phone = formInputs.phone.trim();
+                    putVal('f_blood', formInputs.bloodType);
                 }
-                if (Object.keys(backFill).length > 0) {
-                    await persistSelfFillValuesToRoster(backFill, true);
+                if (
+                    Object.keys(backFill).length > 0 ||
+                    Object.keys(topLevelBackFill).length > 0 ||
+                    Object.keys(extraFormFieldsBackFill).length > 0
+                ) {
+                    await persistSelfFillValuesToRoster(backFill, true, {
+                        topLevel: topLevelBackFill,
+                        extraFormFields: extraFormFieldsBackFill,
+                    });
                 }
             } catch {}
 
@@ -2156,10 +2335,16 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                     {isOwnProfile && (
                                         <OfficialSignatureButton user={user} profile={profile} compact label="توقيعي الرسمي" />
                                     )}
-                                    {staffSheetLoaded && formSubmissionsLoaded && isOwnProfile && selfFillRowId && selfFillMissing.length > 0 && (
-                                        <button type="button" onClick={() => setSelfFillOpen(true)}
-                                            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
-                                            إكمال النواقص ({selfFillMissing.length})
+                                    {staffSheetLoaded && formSubmissionsLoaded && isOwnProfile && selfFillRowId && (
+                                        <button type="button" onClick={openSelfEditModal}
+                                            className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer ${
+                                                selfFillMissing.length > 0
+                                                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                                                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                            }`}>
+                                            {selfFillMissing.length > 0
+                                                ? `إكمال وتعديل بياناتي (${selfFillMissing.length} ناقص)`
+                                                : 'تعديل وتصحيح بياناتي (متزامن مع الملاك)'}
                                         </button>
                                     )}
                                     <button
@@ -2174,33 +2359,86 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                 {selfFillOpen && typeof document !== 'undefined' && createPortal(
                                     <div className="fixed inset-0 z-[10040] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => !selfFillSaving && setSelfFillOpen(false)}>
                                         <div role="dialog" aria-modal="true" dir="rtl" onClick={(e) => e.stopPropagation()}
-                                            className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 sm:p-6 shadow-2xl">
+                                            className="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 sm:p-6 shadow-2xl">
                                             <div className="flex items-start justify-between gap-3 mb-1">
-                                                <h3 className="text-lg font-black text-slate-900 dark:text-white">إكمال بياناتي الناقصة</h3>
+                                                <h3 className="text-lg font-black text-slate-900 dark:text-white">تعديل وإكمال بياناتي الشخصية (تزامن مباشر مع جدول الملاك)</h3>
                                                 <button type="button" onClick={() => setSelfFillOpen(false)} className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" aria-label="إغلاق"><X className="w-4 h-4" /></button>
                                             </div>
-                                            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-4">تُحفظ في جدول الملاك مباشرة وتُستخدم في الاستمارات. الحقول المسجلة مسبقاً والبيانات الوظيفية الرسمية تعدّلها وحدة الجودة فقط.</p>
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                {selfFillMissing.map((f) => (
-                                                    <label key={f.key} className="block">
-                                                        <span className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1">{f.label}</span>
-                                                        {f.type === 'select' && f.options ? (
-                                                            <select value={selfFillVals[f.key] || ''} onChange={(e) => setSelfFillVals((p) => ({ ...p, [f.key]: e.target.value }))}
-                                                                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2.5 text-sm font-bold">
-                                                                <option value="">— اختر —</option>
-                                                                {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
-                                                            </select>
-                                                        ) : (
-                                                            <input type={f.type === 'tel' ? 'tel' : 'text'} inputMode={f.type === 'tel' ? 'tel' : undefined} value={selfFillVals[f.key] || ''} maxLength={300}
-                                                                onChange={(e) => setSelfFillVals((p) => ({ ...p, [f.key]: e.target.value }))}
-                                                                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2.5 text-sm font-bold" />
-                                                        )}
-                                                    </label>
-                                                ))}
+                                            <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-4">
+                                                يمكنك ملء النواقص أو تصحيح أي معلومة غير دقيقة — تُحفظ التعديلات مباشرةً وتتزامن تلقائياً مع جدول الملاك والاستمارات والملف الشخصي.
+                                            </p>
+                                            <div className="space-y-4">
+                                                <div>
+                                                    <h4 className="text-xs font-black text-emerald-600 dark:text-emerald-400 mb-2">البيانات الأساسية والوظيفية:</h4>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                        {[
+                                                            { k: '__top_phone', label: 'رقم الهاتف', type: 'tel' },
+                                                            { k: '__top_education', label: 'التحصيل الدراسي', type: 'text' },
+                                                            { k: '__top_jobTitle', label: 'العنوان الوظيفي', type: 'text' },
+                                                            { k: '__top_birthDate', label: 'تاريخ التولد', type: 'text' },
+                                                            { k: '__top_hireDate', label: 'تاريخ التعيين / المباشرة', type: 'text' },
+                                                            { k: '__top_grade', label: 'الدرجة الوظيفية', type: 'text' },
+                                                            { k: '__top_stage', label: 'المرحلة', type: 'text' },
+                                                        ].map((tf) => (
+                                                            <label key={tf.k} className="block">
+                                                                <span className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1">{tf.label}</span>
+                                                                <input
+                                                                    type={tf.type}
+                                                                    value={selfFillVals[tf.k] || ''}
+                                                                    maxLength={200}
+                                                                    onChange={(e) => setSelfFillVals((p) => ({ ...p, [tf.k]: e.target.value }))}
+                                                                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2 text-sm font-bold"
+                                                                />
+                                                            </label>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                <div>
+                                                    <h4 className="text-xs font-black text-cyan-600 dark:text-cyan-400 mb-2">البيانات الشخصية والأحوال والسكن:</h4>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                        {SELF_FILL_FIELDS.map((f) => (
+                                                            <label key={f.key} className="block">
+                                                                <span className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1">{f.label}</span>
+                                                                {f.type === 'select' && f.options ? (
+                                                                    <select value={selfFillVals[f.key] || ''} onChange={(e) => setSelfFillVals((p) => ({ ...p, [f.key]: e.target.value }))}
+                                                                        className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2 text-sm font-bold">
+                                                                        <option value="">— اختر —</option>
+                                                                        {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                                                                    </select>
+                                                                ) : (
+                                                                    <input type={f.type === 'tel' ? 'tel' : 'text'} inputMode={f.type === 'tel' ? 'tel' : undefined} value={selfFillVals[f.key] || ''} maxLength={300}
+                                                                        onChange={(e) => setSelfFillVals((p) => ({ ...p, [f.key]: e.target.value }))}
+                                                                        className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2 text-sm font-bold" />
+                                                                )}
+                                                            </label>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                {Object.keys((mergedStaffSource as any)?.extraFormFields || {}).length > 0 && (
+                                                    <div>
+                                                        <h4 className="text-xs font-black text-purple-600 dark:text-purple-400 mb-2">حقول إضافية من الاستمارات (متزامنة مع الملاك):</h4>
+                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                            {Object.entries((mergedStaffSource as any).extraFormFields).map(([ek, obj]: [string, any]) => (
+                                                                <label key={ek} className="block">
+                                                                    <span className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1">{obj?.label || ek}</span>
+                                                                    <input
+                                                                        type="text"
+                                                                        value={selfFillVals[`__extra_${ek}`] ?? obj?.value ?? ''}
+                                                                        maxLength={300}
+                                                                        onChange={(e) => setSelfFillVals((p) => ({ ...p, [`__extra_${ek}`]: e.target.value }))}
+                                                                        className="w-full rounded-xl border border-purple-300 dark:border-purple-700/70 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2 text-sm font-bold"
+                                                                    />
+                                                                </label>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
                                             <div className="flex justify-end gap-2 mt-5">
-                                                <button type="button" onClick={() => setSelfFillOpen(false)} disabled={selfFillSaving} className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-black text-slate-700 dark:text-slate-200">إلغاء</button>
-                                                <button type="button" onClick={submitSelfFill} disabled={selfFillSaving} className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black disabled:opacity-60">{selfFillSaving ? 'جاري الحفظ...' : 'حفظ'}</button>
+                                                <button type="button" onClick={() => setSelfFillOpen(false)} disabled={selfFillSaving} className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-black text-slate-700 dark:text-slate-200 cursor-pointer">إلغاء</button>
+                                                <button type="button" onClick={submitSelfFill} disabled={selfFillSaving} className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black disabled:opacity-60 cursor-pointer">{selfFillSaving ? 'جاري الحفظ والمزامنة...' : 'حفظ ومزامنة مع جدول الملاك'}</button>
                                             </div>
                                         </div>
                                     </div>,
@@ -2217,8 +2455,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                             <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{it.label}</div>
                                                             <div className={`text-xs font-black mt-0.5 break-words ${it.val ? 'text-slate-900 dark:text-white' : (staffSheetLoaded && formSubmissionsLoaded ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400')}`}>
                                                                 {it.val || (staffSheetLoaded && formSubmissionsLoaded
-                                                                    ? (isOwnProfile && selfFillRowId && selfFillMissing.length > 0
-                                                                        ? <button type="button" onClick={() => setSelfFillOpen(true)} className="underline decoration-dotted">غير مسجل (ناقص) — اضغط للإكمال</button>
+                                                                    ? (isOwnProfile && selfFillRowId
+                                                                        ? <button type="button" onClick={openSelfEditModal} className="underline decoration-dotted">غير مسجل (ناقص) — اضغط للإكمال</button>
                                                                         : 'غير مسجل (ناقص)')
                                                                     : '—')}
                                                             </div>
@@ -2227,6 +2465,21 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                 </div>
                                             </div>
                                         ))}
+                                        {Object.keys((mergedStaffSource as any)?.extraFormFields || {}).length > 0 && (
+                                            <div className="rounded-2xl border p-3.5 md:col-span-2 bg-purple-50/70 dark:bg-purple-950/25 border-purple-200 dark:border-purple-800/60">
+                                                <h4 className="text-xs font-black mb-2.5 text-purple-700 dark:text-purple-300">
+                                                    حقول إضافية من الاستمارات (متزامنة تلقائياً مع جدول الملاك)
+                                                </h4>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                                    {Object.entries((mergedStaffSource as any).extraFormFields).map(([ek, obj]: [string, any]) => (
+                                                        <div key={ek} className="bg-white/80 dark:bg-slate-950/60 rounded-xl px-2.5 py-1.5 border border-purple-200/70 dark:border-purple-800/60">
+                                                            <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{obj?.label || ek}</div>
+                                                            <div className="text-xs font-black mt-0.5 break-words text-slate-900 dark:text-white">{obj?.value || '—'}</div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>

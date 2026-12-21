@@ -820,13 +820,14 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
         employmentStatus: staffMember.employmentStatus || (staffMember.isActive === false ? 'منقول' : 'مستمر'),
         statusOrderNumber: staffMember.statusOrderNumber || '',
         statusDate: staffMember.statusDate || '',
-        statusNotes: staffMember.statusNotes || ''
-      });
+        statusNotes: staffMember.statusNotes || '',
+        extraFormFields: staffMember.extraFormFields || {},
+      } as any);
     } else {
       setEditingStaff(null);
       setFormData({
-        name: '', jobTitle: '', position: '', education: '', department: 'الإدارة والحاسبة', unit: '', role: 'employee', employmentType: 'ملاك', isActive: true, fingerprintNumber: '', overtimeHours: '', vacationDays: '', absenceDays: '', employmentStatus: 'مستمر', statusOrderNumber: '', statusDate: '', statusNotes: ''
-      });
+        name: '', jobTitle: '', position: '', education: '', department: 'الإدارة والحاسبة', unit: '', role: 'employee', employmentType: 'ملاك', isActive: true, fingerprintNumber: '', overtimeHours: '', vacationDays: '', absenceDays: '', employmentStatus: 'مستمر', statusOrderNumber: '', statusDate: '', statusNotes: '', extraFormFields: {},
+      } as any);
     }
     setShowModal(true);
   };
@@ -2386,6 +2387,39 @@ export default function StaffTable({ canEdit = true, canDelete = false, hideTota
                             : 'border-slate-200 dark:border-slate-700'
                         }`}
                       />
+                    </div>
+                  </div>
+                )}
+
+                {/* الحقول الإضافية القادمة من الاستمارات أو الملف الشخصي — قابلة للتعديل والمزامنة ثنائية الاتجاه */}
+                {editingStaff && (formData as any)?.extraFormFields && Object.keys((formData as any).extraFormFields).length > 0 && (
+                  <div className="mt-4 p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/30 space-y-2.5">
+                    <h4 className="text-xs font-black text-purple-700 dark:text-purple-300">
+                      حقول إضافية متزامنة من الاستمارات والملف الشخصي ({Object.keys((formData as any).extraFormFields).length})
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {Object.entries((formData as any).extraFormFields).map(([ek, obj]: [string, any]) => (
+                        <div key={ek}>
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                            {obj?.label || ek}
+                          </label>
+                          <input
+                            type="text"
+                            value={obj?.value || ''}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              setFormData((prev: any) => ({
+                                ...prev,
+                                extraFormFields: {
+                                  ...(prev.extraFormFields || {}),
+                                  [ek]: { ...(obj || {}), label: obj?.label || ek, value: nextVal, updatedAt: new Date().toISOString() },
+                                },
+                              }));
+                            }}
+                            className="w-full bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-700/70 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
