@@ -46,6 +46,8 @@ import { isPermGranted, expandInternalDivisionPermissions } from '@/lib/permissi
 import { STAFF_DATA } from '@/lib/staffData';
 import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, mergeQualityRosterOverrides, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster, formatTripleHeadName } from '@/lib/qualityRoster';
 import { useOrgChartLive, getCachedOrgChart } from '@/lib/orgChartUnits';
+import EasyEmployeeHomePanel from '@/components/home/EasyEmployeeHomePanel';
+import UrgentManagerBar from '@/components/home/UrgentManagerBar';
 
 interface DivisionItem {
   id: string;
@@ -184,6 +186,23 @@ export default function Home() {
   } | null>(null);
   const [isSavingCard, setIsSavingCard] = useState(false);
   const [cachedStaff, setCachedStaff] = useState<any[]>(() => readStaffCache());
+  const [showAllDivisions, setShowAllDivisions] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('opdc_home_show_all_divisions') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleShowAllDivisions = useCallback(() => {
+    setShowAllDivisions((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('opdc_home_show_all_divisions', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  }, []);
 
   const liveOrgChart = useOrgChartLive();
 
@@ -994,60 +1013,104 @@ export default function Home() {
            </div>
          </section>
 
-         {/* ملفي الشخصي */}
-         <div className="max-w-7xl mx-auto mb-4 sm:mb-5 px-3 sm:px-6 relative z-10 w-full">
-            <Link
-              href="/employee-profile"
-              prefetch={true}
-              className="group relative flex flex-row items-center gap-3 sm:gap-5 p-2.5 sm:p-3 pr-4 sm:pr-5 rounded-2xl sm:rounded-[1.25rem] bg-white border-2 border-slate-200 shadow-sm hover:shadow-lg hover:border-[#d4a72c] transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-0.5 overflow-hidden dark:bg-[#0a1812] dark:border-slate-700/80 dark:hover:border-[#e6c35c]"
-            >
-               <span aria-hidden className="absolute inset-y-0 right-0 w-1.5 sm:w-2 bg-gradient-to-b from-[#d4a72c] to-[#0f766e]" />
-               <div className="flex items-center gap-3 flex-1 min-w-0">
-                  <div className="relative shrink-0">
-                     <div className="h-11 w-11 sm:h-14 sm:w-14 rounded-xl border-2 border-[#d4a72c] overflow-hidden flex items-center justify-center bg-slate-50 dark:bg-[#0f2219]">
-                        {displayPhoto ? (
-                           <img src={displayPhoto} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                           <UserCheck className="w-9 h-9 text-[#0f766e] dark:text-[#5eead4]" aria-hidden />
-                        )}
-                     </div>
-                     <span className="absolute -bottom-1 -left-1 p-1 bg-emerald-600 rounded-lg text-white shadow">
-                        <Sparkles className="w-3.5 h-3.5" aria-hidden />
-                     </span>
-                  </div>
-                  <div className="text-right flex-1 min-w-0">
-                     <span className="hidden sm:inline text-[12px] font-bold text-[#8a6a12] dark:text-[#f3d98a]">الخدمات الشخصية للموظف</span>
-                     <h2 className="text-[15px] sm:text-[18px] font-black text-slate-950 dark:text-white leading-snug truncate">
-                        ملفي الشخصي{displayName ? ` — ${displayName}` : ''}
-                     </h2>
-                     <p className="hidden lg:block text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed truncate">
-                        الخدمات، الإجازات، الزمنيات، الحضور، الإيفادات، وكلمة المرور والصورة
-                     </p>
-                  </div>
-               </div>
-               <span className="shrink-0 min-h-[40px] sm:min-h-[44px] px-3 sm:px-5 rounded-xl flex items-center justify-center gap-1.5 text-[13px] sm:text-[15px] font-black text-white bg-[#0f766e] group-hover:bg-[#115e59] dark:bg-[#2dd4bf] dark:text-[#04110b] dark:group-hover:bg-[#5eead4] transition-colors">
-                  <span className="hidden sm:inline">دخول لملفي الشخصي</span><span className="sm:hidden">دخول</span>
-                  <ArrowLeft className="w-5 h-5 shrink-0 transition-transform group-hover:-translate-x-1" aria-hidden />
-               </span>
-            </Link>
-         </div>
+         {/* شريط المهام العاجلة لمدير القسم والوكلاء ومسؤولي الشعب */}
+         <UrgentManagerBar effectiveUser={effectiveUser} />
 
-         {/* عنوان قسم الشعب */}
-         <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 mb-2.5 sm:mb-3 flex items-center gap-3">
-           <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-[#d4a72c] to-[#0f766e]" aria-hidden />
-           <h2 className="text-[18px] sm:text-[22px] font-black text-slate-950 dark:text-white">الشعب والوحدات</h2>
-           <span className="flex-1 h-px bg-slate-200 dark:bg-slate-700/70" aria-hidden />
-         </div>
+         {/* الوضع السهل الافتراضي للموظف العادي (4 بطاقات كبيرة وواضحة مع خيار عرض كل التشكيلات) */}
+         {(() => {
+           const effRole = String(effectiveUser?.role || '').toLowerCase();
+           const isEasyEmployee = effRole === 'employee' && !isProgrammerRole(effectiveUser);
+           if (!isEasyEmployee) {
+             return (
+               <>
+                 {/* ملفي الشخصي */}
+                 <div className="max-w-7xl mx-auto mb-4 sm:mb-5 px-3 sm:px-6 relative z-10 w-full">
+                    <Link
+                      href="/employee-profile"
+                      prefetch={true}
+                      className="group relative flex flex-row items-center gap-3 sm:gap-5 p-2.5 sm:p-3 pr-4 sm:pr-5 rounded-2xl sm:rounded-[1.25rem] bg-white border-2 border-slate-200 shadow-sm hover:shadow-lg hover:border-[#d4a72c] transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-0.5 overflow-hidden dark:bg-[#0a1812] dark:border-slate-700/80 dark:hover:border-[#e6c35c]"
+                    >
+                       <span aria-hidden className="absolute inset-y-0 right-0 w-1.5 sm:w-2 bg-gradient-to-b from-[#d4a72c] to-[#0f766e]" />
+                       <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <div className="relative shrink-0">
+                             <div className="h-11 w-11 sm:h-14 sm:w-14 rounded-xl border-2 border-[#d4a72c] overflow-hidden flex items-center justify-center bg-slate-50 dark:bg-[#0f2219]">
+                                {displayPhoto ? (
+                                   <img src={displayPhoto} alt="" className="w-full h-full object-cover" />
+                                ) : (
+                                   <UserCheck className="w-9 h-9 text-[#0f766e] dark:text-[#5eead4]" aria-hidden />
+                                )}
+                             </div>
+                             <span className="absolute -bottom-1 -left-1 p-1 bg-emerald-600 rounded-lg text-white shadow">
+                                <Sparkles className="w-3.5 h-3.5" aria-hidden />
+                             </span>
+                          </div>
+                          <div className="text-right flex-1 min-w-0">
+                             <span className="hidden sm:inline text-[12px] font-bold text-[#8a6a12] dark:text-[#f3d98a]">الخدمات الشخصية للموظف</span>
+                             <h2 className="text-[15px] sm:text-[18px] font-black text-slate-950 dark:text-white leading-snug truncate">
+                                ملفي الشخصي{displayName ? ` — ${displayName}` : ''}
+                             </h2>
+                             <p className="hidden lg:block text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed truncate">
+                                الخدمات، الإجازات، الزمنيات، الحضور، الإيفادات، وكلمة المرور والصورة
+                             </p>
+                          </div>
+                       </div>
+                       <span className="shrink-0 min-h-[40px] sm:min-h-[44px] px-3 sm:px-5 rounded-xl flex items-center justify-center gap-1.5 text-[13px] sm:text-[15px] font-black text-white bg-[#0f766e] group-hover:bg-[#115e59] dark:bg-[#2dd4bf] dark:text-[#04110b] dark:group-hover:bg-[#5eead4] transition-colors">
+                          <span className="hidden sm:inline">دخول لملفي الشخصي</span><span className="sm:hidden">دخول</span>
+                          <ArrowLeft className="w-5 h-5 shrink-0 transition-transform group-hover:-translate-x-1" aria-hidden />
+                       </span>
+                    </Link>
+                 </div>
 
-         {/* الشبكة: عمودان للموبايل العمودي، 3 للأفقي والتابلت، 4 للحاسوب العريض */}
-         <div className="grid grid-cols-2 landscape:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 px-3 sm:px-6 max-w-7xl mx-auto w-full no-print">
-            {visibleDivisions.map((item) => (
-               <DashboardCard
-                  key={`card-${item.id}`}
-                  item={item}
+                 {/* عنوان قسم الشعب */}
+                 <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 mb-2.5 sm:mb-3 flex items-center gap-3">
+                   <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-[#d4a72c] to-[#0f766e]" aria-hidden />
+                   <h2 className="text-[18px] sm:text-[22px] font-black text-slate-950 dark:text-white">الشعب والوحدات</h2>
+                   <span className="flex-1 h-px bg-slate-200 dark:bg-slate-700/70" aria-hidden />
+                 </div>
+
+                 {/* الشبكة: عمودان للموبايل العمودي، 3 للأفقي والتابلت، 4 للحاسوب العريض */}
+                 <div className="grid grid-cols-2 landscape:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 px-3 sm:px-6 max-w-7xl mx-auto w-full no-print">
+                    {visibleDivisions.map((item) => (
+                       <DashboardCard
+                          key={`card-${item.id}`}
+                          item={item}
+                       />
+                    ))}
+                 </div>
+               </>
+             );
+           }
+
+           return (
+             <>
+               <EasyEmployeeHomePanel
+                 effectiveUser={effectiveUser}
+                 displayName={displayName}
+                 visibleDivisionsCount={visibleDivisions.length}
+                 showAllDivisions={showAllDivisions}
+                 onToggleShowAllDivisions={toggleShowAllDivisions}
                />
-            ))}
-         </div>
+
+               {showAllDivisions && visibleDivisions.length > 0 && (
+                 <>
+                   <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 mb-2.5 sm:mb-3 flex items-center gap-3">
+                     <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-[#d4a72c] to-[#0f766e]" aria-hidden />
+                     <h2 className="text-[18px] sm:text-[22px] font-black text-slate-950 dark:text-white">الشعب والوحدات المتاحة لك</h2>
+                     <span className="flex-1 h-px bg-slate-200 dark:bg-slate-700/70" aria-hidden />
+                   </div>
+                   <div className="grid grid-cols-2 landscape:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 px-3 sm:px-6 max-w-7xl mx-auto w-full no-print">
+                      {visibleDivisions.map((item) => (
+                         <DashboardCard
+                            key={`card-${item.id}`}
+                            item={item}
+                         />
+                      ))}
+                   </div>
+                 </>
+               )}
+             </>
+           );
+         })()}
 
          {/* نافذة تعديل بيانات بطاقة الشعبة / التشكيل بالواجهة الرئيسية */}
          {editingCard && (
