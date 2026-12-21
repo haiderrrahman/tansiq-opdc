@@ -499,8 +499,8 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
                                                         <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
                                                             <CheckCircle className="w-3 h-3" /> تم الاطلاع
                                                         </span>
-                                                        <span className="text-[10px] text-slate-400 font-mono mt-0.5" title={readInfo.readAt || ''}>
-                                                            {readInfo.readAt?.split(' ')[0]}
+                                                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5" title={readInfo.readAt || ''}>
+                                                            {readInfo.readAt ? String(readInfo.readAt).slice(0, 16).replace('T', ' ') : ''}
                                                         </span>
                                                     </div>
                                                 ) : (
@@ -512,22 +512,74 @@ export default function DivisionStaffForwardedMailTab({ departmentName }: Divisi
 
                                             {/* Completion Status */}
                                             <td className="p-4 text-center">
-                                                {compInfo.isCompleted ? (
-                                                    <div className="inline-flex flex-col items-center">
-                                                        <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1">
-                                                            <CheckCircle2 className="w-3 h-3" /> تم الإنجاز
-                                                        </span>
-                                                        {compInfo.replyLetterNumber && (
-                                                            <span className="text-[10px] text-indigo-500 font-mono mt-0.5">
-                                                                كتاب رد: {compInfo.replyLetterNumber}
+                                                {(() => {
+                                                    const latestEmpAction = Array.isArray(m.employeeActions) && m.employeeActions.length > 0
+                                                        ? m.employeeActions[m.employeeActions.length - 1]
+                                                        : null;
+                                                    const actionSummary = latestEmpAction?.actionText || latestEmpAction?.note || m.outgoingProcedure?.employeeNotes || '';
+                                                    const isDraftWaitingDivHead = m.stage === 'awaiting_division_head_signature' || m.stage === 'employee_draft_submitted';
+                                                    const isReturnedToEmp = m.stage === 'returned_for_amendment';
+
+                                                    if (isDraftWaitingDivHead) {
+                                                        return (
+                                                            <div className="inline-flex flex-col items-center max-w-[190px]">
+                                                                <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                                                                    <FileText className="w-3 h-3" /> رُفعت مسودة للتوقيع
+                                                                </span>
+                                                                {actionSummary && (
+                                                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1" title={actionSummary}>
+                                                                        {actionSummary}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    }
+                                                    if (isReturnedToEmp) {
+                                                        return (
+                                                            <div className="inline-flex flex-col items-center max-w-[190px]">
+                                                                <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 flex items-center gap-1">
+                                                                    <AlertCircle className="w-3 h-3" /> مُعاد للتعديل
+                                                                </span>
+                                                                {m.returnNote && (
+                                                                    <span className="text-[10px] text-rose-500 mt-0.5 line-clamp-1" title={m.returnNote}>
+                                                                        {m.returnNote}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    }
+                                                    if (compInfo.isCompleted) {
+                                                        return (
+                                                            <div className="inline-flex flex-col items-center max-w-[190px]">
+                                                                <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1">
+                                                                    <CheckCircle2 className="w-3 h-3" /> تم الإنجاز
+                                                                </span>
+                                                                {compInfo.replyLetterNumber && (
+                                                                    <span className="text-[10px] text-indigo-500 font-mono mt-0.5">
+                                                                        كتاب رد: {compInfo.replyLetterNumber}
+                                                                    </span>
+                                                                )}
+                                                                {actionSummary && (
+                                                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1" title={actionSummary}>
+                                                                        {actionSummary}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    }
+                                                    return (
+                                                        <div className="inline-flex flex-col items-center max-w-[190px]">
+                                                            <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25 flex items-center gap-1 mx-auto w-fit">
+                                                                <Clock className="w-3 h-3" /> قيد الإجراء
                                                             </span>
-                                                        )}
-                                                    </div>
-                                                ) : (
-                                                    <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20 flex items-center gap-1 mx-auto w-fit">
-                                                        <Clock className="w-3 h-3" /> قيد المتابعة
-                                                    </span>
-                                                )}
+                                                            {actionSummary && (
+                                                                <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1" title={actionSummary}>
+                                                                    {actionSummary}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })()}
                                             </td>
 
                                             {/* Margins */}
