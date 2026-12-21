@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, limit, where, getDocs, doc, getDoc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, limit, where, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { isExternalEntityUser } from '@/lib/departments';
 import { isStaffContract } from '@/lib/qualityRoster';
@@ -41,6 +41,7 @@ interface ProfileAlertItem {
   targetEmployees?: string[];
   employeeId?: string;
   employeeName?: string;
+  hasPendingHigherDegrees?: boolean;
 }
 
 const CATEGORY_MAP: Record<string, { label: string; icon: any; color: string; badge: string }> = {
@@ -151,6 +152,7 @@ export default function TheatricalProfileAlert() {
   const { user, profile } = useAuth() as any;
   const router = useRouter();
   const [activeAlert, setActiveAlert] = useState<ProfileAlertItem | null>(null);
+  const [optingOutHigherDeg, setOptingOutHigherDeg] = useState(false);
   const effectiveUser = profile || user || {};
 
   const currentUid = user?.uid || '';
@@ -220,6 +222,39 @@ export default function TheatricalProfileAlert() {
     const targetTab = activeAlert.type || 'home';
     handleDismiss();
     router.push(`/employee-profile?tab=${targetTab}`);
+  };
+
+  const handleHigherDegreesNoFromAlert = async () => {
+    if (!currentUid || optingOutHigherDeg) return;
+    setOptingOutHigherDeg(true);
+    try {
+      const subDocId = `${OFFICIAL_HIGHER_DEGREES_FORM_ID}_${currentUid}`;
+      const nowIso = new Date().toISOString();
+      const payload = {
+        recordId: OFFICIAL_HIGHER_DEGREES_FORM_ID,
+        formTitle: 'استمارة بيانات حملة الشهادات العليا (ماجستير فما فوق)',
+        employeeId: currentUid,
+        employeeOfficialId: String(effectiveUser?.officialId || effectiveUser?.id || ''),
+        employeeName: currentName || String(effectiveUser?.name || ''),
+        employeeDepartment: String(effectiveUser?.department || ''),
+        employeeUsername: String(effectiveUser?.username || ''),
+        notApplicable: true,
+        notApplicableReason: 'لا يوجد شهادة عليا (ماجستير فما فوق)',
+        status: 'not_applicable',
+        submittedAt: nowIso,
+        updatedAt: nowIso,
+      };
+      await Promise.allSettled([
+        setDoc(doc(db, 'employee_form_submissions', subDocId), payload, { merge: true }),
+        setDoc(doc(db, 'developer_chats', 'employee_form_submissions_hub', 'messages', subDocId), payload, { merge: true }),
+      ]);
+      if (activeAlert?.id) markNotifAsRead(activeAlert.id);
+      setActiveAlert(null);
+    } catch (err) {
+      console.warn('Higher degrees opt-out from theatrical alert failed:', err);
+    } finally {
+      setOptingOutHigherDeg(false);
+    }
   };
 
   // 1. Listen to individual employee records targeting this user
@@ -440,6 +475,7 @@ export default function TheatricalProfileAlert() {
 
         const missingSummaries: string[] = [];
         let totalMissingFields = 0;
+        let hasPendingHigherDegrees = false;
 
         const isHigherDegEmp = isHigherDegreeMasterOrAbove(mergedEmp);
         for (const formRec of formsToCheck) {
@@ -452,6 +488,9 @@ export default function TheatricalProfileAlert() {
           const prefilled = prefillDynamicFormValues(fields, mergedEmp, sub?.dynamicValues);
           const missing = getMissingDynamicFormFields(fields, prefilled);
           if (missing.length > 0) {
+            if (formRec.id === OFFICIAL_HIGHER_DEGREES_FORM_ID) {
+              hasPendingHigherDegrees = true;
+            }
             totalMissingFields += missing.length;
             const sample = missing.slice(0, 5).map((m) => m.label).join('، ');
             missingSummaries.push(
@@ -461,11 +500,12 @@ export default function TheatricalProfileAlert() {
         }
 
         if (totalMissingFields > 0 && !isExternalAcc && !isNotifRead(dailyId) && !cancelled) {
-          const title = `استمارات مطلوبة في ملفك الشخصي (${totalMissingFields} معلومة غير مكتملة)`;
+          const title = hasPendingHigherDegrees
+            ? 'هل لديك شهادة عليا (ماجستير فما فوق)؟ + استمارات ملفك الشخصي'
+            : `استمارات مطلوبة في ملفك الشخصي (${totalMissingFields} معلومة غير مكتملة)`;
           const details =
-            `لديك استمارة/استمارات في ملفك الشخصي تحتاج إلى ملء أو استكمال المعلومات التالية:\n` +
-            missingSummaries.join('\n') +
-            `\n\n(يرجى الدخول إلى «ملفي الشخصي ← الاستمارات» لملء البيانات — لحملة الشهادات العليا ماجستير فما فوق يرجى ملء استمارة الشهادات العليا).`;
+            `لديك استمارة/استمارات في ملفك الشخصي تحتاج إلى ملء أو استكمال المعلومات:\n` +
+            missingSummaries.join('\n');
 
           logTheatricalToBell({
             id: dailyId,
@@ -480,8 +520,9 @@ export default function TheatricalProfileAlert() {
             type: 'forms',
             title,
             details,
-            addedBy: 'شعبة الإدارة / وحدة الجودة (تذكير يومي بالاستمارات)',
+            addedBy: 'شعبة الإدارة / وحدة الجودة (تذكير بالاستمارات)',
             timestamp: new Date(),
+            hasPendingHigherDegrees,
           });
           try {
             soundEffects.playTheatricalChime();
@@ -512,29 +553,27 @@ export default function TheatricalProfileAlert() {
 
   return (
     <div 
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-300"
+      className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6 bg-slate-950/85 backdrop-blur-xl animate-in fade-in duration-300 overflow-y-auto"
       dir="rtl"
     >
-      <div className="relative w-full max-w-2xl bg-gradient-to-b from-slate-900 via-slate-900/95 to-slate-950 border-2 border-amber-500/50 rounded-[2.5rem] p-6 sm:p-8 shadow-[0_0_80px_rgba(245,158,11,0.25)] overflow-hidden space-y-6">
+      <div className="relative w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto bg-gradient-to-b from-slate-900 via-slate-900/95 to-slate-950 border-t-2 sm:border-2 border-amber-500/50 rounded-t-3xl sm:rounded-[2.2rem] p-4 sm:p-7 shadow-[0_0_80px_rgba(245,158,11,0.25)] space-y-4 sm:space-y-5">
         
         {/* Animated Background Highlights */}
         <div className="absolute -top-32 -right-32 w-72 h-72 bg-amber-500/15 rounded-full blur-3xl pointer-events-none animate-pulse" />
         <div className="absolute -bottom-32 -left-32 w-72 h-72 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
 
         {/* Top Header with Close */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-5 relative z-10">
-          <div className="flex items-center gap-3.5">
-            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center border shadow-xl bg-gradient-to-br ${categoryMeta.color}`}>
-              <IconComp className="w-7 h-7 animate-bounce" />
+        <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4 relative z-10">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-11 h-11 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center border shadow-xl shrink-0 bg-gradient-to-br ${categoryMeta.color}`}>
+              <IconComp className="w-5 h-5 sm:w-7 sm:h-7" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] px-3 py-1 rounded-full font-black border uppercase tracking-wider flex items-center gap-1.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 border-amber-500/40 shadow-sm">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-spin" />
-                  إشعار مسرحي فاخر • الملف الوظيفي والشخصي
-                </span>
-              </div>
-              <h3 className="text-xl sm:text-2xl font-black text-white mt-1.5 leading-snug">
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] px-2.5 py-0.5 rounded-full font-black border bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 border-amber-500/40">
+                <Sparkles className="w-3 h-3 text-amber-400" />
+                إشعار مهم • الملف الوظيفي والشخصي
+              </span>
+              <h3 className="text-base sm:text-xl font-black text-white mt-1 leading-snug">
                 {categoryMeta.label}
               </h3>
             </div>
@@ -543,68 +582,107 @@ export default function TheatricalProfileAlert() {
           <button 
             type="button"
             onClick={handleDismiss}
-            className="p-2 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-all active:scale-95 border border-slate-700/60"
+            className="p-2 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-all active:scale-95 border border-slate-700/60 shrink-0 cursor-pointer"
             title="إغلاق التنبيه"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {/* سؤال تفاعلي مباشر لحملة الشهادات العليا داخل الإشعار المسرحي */}
+        {activeAlert.hasPendingHigherDegrees && (
+          <div className="relative z-10 rounded-2xl bg-gradient-to-l from-purple-600/20 via-indigo-600/15 to-emerald-600/15 border border-purple-400/45 p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-purple-500/25 border border-purple-400/40 text-purple-200 flex items-center justify-center shrink-0">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h4 className="text-sm sm:text-base font-black text-white leading-snug">
+                  هل لديك شهادة عليا (ماجستير فما فوق)؟
+                </h4>
+                <p className="text-xs text-slate-300 font-medium leading-relaxed">
+                  إذا كان لديك شهادة ماجستير أو دكتوراه اضغط <strong className="text-emerald-300">«نعم»</strong> لإكمال معلوماتك، وإذا لم يكن لديك اضغط <strong className="text-rose-300">«لا»</strong> لتُلغى الاستمارة عنك فوراً.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={optingOutHigherDeg}
+                onClick={handleGoToProfile}
+                className="w-full px-4 py-3 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>نعم، لدي شهادة عليا (إكمال المعلومات)</span>
+              </button>
+              <button
+                type="button"
+                disabled={optingOutHigherDeg}
+                onClick={handleHigherDegreesNoFromAlert}
+                className="w-full px-4 py-3 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 text-rose-100 border border-rose-400/50 font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4 shrink-0" />
+                <span>{optingOutHigherDeg ? 'جاري إلغاء الاستمارة...' : 'لا، لا توجد لدي (إلغاء الاستمارة)'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Card Body Details */}
-        <div className="bg-slate-800/50 rounded-2xl p-5 sm:p-6 border border-slate-700/70 space-y-4 relative z-10">
+        <div className="bg-slate-800/50 rounded-2xl p-4 sm:p-5 border border-slate-700/70 space-y-3 relative z-10">
           
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className={`px-3 py-1 rounded-xl font-black border text-xs flex items-center gap-1.5 ${categoryMeta.badge}`}>
+            <span className={`px-2.5 py-1 rounded-xl font-black border text-[11px] flex items-center gap-1.5 ${categoryMeta.badge}`}>
               <ShieldCheck className="w-3.5 h-3.5" />
-              تم التوثيق والاعتماد في ملفك
+              تم التوثيق في ملفك الشخصي
             </span>
-            <div className="flex items-center gap-1.5 text-slate-400 font-mono text-xs">
+            <div className="flex items-center gap-1.5 text-slate-400 font-mono text-[11px]">
               <Clock className="w-3.5 h-3.5 text-amber-400" />
               <span>{dateStr}</span>
             </div>
           </div>
 
           <div>
-            <h4 className="text-base sm:text-lg font-black text-white leading-relaxed">
+            <h4 className="text-sm sm:text-base font-black text-white leading-relaxed">
               {activeAlert.title}
             </h4>
             {activeAlert.details && (
-              <p className="text-xs sm:text-sm text-slate-300 mt-2 font-bold leading-relaxed whitespace-pre-wrap line-clamp-4 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800">
+              <p className="text-xs sm:text-sm text-slate-300 mt-2 font-bold leading-relaxed whitespace-pre-wrap bg-slate-900/60 p-3 rounded-xl border border-slate-800 max-h-40 overflow-y-auto">
                 {activeAlert.details}
               </p>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-700/60 text-xs text-slate-400 font-bold">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-700/60 text-xs text-slate-400 font-bold">
             <div className="flex items-center gap-1.5">
               <Building className="w-3.5 h-3.5 text-indigo-400" />
-              <span>الجهة المعتمدة: <strong className="text-white">{activeAlert.addedBy || 'إدارة القسم'}</strong></span>
+              <span>الجهة: <strong className="text-white">{activeAlert.addedBy || 'إدارة القسم'}</strong></span>
             </div>
             <div className="flex items-center gap-1.5">
               <User className="w-3.5 h-3.5 text-emerald-400" />
-              <span>المستفيد: <strong className="text-white">{currentName || 'الموظف'}</strong></span>
+              <span>الموظف: <strong className="text-white">{currentName || 'الموظف'}</strong></span>
             </div>
           </div>
 
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 relative z-10">
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-1 relative z-10">
           <button
             type="button"
             onClick={handleDismiss}
-            className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 border border-emerald-500/50 shadow-lg shadow-emerald-600/20 cursor-pointer"
+            className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 border border-slate-700 cursor-pointer"
           >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>تم قراءتها</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <span>تم الاطلاع / لاحقاً</span>
           </button>
 
           <button
             type="button"
             onClick={handleGoToProfile}
-            className="w-full sm:w-auto px-7 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-amber-500/25 flex items-center justify-center gap-2 transition-all active:scale-95 group"
+            className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-amber-500/25 flex items-center justify-center gap-2 transition-all active:scale-95 group cursor-pointer"
           >
-            <span>فتح السجل في ملفي الشخصي</span>
+            <span>فتح الاستمارات في ملفي الشخصي</span>
             <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
           </button>
         </div>

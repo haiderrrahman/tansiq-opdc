@@ -949,12 +949,18 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     }, [records, mergedStaffSource, formSubmissions]);
     const officialMissingFields = useMemo(() => Object.values(missingByForm).flat(), [missingByForm]);
 
-    const handleMarkFormNotApplicable = async (record: any) => {
+    const [confirmOptOutRecord, setConfirmOptOutRecord] = useState<any>(null);
+    const [optOutSaving, setOptOutSaving] = useState(false);
+
+    const handleMarkFormNotApplicable = (record: any) => {
         if (!record?.id || !employeeId) return;
-        const confirmed = window.confirm(
-            'هل تؤكد أنه لا توجد لديك شهادة عليا (ماجستير فما فوق)؟\nسيتم تسجيل «لا يوجد» وإلغاء وإخفاء هذه الاستمارة من ملفك الشخصي وإيقاف تنبيهاتها عنك.'
-        );
-        if (!confirmed) return;
+        setConfirmOptOutRecord(record);
+    };
+
+    const executeConfirmOptOut = async () => {
+        const record = confirmOptOutRecord;
+        if (!record?.id || !employeeId || optOutSaving) return;
+        setOptOutSaving(true);
 
         const subDocId = `${record.id}_${employeeId}`;
         const nowIso = new Date().toISOString();
@@ -980,9 +986,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 setDoc(doc(db, 'employee_form_submissions', subDocId), payload, { merge: true }),
                 setDoc(doc(db, 'developer_chats', 'employee_form_submissions_hub', 'messages', subDocId), payload, { merge: true }),
             ]);
-            window.alert('تم تسجيل «لا يوجد شهادة عليا» وإلغاء الاستمارة من ملفك الشخصي بنجاح.');
+            setConfirmOptOutRecord(null);
+            globalShowAlert('تم تسجيل «لا يوجد شهادة عليا» وإلغاء الاستمارة من ملفك الشخصي بنجاح.', 'success');
         } catch (err) {
             console.warn('Failed to save not_applicable status:', err);
+            globalShowAlert('حدث خطأ أثناء حفظ الإلغاء، يرجى المحاولة مجدداً.', 'error');
+        } finally {
+            setOptOutSaving(false);
         }
     };
 
@@ -3164,6 +3174,57 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                             });
                         })()}
                     </div>
+
+                    {/* نافذة تأكيد ذكية ومتجاوبة لإلغاء استمارة الشهادات العليا (بديلة عن تنبيه المتصفح التقليدي) */}
+                    {confirmOptOutRecord && typeof document !== 'undefined' && createPortal(
+                        <div
+                            className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200"
+                            dir="rtl"
+                            onClick={() => !optOutSaving && setConfirmOptOutRecord(null)}
+                        >
+                            <div
+                                role="dialog"
+                                aria-modal="true"
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-slate-900 to-slate-950 border border-rose-500/40 shadow-2xl p-5 sm:p-6 text-white space-y-5 animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
+                            >
+                                <div className="flex items-start gap-3.5">
+                                    <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-400 flex items-center justify-center shrink-0">
+                                        <GraduationCap className="w-6 h-6" />
+                                    </div>
+                                    <div className="space-y-1 flex-1 min-w-0">
+                                        <h3 className="text-base sm:text-lg font-black text-white leading-snug">
+                                            هل تؤكد أنه لا توجد لديك شهادة عليا (ماجستير فما فوق)؟
+                                        </h3>
+                                        <p className="text-xs sm:text-sm text-slate-300 font-medium leading-relaxed">
+                                            عند التأكيد سيتم تسجيل <span className="font-black text-rose-300">«لا يوجد»</span> وإخفاء هذه الاستمارة نهائياً من ملفك الشخصي وإيقاف تنبيهاتها عنك.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
+                                    <button
+                                        type="button"
+                                        disabled={optOutSaving}
+                                        onClick={() => setConfirmOptOutRecord(null)}
+                                        className="px-4 py-3 sm:py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50"
+                                    >
+                                        تراجع (لدي شهادة عليا)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={optOutSaving}
+                                        onClick={executeConfirmOptOut}
+                                        className="px-5 py-3 sm:py-2.5 rounded-2xl bg-gradient-to-l from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-xs sm:text-sm shadow-lg shadow-rose-600/25 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                                    >
+                                        {optOutSaving ? <Clock className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                                        <span>{optOutSaving ? 'جاري الإلغاء...' : 'نعم، لا توجد لدي شهادة عليا (إلغاء الاستمارة)'}</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>,
+                        document.body
+                    )}
 
                     {/* نافذة تعبئة الاستمارة وإرفاق صور الهوية */}
                     {fillingFormRecord && (() => {
