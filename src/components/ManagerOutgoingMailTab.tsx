@@ -17,6 +17,7 @@ import { soundEffects } from '@/lib/soundEffects';
 import { logActivity } from '@/lib/activityLog';
 import { isExecutiveMarginRole, isProgrammerRole } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
+import { uploadMailAttachmentWithMeta } from '@/components/mail/shared/mailHelpers';
 import OfficialDocumentModal from '@/components/OfficialDocumentModal';
 import ScanButton from '@/components/ScanButton';
 import { useOfficialSignature } from '@/lib/officialSignatures';
@@ -436,13 +437,19 @@ export default function ManagerOutgoingMailTab({
         });
       }
 
+      let uploadedDraftUrl: string | null = draftAttachment || null;
+      if (draftAttachment && draftAttachment.startsWith('data:')) {
+        const uploaded = await uploadMailAttachmentWithMeta(draftAttachment, 'outgoing', new Date().getFullYear());
+        uploadedDraftUrl = uploaded.url;
+      }
+
       await addDoc(collection(db, 'admin_mail'), {
         type: 'صادر',
         number: 'قيد التوقيع والإصدار',
         date: dateStr,
         party: newDraft.to.trim(),
         subject: newDraft.subject.trim(),
-        attachment: draftAttachment || null,
+        attachment: uploadedDraftUrl,
         sourceDepartment: 'مكتب مدير القسم',
         preparedBy: signerName,
         preparedByUid: user?.uid,

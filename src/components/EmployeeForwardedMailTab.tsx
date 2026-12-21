@@ -13,6 +13,7 @@ import { Mail, CheckCircle2, Clock, Eye, Download, Send, AlertCircle, FileText, 
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { compressDocumentScan } from '@/lib/imageCompression';
+import { uploadMailAttachmentWithMeta } from '@/components/mail/shared/mailHelpers';
 import { logActivity } from '@/lib/activityLog';
 import OfficialDocumentModal from '@/components/OfficialDocumentModal';
 import { OfficialDocumentData } from '@/lib/officialDocumentTemplates';
@@ -301,11 +302,17 @@ export default function EmployeeForwardedMailTab() {
             };
 
             if (completionType === 'with_outgoing') {
+                // رفع مسودة الكتاب مرة واحدة فقط على قرص VPS دون تخزين Base64 في Firestore
+                let uploadedDraftUrl: string | null = draftAttachment || null;
+                if (draftAttachment && draftAttachment.startsWith('data:')) {
+                    const uploaded = await uploadMailAttachmentWithMeta(draftAttachment, 'outgoing', new Date().getFullYear());
+                    uploadedDraftUrl = uploaded.url;
+                }
                 // حفظ إجراء الصادر ومسودته على نفس سجل المعاملة مباشرة في قاعدة البيانات دون تكرار
                 updatePayload.outgoingProcedure = {
                     subject: draftSubject,
                     party: draftParty,
-                    attachment: draftAttachment || null,
+                    attachment: uploadedDraftUrl,
                     preparedBy: currentName,
                     preparedByUid: currentUid,
                     employeeNotes: actionNote,
