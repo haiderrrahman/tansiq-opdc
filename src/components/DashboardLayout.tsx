@@ -132,6 +132,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [showWideSidebarHint, setShowWideSidebarHint] = useState(false);
+  const [sidebarHintSeconds, setSidebarHintSeconds] = useState(7);
   const [sidebarHintDismissed, setSidebarHintDismissed] = useState(() => {
     if (typeof window === 'undefined') return false;
     try { return sessionStorage.getItem('opdc_sidebar_hint_dismissed') === '1'; } catch { return false; }
@@ -355,6 +356,25 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     return () => { clearTimeout(checkAfterRender); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, currentTab, currentReport, layoutReady, sidebarHintDismissed]);
+
+  // مؤقت تلقائي (7 ثوانٍ) لإخفاء الإشعار التعريفي العائم على زر القائمة الجانبية تلقائياً
+  useEffect(() => {
+    if (!showWideSidebarHint || sidebarHintDismissed || !isSidebarOpen || pathname === '/') return;
+    setSidebarHintSeconds(7);
+    const interval = setInterval(() => {
+      setSidebarHintSeconds((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          setShowWideSidebarHint(false);
+          setSidebarHintDismissed(true);
+          try { sessionStorage.setItem('opdc_sidebar_hint_dismissed', '1'); } catch {}
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [showWideSidebarHint, sidebarHintDismissed, isSidebarOpen, pathname]);
 
   const navStackRef = useRef<string[]>([]);
 
@@ -2790,49 +2810,95 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
               {/* زر القائمة الجانبية للشاشات الكبيرة والمتوسطة والمحمولة عند التدوير الأفقي */}
               {(!isHomePage || (!isLargeScreen && isLandscape)) && (
-                 <div className="relative flex items-center gap-1.5">
+                 <div className="relative flex items-center">
                     <button 
                        onClick={() => {
                           if (isLargeScreen) {
                              sidebarUserToggledRef.current = true;
                              sidebarAutoCollapsedRef.current = false;
                              setIsSidebarOpen(!isSidebarOpen);
+                             if (showWideSidebarHint) {
+                                setShowWideSidebarHint(false);
+                                setSidebarHintDismissed(true);
+                                try { sessionStorage.setItem('opdc_sidebar_hint_dismissed', '1'); } catch {}
+                             }
                           } else {
                              setIsMobileMenuOpen(!isMobileMenuOpen);
                           }
                        }} 
-                       className={`flex p-1.5 sm:p-2 rounded-xl transition-transform duration-200 items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm active:scale-95`} 
+                       className={`relative flex p-1.5 sm:p-2 rounded-xl transition-all duration-200 items-center justify-center border bg-white border-slate-200 text-slate-600 hover:text-cyan-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-400 shadow-sm active:scale-95 ${
+                          isLargeScreen && !isHomePage && isSidebarOpen && showWideSidebarHint && !sidebarHintDismissed
+                             ? 'ring-2 ring-amber-400/80 border-amber-400 dark:border-amber-400'
+                             : ''
+                       }`} 
                        title="تبديل القائمة الجانبية"
                     >
                        <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
+                       {isLargeScreen && !isHomePage && isSidebarOpen && showWideSidebarHint && !sidebarHintDismissed && (
+                          <span className="hidden lg:flex absolute -top-1 -right-1 h-3 w-3">
+                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+                             <span className="relative inline-flex rounded-full h-3 w-3 bg-amber-500 border border-white dark:border-slate-900" />
+                          </span>
+                       )}
                     </button>
 
+                    {/* إشعار تعريفي عائم بمؤقت يظهر أسفل زر القائمة الجانبية مباشرة دون أخذ مساحة من الشريط العلوي */}
                     {isLargeScreen && !isHomePage && isSidebarOpen && showWideSidebarHint && !sidebarHintDismissed && (
-                       <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-600/60 text-amber-900 dark:text-amber-200 text-[11px] font-bold shadow-sm animate-in fade-in duration-200">
-                          <button
-                             type="button"
-                             onClick={() => {
-                                sidebarUserToggledRef.current = true;
-                                setIsSidebarOpen(false);
-                             }}
-                             className="hover:underline text-right whitespace-nowrap"
-                             title="إخفاء القائمة الجانبية مؤقتاً لتوسيع مساحة العرض"
-                          >
-                             لاستغلال مساحة عرض أكبر، اضغط هنا لإخفاء القائمة مؤقتاً
-                          </button>
-                          <button
-                             type="button"
-                             onClick={() => {
-                                setSidebarHintDismissed(true);
-                                setShowWideSidebarHint(false);
-                                try { sessionStorage.setItem('opdc_sidebar_hint_dismissed', '1'); } catch {}
-                             }}
-                             className="p-0.5 rounded-md hover:bg-amber-200/60 dark:hover:bg-amber-800/60 text-amber-700 dark:text-amber-300 transition-colors"
-                             title="إغلاق التلميح لهذه الجلسة"
-                             aria-label="إغلاق التلميح"
-                          >
-                             <X className="w-3.5 h-3.5" />
-                          </button>
+                       <div
+                          role="status"
+                          className="hidden lg:block absolute top-full right-0 mt-2.5 z-[120] w-72 rounded-2xl bg-slate-900/95 dark:bg-slate-950/95 text-white border border-amber-400/60 shadow-2xl shadow-black/40 backdrop-blur-md overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200"
+                       >
+                          {/* سهم يشير إلى زر القائمة الجانبية */}
+                          <div className="absolute -top-1.5 right-3.5 w-3 h-3 rotate-45 bg-slate-900 dark:bg-slate-950 border-t border-r border-amber-400/60" />
+                          <div className="p-3 space-y-2">
+                             <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-center gap-1.5">
+                                   <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                   <span className="text-xs font-black text-amber-300">تلميح سريع</span>
+                                   <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-200">
+                                      {sidebarHintSeconds}ث
+                                   </span>
+                                </div>
+                                <button
+                                   type="button"
+                                   onClick={() => {
+                                      setSidebarHintDismissed(true);
+                                      setShowWideSidebarHint(false);
+                                      try { sessionStorage.setItem('opdc_sidebar_hint_dismissed', '1'); } catch {}
+                                   }}
+                                   className="p-0.5 rounded-md hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                                   title="إغلاق التلميح"
+                                   aria-label="إغلاق التلميح"
+                                >
+                                   <X className="w-3.5 h-3.5" />
+                                </button>
+                             </div>
+                             <p className="text-[11px] font-bold text-slate-200 leading-relaxed">
+                                اضغط على زر القائمة الجانبية أعلاه لإخفائها مؤقتاً والاستفادة من مساحة عرض أكبر للجدول.
+                             </p>
+                             <div className="flex items-center justify-end">
+                                <button
+                                   type="button"
+                                   onClick={() => {
+                                      sidebarUserToggledRef.current = true;
+                                      setIsSidebarOpen(false);
+                                      setShowWideSidebarHint(false);
+                                      setSidebarHintDismissed(true);
+                                      try { sessionStorage.setItem('opdc_sidebar_hint_dismissed', '1'); } catch {}
+                                   }}
+                                   className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black transition-colors"
+                                >
+                                   إخفاء القائمة الآن
+                                </button>
+                             </div>
+                          </div>
+                          {/* شريط المؤقت المتناقص */}
+                          <div className="h-1 w-full bg-slate-800">
+                             <div
+                                className="h-full bg-amber-400 transition-all duration-1000 ease-linear"
+                                style={{ width: `${Math.max(0, (sidebarHintSeconds / 7) * 100)}%` }}
+                             />
+                          </div>
                        </div>
                     )}
                  </div>
