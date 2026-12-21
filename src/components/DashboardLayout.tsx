@@ -40,6 +40,7 @@ import { sanitizeUserRoleAndPermissions, isNameMatch } from '@/lib/syncEngine';
 import { buildQualityStaffRoster, readStaffCache, invalidateQualityRosterMemo, unmarkStaffDeleted } from '@/lib/qualityRoster';
 import dynamic from 'next/dynamic';
 import { isStandaloneMode } from '@/components/PwaInstaller';
+import MobileBottomNav from '@/components/MobileBottomNav';
 import DisplaySettings from '@/components/DisplaySettings';
 import HeaderClockVersion from '@/components/HeaderClockVersion';
 
@@ -3004,7 +3005,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            </div>
         </header>
 
-        <main ref={mainRef} className={`flex-1 overflow-y-auto overflow-x-auto min-w-0 min-h-0 pt-3 sm:pt-4 md:pt-5 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-32 md:pb-20'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
+        <main ref={mainRef} className={`flex-1 overflow-y-auto overflow-x-auto min-w-0 min-h-0 pt-3 sm:pt-4 md:pt-5 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-24 md:pb-8'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
            {children}
           <div className="mt-10 pb-2 text-center text-[11px] sm:text-xs font-black tracking-[0.2em] uppercase select-none print:hidden text-slate-500/80 dark:text-slate-400/60">
             Designed by Haider Rahman
@@ -3071,76 +3072,25 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </button>
            </nav>
         ) : (
-           <nav 
-             aria-label="شريط التنقل السريع للهواتف" 
-             className={`${isDesktopView ? 'hidden' : 'flex'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0c1a13]/95 backdrop-blur-2xl border-t border-slate-200/90 dark:border-slate-800/90 shadow-[0_-5px_25px_rgba(0,0,0,0.12)] px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] items-center justify-around print:hidden`}
-           >
-              {/* 1. الرئيسية */}
-              <Link 
-                 href="/" 
-                 prefetch={true}
-                 className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
-                    isHomePage 
-                       ? 'text-cyan-600 dark:text-cyan-400 font-black' 
-                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold'
-                 }`}
-              >
-                 <div className={`p-1 rounded-lg ${isHomePage ? 'bg-cyan-500/10' : ''}`}>
-                    <Home className="w-5 h-5" />
-                 </div>
-                 <span className="text-[10px]">الرئيسية</span>
-              </Link>
-
-              {/* 2. الإشعارات مع شارة العدد غير المقروء */}
-              <button 
-                 onClick={() => setShowNotifications(true)}
-                 className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white font-bold relative"
-              >
-                 <div className="p-1 rounded-lg relative">
-                    <Bell className="w-5 h-5" />
-                    {unreadNotifs.length > 0 && (
-                       <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[9px] font-black w-4 h-4 flex items-center justify-center rounded-full animate-bounce">
-                          {unreadNotifs.length}
-                       </span>
-                    )}
-                 </div>
-                 <span className="text-[10px]">الإشعارات</span>
-              </button>
-
-              {/* 3. الزر المميز لملفي الشخصي في المنتصف مرتفع وبارز */}
-              <Link 
-                 href="/employee-profile" 
-                 prefetch={true}
-                 className={`relative -top-3 flex flex-col items-center justify-center px-4 py-1.5 rounded-2xl shadow-xl transition-all duration-300 border-2 ${
-                    pathname === '/employee-profile'
-                       ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-cyan-300 shadow-cyan-500/40 scale-105'
-                       : 'bg-gradient-to-r from-slate-900 via-slate-800 to-cyan-950 text-white border-cyan-500/50 shadow-slate-900/30 dark:from-cyan-600 dark:to-blue-700 hover:scale-105'
-                 }`}
-              >
-                 <div className="h-7 w-7 rounded-full overflow-hidden border border-white/50 flex items-center justify-center bg-white/20 mb-0.5">
-                    {displayPhoto ? (
-                       <img src={displayPhoto} className="w-full h-full object-cover" alt="Profile" />
-                    ) : (
-                       <UserCheck className="w-4 h-4 text-white" />
-                    )}
-                 </div>
-                 <span className="text-[10px] font-black px-1 whitespace-nowrap">ملفي الشخصي</span>
-                 <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-white dark:border-slate-900"></span>
-              </Link>
-
-              {/* 4. القائمة لفتح درج الشعب والأقسام */}
-              <button 
-                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                 className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl font-bold transition-all ${
-                    isMobileMenuOpen ? 'text-cyan-600 dark:text-cyan-400 font-black' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
-                 }`}
-              >
-                 <div className="p-1 rounded-lg">
-                    <Menu className="w-5 h-5" />
-                 </div>
-                 <span className="text-[10px]">القائمة</span>
-              </button>
-           </nav>
+           <MobileBottomNav
+              pathname={pathname || '/'}
+              isHomePage={isHomePage}
+              mailHref={
+                 ['admin', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(String(effectiveUser?.role || '').toLowerCase())
+                    ? '/departments/department-followup?tab=incoming_mail'
+                    : '/employee-profile?tab=employee_forwarded_mail'
+              }
+              unreadNotifsCount={unreadNotifs.length}
+              pendingMailCount={
+                 ['admin', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(String(effectiveUser?.role || '').toLowerCase())
+                    ? (centralMailStats.directorInPending + centralMailStats.directorOutPending)
+                    : 0
+              }
+              displayPhoto={displayPhoto}
+              isMobileMenuOpen={isMobileMenuOpen}
+              onOpenNotifications={() => setShowNotifications(true)}
+              onToggleMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+           />
         )}
       </div>
       {bootIdle && (

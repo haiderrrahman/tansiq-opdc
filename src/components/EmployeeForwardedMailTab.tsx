@@ -386,8 +386,8 @@ export default function EmployeeForwardedMailTab() {
                         <Mail className="w-6 h-6 text-cyan-500" />
                         <span>البريد والكتب الرسمية المحالة إلى عهدتك ({mailList.length})</span>
                     </h3>
-                    <p className="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">
-                        تتبع الكتب، قراءة التهميشات، ومعالجة البريد وإرسال الإجابة الرسمية عبر رفع كتاب صادر جديد لمدير القسم
+                    <p className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 mt-1">
+                        هنا الكتب المحالة لك — اضغط على أي كتاب لقراءته أو الرد عليه ورفع مسودة الصادر بسهولة.
                     </p>
                 </div>
             </div>

@@ -27,7 +27,9 @@ import {
     Mail,
     X,
     ShieldCheck,
-    FolderArchive
+    FolderArchive,
+    SlidersHorizontal,
+    ChevronDown
 } from 'lucide-react';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import { exportOfficialDocx } from '@/lib/officialDocumentTemplates';
@@ -54,6 +56,7 @@ export default function CentralArchiveUnitTab({
     const [selectedDeptFilter, setSelectedDeptFilter] = useState('all');
     const [viewItem, setViewItem] = useState<any | null>(null);
     const [zoomAttachmentUrl, setZoomAttachmentUrl] = useState<string | null>(null);
+    const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
     const [fetchLimit, setFetchLimit] = useState<number>(100);
     const [rawLoadedCount, setRawLoadedCount] = useState<number>(0);
 
@@ -356,81 +359,97 @@ export default function CentralArchiveUnitTab({
                     </button>
                 </div>
 
-                {/* Search Bar, Year, Department & Date Range Filters */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-                    <div className="sm:col-span-2 relative">
-                        <Search className="w-5 h-5 absolute right-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="بحث برقم الصادر، رقم الوارد، الموضوع، الجهة، نص التهميش..."
-                            className="w-full h-11 pr-12 pl-4 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-sm font-bold text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 shadow-sm"
-                        />
-                        {searchQuery && (
-                            <button
-                                onClick={() => setSearchQuery('')}
-                                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        )}
-                    </div>
+                {/* Search Bar + Collapsible Advanced Filters */}
+                <div className="space-y-2.5">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                        <div className="flex-1 relative">
+                            <Search className="w-5 h-5 absolute right-4 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="بحث سريع برقم الصادر، رقم الوارد، الموضوع، أو الجهة..."
+                                className="w-full h-11 pr-12 pl-10 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-sm font-bold text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 shadow-sm"
+                            />
+                            {searchQuery && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSearchQuery('')}
+                                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            )}
+                        </div>
 
-                    <div>
-                        <select
-                            value={selectedYear}
-                            onChange={(e) => setSelectedYear(e.target.value)}
-                            className="w-full h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-emerald-400/50 dark:border-emerald-700/70 text-xs font-black text-emerald-700 dark:text-emerald-300 focus:outline-none focus:border-emerald-500 shadow-sm cursor-pointer"
-                        >
-                            {[currentYearStr, String(Number(currentYearStr) - 1), String(Number(currentYearStr) - 2)].map((yr) => (
-                                <option key={yr} value={yr}>سنة {yr}</option>
-                            ))}
-                            <option value="all">كل السنوات</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <select
-                            value={selectedDeptFilter}
-                            onChange={(e) => setSelectedDeptFilter(e.target.value)}
-                            className="w-full h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 shadow-sm cursor-pointer"
-                        >
-                            <option value="all">كل الشعب والجهات ({departments.length})</option>
-                            {departments.map((dept, idx) => (
-                                <option key={idx} value={dept}>{dept}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div>
-                        <input
-                            type="date"
-                            value={dateFrom}
-                            onChange={(e) => setDateFrom(e.target.value)}
-                            title="من تاريخ"
-                            className="w-full h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 shadow-sm"
-                        />
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                        <input
-                            type="date"
-                            value={dateTo}
-                            onChange={(e) => setDateTo(e.target.value)}
-                            title="إلى تاريخ"
-                            className="flex-1 h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 shadow-sm"
-                        />
-                        {(searchQuery || selectedDeptFilter !== 'all' || dateFrom || dateTo) && (
+                        <div className="flex items-center gap-2">
                             <button
                                 type="button"
-                                onClick={() => { setSearchQuery(''); setSelectedDeptFilter('all'); setDateFrom(''); setDateTo(''); }}
-                                className="h-11 px-3 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-xs font-black shrink-0"
+                                onClick={() => setShowAdvancedFilters((v) => !v)}
+                                className={`flex-1 sm:flex-initial h-11 px-4 rounded-2xl border text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 ${
+                                    showAdvancedFilters || selectedDeptFilter !== 'all' || selectedYear !== currentYearStr || dateFrom || dateTo
+                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                        : 'bg-white dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700/80 hover:border-emerald-500'
+                                }`}
                             >
-                                مسح
+                                <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                                <span>بحث متقدم / فلاتر</span>
+                                <ChevronDown className={`w-4 h-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} />
                             </button>
-                        )}
+
+                            {(searchQuery || selectedDeptFilter !== 'all' || selectedYear !== currentYearStr || dateFrom || dateTo) && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setSearchQuery(''); setSelectedDeptFilter('all'); setSelectedYear(currentYearStr); setDateFrom(''); setDateTo(''); }}
+                                    className="h-11 px-3 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-xs font-black shrink-0"
+                                >
+                                    مسح
+                                </button>
+                            )}
+                        </div>
                     </div>
+
+                    {showAdvancedFilters && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 animate-in fade-in slide-in-from-top-1 duration-150">
+                            <select
+                                value={selectedYear}
+                                onChange={(e) => setSelectedYear(e.target.value)}
+                                className="w-full h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-emerald-400/50 dark:border-emerald-700/70 text-xs font-black text-emerald-700 dark:text-emerald-300 focus:outline-none focus:border-emerald-500 shadow-sm cursor-pointer"
+                            >
+                                {[currentYearStr, String(Number(currentYearStr) - 1), String(Number(currentYearStr) - 2)].map((yr) => (
+                                    <option key={yr} value={yr}>سنة {yr}</option>
+                                ))}
+                                <option value="all">كل السنوات</option>
+                            </select>
+
+                            <select
+                                value={selectedDeptFilter}
+                                onChange={(e) => setSelectedDeptFilter(e.target.value)}
+                                className="w-full h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 shadow-sm cursor-pointer"
+                            >
+                                <option value="all">كل الشعب والجهات ({departments.length})</option>
+                                {departments.map((dept, idx) => (
+                                    <option key={idx} value={dept}>{dept}</option>
+                                ))}
+                            </select>
+
+                            <input
+                                type="date"
+                                value={dateFrom}
+                                onChange={(e) => setDateFrom(e.target.value)}
+                                title="من تاريخ"
+                                className="w-full h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 shadow-sm"
+                            />
+
+                            <input
+                                type="date"
+                                value={dateTo}
+                                onChange={(e) => setDateTo(e.target.value)}
+                                title="إلى تاريخ"
+                                className="w-full h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 shadow-sm"
+                            />
+                        </div>
+                    )}
                 </div>
             </div>
 
