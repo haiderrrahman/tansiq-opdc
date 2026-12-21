@@ -1,0 +1,278 @@
+import jsQR from 'jsqr';
+import { auth } from '@/lib/firebase';
+import { isWriteLevel } from '@/lib/permissionActions';
+import { scannerPing, scannerFetchScan, openScannerSetup } from '@/lib/scannerBridge';
+import { compressDocumentScan } from '@/lib/imageCompression';
+import { globalShowAlert } from '@/components/UIProvider';
+import { ExtractedLetterFields } from './mailTypes';
+
+export const safeArray = (arr: any): any[] => (Array.isArray(arr) ? arr : []);
+
+export const isPdfAttachment = (val?: string | null): boolean =>
+    Boolean(val && (val.startsWith('data:application/pdf') || /\.pdf(\?|$)/i.test(val)));
+
+/**
+ * ✅ hasPerm: يفحص صلاحية بغض النظر عن شكل permissions
+ * - Object (الشكل المعتمد): { admin_incoming_mail: 'view'|'edit' }
+ * - Array (legacy):         ['admin_incoming_mail', ...]
+ */
+export const hasPerm = (permissions: any, permKey: string): boolean => {
+    if (!permissions || !permKey) return false;
+    if (Array.isArray(permissions)) return permissions.includes(permKey);
+    if (typeof permissions === 'object') {
+        const val = permissions[permKey];
+        return val === 'view' || isWriteLevel(val) || val === 'manager';
+    }
+    return false;
+};
+
+export const normMailSearch = (v: any): string =>
+    String(v || '')
+        .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+        .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/[ىي]/g, 'ي')
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+
+// ضغط الصورة الممسوحة بالسكنر بدقة A4 واضحة وحجم خفيف جداً (~150KB) قبل تحويلها إلى PDF واحد مشترك
+export async function compressImageForPdf(rawDataUrl: string): Promise<{ dataUrl: string; width: number; height: number }> {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = rawDataUrl;
+    });
+    const maxDim = 1400;
+    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        return { dataUrl: canvas.toDataURL('image/jpeg', 0.72), width: w, height: h };
+    }
+    return { dataUrl: rawDataUrl, width: img.width, height: img.height };
+}
+
+// استخراج رقم الكتاب وتاريخه والجهة من اسم الملف المُصدّر من برنامج الأرشفة المحلي على حاسوب الأرشفة
+export function parseArchiveFileNameMetadata(fileName: string): { number?: string; date?: string; sender?: string; subject?: string } {
+    const base = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+    if (!base) return {};
+    const out: { number?: string; date?: string; sender?: string; subject?: string } = {};
+    const dateMatch = base.match(/(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})/);
+    if (dateMatch) {
+        const parts = dateMatch[1].split(/[-/.]/);
+        if (parts[0].length === 4) {
+            out.date = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+        } else if (parts[2]?.length === 4) {
+            out.date = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        }
+    }
+    const strippedDate = dateMatch ? base.replace(dateMatch[0], ' ') : base;
+    const numMatch = strippedDate.match(/(?:رقم\s*)?(\d{2,7}(?:\/\d{1,4})?)/);
+    if (numMatch) {
+        out.number = numMatch[1];
+    }
+    const textRest = strippedDate
+        .replace(numMatch ? numMatch[0] : '', ' ')
+        .replace(/[-–—|/\\]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (textRest.length >= 3) {
+        out.subject = textRest;
+    }
+    return out;
+}
+
+// تحويل أي كتاب ممسوح بالسكنر أو صورة إلى ملف PDF مضغوط خفيف الحجم وحفظه مرة واحدة فقط على السيرفر
+export async function uploadMailAttachmentToServer(rawAttachment: string | null, folder: 'incoming' | 'outgoing'): Promise<string | null> {
+    if (!rawAttachment || !rawAttachment.startsWith('data:')) return rawAttachment;
+    try {
+        let pdfDataUrl = rawAttachment;
+        if (!rawAttachment.startsWith('data:application/pdf')) {
+            const { jsPDF } = await import('jspdf');
+            const compressed = await compressImageForPdf(rawAttachment);
+            const orientation = compressed.width > compressed.height ? 'l' : 'p';
+            const docPdf = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true });
+            const pageW = docPdf.internal.pageSize.getWidth();
+            const pageH = docPdf.internal.pageSize.getHeight();
+            const ratio = Math.min(pageW / compressed.width, pageH / compressed.height);
+            const drawW = compressed.width * ratio;
+            const drawH = compressed.height * ratio;
+            const x = (pageW - drawW) / 2;
+            const y = (pageH - drawH) / 2;
+            docPdf.addImage(compressed.dataUrl, 'JPEG', x, y, drawW, drawH, undefined, 'FAST');
+            pdfDataUrl = docPdf.output('datauristring');
+        }
+
+        const token = await auth.currentUser?.getIdToken().catch(() => '') || '';
+        const now = new Date();
+        const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const fileName = `mail/${folder}/${ym}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.pdf`;
+        const res = await fetch('/api/upload-image', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ base64: pdfDataUrl, path: fileName }),
+        });
+        if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (data?.url) return data.url;
+        }
+    } catch (e) {
+        console.warn('Server PDF upload fallback to inline:', e);
+    }
+    return rawAttachment;
+}
+
+export function sanitizeExtractedFields(fields: ExtractedLetterFields): ExtractedLetterFields | null {
+    const sanitize = (val: any, maxLen = 200) =>
+        typeof val === 'string'
+            ? val.replace(/<[^>]*>/g, '').replace(/[<>"']/g, '').trim().slice(0, maxLen)
+            : '';
+    const safeNumber = sanitize(fields.number, 60);
+    const safeDate = sanitize(fields.date, 20);
+    const safeParty = sanitize(fields.party, 160);
+    const safeSubject = sanitize(fields.subject, 300);
+    const safeChair = sanitize(fields.committeeChair, 140);
+    if (!safeNumber && !safeDate && !safeParty && !safeSubject && !safeChair) return null;
+    return {
+        number: safeNumber || undefined,
+        date: safeDate || undefined,
+        party: safeParty || undefined,
+        subject: safeSubject || undefined,
+        committeeChair: safeChair || undefined,
+    };
+}
+
+export async function extractLetterFieldsWithQrAndOcr(params: {
+    compressedImage: string;
+    direction: 'incoming' | 'outgoing';
+    departmentName: string;
+    isLogistics: boolean;
+}): Promise<{ fields: ExtractedLetterFields | null; statusMessage: string; source: 'qr' | 'ocr' | 'no_key' | 'none' }> {
+    const { compressedImage, direction, departmentName, isLogistics } = params;
+
+    // 1) فحص QR السريع محلياً (إن وُجد على الكتاب)
+    try {
+        if (!compressedImage.startsWith('data:application/pdf')) {
+            const qrFields = await new Promise<ExtractedLetterFields | null>((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const canvas = document.createElement('canvas');
+                        canvas.width = img.width;
+                        canvas.height = img.height;
+                        const ctx = canvas.getContext('2d');
+                        if (ctx) {
+                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                            const code = jsQR(imageData.data, imageData.width, imageData.height);
+                            if (code?.data) {
+                                const parsedData = JSON.parse(code.data);
+                                resolve(sanitizeExtractedFields(parsedData));
+                                return;
+                            }
+                        }
+                    } catch { /* ignore */ }
+                    resolve(null);
+                };
+                img.onerror = () => resolve(null);
+                img.src = compressedImage;
+            });
+
+            if (qrFields) {
+                return {
+                    fields: qrFields,
+                    statusMessage: 'تمت قراءة بيانات الكتاب (QR) وتعبئة الحقول تلقائياً ✓',
+                    source: 'qr',
+                };
+            }
+        }
+    } catch { /* ignore */ }
+
+    // 2) قراءة نص الكتاب العربي تلقائياً عبر الذكاء الاصطناعي السريع
+    try {
+        const token = await auth.currentUser?.getIdToken().catch(() => '');
+        if (token) {
+            const res = await fetch('/api/mail/ocr-extract', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({
+                    image: compressedImage,
+                    direction,
+                    departmentName,
+                    isLogistics,
+                }),
+            });
+            const j = await res.json().catch(() => null);
+            if (res.ok && j?.ok && j?.fields) {
+                const safe = sanitizeExtractedFields(j.fields);
+                if (safe) {
+                    return {
+                        fields: safe,
+                        statusMessage: 'تمت قراءة الكتاب وتعبئة الحقول تلقائياً ✓',
+                        source: 'ocr',
+                    };
+                }
+            }
+            if (j?.code === 'NO_AI_KEY') {
+                return {
+                    fields: null,
+                    statusMessage: 'تم ضغط وإرفاق الكتاب بنجاح (لتفعيل القراءة التلقائية السريعة أضف GEMINI_API_KEY المجاني في Vercel)',
+                    source: 'no_key',
+                };
+            }
+        }
+    } catch { /* ignore */ }
+
+    return {
+        fields: null,
+        statusMessage: 'تم ضغط وإرفاق الكتاب بنجاح — يمكنك معاينته أو إكمال الحقول',
+        source: 'none',
+    };
+}
+
+export async function scanDocumentFromBridge(): Promise<string | null> {
+    globalShowAlert('جاري فحص اتصال السكنر...', 'info');
+    try {
+        const pingCheck = await scannerPing();
+        if (!pingCheck.ok) throw new Error('Bridge offline');
+    } catch {
+        openScannerSetup();
+        return null;
+    }
+
+    try {
+        const response = await scannerFetchScan();
+        if (!response.ok) {
+            const errJson = await response.json().catch(() => null);
+            if (errJson?.code === 'CANCELLED') return null;
+            throw new Error(errJson?.error || 'فشل سحب المستند من الماسح الضوئي');
+        }
+        const data = await response.json();
+        if (data && data.image) {
+            return await compressDocumentScan(data.image);
+        }
+        throw new Error('لم يتم استلام أي صورة من الماسح الضوئي');
+    } catch (error: any) {
+        console.error(error);
+        if (error?.name === 'AbortError') {
+            globalShowAlert('انتهت مهلة الانتظار أثناء عملية السحب (تأكد من توصيل السكنر وتشغيله)', 'error');
+        } else {
+            globalShowAlert(error?.message || 'حدث خطأ أثناء سحب المستند من السكنر', 'error');
+        }
+        return null;
+    }
+}
