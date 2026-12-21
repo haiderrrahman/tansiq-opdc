@@ -44,6 +44,11 @@ export default function BranchMailSystem({
         setMailSearch,
         mailPartyFilter,
         setMailPartyFilter,
+        mailYearFilter,
+        setMailYearFilter,
+        availableYears,
+        hasMore,
+        loadMore,
         mailDateFrom,
         setMailDateFrom,
         mailDateTo,
@@ -135,8 +140,8 @@ export default function BranchMailSystem({
                 />
             )}
 
-            {/* شريط البحث والفلترة الشامل (الرقم / الموضوع / الجهة / التاريخ / الحالة) */}
-            <div className="bg-slate-100/70 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-200 dark:border-slate-700/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-center shadow-sm">
+            {/* شريط البحث والفلترة الشامل (الرقم / الموضوع / الجهة / السنة / التاريخ / الحالة) */}
+            <div className="bg-slate-100/70 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-200 dark:border-slate-700/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 items-center shadow-sm">
                 <div className="relative lg:col-span-2">
                     <input
                         type="text"
@@ -147,6 +152,18 @@ export default function BranchMailSystem({
                     />
                     <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
                 </div>
+
+                <select
+                    value={mailYearFilter}
+                    onChange={e => setMailYearFilter(e.target.value)}
+                    title="فلتر السنة"
+                    className="h-9 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-black text-indigo-700 dark:text-indigo-300 focus:outline-none focus:border-indigo-500"
+                >
+                    {availableYears.map((yr) => (
+                        <option key={yr} value={yr}>سنة {yr}</option>
+                    ))}
+                    <option value="all">كل السنوات</option>
+                </select>
 
                 <select
                     value={mailPartyFilter}
@@ -186,12 +203,13 @@ export default function BranchMailSystem({
                         <option value="read">مقروء من الشعبة</option>
                         <option value="completed">منجز</option>
                     </select>
-                    {(mailSearch || mailPartyFilter || mailDateFrom || mailDateTo || mailStatusFilter !== 'all') && (
+                    {(mailSearch || mailPartyFilter || mailDateFrom || mailDateTo || mailStatusFilter !== 'all' || mailYearFilter !== String(new Date().getFullYear())) && (
                         <button
                             type="button"
                             onClick={() => {
                                 setMailSearch('');
                                 setMailPartyFilter('');
+                                setMailYearFilter(String(new Date().getFullYear()));
                                 setMailDateFrom('');
                                 setMailDateTo('');
                                 setMailStatusFilter('all');
@@ -427,6 +445,18 @@ export default function BranchMailSystem({
                     </tbody>
                 </table>
             </div>
+
+            {hasMore && (
+                <div className="flex justify-center pt-1">
+                    <button
+                        type="button"
+                        onClick={loadMore}
+                        className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white border border-slate-300 dark:border-slate-600 text-xs font-black transition-all shadow-sm"
+                    >
+                        تحميل المزيد (+100 سجل أقدم)
+                    </button>
+                </div>
+            )}
 
             {showLogisticsChairCol && (
                 <div className="mt-6">

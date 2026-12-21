@@ -354,31 +354,48 @@ service cloud.firestore {
     match /admin_mail/{docId} {
       allow read:   if isActiveUser();
       allow create: if isAdmin() || isDepartmentManager() || isBranchManager() || isActiveUser();
-      // update: المدير ومسؤول الشعبة يعدّلان أي حقل، الموظف النشط يعدّل حقول التوجيه والقراءة وإجراء الموظف ومسودة الصادر فقط
-      allow update: if isAdmin() || isDepartmentManager() || isBranchManager() ||
-        (isActiveUser() &&
-          request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly([
-              'forwardedTo',
-              'managerSignature',
-              'readReceipts',
-              'lastReadByDivision',
-              'lastReadByDivisionAt',
-              'employeeActions',
-              'employeeStatus',
-              'status',
-              'stage',
-              'lastActionAt',
-              'outgoingProcedure',
-              'officialDocData',
-              'requiresBranchHeadSignature',
-              'requiresManagerSignature',
-              'isDraft',
-              'auditTrail',
-              'returnNote',
-              'returnedBy',
-              'returnedAt'
-            ]));
+      // update: قفل عدم القابلية للتعديل بعد الأرشفة الصادرة (archived_outgoing) باستثناء الأدمن أو إرفاق الختم لمرة واحدة؛
+      // وقبل الأرشفة: المدير ومسؤول الشعبة يعدّلان أي حقل، والموظف النشط يعدّل الحقول المسموحة فقط
+      allow update: if isAdmin() || (
+        resource.data.get('stage', '') == 'archived_outgoing'
+          ? (
+              isActiveUser() &&
+              resource.data.get('stampedOutgoingUrl', '') == '' &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['stampedOutgoingUrl', 'stampedOutgoingSha256']) &&
+              request.resource.data.get('stampedOutgoingUrl', '') is string &&
+              request.resource.data.stampedOutgoingUrl.size() <= 512 &&
+              (!('stampedOutgoingSha256' in request.resource.data) ||
+                (request.resource.data.stampedOutgoingSha256 is string &&
+                 request.resource.data.stampedOutgoingSha256.size() <= 128))
+            )
+          : (
+              isDepartmentManager() || isBranchManager() ||
+              (isActiveUser() &&
+                request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly([
+                    'forwardedTo',
+                    'managerSignature',
+                    'readReceipts',
+                    'lastReadByDivision',
+                    'lastReadByDivisionAt',
+                    'employeeActions',
+                    'employeeStatus',
+                    'status',
+                    'stage',
+                    'lastActionAt',
+                    'outgoingProcedure',
+                    'officialDocData',
+                    'requiresBranchHeadSignature',
+                    'requiresManagerSignature',
+                    'isDraft',
+                    'auditTrail',
+                    'returnNote',
+                    'returnedBy',
+                    'returnedAt'
+                  ]))
+            )
+      );
       allow delete: if isAdmin();  // ✅ الحذف للـ Admin فقط
     }
 

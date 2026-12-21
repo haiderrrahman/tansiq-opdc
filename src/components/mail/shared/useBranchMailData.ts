@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, query, doc, updateDoc, deleteDoc, where } from 'firebase/firestore';
+import { collection, onSnapshot, query, doc, updateDoc, deleteDoc, where, orderBy, limit } from 'firebase/firestore';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { isSameDepartment, getStaffForDepartment, isProgrammerRole } from '@/lib/departments';
 import { buildQualityStaffRoster, readStaffCache } from '@/lib/qualityRoster';
@@ -36,11 +36,24 @@ export function useBranchMailData({
     const [outgoingSearchQuery, setOutgoingSearchQuery] = useState('');
 
     // فلاتر البحث الشاملة (للوارد والصادر)
+    const currentYearStr = String(new Date().getFullYear());
     const [mailSearch, setMailSearch] = useState('');
     const [mailPartyFilter, setMailPartyFilter] = useState('');
+    const [mailYearFilter, setMailYearFilter] = useState<string>(currentYearStr);
     const [mailDateFrom, setMailDateFrom] = useState('');
     const [mailDateTo, setMailDateTo] = useState('');
     const [mailStatusFilter, setMailStatusFilter] = useState<MailStatusFilter>('all');
+
+    // تحسين الأداء: جلب دفعات بحد 100 سجل مع زر تحميل المزيد (فهرس timestamp المفرد فقط دون Composite Index)
+    const [fetchLimit, setFetchLimit] = useState<number>(100);
+    const [rawLoadedCount, setRawLoadedCount] = useState<number>(0);
+
+    // عند البحث أو التبديل إلى سنة سابقة/كل السنوات نوسّع نافذة الجلب تلقائياً حتى لا تختفي الكتب القديمة
+    useEffect(() => {
+        if ((mailSearch.trim() || outgoingSearchQuery.trim() || mailYearFilter !== currentYearStr) && fetchLimit < 500) {
+            setFetchLimit(500);
+        }
+    }, [mailSearch, outgoingSearchQuery, mailYearFilter, currentYearStr, fetchLimit]);
 
     const [branchUsers, setBranchUsers] = useState<any[]>([]);
     const [logisticsArchiveCount, setLogisticsArchiveCount] = useState(0);
@@ -173,8 +186,9 @@ export function useBranchMailData({
         const currentRole = profile?.role || user?.role;
         const uid = profile?.uid || user?.uid;
 
-        const q = collection(db, 'admin_mail');
+        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'), limit(fetchLimit));
         const unsub = onSnapshot(q, (snap) => {
+            setRawLoadedCount(snap.docs.length);
             const getTs = (d: any) => {
                 if (d?.timestamp?.seconds) return d.timestamp.seconds * 1000;
                 if (typeof d?.timestamp === 'number') return d.timestamp;
@@ -265,7 +279,7 @@ export function useBranchMailData({
             setLoading(false);
         });
         return () => unsub();
-    }, [departmentName, mode, profile, user]);
+    }, [departmentName, mode, profile, user, fetchLimit]);
 
     // عدد أرشيف اللوجستية
     useEffect(() => {
@@ -343,6 +357,21 @@ export function useBranchMailData({
             filtered = filtered.filter(m => String(m.party || '').trim() === mailPartyFilter);
         }
 
+        if (mailYearFilter && mailYearFilter !== 'all') {
+            filtered = filtered.filter((m) => {
+                const rawDate = String(
+                    m.incomingDate ||
+                    m.incomingStamp?.incomingDate ||
+                    m.date ||
+                    m.outgoingUnitStamp?.date ||
+                    (m.timestamp?.seconds ? new Date(m.timestamp.seconds * 1000).toISOString().slice(0, 10) : '')
+                ).trim();
+                const yearMatch = rawDate.match(/(20\d{2})/);
+                if (!yearMatch) return true; // لا نخفي أي كتاب قديم بلا تاريخ واضح
+                return yearMatch[1] === mailYearFilter;
+            });
+        }
+
         if (mailDateFrom || mailDateTo) {
             filtered = filtered.filter(m => {
                 const rawDate = String(m.incomingDate || m.date || (m.timestamp?.seconds ? new Date(m.timestamp.seconds * 1000).toISOString().slice(0, 10) : '')).slice(0, 10);
@@ -366,7 +395,25 @@ export function useBranchMailData({
         }
 
         return filtered;
-    }, [mail, isCentralOutgoingUnit, outgoingStatusFilter, outgoingSearchQuery, mailSearch, mailPartyFilter, mailDateFrom, mailDateTo, mailStatusFilter, departmentName]);
+    }, [mail, isCentralOutgoingUnit, outgoingStatusFilter, outgoingSearchQuery, mailSearch, mailPartyFilter, mailYearFilter, mailDateFrom, mailDateTo, mailStatusFilter, departmentName]);
+
+    const availableYears = useMemo(() => {
+        const y = new Date().getFullYear();
+        const set = new Set<string>([String(y), String(y - 1), String(y - 2)]);
+        mail.forEach((m) => {
+            const rawDate = String(
+                m.incomingDate ||
+                m.date ||
+                (m.timestamp?.seconds ? new Date(m.timestamp.seconds * 1000).toISOString().slice(0, 10) : '')
+            );
+            const match = rawDate.match(/(20\d{2})/);
+            if (match) set.add(match[1]);
+        });
+        return Array.from(set).sort().reverse();
+    }, [mail]);
+
+    const hasMore = rawLoadedCount >= fetchLimit;
+    const loadMore = () => setFetchLimit((prev) => prev + 100);
 
     const availableParties = useMemo(() => {
         const set = new Set<string>();
@@ -471,6 +518,12 @@ export function useBranchMailData({
         setMailSearch,
         mailPartyFilter,
         setMailPartyFilter,
+        mailYearFilter,
+        setMailYearFilter,
+        availableYears,
+        hasMore,
+        loadMore,
+        fetchLimit,
         mailDateFrom,
         setMailDateFrom,
         mailDateTo,

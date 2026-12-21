@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, limit } from 'firebase/firestore';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { 
     Archive, 
@@ -45,18 +45,30 @@ export default function CentralArchiveUnitTab({
     const { user, profile } = useAuth() as any;
     const [allMail, setAllMail] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const currentYearStr = String(new Date().getFullYear());
     const [searchQuery, setSearchQuery] = useState('');
+    const [selectedYear, setSelectedYear] = useState<string>(currentYearStr);
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
     const [activeArchiveCategory, setActiveArchiveCategory] = useState<'all' | 'stage2_margin' | 'stage7_outgoing' | 'completed_incoming'>('all');
     const [selectedDeptFilter, setSelectedDeptFilter] = useState('all');
     const [viewItem, setViewItem] = useState<any | null>(null);
     const [zoomAttachmentUrl, setZoomAttachmentUrl] = useState<string | null>(null);
+    const [fetchLimit, setFetchLimit] = useState<number>(100);
+    const [rawLoadedCount, setRawLoadedCount] = useState<number>(0);
 
-    // Realtime subscription to the single admin_mail collection
+    // توسيع نافذة الجلب تلقائياً عند البحث أو التبديل إلى سنة أخرى حتى لا تختفي الكتب القديمة
     useEffect(() => {
-        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'));
+        if ((searchQuery.trim() || selectedYear !== currentYearStr) && fetchLimit < 500) {
+            setFetchLimit(500);
+        }
+    }, [searchQuery, selectedYear, currentYearStr, fetchLimit]);
+
+    // Realtime subscription to the single admin_mail collection (ordered by single-field timestamp index + limit)
+    useEffect(() => {
+        const q = query(collection(db, 'admin_mail'), orderBy('timestamp', 'desc'), limit(fetchLimit));
         const unsub = onSnapshot(q, (snap) => {
+            setRawLoadedCount(snap.docs.length);
             const docs = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
             setAllMail(docs);
             setLoading(false);
@@ -65,7 +77,7 @@ export default function CentralArchiveUnitTab({
             setLoading(false);
         });
         return () => unsub();
-    }, []);
+    }, [fetchLimit]);
 
     // Filter documents relevant to Central Archive
     // 1. Stage 2 margins: hasArchiveCopy === true OR archivedCopies includes director_margin OR directorMargin exists
@@ -157,6 +169,19 @@ export default function CentralArchiveUnitTab({
                 if (!matchDept) return false;
             }
 
+            // Year filter
+            if (selectedYear && selectedYear !== 'all') {
+                const rawDate = String(
+                    m.incomingDate ||
+                    m.date ||
+                    m.outgoingUnitStamp?.date ||
+                    m.issuedAt ||
+                    (m.timestamp?.seconds ? new Date(m.timestamp.seconds * 1000).toISOString().slice(0, 10) : '')
+                );
+                const ym = rawDate.match(/(20\d{2})/);
+                if (ym && ym[1] !== selectedYear) return false;
+            }
+
             // Date range filter
             if (dateFrom || dateTo) {
                 const rawDate = String(
@@ -184,7 +209,7 @@ export default function CentralArchiveUnitTab({
 
             return true;
         });
-    }, [archiveItems, activeArchiveCategory, selectedDeptFilter, searchQuery, dateFrom, dateTo]);
+    }, [archiveItems, activeArchiveCategory, selectedDeptFilter, searchQuery, selectedYear, dateFrom, dateTo]);
 
     const handleDownloadWord = async (docData: any, subjectName: string) => {
         try {
@@ -331,8 +356,8 @@ export default function CentralArchiveUnitTab({
                     </button>
                 </div>
 
-                {/* Search Bar, Department & Date Range Filters */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                {/* Search Bar, Year, Department & Date Range Filters */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                     <div className="sm:col-span-2 relative">
                         <Search className="w-5 h-5 absolute right-4 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
@@ -350,6 +375,19 @@ export default function CentralArchiveUnitTab({
                                 <X className="w-4 h-4" />
                             </button>
                         )}
+                    </div>
+
+                    <div>
+                        <select
+                            value={selectedYear}
+                            onChange={(e) => setSelectedYear(e.target.value)}
+                            className="w-full h-11 px-3 rounded-2xl bg-white dark:bg-slate-900/80 border border-emerald-400/50 dark:border-emerald-700/70 text-xs font-black text-emerald-700 dark:text-emerald-300 focus:outline-none focus:border-emerald-500 shadow-sm cursor-pointer"
+                        >
+                            {[currentYearStr, String(Number(currentYearStr) - 1), String(Number(currentYearStr) - 2)].map((yr) => (
+                                <option key={yr} value={yr}>سنة {yr}</option>
+                            ))}
+                            <option value="all">كل السنوات</option>
+                        </select>
                     </div>
 
                     <div>
@@ -533,6 +571,19 @@ export default function CentralArchiveUnitTab({
                             </div>
                         );
                     })}
+
+                    {rawLoadedCount >= fetchLimit && (
+                        <div className="flex justify-center pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setFetchLimit((prev) => prev + 100)}
+                                className="px-6 py-2.5 rounded-2xl bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white border border-emerald-500/40 text-xs sm:text-sm font-black shadow-sm transition-all flex items-center gap-2"
+                            >
+                                <RefreshCw className="w-4 h-4 text-emerald-500" />
+                                <span>تحميل المزيد (+100 سجل أقدم)</span>
+                            </button>
+                        </div>
+                    )}
                 </div>
             )}
 
