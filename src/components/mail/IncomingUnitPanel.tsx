@@ -9,6 +9,7 @@ import { AnimatePresence } from 'motion/react';
 import { globalShowAlert } from '@/components/UIProvider';
 import { isSameDepartment, isProgrammerRole } from '@/lib/departments';
 import { compressDocumentScan } from '@/lib/imageCompression';
+import { logActivity } from '@/lib/activityLog';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { registerKnownParty } from '@/lib/knownParties';
@@ -255,6 +256,16 @@ export default function IncomingUnitPanel({
                     unit: departmentName === 'الإدارة والحاسبة' ? 'شعبة الإدارة والحاسبة / وحدة الوارد' : departmentName,
                 },
             });
+
+            // تسجيل حركة تسجيل البريد الوارد تلقائياً في سجل الحركات
+            try {
+                await logActivity(
+                    profile || user,
+                    'تسجيل بريد وارد',
+                    `تم تسجيل كتاب وارد رقم (${incNumber}) بعدد (${origNumber}) من (${incomingMailData.party || 'جهة خارجية'}) بموضوع: ${incomingMailData.subject}`,
+                    { department: departmentName, mailId: createdRef.id, incomingNumber: incNumber }
+                );
+            } catch {}
 
             // ختم ملف الوارد إلكترونياً (رقم الوارد + التاريخ + QR) مع إبقاء المرفق الأصلي محفوظاً ونشر قيد التحقق العام
             let finalSha = uploaded.sha256;

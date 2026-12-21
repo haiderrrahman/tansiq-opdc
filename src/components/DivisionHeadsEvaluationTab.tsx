@@ -6,6 +6,7 @@ import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, delete
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
+import { logActivity } from '@/lib/activityLog';
 import { listenQualityStaffRoster, readStaffCache, getDivisionManagerFromRoster, formatTripleHeadName } from '@/lib/qualityRoster';
 import { 
     Award, Star, CheckCircle, Trash2, Calendar, FileText, 
@@ -333,6 +334,14 @@ export default function DivisionHeadsEvaluationTab() {
             };
 
             await addDoc(collection(db, 'division_heads_evaluations'), evalRecord);
+            try {
+                await logActivity(
+                    profile || user,
+                    'اعتماد تقييم مسؤول شعبة / وكيل',
+                    `تم تثبيت تقييم (${target.name} — ${target.department}) للفترة (${evalPeriod}) بدرجة (${totalScore}/100) بتقدير: ${grade}`,
+                    { department: target.department, targetName: target.name, score: totalScore }
+                );
+            } catch {}
             soundEffects.playSuccessChime();
             globalShowAlert(`تم تثبيت تقييم (${target.name}) بنجاح بدرجة ${totalScore}% (${grade})، وإرسال نسخة رسمية معتمدة إلى وحدة تقييم الأداء.`, 'success');
             setNotes('');
@@ -726,9 +735,15 @@ export default function DivisionHeadsEvaluationTab() {
                                                 {ev.period}
                                             </td>
                                             <td className="p-4 text-center">
-                                                <span className="font-mono font-black text-base text-amber-500">
+                                                <div className="font-mono font-black text-base text-amber-500">
                                                     {ev.totalScore}%
-                                                </span>
+                                                </div>
+                                                <div className="mt-1 flex flex-wrap justify-center gap-1 text-[10px] font-bold">
+                                                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" title="سرعة إنجاز البريد">بريد: {ev.scoreMailSpeed ?? '-'}/25</span>
+                                                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" title="دقة المواقف والتقارير">مواقف: {ev.scoreReportsAccuracy ?? '-'}/25</span>
+                                                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" title="انضباط الكادر">انضباط: {ev.scoreTeamDiscipline ?? '-'}/25</span>
+                                                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" title="المبادرة">مبادرة: {ev.scoreInitiative ?? '-'}/25</span>
+                                                </div>
                                             </td>
                                             <td className="p-4 text-center">
                                                 <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${grade.color}`}>
