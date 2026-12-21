@@ -222,6 +222,7 @@ export function useBranchMailData({
                         const isOutgoingItem =
                             m.type === 'صادر' ||
                             m.stage === 'ready_for_outgoing_issuance' ||
+                            m.stage === 'awaiting_director_signature' ||
                             m.stage === 'awaiting_manager_signature' ||
                             m.stage === 'archived_outgoing';
                         if (!isOutgoingItem) return false;
@@ -229,14 +230,17 @@ export function useBranchMailData({
                         const isReadyForIssuance = m.stage === 'ready_for_outgoing_issuance' || m.status === 'موقع من مدير القسم - محال لوحدة الصادر' || m.status?.includes('لوحدة الصادر');
                         const isForwardedToAdmin = safeArray(m.forwardedTo).some(f => isSameDepartment(typeof f === 'string' ? f : f.department, 'الإدارة والحاسبة'));
                         const isAlreadyIssued = m.isIssued === true || m.stage === 'archived_outgoing';
-                        const isDraftAwaitingSign = m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم';
+                        const isDraftAwaitingSign = m.stage === 'awaiting_director_signature' || m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم';
                         return isFromAdmin || isReadyForIssuance || isForwardedToAdmin || isAlreadyIssued || isDraftAwaitingSign;
                     });
                 } else {
                     filteredMail = allMail.filter(m => {
                         const isOutgoingItem =
                             m.type === 'صادر' ||
+                            m.stage === 'awaiting_division_head_signature' ||
+                            m.stage === 'returned_for_amendment' ||
                             m.stage === 'employee_draft_submitted' ||
+                            m.stage === 'awaiting_director_signature' ||
                             m.stage === 'awaiting_manager_signature' ||
                             m.stage === 'ready_for_outgoing_issuance' ||
                             Boolean(m.outgoingProcedure);
@@ -289,7 +293,7 @@ export function useBranchMailData({
                 issued++;
             } else if (m.stage === 'ready_for_outgoing_issuance' || m.status?.includes('محال لوحدة الصادر') || (m.managerSignature && !m.isIssued)) {
                 ready++;
-            } else if (m.stage === 'awaiting_manager_signature' || m.isDraft) {
+            } else if (m.stage === 'awaiting_director_signature' || m.stage === 'awaiting_manager_signature' || m.isDraft) {
                 drafts++;
             }
         });
@@ -305,7 +309,7 @@ export function useBranchMailData({
             } else if (outgoingStatusFilter === 'issued') {
                 filtered = filtered.filter(m => m.isIssued || m.stage === 'archived_outgoing');
             } else if (outgoingStatusFilter === 'draft_awaiting_signature') {
-                filtered = filtered.filter(m => (m.stage === 'awaiting_manager_signature' || m.isDraft) && !m.managerSignature);
+                filtered = filtered.filter(m => (m.stage === 'awaiting_director_signature' || m.stage === 'awaiting_manager_signature' || m.isDraft) && !m.managerSignature);
             }
         }
 

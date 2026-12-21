@@ -1230,7 +1230,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         const isRd = Boolean(typeof mFwd === 'object' && mFwd?.readAt) || Boolean(m.isReadByDivision);
                         if (!isRd) incUnread++;
                     }
-                    const isOut = m.type === 'صادر' || m.stage === 'employee_draft_submitted' || m.stage === 'awaiting_manager_signature' || m.stage === 'ready_for_outgoing_issuance' || Boolean(m.outgoingProcedure);
+                    const isOut = m.type === 'صادر' || m.stage === 'awaiting_division_head_signature' || m.stage === 'returned_for_amendment' || m.stage === 'employee_draft_submitted' || m.stage === 'awaiting_director_signature' || m.stage === 'awaiting_manager_signature' || m.stage === 'ready_for_outgoing_issuance' || Boolean(m.outgoingProcedure);
                     if (isOut && (isSrc || mFwd || isTgt)) {
                         outTotal++;
                         const isDone = m.stage === 'completed' || m.status === 'منجز' || Boolean(m.isIssued);
@@ -1259,7 +1259,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 allMail.forEach((m: any) => {
                     const fwds = Array.isArray(m.forwardedTo) ? m.forwardedTo : [];
                     const isAwait = m.stage === 'awaiting_director_margin' || m.status === 'بانتظار تهميش الإدارة العليا' || (m.type === 'وارد' && !m.directorMargin && !m.stage);
-                    const isOut = m.type === 'صادر' || m.stage === 'employee_draft_submitted' || m.stage === 'awaiting_manager_signature' || m.stage === 'ready_for_outgoing_issuance' || Boolean(m.outgoingProcedure);
+                    const isOut = m.type === 'صادر' || m.stage === 'awaiting_division_head_signature' || m.stage === 'returned_for_amendment' || m.stage === 'employee_draft_submitted' || m.stage === 'awaiting_director_signature' || m.stage === 'awaiting_manager_signature' || m.stage === 'ready_for_outgoing_issuance' || Boolean(m.outgoingProcedure);
                     if (m.type === 'وارد') {
                         cIn++;
                         dirIn++;
@@ -1269,7 +1269,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         cOut++;
                         dirOut++;
                         if (m.stage === 'ready_for_outgoing_issuance' || (m.managerSignature && !m.isIssued)) cOutReady++;
-                        if ((m.stage === 'awaiting_manager_signature' || m.isDraft) && !m.managerSignature) dirOutPend++;
+                        if ((m.stage === 'awaiting_director_signature' || m.stage === 'awaiting_manager_signature' || (m.isDraft && m.stage !== 'awaiting_division_head_signature' && m.stage !== 'returned_for_amendment')) && !m.managerSignature) dirOutPend++;
                     }
                     if (m.isIssued || m.stage === 'archived_outgoing' || m.stage === 'completed' || m.status === 'منجز' || Boolean(m.archivedAt)) {
                         cArch++;
@@ -1359,7 +1359,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
                 // إشعار لمسؤول الشعبة: مسودة إجراء مرفوعة من أحد موظفي الشعبة بانتظار المصادقة والتحويل لمدير القسم
                 const submittedDrafts = allMail.filter((m: any) =>
-                    (m.stage === 'employee_draft_submitted' || (m.outgoingProcedure && !m.branchHeadSignature)) &&
+                    (m.stage === 'awaiting_division_head_signature' || m.stage === 'employee_draft_submitted' || (m.outgoingProcedure && !m.branchHeadSignature && m.stage !== 'returned_for_amendment')) &&
                     !m.branchHeadSignature &&
                     userDepts.some(d =>
                         isSameDepartment(d, m.sourceDepartment || '') ||
@@ -1401,7 +1401,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                              (a.assignedToName && myName && a.assignedToName.trim() === myName)) && a.status !== 'منجز'
                         )
                     );
-                    return (isTargetDirectly || hasBranchAssignment) && m.employeeStatus !== 'منجز' && m.stage !== 'employee_draft_submitted';
+                    return (isTargetDirectly || hasBranchAssignment) && (m.stage === 'returned_for_amendment' || (m.employeeStatus !== 'منجز' && m.stage !== 'employee_draft_submitted' && m.stage !== 'awaiting_division_head_signature'));
                 });
 
                 myAssignedMails.forEach((m: any) => {

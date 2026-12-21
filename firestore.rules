@@ -373,7 +373,11 @@ service cloud.firestore {
               'officialDocData',
               'requiresBranchHeadSignature',
               'requiresManagerSignature',
-              'isDraft'
+              'isDraft',
+              'auditTrail',
+              'returnNote',
+              'returnedBy',
+              'returnedAt'
             ]));
       allow delete: if isAdmin();  // ✅ الحذف للـ Admin فقط
     }

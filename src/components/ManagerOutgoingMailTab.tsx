@@ -20,6 +20,7 @@ import { compressDocumentScan } from '@/lib/imageCompression';
 import OfficialDocumentModal from '@/components/OfficialDocumentModal';
 import ScanButton from '@/components/ScanButton';
 import { useOfficialSignature } from '@/lib/officialSignatures';
+import { isAwaitingDirectorStage } from '@/components/mail/shared/mailAudit';
 import { OfficialSignatureButton, OfficialSignatureStamp } from '@/components/OfficialSignatureManager';
 import { 
   OfficialDocType, OfficialDocumentData, OFFICIAL_TEMPLATES, 
@@ -87,11 +88,12 @@ export default function ManagerOutgoingMailTab({
       const outgoingDocs = allDocs
         .filter(m => 
           m.type === 'صادر' || 
-          !!m.outgoingProcedure || 
+          (!!m.outgoingProcedure && m.stage !== 'awaiting_division_head_signature' && m.stage !== 'returned_for_amendment') || 
+          m.stage === 'awaiting_director_signature' ||
           m.stage === 'awaiting_manager_signature' || 
           m.stage === 'ready_for_outgoing_issuance' ||
           m.stage === 'archived_outgoing' ||
-          (m.requiresManagerSignature && !m.managerSignature)
+          (m.requiresManagerSignature && !m.managerSignature && m.stage !== 'awaiting_division_head_signature' && m.stage !== 'returned_for_amendment')
         )
         .map(m => {
           if (m.outgoingProcedure && m.type !== 'صادر') {
@@ -116,9 +118,7 @@ export default function ManagerOutgoingMailTab({
 
   // Metrics
   const metrics = useMemo(() => {
-    const awaitingSign = mail.filter(m => 
-      !m.managerSignature && (m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم' || m.isDraft)
-    ).length;
+    const awaitingSign = mail.filter(m => isAwaitingDirectorStage(m)).length;
 
     const signedPending = mail.filter(m => 
       m.managerSignature && !m.isIssued
@@ -148,7 +148,7 @@ export default function ManagerOutgoingMailTab({
   // Filtered List
   const filteredMail = useMemo(() => {
     return mail.filter(m => {
-      const isAwaitingSign = !m.managerSignature && (m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم' || m.isDraft);
+      const isAwaitingSign = isAwaitingDirectorStage(m);
       const isSignedPending = m.managerSignature && !m.isIssued;
       const isIssued = m.isIssued === true || m.stage === 'archived_outgoing';
 
@@ -817,7 +817,7 @@ export default function ManagerOutgoingMailTab({
       ) : (
         <div className="space-y-3.5">
           {filteredMail.map((m) => {
-            const isAwaitingSign = !m.managerSignature && (m.stage === 'awaiting_manager_signature' || m.status === 'بانتظار توقيع ومصادقة مدير القسم' || m.isDraft);
+            const isAwaitingSign = isAwaitingDirectorStage(m);
             const isSignedPending = m.managerSignature && !m.isIssued;
             const isIssued = m.isIssued === true || m.stage === 'archived_outgoing';
 

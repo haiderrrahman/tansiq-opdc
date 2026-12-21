@@ -20,6 +20,7 @@ import {
     scanDocumentFromBridge,
     uploadMailAttachmentWithMeta,
 } from './shared/mailHelpers';
+import { buildAuditEntry, ReceptionChannel } from './shared/mailAudit';
 import { previewNextMailNumber, reserveNextMailNumber } from '@/lib/mailCounters';
 
 interface IncomingUnitPanelProps {
@@ -59,6 +60,7 @@ export default function IncomingUnitPanel({
     const [ocrStatus, setOcrStatus] = useState('');
     const [previewAttachmentZoom, setPreviewAttachmentZoom] = useState(false);
     const [autoIncomingNumber, setAutoIncomingNumber] = useState(true);
+    const [receptionChannel, setReceptionChannel] = useState<ReceptionChannel>('hand_scanner');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const canAddIncoming =
@@ -85,6 +87,7 @@ export default function IncomingUnitPanel({
         const now = new Date();
         const timeStr = now.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' });
         setAutoIncomingNumber(true);
+        setReceptionChannel('hand_scanner');
         setIncomingMailData({
             incomingNumber: nextNum,
             incomingDate: now.toISOString().split('T')[0],
@@ -207,12 +210,23 @@ export default function IncomingUnitPanel({
                 ...(isLogisticsDept && incomingMailData.committeeChair?.trim() ? { committeeChair: incomingMailData.committeeChair.trim() } : {}),
 
                 type: 'وارد',
+                receptionChannel,
                 stage: 'awaiting_director_margin',
                 status: 'بانتظار تهميش الإدارة العليا',
                 attachment: uploaded.url,
                 ...(uploaded.sha256 ? { attachmentSha256: uploaded.sha256 } : {}),
                 ...(uploaded.sizeBytes ? { attachmentSizeBytes: uploaded.sizeBytes } : {}),
                 timestamp: serverTimestamp(),
+                auditTrail: [
+                    buildAuditEntry({
+                        action: 'incoming_registered',
+                        profile,
+                        user,
+                        department: departmentName,
+                        stage: 'awaiting_director_margin',
+                        note: `رقم الوارد: ${incNumber} | قناة الاستلام: ${receptionChannel === 'external_email' ? 'بريد إلكتروني / منظومة خارجية' : 'ورقي / سحب سكنر يدوي'}`,
+                    }),
+                ],
                 forwardedTo: [
                     {
                         department: 'مكتب مدير القسم',
@@ -341,6 +355,37 @@ export default function IncomingUnitPanel({
                                                         className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 font-mono"
                                                         placeholder="مثال: 10:30 ص"
                                                     />
+                                                </div>
+                                            </div>
+
+                                            {/* قناة استلام الكتاب */}
+                                            <div className="pt-1">
+                                                <label className="block text-xs font-black text-slate-700 dark:text-slate-300 mb-1.5">قناة استلام الكتاب *</label>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setReceptionChannel('hand_scanner')}
+                                                        className={`px-3 py-2.5 rounded-xl border text-xs font-black transition-all flex items-center justify-center gap-2 ${
+                                                            receptionChannel === 'hand_scanner'
+                                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/25'
+                                                                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-indigo-400'
+                                                        }`}
+                                                    >
+                                                        <Printer className="w-4 h-4 shrink-0" />
+                                                        <span>ورقي / سحب سكنر يدوي</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setReceptionChannel('external_email')}
+                                                        className={`px-3 py-2.5 rounded-xl border text-xs font-black transition-all flex items-center justify-center gap-2 ${
+                                                            receptionChannel === 'external_email'
+                                                                ? 'bg-sky-600 text-white border-sky-600 shadow-md shadow-sky-600/25'
+                                                                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-sky-400'
+                                                        }`}
+                                                    >
+                                                        <Mail className="w-4 h-4 shrink-0" />
+                                                        <span>بريد إلكتروني / منظومة خارجية</span>
+                                                    </button>
                                                 </div>
                                             </div>
                                         </div>

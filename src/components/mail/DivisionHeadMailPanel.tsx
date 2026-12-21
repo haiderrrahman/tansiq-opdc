@@ -3,8 +3,8 @@
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
-import { collection, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
-import { Mail, Eye, X, CheckCircle, Clock, FileText, Send, AlertTriangle, Plus, PenTool, Printer, Trash2 } from 'lucide-react';
+import { collection, doc, updateDoc, addDoc, serverTimestamp, arrayUnion } from 'firebase/firestore';
+import { Mail, Eye, X, CheckCircle, Clock, FileText, Send, AlertTriangle, Plus, PenTool, Printer, Trash2, RotateCcw } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert } from '@/components/UIProvider';
 import { isSameDepartment, isProgrammerRole } from '@/lib/departments';
@@ -31,6 +31,7 @@ import {
     scanDocumentFromBridge,
     uploadMailAttachmentWithMeta,
 } from './shared/mailHelpers';
+import { buildAuditEntry, isAwaitingDivisionHeadStage } from './shared/mailAudit';
 import { DirectorIncomingActionButtons, DirectorRerouteForm } from './DirectorMarginPanel';
 
 /**
@@ -158,8 +159,17 @@ export function DivisionIncomingPanel({
                 return f;
             });
 
+            const auditEntry = buildAuditEntry({
+                action: 'completed_by_division',
+                profile,
+                user,
+                department: departmentName,
+                note: completionNote + (replyNumber ? ` (كتاب رد رقم: ${replyNumber})` : ''),
+            });
+
             const updatePayload: any = {
                 forwardedTo: updatedForwards,
+                auditTrail: arrayUnion(auditEntry),
             };
             if (completionAttachment) {
                 updatePayload.lastCompletionAttachment = completionAttachment;
@@ -171,6 +181,7 @@ export function DivisionIncomingPanel({
             setViewMail({
                 ...viewMail,
                 forwardedTo: updatedForwards,
+                auditTrail: [...safeArray(viewMail.auditTrail), auditEntry],
                 ...(completionAttachment ? {
                     lastCompletionAttachment: completionAttachment,
                     lastCompletionAttachmentName: completionAttachmentName,
@@ -229,6 +240,15 @@ export function DivisionIncomingPanel({
                 return f;
             });
 
+            const auditEntry = buildAuditEntry({
+                action: 'assigned_to_employee',
+                profile,
+                user,
+                department: departmentName,
+                stage: 'assigned_to_employee',
+                note: `إحالة إلى: ${employeeName} — ${assignDirective || 'للاطلاع واتخاذ اللازم'}`,
+            });
+
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
                 forwardedTo: updatedForwards,
                 targetEmployeeId: employeeId,
@@ -238,6 +258,7 @@ export function DivisionIncomingPanel({
                 branchHeadAssignedBy: assignedByName,
                 stage: 'assigned_to_employee',
                 status: `محال إلى: ${employeeName}`,
+                auditTrail: arrayUnion(auditEntry),
             });
 
             soundEffects.playSuccessChime();
@@ -248,6 +269,7 @@ export function DivisionIncomingPanel({
                 targetEmployeeName: employeeName,
                 targetEmployeeDepartment: departmentName,
                 branchHeadMargin: assignDirective || 'للاطلاع واتخاذ اللازم',
+                auditTrail: [...safeArray(viewMail.auditTrail), auditEntry],
             });
             setShowAssignForm(false);
             setEditingAssignmentIdx(null);
@@ -677,6 +699,60 @@ export function DivisionOutgoingSignatureSection({
 }) {
     const currentRole = profile?.role || user?.role;
     const canSignBranchHead = ['admin', 'branch_manager', 'deputy_branch_manager'].includes(currentRole);
+    const [showReturnForm, setShowReturnForm] = useState(false);
+    const [returnNoteText, setReturnNoteText] = useState('');
+    const [returningDraft, setReturningDraft] = useState(false);
+
+    const handleReturnForAmendment = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!viewMail) return;
+        const cleanNote = returnNoteText.trim();
+        if (!cleanNote) {
+            globalShowAlert('يرجى كتابة ملاحظة واضحة للموظف توضّح سبب إعادة المسودة للتعديل', 'warning');
+            return;
+        }
+        setReturningDraft(true);
+        try {
+            const reviewerName = profile?.name || user?.displayName || 'مسؤول الشعبة';
+            const timestamp = new Date().toISOString();
+            const auditEntry = buildAuditEntry({
+                action: 'returned_for_amendment',
+                profile,
+                user,
+                department: departmentName,
+                stage: 'returned_for_amendment',
+                note: cleanNote,
+            });
+
+            const updateData: any = {
+                stage: 'returned_for_amendment',
+                status: 'مُعاد للموظف للتعديل من قبل مسؤول الشعبة',
+                employeeStatus: 'مُعاد للتعديل من مسؤول الشعبة',
+                returnNote: cleanNote,
+                returnedBy: reviewerName,
+                returnedAt: timestamp,
+                lastActionAt: timestamp,
+                auditTrail: arrayUnion(auditEntry),
+            };
+
+            await updateDoc(doc(db, 'admin_mail', viewMail.id), updateData);
+
+            soundEffects.playSuccessChime();
+            setViewMail({
+                ...viewMail,
+                ...updateData,
+                auditTrail: [...safeArray(viewMail.auditTrail), auditEntry],
+            });
+            setShowReturnForm(false);
+            setReturnNoteText('');
+            globalShowAlert('تمت إعادة المسودة للموظف مع ملاحظة التعديل بنجاح!', 'success');
+        } catch (err) {
+            console.error(err);
+            globalShowAlert('حدث خطأ أثناء إعادة المسودة للموظف', 'error');
+        } finally {
+            setReturningDraft(false);
+        }
+    };
 
     const handleSignBranchMemo = async () => {
         if (!viewMail) return;
@@ -714,13 +790,24 @@ export function DivisionOutgoingSignatureSection({
                 signerTitle: signerPosition,
             } : null;
 
+            const auditEntry = buildAuditEntry({
+                action: 'branch_head_signed',
+                profile,
+                user,
+                department: departmentName,
+                stage: 'awaiting_director_signature',
+                note: `توقيع ومصادقة مسؤول الشعبة (${signerName}) ورفع المسودة لمدير القسم`,
+            });
+
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
                 branchHeadSignature: signatureData,
                 status: 'بانتظار مصادقة وتوقيع مدير القسم (مروراً بالإدارة)',
-                stage: 'awaiting_manager_signature',
+                stage: 'awaiting_director_signature',
                 isBranchSigned: true,
                 signedAt: timestamp,
+                returnNote: null,
                 forwardedTo: updatedForwards,
+                auditTrail: arrayUnion(auditEntry),
                 ...(updatedOfficialDoc ? { officialDocData: updatedOfficialDoc } : {}),
             });
 
@@ -728,8 +815,9 @@ export function DivisionOutgoingSignatureSection({
                 try {
                     await updateDoc(doc(db, 'admin_mail', viewMail.originMailId), {
                         status: 'بانتظار مصادقة وتوقيع مدير القسم (مروراً بالإدارة)',
-                        stage: 'awaiting_manager_signature',
+                        stage: 'awaiting_director_signature',
                         lastActionAt: timestamp,
+                        auditTrail: arrayUnion(auditEntry),
                     });
                 } catch {}
             }
@@ -739,8 +827,10 @@ export function DivisionOutgoingSignatureSection({
                 ...viewMail,
                 branchHeadSignature: signatureData,
                 status: 'بانتظار مصادقة وتوقيع مدير القسم (مروراً بالإدارة)',
-                stage: 'awaiting_manager_signature',
+                stage: 'awaiting_director_signature',
+                returnNote: null,
                 forwardedTo: updatedForwards,
+                auditTrail: [...safeArray(viewMail.auditTrail), auditEntry],
                 ...(updatedOfficialDoc ? { officialDocData: updatedOfficialDoc } : {}),
             });
             globalShowAlert(`تم تدقيق ومصادقة الإجراء وتوقيعه بنجاح وإحالته لمدير القسم (مروراً بالإدارة)!`, 'success');
@@ -750,17 +840,67 @@ export function DivisionOutgoingSignatureSection({
         }
     };
 
+    const showDivisionReviewActions =
+        !viewMail.branchHeadSignature &&
+        canSignBranchHead &&
+        (isAwaitingDivisionHeadStage(viewMail) || !viewMail.isExternal);
+
     return (
         <>
-            {!viewMail.branchHeadSignature && canSignBranchHead && (viewMail.stage === 'employee_draft_submitted' || viewMail.requiresBranchHeadSignature || !viewMail.isExternal) && (
-                <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
-                    <button
-                        type="button"
-                        onClick={handleSignBranchMemo}
-                        className="px-6 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black rounded-xl shadow-lg shadow-cyan-500/30 transition-all flex items-center gap-2"
-                    >
-                        <PenTool className="w-5 h-5" /> تدقيق ومصادقة مسؤول الشعبة وتوقيعه (رفع لمدير القسم والإدارة)
-                    </button>
+            {showDivisionReviewActions && (
+                <div className="space-y-3 pt-1">
+                    <div className="flex flex-wrap items-center justify-end gap-2.5">
+                        <button
+                            type="button"
+                            onClick={handleSignBranchMemo}
+                            className="px-5 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black rounded-xl shadow-lg shadow-cyan-500/30 transition-all flex items-center gap-2 text-xs sm:text-sm"
+                        >
+                            <PenTool className="w-4 h-4 sm:w-5 sm:h-5" /> تدقيق ومصادقة مسؤول الشعبة وتوقيعه (رفع لمدير القسم والإدارة)
+                        </button>
+                        {isAwaitingDivisionHeadStage(viewMail) && (
+                            <button
+                                type="button"
+                                onClick={() => setShowReturnForm((v) => !v)}
+                                className="px-4 py-3 bg-rose-600/15 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/30 font-black rounded-xl transition-all flex items-center gap-2 text-xs sm:text-sm"
+                            >
+                                <RotateCcw className="w-4 h-4" /> إعادة المسودة للموظف للتعديل
+                            </button>
+                        )}
+                    </div>
+
+                    {showReturnForm && (
+                        <form onSubmit={handleReturnForAmendment} className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                            <div className="text-xs font-black text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                                <AlertTriangle className="w-4 h-4 shrink-0" />
+                                <span>ملاحظة مسؤول الشعبة للموظف (إلزامية قبل الإعادة) *</span>
+                            </div>
+                            <textarea
+                                required
+                                rows={3}
+                                value={returnNoteText}
+                                onChange={(e) => setReturnNoteText(e.target.value)}
+                                placeholder="اكتب التعديلات المطلوبة من الموظف بوضوح (مثل: تعديل الصياغة / تصحيح الجهة / إرفاق الأوليات)..."
+                                className="w-full rounded-xl border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 p-3 text-xs sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-rose-500 resize-none"
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => { setShowReturnForm(false); setReturnNoteText(''); }}
+                                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                                >
+                                    إلغاء
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={returningDraft || !returnNoteText.trim()}
+                                    className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/25 disabled:opacity-50"
+                                >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    {returningDraft ? 'جاري الإعادة...' : 'تأكيد إعادة المسودة للموظف'}
+                                </button>
+                            </div>
+                        </form>
+                    )}
                 </div>
             )}
 
@@ -919,7 +1059,7 @@ export function DivisionOutgoingCreator({
                 status: 'بانتظار توقيع مدير القسم',
                 timestamp: timestamp,
             });
-            stageVal = 'awaiting_manager_signature';
+            stageVal = 'awaiting_director_signature';
             statusVal = 'بانتظار توقيع ومصادقة مدير القسم';
         } else if (isDirectorOffice) {
             const signerName = profile?.name || user?.displayName || 'مسؤول الشعبة';
@@ -939,7 +1079,7 @@ export function DivisionOutgoingCreator({
                 timestamp: timestamp,
                 signature: branchHeadSig,
             });
-            stageVal = 'awaiting_manager_signature';
+            stageVal = 'awaiting_director_signature';
             statusVal = `مطالعة مرفوعة لمدير القسم (بتوقيع مسؤول الشعبة)`;
         } else {
             const signerName = profile?.name || user?.displayName || 'مسؤول الشعبة';
@@ -996,6 +1136,16 @@ export function DivisionOutgoingCreator({
                 status: statusVal,
                 isDraft: isExternal && !isCentralAdmin,
                 isIssued: !isExternal,
+                auditTrail: [
+                    buildAuditEntry({
+                        action: 'outgoing_draft_created',
+                        profile,
+                        user,
+                        department: departmentName,
+                        stage: stageVal,
+                        note: `موضوع: ${newMail.subject} | إلى: ${newMail.to}`,
+                    }),
+                ],
             });
 
             try {

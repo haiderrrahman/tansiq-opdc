@@ -271,7 +271,13 @@ export default function BranchMailSystem({
                                 } else if (isReadyToIssue) {
                                     isCompleted = false;
                                     statusText = 'موقع من المدير - بانتظار رقم الصادر';
-                                } else if (m.stage === 'awaiting_manager_signature' || m.isDraft) {
+                                } else if (m.stage === 'returned_for_amendment') {
+                                    isCompleted = false;
+                                    statusText = 'مُعاد للموظف للتعديل';
+                                } else if (m.stage === 'awaiting_division_head_signature' || m.stage === 'employee_draft_submitted') {
+                                    isCompleted = false;
+                                    statusText = 'بانتظار توقيع ومصادقة مسؤول الشعبة';
+                                } else if (m.stage === 'awaiting_director_signature' || m.stage === 'awaiting_manager_signature' || m.isDraft) {
                                     isCompleted = false;
                                     statusText = 'بانتظار توقيع ومصادقة مدير القسم';
                                 } else if (m.isExternal) {

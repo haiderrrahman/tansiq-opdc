@@ -3,7 +3,8 @@
 import { scannerPing, scannerFetchScan, openScannerSetup } from '@/lib/scannerBridge';
 import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, addDoc, serverTimestamp, arrayUnion } from 'firebase/firestore';
+import { buildAuditEntry } from '@/components/mail/shared/mailAudit';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
@@ -239,13 +240,30 @@ export default function EmployeeForwardedMailTab() {
                 }
             }
 
+            const wasReturned = selectedMail.stage === 'returned_for_amendment';
+            const nextStage = completionType === 'with_outgoing' ? 'awaiting_division_head_signature' : 'completed';
+            const auditEntry = buildAuditEntry({
+                action: completionType === 'with_outgoing'
+                    ? (wasReturned ? 'draft_resubmitted' : 'draft_submitted')
+                    : 'completed_by_division',
+                profile,
+                user,
+                department: employeeBranch,
+                stage: nextStage,
+                note: completionType === 'with_outgoing'
+                    ? `مسودة صادر: ${draftSubject} (إلى: ${draftParty})`
+                    : actionNote,
+            });
+
             const updatePayload: any = {
                 employeeActions: currentAssignments,
                 employeeStatus: completionType === 'with_outgoing' ? 'مسودة إجراء مرفوعة لمسؤول الشعبة' : 'منجز',
                 status: completionType === 'with_outgoing' ? 'مسودة إجراء مرفوعة لمسؤول الشعبة للتدقيق والمصادقة' : 'منجز',
-                stage: completionType === 'with_outgoing' ? 'employee_draft_submitted' : 'completed',
+                stage: nextStage,
                 forwardedTo: updatedForwards,
-                lastActionAt: timestamp
+                lastActionAt: timestamp,
+                auditTrail: arrayUnion(auditEntry),
+                ...(wasReturned ? { returnNote: null, returnedBy: null, returnedAt: null } : {}),
             };
 
             if (completionType === 'with_outgoing') {
@@ -345,7 +363,8 @@ export default function EmployeeForwardedMailTab() {
                     const myReceipt = Array.isArray(item.readReceipts) && item.readReceipts.find((r: any) => r.userId === currentUid);
                     const isRead = !!myReceipt;
                     const myActions = Array.isArray(item.employeeActions) ? item.employeeActions.filter((a: any) => a.employeeId === currentUid) : [];
-                    const isCompleted = myActions.some((a: any) => a.status === 'منجز' || a.status === 'منجز - رُفع كتاب صادر') || item.employeeStatus?.includes('منجز');
+                    const isReturnedForAmendment = item.stage === 'returned_for_amendment';
+                    const isCompleted = !isReturnedForAmendment && (myActions.some((a: any) => a.status === 'منجز' || a.status === 'منجز - رُفع كتاب صادر') || item.employeeStatus?.includes('منجز'));
 
                     return (
                         <div 
@@ -372,7 +391,12 @@ export default function EmployeeForwardedMailTab() {
                                 </div>
 
                                 <div className="flex items-center gap-2">
-                                    {isCompleted ? (
+                                    {isReturnedForAmendment ? (
+                                        <span className="px-3 py-1 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-black flex items-center gap-1.5 animate-pulse">
+                                            <Clock className="w-3.5 h-3.5" />
+                                            <span>مُعاد للتعديل من مسؤول الشعبة</span>
+                                        </span>
+                                    ) : isCompleted ? (
                                         <span className="px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-black flex items-center gap-1.5">
                                             <CheckCircle2 className="w-3.5 h-3.5" />
                                             <span>{item.employeeStatus || 'تم الإنجاز'}</span>
@@ -397,6 +421,17 @@ export default function EmployeeForwardedMailTab() {
                                 <h4 className="text-base font-black text-slate-900 dark:text-white">
                                     {item.subject}
                                 </h4>
+
+                                {isReturnedForAmendment && item.returnNote && (
+                                    <div className="p-3.5 rounded-xl bg-rose-500/10 border-2 border-rose-500/35 text-xs space-y-1">
+                                        <span className="font-black text-rose-700 dark:text-rose-300 block">
+                                            ⚠️ ملاحظة مسؤول الشعبة ({item.returnedBy || 'مسؤول الشعبة'}) — يرجى التعديل وإعادة الرفع:
+                                        </span>
+                                        <p className="font-bold text-slate-900 dark:text-white leading-relaxed">
+                                            {item.returnNote}
+                                        </p>
+                                    </div>
+                                )}
 
                                 {item.directorMargin && (
                                     <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs">
@@ -437,7 +472,7 @@ export default function EmployeeForwardedMailTab() {
                                             className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all"
                                         >
                                             <Check className="w-4 h-4" />
-                                            <span>إنجاز ورفع كتاب صادر جديد</span>
+                                            <span>{isReturnedForAmendment ? 'تعديل وإعادة رفع المسودة' : 'إنجاز ورفع كتاب صادر جديد'}</span>
                                         </button>
                                     )}
                                 </div>

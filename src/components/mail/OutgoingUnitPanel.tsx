@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { arrayUnion, doc, updateDoc } from 'firebase/firestore';
 import { CheckCircle, Clock, Search, Send, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert } from '@/components/UIProvider';
@@ -12,6 +12,7 @@ import { logActivity } from '@/lib/activityLog';
 import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { OutgoingStatusFilter } from './shared/mailTypes';
 import { safeArray } from './shared/mailHelpers';
+import { buildAuditEntry } from './shared/mailAudit';
 import { previewNextMailNumber, reserveNextMailNumber } from '@/lib/mailCounters';
 
 export function OutgoingUnitFilterToolbar({
@@ -320,7 +321,20 @@ export function OutgoingIssuanceModal({
                 };
             }
 
-            await updateDoc(doc(db, 'admin_mail', issueMailTarget.id), outgoingUpdate);
+            const auditEntry = buildAuditEntry({
+                action: 'outgoing_issued',
+                profile,
+                user,
+                department: 'الإدارة والحاسبة',
+                stage: 'archived_outgoing',
+                note: `رقم الصادر الرسمي: ${finalOutgoingNumber} | إلى: ${issueParty.trim() || issueMailTarget.party} | طريقة الإرسال: ${issueDispatchMethod}`,
+            });
+
+            await updateDoc(doc(db, 'admin_mail', issueMailTarget.id), {
+                ...outgoingUpdate,
+                auditTrail: arrayUnion(auditEntry),
+            });
+            outgoingUpdate.auditTrail = [...safeArray(issueMailTarget.auditTrail), auditEntry];
 
             try {
                 await logActivity(

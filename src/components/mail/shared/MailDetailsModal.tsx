@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, X, CheckCircle, Download, FileText, Printer, Trash2, Stamp } from 'lucide-react';
+import { Eye, X, CheckCircle, Download, FileText, Printer, Trash2, Stamp, History, AlertTriangle } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import {
@@ -14,6 +14,7 @@ import {
     OfficialDocType,
 } from '@/lib/officialDocumentTemplates';
 import { safeArray } from './mailHelpers';
+import { AUDIT_ACTION_LABELS, RECEPTION_CHANNEL_LABELS, ReceptionChannel } from './mailAudit';
 import { DivisionIncomingPanel, DivisionOutgoingSignatureSection } from '../DivisionHeadMailPanel';
 import { DirectorOutgoingSignatureSection } from '../DirectorMarginPanel';
 import { OutgoingUnitDetailsSection } from '../OutgoingUnitPanel';
@@ -139,9 +140,28 @@ export default function MailDetailsModal({
                                     </div>
                                     <div className="bg-white/60 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
                                         <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mb-1">نوع البريد</p>
-                                        <span className={`px-3 py-1 rounded-lg text-xs font-black border ${viewMail.type === 'صادر' ? 'bg-sky-500/10 text-sky-500 border-sky-500/20' : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'}`}>{viewMail.type}</span>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className={`px-3 py-1 rounded-lg text-xs font-black border ${viewMail.type === 'صادر' ? 'bg-sky-500/10 text-sky-500 border-sky-500/20' : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'}`}>{viewMail.type}</span>
+                                            {viewMail.receptionChannel && RECEPTION_CHANNEL_LABELS[viewMail.receptionChannel as ReceptionChannel] && (
+                                                <span className="px-2.5 py-1 rounded-lg text-[11px] font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25">
+                                                    {RECEPTION_CHANNEL_LABELS[viewMail.receptionChannel as ReceptionChannel]}
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
+
+                                {viewMail.stage === 'returned_for_amendment' && viewMail.returnNote && (
+                                    <div className="p-4 rounded-2xl bg-rose-500/10 border-2 border-rose-500/35 space-y-1.5">
+                                        <div className="text-xs font-black text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                                            <AlertTriangle className="w-4 h-4 shrink-0" />
+                                            <span>مُعاد للموظف للتعديل بواسطة: {viewMail.returnedBy || 'مسؤول الشعبة'}</span>
+                                        </div>
+                                        <p className="text-sm font-bold text-slate-900 dark:text-white leading-relaxed">
+                                            {viewMail.returnNote}
+                                        </p>
+                                    </div>
+                                )}
 
                                 {/* ── بطاقة الوثيقة الرسمية المعتمدة (Word Template Card & Actions) ── */}
                                 {viewMail.officialDocData ? (
@@ -310,6 +330,39 @@ export default function MailDetailsModal({
                                         alt={`كتاب الرد - ${viewMail.number || ''}`}
                                         filename={`كتاب_رد_${viewMail.number || 'منجز'}`}
                                     />
+                                </div>
+                            )}
+                            {Array.isArray(viewMail.auditTrail) && viewMail.auditTrail.length > 0 && (
+                                <div className="space-y-2.5 mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
+                                    <h4 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                                        <History className="w-4 h-4 text-cyan-500" />
+                                        <span>سجل التدقيق وحركة الكتاب ({viewMail.auditTrail.length})</span>
+                                    </h4>
+                                    <div className="space-y-2">
+                                        {[...viewMail.auditTrail].reverse().map((entry: any, idx: number) => (
+                                            <div key={idx} className="p-3 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                                                <div className="space-y-0.5">
+                                                    <div className="font-black text-slate-800 dark:text-white flex items-center gap-2 flex-wrap">
+                                                        <span>{AUDIT_ACTION_LABELS[entry.action] || entry.action}</span>
+                                                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
+                                                            {entry.actorName || 'موظف'}
+                                                        </span>
+                                                        {entry.department && (
+                                                            <span className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400">
+                                                                ({entry.department})
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {entry.note && (
+                                                        <p className="text-slate-600 dark:text-slate-300 font-bold leading-relaxed">{entry.note}</p>
+                                                    )}
+                                                </div>
+                                                <span className="text-[10px] text-slate-400 font-mono shrink-0" dir="ltr">
+                                                    {entry.timestamp ? new Date(entry.timestamp).toLocaleString('ar-IQ') : ''}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             )}
                         </div>

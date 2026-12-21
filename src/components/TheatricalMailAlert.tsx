@@ -105,7 +105,7 @@ export default function TheatricalMailAlert() {
 
                 // ── المرحلة 2: مسودة إجراء مرفوعة من مسؤول الشعبة بانتظار توقيع ومصادقة مدير القسم ──
                 const isAwaitingDirectorSignature = 
-                    (m.stage === 'awaiting_manager_signature' || m.status?.includes('بانتظار مصادقة وتوقيع مدير القسم')) && 
+                    (m.stage === 'awaiting_director_signature' || m.stage === 'awaiting_manager_signature' || m.status?.includes('بانتظار مصادقة وتوقيع مدير القسم')) && 
                     !m.managerSignature;
 
                 if (isAwaitingDirectorSignature) {
@@ -117,7 +117,7 @@ export default function TheatricalMailAlert() {
 
                 // ── المرحلة 3: مسودة إجراء مرفوعة من الموظف بانتظار تدقيق ومصادقة مسؤول شعبته ──
                 const isEmployeeDraftForSupervisor = 
-                    (m.stage === 'employee_draft_submitted' || m.status?.includes('مسودة إجراء مرفوعة لمسؤول الشعبة')) &&
+                    (m.stage === 'awaiting_division_head_signature' || m.stage === 'employee_draft_submitted' || m.status?.includes('مسودة إجراء مرفوعة لمسؤول الشعبة')) &&
                     !m.branchHeadSignature &&
                     isBranchManager && currentDept && 
                     isSameDepartment(m.sourceDepartment, currentDept);
@@ -155,10 +155,13 @@ export default function TheatricalMailAlert() {
                     ));
 
                 const isEmployeeCompleted =
-                    m.stage === 'completed' ||
-                    m.employeeStatus === 'منجز' ||
-                    m.employeeStatus === 'مسودة إجراء مرفوعة لمسؤول الشعبة' ||
-                    m.stage === 'employee_draft_submitted';
+                    m.stage !== 'returned_for_amendment' && (
+                        m.stage === 'completed' ||
+                        m.employeeStatus === 'منجز' ||
+                        m.employeeStatus === 'مسودة إجراء مرفوعة لمسؤول الشعبة' ||
+                        m.stage === 'employee_draft_submitted' ||
+                        m.stage === 'awaiting_division_head_signature'
+                    );
 
                 if (isAssignedToMe && !isEmployeeCompleted) {
                     // يظهر فوراً للموظف ويتكرر التأكيد عليه كل 10 دقائق حتى يُنجز البريد

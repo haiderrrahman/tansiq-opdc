@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, updateDoc, addDoc, serverTimestamp, arrayUnion } from 'firebase/firestore';
 import { Send, PenTool, BookOpen } from 'lucide-react';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
@@ -10,6 +10,7 @@ import { logActivity } from '@/lib/activityLog';
 import { OfficialSignatureButton, OfficialSignatureStamp } from '@/components/OfficialSignatureManager';
 import { ALL_DEPARTMENTS } from './shared/mailTypes';
 import { safeArray } from './shared/mailHelpers';
+import { buildAuditEntry, isAwaitingDirectorStage } from './shared/mailAudit';
 
 interface DirectorIncomingActionsProps {
     viewMail: any;
@@ -59,15 +60,25 @@ export function DirectorIncomingActionButtons({
                 timestamp: new Date().toISOString(),
             };
 
+            const auditEntry = buildAuditEntry({
+                action: 'manager_approved_incoming',
+                profile,
+                user,
+                department: departmentName,
+                note: 'تم توقيع ومصادقة الكتاب',
+            });
+
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
                 forwardedTo: updatedForwards,
                 managerSignature: sig,
+                auditTrail: arrayUnion(auditEntry),
             });
 
             setViewMail({
                 ...viewMail,
                 forwardedTo: updatedForwards,
                 managerSignature: sig,
+                auditTrail: [...safeArray(viewMail.auditTrail), auditEntry],
             });
             globalShowAlert('تمت المصادقة على الكتاب بنجاح!');
         } catch (error) {
@@ -106,11 +117,24 @@ export function DirectorIncomingActionButtons({
                     return f;
                 });
 
-                await updateDoc(doc(db, 'admin_mail', viewMail.id), {
-                    forwardedTo: updatedForwards,
+                const auditEntry = buildAuditEntry({
+                    action: 'forwarded_as_circular',
+                    profile,
+                    user,
+                    department: departmentName,
+                    note: 'تم تحويله كتعميم مركزي',
                 });
 
-                setViewMail({ ...viewMail, forwardedTo: updatedForwards });
+                await updateDoc(doc(db, 'admin_mail', viewMail.id), {
+                    forwardedTo: updatedForwards,
+                    auditTrail: arrayUnion(auditEntry),
+                });
+
+                setViewMail({
+                    ...viewMail,
+                    forwardedTo: updatedForwards,
+                    auditTrail: [...safeArray(viewMail.auditTrail), auditEntry],
+                });
                 onCloseOtherForms();
                 globalShowAlert('تم تحويل الكتاب كتعميم بنجاح', 'success');
             } catch (error) {
@@ -202,11 +226,24 @@ export function DirectorRerouteForm({
                 },
             });
 
-            await updateDoc(doc(db, 'admin_mail', viewMail.id), {
-                forwardedTo: updatedForwards,
+            const auditEntry = buildAuditEntry({
+                action: 'rerouted_department',
+                profile,
+                user,
+                department: departmentName,
+                note: `إعادة توجيه إلى: ${targetDept}${forwardDirective ? ` — ${forwardDirective}` : ''}`,
             });
 
-            setViewMail({ ...viewMail, forwardedTo: updatedForwards });
+            await updateDoc(doc(db, 'admin_mail', viewMail.id), {
+                forwardedTo: updatedForwards,
+                auditTrail: arrayUnion(auditEntry),
+            });
+
+            setViewMail({
+                ...viewMail,
+                forwardedTo: updatedForwards,
+                auditTrail: [...safeArray(viewMail.auditTrail), auditEntry],
+            });
             onClose();
             setTargetDept('');
             setForwardDirective('');
@@ -323,6 +360,15 @@ export function DirectorOutgoingSignatureSection({
                 signerRoleType: 'director',
             } : null;
 
+            const auditEntry = buildAuditEntry({
+                action: 'director_signed_outgoing',
+                profile,
+                user,
+                department: 'مكتب مدير القسم',
+                stage: 'ready_for_outgoing_issuance',
+                note: `تمت المصادقة والتوقيع من (${signerName}) والإحالة لوحدة الصادر`,
+            });
+
             await updateDoc(doc(db, 'admin_mail', viewMail.id), {
                 managerSignature: signatureData,
                 isApprovedByManager: true,
@@ -331,6 +377,7 @@ export function DirectorOutgoingSignatureSection({
                 isSigned: true,
                 signedAt: timestamp,
                 forwardedTo: updatedForwards,
+                auditTrail: arrayUnion(auditEntry),
                 ...(updatedOfficialDoc ? { officialDocData: updatedOfficialDoc } : {}),
             });
 
@@ -340,6 +387,7 @@ export function DirectorOutgoingSignatureSection({
                         status: 'موقع ومصادق من مدير القسم - بانتظار إصدار الإدارة',
                         stage: 'ready_for_outgoing_issuance',
                         lastActionAt: timestamp,
+                        auditTrail: arrayUnion(auditEntry),
                     });
                 } catch {}
             }
@@ -352,6 +400,7 @@ export function DirectorOutgoingSignatureSection({
                 status: 'موقع ومصادق من مدير القسم - بانتظار إصدار الإدارة',
                 stage: 'ready_for_outgoing_issuance',
                 forwardedTo: updatedForwards,
+                auditTrail: [...safeArray(viewMail.auditTrail), auditEntry],
                 ...(updatedOfficialDoc ? { officialDocData: updatedOfficialDoc } : {}),
             });
             globalShowAlert(`تم توقيع ومصادقة الكتاب رسمياً بختم (${signerName}) وتحويله لوحدة الصادر بشعبة الإدارة للإصدار الفوري`, 'success');
@@ -363,7 +412,7 @@ export function DirectorOutgoingSignatureSection({
 
     return (
         <>
-            {!viewMail.managerSignature && canSignDirector && (viewMail.stage === 'awaiting_manager_signature' || viewMail.isExternal || viewMail.requiresManagerSignature) && (
+            {!viewMail.managerSignature && canSignDirector && (isAwaitingDirectorStage(viewMail) || (viewMail.isExternal && !viewMail.requiresBranchHeadSignature)) && (
                 <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
                     <button
                         type="button"
