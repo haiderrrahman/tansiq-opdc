@@ -448,6 +448,7 @@ export default function TheatricalProfileAlert() {
           const fields = Array.isArray(formRec.customFields) ? (formRec.customFields as SmartFormField[]) : [];
           if (fields.length === 0) continue;
           const sub = subsMap[formRec.id];
+          if (sub?.notApplicable === true || sub?.status === 'not_applicable') continue;
           const prefilled = prefillDynamicFormValues(fields, mergedEmp, sub?.dynamicValues);
           const missing = getMissingDynamicFormFields(fields, prefilled);
           if (missing.length > 0) {

@@ -785,6 +785,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         const contract = isStaffContract(mergedStaffSource);
         const higherDeg = isHigherDegreeMasterOrAbove(mergedStaffSource);
         (records || []).forEach((rec: any) => {
+            if (formSubmissions[rec.id]?.notApplicable === true || formSubmissions[rec.id]?.status === 'not_applicable') return;
             if (contract && (rec.permanentOnly || rec.targetScope === 'permanent')) return;
             if (!higherDeg && (rec.higherDegreesOnly || rec.targetScope === 'higher_degrees')) return;
             const fields = Array.isArray(rec?.customFields) ? (rec.customFields as SmartFormField[]) : [];
@@ -798,7 +799,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             const miss = getMissingDynamicFormFields(OFFICIAL_HR_DATA_FIELDS, prefilled);
             if (miss.length) out[OFFICIAL_HR_DATA_FORM_ID] = miss;
         }
-        if (!out[OFFICIAL_HIGHER_DEGREES_FORM_ID] && !(records || []).some((r: any) => r.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) {
+        const higherOptedOut = formSubmissions[OFFICIAL_HIGHER_DEGREES_FORM_ID]?.notApplicable === true || formSubmissions[OFFICIAL_HIGHER_DEGREES_FORM_ID]?.status === 'not_applicable';
+        if (!out[OFFICIAL_HIGHER_DEGREES_FORM_ID] && !higherOptedOut && !(records || []).some((r: any) => r.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) {
             const prefilled = prefillDynamicFormValues(OFFICIAL_HIGHER_DEGREES_FIELDS, mergedStaffSource, formSubmissions[OFFICIAL_HIGHER_DEGREES_FORM_ID]?.dynamicValues);
             const miss = getMissingDynamicFormFields(OFFICIAL_HIGHER_DEGREES_FIELDS, prefilled);
             if (miss.length) out[OFFICIAL_HIGHER_DEGREES_FORM_ID] = miss;
@@ -806,6 +808,43 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         return out;
     }, [records, mergedStaffSource, formSubmissions]);
     const officialMissingFields = useMemo(() => Object.values(missingByForm).flat(), [missingByForm]);
+
+    const handleMarkFormNotApplicable = async (record: any) => {
+        if (!record?.id || !employeeId) return;
+        const confirmed = window.confirm(
+            'هل تؤكد أنه لا توجد لديك شهادة عليا (ماجستير فما فوق)؟\nسيتم تسجيل «لا يوجد» وإلغاء وإخفاء هذه الاستمارة من ملفك الشخصي وإيقاف تنبيهاتها عنك.'
+        );
+        if (!confirmed) return;
+
+        const subDocId = `${record.id}_${employeeId}`;
+        const nowIso = new Date().toISOString();
+        const payload = {
+            recordId: record.id,
+            formTitle: record.title || '',
+            employeeId,
+            employeeOfficialId: mergedStaffSource?.id || '',
+            employeeName: mergedStaffSource?.name || profile?.name || user?.displayName || '',
+            employeeDepartment: mergedStaffSource?.department || profile?.department || '',
+            employeeUsername: profile?.username || user?.username || '',
+            notApplicable: true,
+            notApplicableReason: 'لا يوجد شهادة عليا (ماجستير فما فوق)',
+            status: 'not_applicable',
+            submittedAt: nowIso,
+            updatedAt: nowIso,
+        };
+
+        // تحديث الواجهة فوراً لإخفاء الاستمارة بدون انتظار
+        setFormSubmissions((prev: any) => ({ ...prev, [record.id]: payload }));
+        try {
+            await Promise.allSettled([
+                setDoc(doc(db, 'employee_form_submissions', subDocId), payload, { merge: true }),
+                setDoc(doc(db, 'developer_chats', 'employee_form_submissions_hub', 'messages', subDocId), payload, { merge: true }),
+            ]);
+            window.alert('تم تسجيل «لا يوجد شهادة عليا» وإلغاء الاستمارة من ملفك الشخصي بنجاح.');
+        } catch (err) {
+            console.warn('Failed to save not_applicable status:', err);
+        }
+    };
 
     const handleOpenFillForm = (record: any) => {
         const existing = formSubmissions[record.id] || {};
@@ -2574,7 +2613,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
                     {/* قائمة الاستمارات المطلوبة من الإدارة */}
                     <div className="space-y-4">
-                        {records.length === 0 ? (
+                        {(() => {
+                            const visibleFormRecords = records.filter((rec: any) => {
+                                const sub = formSubmissions[rec.id];
+                                return !(sub?.notApplicable === true || sub?.status === 'not_applicable');
+                            });
+                            if (visibleFormRecords.length === 0) {
+                                return (
                             <div className="py-12 text-center bg-white dark:bg-slate-900/60 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8">
                                 <ClipboardList className="w-14 h-14 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
                                 <h4 className="text-base font-black text-slate-700 dark:text-slate-300 mb-1">
@@ -2584,8 +2629,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                     عندما تطلب الإدارة ملء استمارة أو تحديث المستمسكات الثبوتية، ستظهر هنا مباشرة مع إمكانية تعبئتها وإرفاق صور الهوية فورياً.
                                 </p>
                             </div>
-                        ) : (
-                            records.map((record) => {
+                                );
+                            }
+                            return visibleFormRecords.map((record) => {
                                 const submission = formSubmissions[record.id];
                                 const isSubmitted = Boolean(submission);
 
@@ -2657,9 +2703,20 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     تمت تعبئة المتوفر تلقائياً من جدول الملاك — متبقي ({missingByForm[record.id].length}) حقل:{' '}
                                                     <span className="font-black">{missingByForm[record.id].slice(0, 6).map((f) => f.label).join('، ')}{missingByForm[record.id].length > 6 ? ' ...' : ''}</span>
                                                 </div>
-                                                <button type="button" onClick={() => handleOpenFillForm(record)} className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black shrink-0">
-                                                    إكمال الحقول الناقصة
-                                                </button>
+                                                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                                    <button type="button" onClick={() => handleOpenFillForm(record)} className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black shrink-0 cursor-pointer">
+                                                        إكمال الحقول الناقصة
+                                                    </button>
+                                                    {record.id === OFFICIAL_HIGHER_DEGREES_FORM_ID && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleMarkFormNotApplicable(record)}
+                                                            className="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-500/40 text-xs font-black shrink-0 cursor-pointer"
+                                                        >
+                                                            لا يوجد لدي شهادة عليا (إلغاء الاستمارة)
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </div>
                                         ) : null}
 
@@ -2828,20 +2885,31 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                                                     <span>يرجى تعبئة الحقول المطلوبة وإرسال الاستمارة.</span>
                                                 </div>
 
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleOpenFillForm(record)}
-                                                    className="w-full sm:w-auto px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all"
-                                                >
-                                                    <Camera className="w-4 h-4" />
-                                                    <span>تعبئة الاستمارة وإرفاق صور الهوية الآن</span>
-                                                </button>
+                                                <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOpenFillForm(record)}
+                                                        className="px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all cursor-pointer"
+                                                    >
+                                                        <Camera className="w-4 h-4" />
+                                                        <span>{record.id === OFFICIAL_HIGHER_DEGREES_FORM_ID ? 'لدي شهادة عليا — تعبئة الاستمارة الآن' : 'تعبئة الاستمارة وإرفاق صور الهوية الآن'}</span>
+                                                    </button>
+                                                    {record.id === OFFICIAL_HIGHER_DEGREES_FORM_ID && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleMarkFormNotApplicable(record)}
+                                                            className="px-5 py-2.5 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-500/40 font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                                                        >
+                                                            <span>لا يوجد لدي شهادة عليا (إلغاء الاستمارة)</span>
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </div>
                                         )}
                                     </div>
                                 );
-                            })
-                        )}
+                            });
+                        })()}
                     </div>
 
                     {/* نافذة تعبئة الاستمارة وإرفاق صور الهوية */}

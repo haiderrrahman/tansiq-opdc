@@ -2414,6 +2414,8 @@ export default function CentralEmployeeRecordManager({
                     const matchedSubs = formResponses.filter((s) => doesSubMatchEmp(s, emp));
                     matchedSubs.forEach((s) => { if (s?.id) matchedSubmissionIds.add(s.id); });
                     const sub = mergeSubmissions(matchedSubs);
+                    // إذا أعلن الموظف «لا يوجد شهادة عليا» تُستبعد الاستمارة عنه في الجدول والتصدير
+                    if (sub?.notApplicable === true || sub?.status === 'not_applicable') return;
                     const empFull = attachSensitive(emp);
 
                     const values = isDynamicForm
