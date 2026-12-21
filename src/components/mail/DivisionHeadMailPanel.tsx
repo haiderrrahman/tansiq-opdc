@@ -986,7 +986,7 @@ export function DivisionOutgoingCreator({
 
     const runAutoReadLetter = async (compressedImage: string) => {
         setOcrBusy(true);
-        setOcrStatus('جاري قراءة الكتاب وتعبئة الحقول تلقائياً...');
+        setOcrStatus('جاري استخراج بيانات الكتاب...');
         const result = await extractLetterFieldsWithQrAndOcr({
             compressedImage,
             direction: 'outgoing',
@@ -998,11 +998,12 @@ export function DivisionOutgoingCreator({
             setNewMail(prev => ({
                 ...prev,
                 number: f.number || prev.number,
+                date: f.date || prev.date,
                 subject: f.subject || prev.subject,
                 to: f.party || prev.to,
                 ...(isLogisticsDept && f.committeeChair ? { committeeChair: f.committeeChair } : {}),
             }));
-            globalShowAlert('تم ضغط الكتاب وقراءته وتعبئة الحقول تلقائياً ✓', 'success');
+            globalShowAlert('تم سحب البيانات تلقائياً — يمكنك المراجعة والتعديل ✓', 'success');
         }
         setOcrStatus(result.statusMessage);
         setOcrBusy(false);

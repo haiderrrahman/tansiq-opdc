@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { Mail, Eye, X, CheckCircle, FileText, Plus, Printer, Trash2, Stamp } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert } from '@/components/UIProvider';
@@ -21,6 +21,7 @@ import {
     uploadMailAttachmentWithMeta,
 } from './shared/mailHelpers';
 import { buildAuditEntry, ReceptionChannel } from './shared/mailAudit';
+import { publishMailVerification, requestStampPdf } from './shared/mailStampRenderer';
 import { previewNextMailNumber, reserveNextMailNumber } from '@/lib/mailCounters';
 
 interface IncomingUnitPanelProps {
@@ -112,7 +113,7 @@ export default function IncomingUnitPanel({
 
     const runAutoReadLetter = async (compressedImage: string) => {
         setOcrBusy(true);
-        setOcrStatus('جاري قراءة الكتاب وتعبئة الحقول تلقائياً...');
+        setOcrStatus('جاري استخراج بيانات الكتاب...');
         const result = await extractLetterFieldsWithQrAndOcr({
             compressedImage,
             direction: 'incoming',
@@ -121,6 +122,7 @@ export default function IncomingUnitPanel({
         });
         if (result.fields) {
             const f = result.fields;
+            // تعبئة بيانات الكتاب الأصلي فقط (number, date, party, subject) دون المساس برقم الوارد التسلسلي الذرّي (incomingNumber)
             setIncomingMailData(prev => ({
                 ...prev,
                 number: f.number || prev.number,
@@ -129,7 +131,7 @@ export default function IncomingUnitPanel({
                 subject: f.subject || prev.subject,
                 ...(isLogisticsDept && f.committeeChair ? { committeeChair: f.committeeChair } : {}),
             }));
-            globalShowAlert('تم ضغط الكتاب وقراءته وتعبئة الحقول تلقائياً ✓', 'success');
+            globalShowAlert('تم سحب البيانات تلقائياً — يمكنك المراجعة والتعديل ✓', 'success');
         }
         setOcrStatus(result.statusMessage);
         setOcrBusy(false);
@@ -195,7 +197,7 @@ export default function IncomingUnitPanel({
                 registerKnownParty(incomingMailData.party);
             }
             const uploaded = await uploadMailAttachmentWithMeta(attachment, 'incoming', incYear);
-            await addDoc(collection(db, 'admin_mail'), {
+            const createdRef = await addDoc(collection(db, 'admin_mail'), {
                 // ── بيانات تسجيل الوارد لقسم التنسيق والمتابعة المركزي ──
                 incomingNumber: incNumber,
                 incomingDate: incDate,
@@ -253,6 +255,44 @@ export default function IncomingUnitPanel({
                     unit: departmentName === 'الإدارة والحاسبة' ? 'شعبة الإدارة والحاسبة / وحدة الوارد' : departmentName,
                 },
             });
+
+            // ختم ملف الوارد إلكترونياً (رقم الوارد + التاريخ + QR) مع إبقاء المرفق الأصلي محفوظاً ونشر قيد التحقق العام
+            let finalSha = uploaded.sha256;
+            if (uploaded.url) {
+                const stamped = await requestStampPdf({
+                    mailId: createdRef.id,
+                    type: 'incoming',
+                    year: incYear,
+                    attachmentUrl: uploaded.url.startsWith('/api/files/') ? uploaded.url : undefined,
+                    attachmentBase64: uploaded.url.startsWith('data:') ? uploaded.url : undefined,
+                    stampSpec: {
+                        type: 'incoming',
+                        number: incNumber,
+                        date: incDate,
+                        time: incTime,
+                        department: departmentName === 'الإدارة والحاسبة' ? 'وحدة الوارد المركزي' : departmentName,
+                    },
+                });
+                if (stamped.ok && stamped.url) {
+                    finalSha = stamped.sha256 || finalSha;
+                    await updateDoc(doc(db, 'admin_mail', createdRef.id), {
+                        stampedAttachmentUrl: stamped.url,
+                        ...(stamped.sha256 ? { stampedAttachmentSha256: stamped.sha256 } : {}),
+                    }).catch(() => {});
+                }
+            }
+
+            await publishMailVerification({
+                mailId: createdRef.id,
+                type: 'وارد',
+                number: incNumber,
+                date: incDate,
+                party: incomingMailData.party,
+                statusLabel: 'مسجل وموثّق في وحدة الوارد المركزي',
+                department: 'قسم التنسيق والمتابعة المركزي',
+                sha256: finalSha,
+            });
+
             setShowIncomingMailForm(false);
             setIncomingMailData({ incomingNumber: '', incomingDate: '', incomingTime: '', subject: '', number: '', date: '', party: '', committeeChair: '' });
             setAttachment(null);

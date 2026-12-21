@@ -412,6 +412,40 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ✅ mail_verifications: سجل التحقق العام من صحة الكتب عبر رمز QR (قراءة وثيقة واحدة بالمعرّف فقط دون تعريض المرفقات أو الموضوع)
+    // Assumed Data Model:
+    //   Collection: mail_verifications
+    //   Document ID: {docId} (matches mailId, 1..128 chars)
+    //   Required fields: mailId (string == docId), type ('وارد'|'صادر'), number (string <= 80),
+    //     date (string <= 32), statusLabel (string <= 160)
+    //   Optional fields: party (string <= 200), signerName (string <= 160),
+    //     department (string <= 160), sha256Short (string <= 32), verifiedAt (string <= 64)
+    //   Immutable on update: mailId (enforced by data.mailId == docId)
+    match /mail_verifications/{docId} {
+      function isValidMailVerification(data) {
+        return data.keys().hasOnly([
+            'mailId', 'type', 'number', 'date', 'party',
+            'statusLabel', 'signerName', 'department', 'sha256Short', 'verifiedAt'
+          ]) &&
+          data.keys().hasAll(['mailId', 'type', 'number', 'date', 'statusLabel']) &&
+          data.mailId is string && data.mailId == docId && data.mailId.size() > 0 && data.mailId.size() <= 128 &&
+          data.type in ['وارد', 'صادر'] &&
+          data.number is string && data.number.size() <= 80 &&
+          data.date is string && data.date.size() <= 32 &&
+          data.statusLabel is string && data.statusLabel.size() <= 160 &&
+          (!('party' in data) || (data.party is string && data.party.size() <= 200)) &&
+          (!('signerName' in data) || (data.signerName is string && data.signerName.size() <= 160)) &&
+          (!('department' in data) || (data.department is string && data.department.size() <= 160)) &&
+          (!('sha256Short' in data) || (data.sha256Short is string && data.sha256Short.size() <= 32)) &&
+          (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 64));
+      }
+
+      allow get:    if true;
+      allow list:   if false;
+      allow create, update: if isActiveUser() && isValidMailVerification(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
     match /admin_stationery/{docId} {
       allow read:   if isActiveUser();
       allow create: if isActiveUser();

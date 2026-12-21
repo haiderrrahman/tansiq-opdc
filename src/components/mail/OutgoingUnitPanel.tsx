@@ -4,15 +4,16 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
 import { arrayUnion, doc, updateDoc } from 'firebase/firestore';
-import { CheckCircle, Clock, Search, Send, X } from 'lucide-react';
+import { CheckCircle, Clock, Search, Send, X, Sparkles } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
 import { logActivity } from '@/lib/activityLog';
 import PartyAutocompleteInput from '@/components/PartyAutocompleteInput';
 import { OutgoingStatusFilter } from './shared/mailTypes';
-import { safeArray } from './shared/mailHelpers';
+import { extractLetterFieldsWithQrAndOcr, safeArray } from './shared/mailHelpers';
 import { buildAuditEntry } from './shared/mailAudit';
+import { publishMailVerification, requestStampPdf } from './shared/mailStampRenderer';
 import { previewNextMailNumber, reserveNextMailNumber } from '@/lib/mailCounters';
 
 export function OutgoingUnitFilterToolbar({
@@ -185,6 +186,47 @@ export function OutgoingIssuanceModal({
     const [issueDispatchMethod, setIssueDispatchMethod] = useState('بريد رسمي');
     const [issueNotes, setIssueNotes] = useState('');
     const [issuing, setIssuing] = useState(false);
+    const [issueOcrBusy, setIssueOcrBusy] = useState(false);
+    const [issueOcrStatus, setIssueOcrStatus] = useState('');
+
+    const handleOcrFromAttachment = async () => {
+        const src = issueMailTarget?.attachment;
+        if (!src || typeof src !== 'string') return;
+        setIssueOcrBusy(true);
+        setIssueOcrStatus('جاري استخراج بيانات الكتاب...');
+        try {
+            let dataUrl = src;
+            if (src.startsWith('/api/files/')) {
+                const resp = await fetch(src);
+                if (resp.ok) {
+                    const blob = await resp.blob();
+                    dataUrl = await new Promise<string>((resolve) => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => resolve(String(reader.result || ''));
+                        reader.readAsDataURL(blob);
+                    });
+                }
+            }
+            if (dataUrl.startsWith('data:')) {
+                const res = await extractLetterFieldsWithQrAndOcr({
+                    compressedImage: dataUrl,
+                    direction: 'outgoing',
+                    departmentName: issueMailTarget?.sourceDepartment || 'الإدارة والحاسبة',
+                    isLogistics: false,
+                });
+                if (res.fields) {
+                    if (res.fields.party) setIssueParty(res.fields.party);
+                    if (res.fields.date) setIssueDate(res.fields.date);
+                    globalShowAlert('تم سحب البيانات تلقائياً — يمكنك المراجعة والتعديل ✓', 'success');
+                }
+                setIssueOcrStatus(res.statusMessage);
+            }
+        } catch {
+            setIssueOcrStatus('تعذّر قراءة المرفق تلقائياً');
+        } finally {
+            setIssueOcrBusy(false);
+        }
+    };
 
     useEffect(() => {
         if (!issueMailTarget) return;
@@ -330,11 +372,51 @@ export function OutgoingIssuanceModal({
                 note: `رقم الصادر الرسمي: ${finalOutgoingNumber} | إلى: ${issueParty.trim() || issueMailTarget.party} | طريقة الإرسال: ${issueDispatchMethod}`,
             });
 
+            // ختم ملف الصادر النهائي إلكترونياً (رقم الصادر + التاريخ + التوقيع الرسمي + QR) مع حفظ الأصل دون حذف
+            let stampedOutgoingSha = issueMailTarget.attachmentSha256;
+            const srcAtt = issueMailTarget.attachment;
+            if (typeof srcAtt === 'string' && srcAtt) {
+                const stamped = await requestStampPdf({
+                    mailId: issueMailTarget.id,
+                    type: 'outgoing',
+                    year: outYear,
+                    attachmentUrl: srcAtt.startsWith('/api/files/') ? srcAtt : undefined,
+                    attachmentBase64: srcAtt.startsWith('data:') ? srcAtt : undefined,
+                    stampSpec: {
+                        type: 'outgoing',
+                        number: finalOutgoingNumber,
+                        date: effectiveDate,
+                        department: 'قسم التنسيق والمتابعة المركزي / وحدة الصادر',
+                        signerName: issueMailTarget.managerSignature?.name || issueMailTarget.officialDocData?.signerName || 'مدير القسم',
+                    },
+                    signatureImageUrl: issueMailTarget.managerSignature?.signatureImage || null,
+                });
+                if (stamped.ok && stamped.url) {
+                    outgoingUpdate.stampedOutgoingUrl = stamped.url;
+                    if (stamped.sha256) {
+                        outgoingUpdate.stampedOutgoingSha256 = stamped.sha256;
+                        stampedOutgoingSha = stamped.sha256;
+                    }
+                }
+            }
+
             await updateDoc(doc(db, 'admin_mail', issueMailTarget.id), {
                 ...outgoingUpdate,
                 auditTrail: arrayUnion(auditEntry),
             });
             outgoingUpdate.auditTrail = [...safeArray(issueMailTarget.auditTrail), auditEntry];
+
+            await publishMailVerification({
+                mailId: issueMailTarget.id,
+                type: 'صادر',
+                number: finalOutgoingNumber,
+                date: effectiveDate,
+                party: issueParty.trim() || issueMailTarget.party,
+                statusLabel: 'معتمد وصادر رسمياً',
+                signerName: issueMailTarget.managerSignature?.name || issueMailTarget.officialDocData?.signerName || issuerName,
+                department: 'قسم التنسيق والمتابعة المركزي',
+                sha256: stampedOutgoingSha,
+            });
 
             try {
                 await logActivity(
@@ -396,12 +478,28 @@ export function OutgoingIssuanceModal({
                         </div>
 
                         <form onSubmit={handleIssueOfficialOutgoing} className="p-6 space-y-4">
-                            <div className="bg-emerald-500/10 p-3.5 rounded-2xl border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300 font-bold">
-                                <div className="font-black text-sm mb-1">موضوع الكتاب: {issueMailTarget.subject}</div>
+                            <div className="bg-emerald-500/10 p-3.5 rounded-2xl border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300 font-bold space-y-2">
+                                <div className="font-black text-sm">موضوع الكتاب: {issueMailTarget.subject}</div>
                                 <div className="text-slate-600 dark:text-slate-400">
                                     الشعبة المصدر: {issueMailTarget.sourceDepartment || 'شعبة في القسم'}
                                     {issueMailTarget.originMailNumber && ` | إجابة على كتاب الوارد: ${issueMailTarget.originMailNumber}`}
                                 </div>
+                                {issueMailTarget.attachment && (
+                                    <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                                        <button
+                                            type="button"
+                                            disabled={issueOcrBusy}
+                                            onClick={() => void handleOcrFromAttachment()}
+                                            className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-black inline-flex items-center gap-1.5 disabled:opacity-50"
+                                        >
+                                            <Sparkles className="w-3.5 h-3.5" />
+                                            <span>{issueOcrBusy ? 'جاري استخراج بيانات الكتاب...' : 'قراءة بيانات الكتاب تلقائياً (OCR)'}</span>
+                                        </button>
+                                        {issueOcrStatus && (
+                                            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">{issueOcrStatus}</span>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">

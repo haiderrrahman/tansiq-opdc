@@ -197,8 +197,21 @@ export function sanitizeExtractedFields(fields: ExtractedLetterFields): Extracte
         typeof val === 'string'
             ? val.replace(/<[^>]*>/g, '').replace(/[<>"']/g, '').trim().slice(0, maxLen)
             : '';
+    const normalizeIso = (raw: string) => {
+        const s = raw
+            .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+            .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+            .trim();
+        if (!s) return '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const dmy = s.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/);
+        if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+        const ymd = s.match(/(\d{4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})/);
+        if (ymd) return `${ymd[1]}-${ymd[2].padStart(2, '0')}-${ymd[3].padStart(2, '0')}`;
+        return s;
+    };
     const safeNumber = sanitize(fields.number, 60);
-    const safeDate = sanitize(fields.date, 20);
+    const safeDate = normalizeIso(sanitize(fields.date, 24));
     const safeParty = sanitize(fields.party, 160);
     const safeSubject = sanitize(fields.subject, 300);
     const safeChair = sanitize(fields.committeeChair, 140);
@@ -251,7 +264,7 @@ export async function extractLetterFieldsWithQrAndOcr(params: {
             if (qrFields) {
                 return {
                     fields: qrFields,
-                    statusMessage: 'تمت قراءة بيانات الكتاب (QR) وتعبئة الحقول تلقائياً ✓',
+                    statusMessage: 'تم سحب البيانات تلقائياً (QR) — يمكنك المراجعة والتعديل ✓',
                     source: 'qr',
                 };
             }
@@ -278,7 +291,7 @@ export async function extractLetterFieldsWithQrAndOcr(params: {
                 if (safe) {
                     return {
                         fields: safe,
-                        statusMessage: 'تمت قراءة الكتاب وتعبئة الحقول تلقائياً ✓',
+                        statusMessage: 'تم سحب البيانات تلقائياً — يمكنك المراجعة والتعديل ✓',
                         source: 'ocr',
                     };
                 }

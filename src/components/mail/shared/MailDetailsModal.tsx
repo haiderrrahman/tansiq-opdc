@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, X, CheckCircle, Download, FileText, Printer, Trash2, Stamp, History, AlertTriangle } from 'lucide-react';
+import { Eye, X, CheckCircle, Download, FileText, Printer, Trash2, Stamp, History, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import DocumentZoomViewer from '@/components/DocumentZoomViewer';
 import {
@@ -276,6 +276,42 @@ export default function MailDetailsModal({
                                         isCentralOutgoingUnit={isCentralOutgoingUnit}
                                         onOpenIssueModal={onOpenIssueModal}
                                     />
+                                </div>
+                            )}
+
+                            {(viewMail.stampedOutgoingUrl || viewMail.stampedAttachmentUrl) && (
+                                <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-cyan-500/15 border-2 border-emerald-500/35 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-500 shrink-0">
+                                            <ShieldCheck className="w-6 h-6" />
+                                        </div>
+                                        <div>
+                                            <div className="text-xs font-black text-emerald-700 dark:text-emerald-300">النسخة المختومة إلكترونياً (PDF + QR)</div>
+                                            <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mt-0.5">
+                                                تتضمن الختم الإلكتروني ورمز التحقق من صحة الصدور مع بقاء النسخة الأصلية محفوظة
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <a
+                                            href={viewMail.stampedOutgoingUrl || viewMail.stampedAttachmentUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-md shadow-emerald-600/25"
+                                        >
+                                            <Download className="w-4 h-4" />
+                                            <span>فتح النسخة المختومة</span>
+                                        </a>
+                                        <a
+                                            href={`/track/mail/${encodeURIComponent(viewMail.id)}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-black inline-flex items-center gap-1.5 border border-cyan-500/30"
+                                        >
+                                            <ShieldCheck className="w-4 h-4" />
+                                            <span>صفحة صحة الصدور</span>
+                                        </a>
+                                    </div>
                                 </div>
                             )}
 

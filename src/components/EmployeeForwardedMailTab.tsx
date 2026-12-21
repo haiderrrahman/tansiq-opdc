@@ -5,6 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, addDoc, serverTimestamp, arrayUnion } from 'firebase/firestore';
 import { buildAuditEntry } from '@/components/mail/shared/mailAudit';
+import { extractLetterFieldsWithQrAndOcr } from '@/components/mail/shared/mailHelpers';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert } from '@/components/UIProvider';
 import { soundEffects } from '@/lib/soundEffects';
@@ -125,10 +126,39 @@ export default function EmployeeForwardedMailTab() {
         setDraftSubject(`إجابة وموقف بخصوص: ${m.subject || ''}`);
         setDraftParty(m.party || '');
         setDraftAttachment(null);
+        setDraftOcrStatus('');
         setActionNote('');
         setReplyLetterNumber('');
         setCompletionType('with_outgoing');
         setShowCompleteModal(true);
+    };
+
+    const [draftOcrBusy, setDraftOcrBusy] = useState(false);
+    const [draftOcrStatus, setDraftOcrStatus] = useState('');
+
+    const runDraftAutoRead = async (compressed: string) => {
+        setDraftOcrBusy(true);
+        setDraftOcrStatus('جاري استخراج بيانات الكتاب...');
+        try {
+            const dept = profile?.department || user?.department || selectedMail?.targetEmployeeDepartment || '';
+            const res = await extractLetterFieldsWithQrAndOcr({
+                compressedImage: compressed,
+                direction: 'outgoing',
+                departmentName: dept,
+                isLogistics: String(dept).includes('اللوجستية'),
+            });
+            if (res.fields) {
+                if (res.fields.subject) setDraftSubject(res.fields.subject);
+                if (res.fields.party) setDraftParty(res.fields.party);
+                if (res.fields.number) setReplyLetterNumber(res.fields.number);
+                globalShowAlert('تم سحب البيانات تلقائياً — يمكنك المراجعة والتعديل ✓', 'success');
+            }
+            setDraftOcrStatus(res.statusMessage);
+        } catch {
+            setDraftOcrStatus('تم ضغط وإرفاق الكتاب بنجاح — يمكنك المراجعة أو إكمال الحقول');
+        } finally {
+            setDraftOcrBusy(false);
+        }
     };
 
     const handleDraftFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -138,11 +168,15 @@ export default function EmployeeForwardedMailTab() {
             setDraftFileUploading(true);
             const compressed = await compressDocumentScan(file);
             setDraftAttachment(compressed);
-            globalShowAlert('تم إرفاق وضغط وثيقة الكتاب الصادر بنجاح', 'success');
+            void runDraftAutoRead(compressed);
         } catch (err) {
             console.error(err);
             const reader = new FileReader();
-            reader.onloadend = () => setDraftAttachment(reader.result as string);
+            reader.onloadend = () => {
+                const res = reader.result as string;
+                setDraftAttachment(res);
+                void runDraftAutoRead(res);
+            };
             reader.readAsDataURL(file);
         } finally {
             setDraftFileUploading(false);
@@ -167,7 +201,7 @@ export default function EmployeeForwardedMailTab() {
             if (data?.image) {
                 const compressed = await compressDocumentScan(data.image);
                 setDraftAttachment(compressed);
-                globalShowAlert('تم سحب وضغط وثيقة الكتاب الصادر بنجاح', 'success');
+                void runDraftAutoRead(compressed);
             }
         } catch (err: any) {
             globalShowAlert(err?.message || 'تعذر سحب المستند من السكنر', 'error');
@@ -731,18 +765,33 @@ export default function EmployeeForwardedMailTab() {
                                         </div>
 
                                         {draftAttachment && (
-                                            <div className="mt-2.5 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                                                <span className="flex items-center gap-1.5">
-                                                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                                                    تم إرفاق وضغط المستند بنجاح
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setDraftAttachment(null)}
-                                                    className="text-rose-500 hover:underline text-[11px]"
-                                                >
-                                                    إزالة
-                                                </button>
+                                            <div className="mt-2.5 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl space-y-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="truncate">
+                                                        {draftOcrBusy ? 'جاري استخراج بيانات الكتاب...' : (draftOcrStatus || 'تم ضغط وإرفاق وثيقة الكتاب الصادر بنجاح')}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        disabled={draftOcrBusy}
+                                                        onClick={() => void runDraftAutoRead(draftAttachment)}
+                                                        className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-black shrink-0 disabled:opacity-50"
+                                                    >
+                                                        {draftOcrBusy ? 'جاري القراءة...' : 'إعادة القراءة (OCR)'}
+                                                    </button>
+                                                </div>
+                                                <div className="flex items-center justify-between">
+                                                    <span className="flex items-center gap-1.5">
+                                                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                                                        تم إرفاق وضغط المستند بنجاح
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { setDraftAttachment(null); setDraftOcrStatus(''); }}
+                                                        className="text-rose-500 hover:underline text-[11px]"
+                                                    >
+                                                        إزالة
+                                                    </button>
+                                                </div>
                                             </div>
                                         )}
                                     </div>
