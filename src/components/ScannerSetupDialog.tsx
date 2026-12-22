@@ -19,6 +19,7 @@ import {
   SCANNER_SETUP_EVENT,
   SCANNER_SESSION_EVENT,
   SCANNER_WIN_AGENT_URL,
+  LATEST_SCANNER_AGENT_VERSION,
   LOCAL_AGENT_PORT,
   finishScan,
   scannerErrorMessage,
@@ -242,12 +243,14 @@ export default function ScannerSetupDialog() {
     setBusy(true);
     try {
       const srcs = pages.map((p) => p.src);
-      const image = srcs.length === 1 && srcs[0].startsWith('data:application/pdf') ? srcs[0] : await stitchPages(srcs);
       let pdf = '';
-      if (srcs[0].startsWith('data:application/pdf')) pdf = srcs[0];
-      else {
+      if (srcs.length === 1 && srcs[0].startsWith('data:application/pdf')) {
+        pdf = srcs[0];
+      } else {
         try { pdf = await pagesToPdf(srcs); } catch { /* ignore */ }
       }
+      // دمج جميع الصفحات الممسوحة في ملف PDF واحد مضغوط عالي الوضوح لرفعه مباشرة كملف واحد دون تقطيع
+      const image = pdf || (srcs.length === 1 ? srcs[0] : await stitchPages(srcs));
       finishScan({
         success: true,
         image,
@@ -363,6 +366,24 @@ export default function ScannerSetupDialog() {
 
             {serviceOk ? (
               <div className="space-y-3 pt-1">
+                {serviceVersion && serviceVersion < LATEST_SCANNER_AGENT_VERSION && (
+                  <div className="rounded-xl border border-amber-400/70 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-bold">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>
+                        يتوفر تحديث مهم لأداة السكنر (v{LATEST_SCANNER_AGENT_VERSION}) لدعم سحب كافة أوراق الملقّم (ADF) في ملف PDF واحد — نزّل ملف التحديث وشغّله مرة واحدة على حاسبة الويندوز.
+                      </span>
+                    </div>
+                    <a
+                      href={SCANNER_WIN_AGENT_URL}
+                      download="Install-OPDC-Scanner.cmd"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-black text-xs shadow-sm shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>تنزيل التحديث (v{LATEST_SCANNER_AGENT_VERSION})</span>
+                    </a>
+                  </div>
+                )}
                 {devices.length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="md:col-span-2">

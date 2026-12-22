@@ -1,4 +1,4 @@
-﻿# OPDC Scan Agent v2.2 (Smart-App-Control-Safe Pure PowerShell + TcpListener + WIA/TWAIN)
+# OPDC Scan Agent v2.3 (Smart-App-Control-Safe Pure PowerShell + TcpListener + WIA/TWAIN Multi-Page ADF)
 # Runs via Microsoft-signed powershell.exe — zero unsigned .exe, zero Admin/UAC required!
 
 param(
@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = "Continue"
 Add-Type -AssemblyName System.Windows.Forms | Out-Null
 
-$AgentVersion = "2.2.0"
+$AgentVersion = "2.3.0"
 $AgentPort = 47321
 $AgentToken = "opdc-local-scan-agent-v2"
 
@@ -119,9 +119,10 @@ function Invoke-ScannerJob($req) {
     if ($color -eq "color") { $intent = 1 }
     elseif ($color -eq "bw") { $intent = 4 }
 
-    $source = "flatbed"
+    $source = "feeder"
     if ($req.duplex -eq $true -or $req.source -eq "duplex") { $source = "duplex" }
-    elseif ($req.source -eq "feeder") { $source = "feeder" }
+    elseif ($req.source -eq "flatbed" -or $req.source -eq "glass") { $source = "flatbed" }
+    elseif ($req.source -eq "feeder" -or $req.source -eq "adf" -or $req.source -eq "auto") { $source = "feeder" }
 
     $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("opdc-scan-" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
@@ -183,15 +184,28 @@ function Invoke-ScannerJob($req) {
 
         $device = $selectedInfo.Connect()
 
-        # Paper Source: Flatbed=2, Feeder=1, Duplex=5
+        # Check Feeder Status (WIA_DPS_DOCUMENT_HANDLING_STATUS = 3087, FEED_READY = 1)
+        # If feeder requested but feeder is empty on some drivers, auto-fallback to flatbed on page 0
+        $effectiveSource = $source
+        if ($source -eq "feeder") {
+            try {
+                $statusVal = [int]$device.Properties.Item("3087").Value
+                if (($statusVal -band 1) -eq 0) {
+                    $effectiveSource = "flatbed"
+                }
+            } catch {}
+        }
+
+        # Paper Source: WIA_DPS_DOCUMENT_HANDLING_SELECT (3088): Flatbed=2, Feeder=1, Duplex=5 (FEEDER|DUPLEX)
         try {
             $selProp = $device.Properties.Item("3088")
-            if ($source -eq "duplex") { $selProp.Value = 5 }
-            elseif ($source -eq "feeder") { $selProp.Value = 1 }
+            if ($effectiveSource -eq "duplex") { $selProp.Value = 5 }
+            elseif ($effectiveSource -eq "feeder") { $selProp.Value = 1 }
             else { $selProp.Value = 2 }
         } catch {}
 
-        if ($source -eq "feeder" -or $source -eq "duplex") {
+        # WIA_DPS_PAGES (3096): 0 = scan ALL pages until feeder is empty
+        if ($effectiveSource -eq "feeder" -or $effectiveSource -eq "duplex") {
             try { $device.Properties.Item("3096").Value = 0 } catch {}
         }
 
@@ -203,10 +217,14 @@ function Invoke-ScannerJob($req) {
         $wiaFormatJPEG = "{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}"
         $pages = @()
         $pageIdx = 0
-        $maxPages = if ($source -eq "flatbed") { 1 } else { 30 }
+        $maxPages = if ($effectiveSource -eq "flatbed") { 1 } else { 100 }
 
         while ($pageIdx -lt $maxPages) {
             try {
+                # Ensure WIA_DPS_PAGES stays 0 for multi-page ADF drivers that reset per transfer
+                if ($pageIdx -gt 0 -and ($effectiveSource -eq "feeder" -or $effectiveSource -eq "duplex")) {
+                    try { $device.Properties.Item("3096").Value = 0 } catch {}
+                }
                 $img = $item.Transfer($wiaFormatJPEG)
                 if (-not $img) { break }
                 $pageIdx++
@@ -215,7 +233,7 @@ function Invoke-ScannerJob($req) {
                     $ip = New-Object -ComObject WIA.ImageProcess
                     $ip.Filters.Add($ip.FilterInfos.Item("Convert").FilterID)
                     $ip.Filters.Item(1).Properties.Item("FormatID").Value = $wiaFormatJPEG
-                    $ip.Filters.Item(1).Properties.Item("Quality").Value = 82
+                    $ip.Filters.Item(1).Properties.Item("Quality").Value = 78
                     $img = $ip.Apply($img)
                 } catch {}
                 $img.SaveFile($savePath)
@@ -223,10 +241,24 @@ function Invoke-ScannerJob($req) {
                 if ($bytes.Length -gt 0) {
                     $pages += ("data:image/jpeg;base64," + [Convert]::ToBase64String($bytes))
                 }
-                if ($source -eq "flatbed") { break }
+                if ($effectiveSource -eq "flatbed") { break }
             } catch {
                 $msg = $_.Exception.Message
-                if ($pageIdx -gt 0 -and ($msg -match "0x80210003" -or $msg -match "paper" -or $msg -match "empty" -or $msg -match "feeder")) {
+                # If feeder was empty before page 1, try automatic fallback to flatbed once
+                if ($pageIdx -eq 0 -and $effectiveSource -eq "feeder" -and ($msg -match "0x80210003" -or $msg -match "paper" -or $msg -match "empty" -or $msg -match "feeder")) {
+                    try {
+                        $effectiveSource = "flatbed"
+                        $maxPages = 1
+                        $device.Properties.Item("3088").Value = 2
+                        $item = $device.Items.Item(1)
+                        try { $item.Properties.Item("6146").Value = $intent } catch {}
+                        try { $item.Properties.Item("6147").Value = $dpi } catch {}
+                        try { $item.Properties.Item("6148").Value = $dpi } catch {}
+                        continue
+                    } catch {}
+                }
+                # Normal end-of-stack in ADF/Duplex after at least 1 page was scanned
+                if ($pageIdx -gt 0) {
                     break
                 }
                 if ($pageIdx -eq 0) {
@@ -329,8 +361,8 @@ while ($true) {
     $client = $null
     try {
         $client = $listener.AcceptTcpClient()
-        $client.ReceiveTimeout = 10000
-        $client.SendTimeout = 60000
+        $client.ReceiveTimeout = 15000
+        $client.SendTimeout = 180000
         $stream = $client.GetStream()
 
         # Read HTTP headers
