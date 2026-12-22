@@ -315,7 +315,7 @@ export async function POST(req: NextRequest) {
       return s === '' || s === '#NULL!' || s === '-' || s === '—' || s === 'غير محدد' || s === 'غير مسجل';
     };
 
-    const SAFE_TOP_LEVEL_KEYS = new Set(['phone', 'education', 'jobTitle', 'birthDate', 'hireDate', 'grade', 'stage']);
+    const SAFE_TOP_LEVEL_KEYS = new Set(['name', 'fullName', 'phone', 'education', 'jobTitle', 'birthDate', 'hireDate', 'grade', 'stage']);
     const incomingTopLevel = (body?.topLevel && typeof body.topLevel === 'object') ? body.topLevel : {};
     const incomingExtraFields = (body?.extraFormFields && typeof body.extraFormFields === 'object') ? body.extraFormFields : {};
 
@@ -337,6 +337,11 @@ export async function POST(req: NextRequest) {
       if (!SAFE_TOP_LEVEL_KEYS.has(k)) continue;
       const v = String(rawVal ?? '').trim().slice(0, 200);
       if (v) topLevelPatch[k] = v;
+    }
+    if (topLevelPatch.fullName && !topLevelPatch.name) {
+      topLevelPatch.name = topLevelPatch.fullName;
+    } else if (topLevelPatch.name && !topLevelPatch.fullName) {
+      topLevelPatch.fullName = topLevelPatch.name;
     }
     const nowIso = new Date().toISOString();
     for (const [k, rawObj] of Object.entries(incomingExtraFields)) {
@@ -385,6 +390,115 @@ export async function POST(req: NextRequest) {
       }
       for (const dDoc of matchedDirDocs) {
         await adminDb.collection('performance_staff_directory').doc(dDoc.id).set(payload, { merge: true }).catch(() => null);
+      }
+
+      // مزامنة ثنائية الاتجاه مع حساب المستخدم (users_login/{uid} و users_login/{username})
+      if (Object.keys(topLevelPatch).length > 0) {
+        const userLoginPatch: Record<string, any> = {
+          ...topLevelPatch,
+          updatedAt: nowIso,
+          _localUpdated: nowMs,
+        };
+        if (topLevelPatch.name) {
+          userLoginPatch.displayName = topLevelPatch.name;
+        }
+        const loginIds = Array.from(
+          new Set(
+            [
+              actor.uid,
+              row.uid,
+              row.userUid,
+              p.username,
+              row.username,
+            ]
+              .map((x) => String(x || '').trim())
+              .filter(Boolean)
+          )
+        );
+        for (const lid of loginIds) {
+          try {
+            const uRef = adminDb.collection('users_login').doc(lid);
+            const uSnap = await uRef.get().catch(() => null);
+            if (uSnap?.exists) {
+              await uRef.set(userLoginPatch, { merge: true });
+            }
+          } catch {}
+        }
+
+        // إذا تغيّر اسم مسؤول شعبة أو وحدة، نحدّث اسمه في الهيكلية التنظيمية وبطاقات الصفحة الرئيسية تلقائياً
+        const oldName = String(row.name || p.name || '').trim();
+        const newName = String(topLevelPatch.name || '').trim();
+        if (oldName && newName && normName(oldName) !== normName(newName)) {
+          try {
+            const replaceHeadName = (headStr: any) => {
+              const s = String(headStr || '').trim();
+              if (!s) return s;
+              const cleanHead = s.replace(/^(السيد\/ة|السيد|السيدة)\s+/, '').trim();
+              if (normName(cleanHead) === normName(oldName) || normName(cleanHead).includes(normName(oldName))) {
+                const prefixMatch = s.match(/^(السيد\/ة|السيد|السيدة)\s+/);
+                return prefixMatch ? `${prefixMatch[1]} ${newName}` : newName;
+              }
+              return s;
+            };
+
+            const orgRef = adminDb.collection('system_settings').doc('org_chart');
+            const orgSnap = await orgRef.get().catch(() => null);
+            if (orgSnap?.exists) {
+              const orgData: any = orgSnap.data() || {};
+              let orgChanged = false;
+              if (Array.isArray(orgData.branches)) {
+                orgData.branches = orgData.branches.map((b: any) => {
+                  const nextHead = replaceHeadName(b.head);
+                  let changed = nextHead !== b.head;
+                  const nextUnits = Array.isArray(b.units)
+                    ? b.units.map((u: any) => {
+                        const nuHead = replaceHeadName(u.head);
+                        if (nuHead !== u.head) changed = true;
+                        return nuHead !== u.head ? { ...u, head: nuHead } : u;
+                      })
+                    : b.units;
+                  if (changed) orgChanged = true;
+                  return changed ? { ...b, head: nextHead, units: nextUnits } : b;
+                });
+              }
+              if (Array.isArray(orgData.verticalUnits)) {
+                orgData.verticalUnits = orgData.verticalUnits.map((vu: any) => {
+                  const nextHead = replaceHeadName(vu.head);
+                  if (nextHead !== vu.head) {
+                    orgChanged = true;
+                    return { ...vu, head: nextHead };
+                  }
+                  return vu;
+                });
+              }
+              if (orgChanged) {
+                await orgRef.set({ ...orgData, updatedAt: nowIso }, { merge: true }).catch(() => null);
+              }
+            }
+
+            const portalRef = adminDb.collection('system_settings').doc('main_portal_divisions');
+            const portalSnap = await portalRef.get().catch(() => null);
+            if (portalSnap?.exists) {
+              const portalData: any = portalSnap.data() || {};
+              let portalChanged = false;
+              Object.keys(portalData).forEach((k) => {
+                const item = portalData[k];
+                if (item && typeof item === 'object' && typeof item.subtitle === 'string') {
+                  if (normName(item.subtitle).includes(normName(oldName))) {
+                    portalData[k] = {
+                      ...item,
+                      subtitle: item.subtitle.replace(oldName, newName),
+                    };
+                    portalChanged = true;
+                  }
+                }
+              });
+              if (portalChanged) {
+                await portalRef.set(portalData, { merge: true }).catch(() => null);
+              }
+            }
+          } catch {}
+        }
       }
     }
     if (Object.keys(sensPatch).length) {

@@ -236,8 +236,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         try {
           localStorage.setItem(`opdc_profile_${firebaseUser.uid}`, JSON.stringify(safeCache));
           localStorage.setItem('currentRole', safeCache.role);
-          if (sanitized.name) localStorage.setItem('opdc_cached_name', sanitized.name);
-          if (sanitized.photoURL) localStorage.setItem('opdc_cached_photo', sanitized.photoURL);
+          if (safeCache.name) localStorage.setItem('opdc_cached_name', safeCache.name);
+          if (safeCache.photoURL) localStorage.setItem('opdc_cached_photo', safeCache.photoURL);
         } catch {}
         setUser(fullUser);
         setProfile(fullUser);

@@ -3621,8 +3621,24 @@ function AccountSettingsModal({ user, displayFullName, displayPhoto, onClose, th
       if (photoUrl !== displayPhoto) {
          if (photoUrl && typeof window !== 'undefined') {
             localStorage.setItem('opdc_cached_photo', photoUrl);
+            try {
+               const pKey = `opdc_profile_${user.uid}`;
+               const rawP = localStorage.getItem(pKey);
+               if (rawP) {
+                  const parsedP = JSON.parse(rawP);
+                  parsedP.photoURL = photoUrl;
+                  localStorage.setItem(pKey, JSON.stringify(parsedP));
+               }
+            } catch {}
          }
          await updateDoc(doc(db, 'users_login', user.uid), { photoURL: photoUrl });
+         const uname = String(user?.username || '').trim().toLowerCase();
+         if (uname && uname !== user.uid) {
+            getDoc(doc(db, 'users_login', uname))
+               .then((s) => { if (s.exists()) return updateDoc(doc(db, 'users_login', uname), { photoURL: photoUrl }); })
+               .catch(() => {});
+         }
+         try { window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { photoUpdated: true } })); } catch {}
          if (photoUrl && (photoUrl.startsWith('http://') || photoUrl.startsWith('https://'))) {
             try {
                const fbUser = auth.currentUser;
