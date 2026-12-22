@@ -21,7 +21,7 @@ import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departme
 import { readTtlCache, writeTtlCache } from '@/lib/ttlCache';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity, listenUnifiedActivityLogs, formatLogStamp } from '@/lib/activityLog';
-import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, buildQualityStaffRoster, listenQualityStaffRoster, isStaffContract } from '@/lib/qualityRoster';
+import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, buildQualityStaffRoster, listenQualityStaffRoster, isStaffContract, QUALITY_ROSTER_CHANNEL_NAME } from '@/lib/qualityRoster';
 import { isNameMatch } from '@/lib/syncEngine';
 import { STAFF_DATA } from '@/lib/staffData';
 import { printOfficialLeaveForm, getArabicDayName, formatLeaveDateArabic } from '@/lib/officialDocumentTemplates';
@@ -116,13 +116,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     const [employeeUserData, setEmployeeUserData] = useState<any>(null);
     const [staffSheetRow, setStaffSheetRow] = useState<any>(() => {
         if (typeof window !== 'undefined' && employeeId) {
-            try {
-                const cached = localStorage.getItem(`opdc_staff_sheet_row_v1_${employeeId}`);
-                if (cached) {
-                    const parsed = JSON.parse(cached);
-                    if (parsed && typeof parsed === 'object') return parsed;
-                }
-            } catch {}
+            return readTtlCache<any>(`opdc_staff_sheet_row_v1_${employeeId}`);
         }
         return null;
     });
@@ -131,31 +125,46 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
     staffSheetRowRef.current = staffSheetRow;
     const [staffSensitive, setStaffSensitive] = useState<Record<string, any>>(() => {
         if (typeof window !== 'undefined' && employeeId) {
-            try {
-                const cached = localStorage.getItem(`opdc_staff_sensitive_${employeeId}`);
-                if (cached) {
-                    const parsed = JSON.parse(cached);
-                    if (parsed && typeof parsed === 'object') return parsed;
-                }
-            } catch {}
+            return readTtlCache<Record<string, any>>(`opdc_staff_sensitive_${employeeId}`) || {};
         }
         return {};
     });
     const [showStaffSheetCard, setShowStaffSheetCard] = useState<boolean>(true);
-    // إكمال الموظف لنواقص بياناته بنفسه (مع كاش محلي فوري يمنع رجوع الحقول لناقص أثناء مزامنة الملاك)
+    // إكمال الموظف لنواقص بياناته بنفسه (مع كاش محلي بختم زمني TTL يمنع عرض بيانات متقادمة)
     const [selfFillOpen, setSelfFillOpen] = useState(false);
     const [selfFillVals, setSelfFillVals] = useState<Record<string, string>>({});
     const [selfFillSaving, setSelfFillSaving] = useState(false);
     const localSelfFillSheetRef = useRef<Record<string, string>>({});
     useEffect(() => {
         if (typeof window === 'undefined' || !employeeId) return;
+        const cached = readTtlCache<Record<string, string>>(`opdc_staff_selffill_sheet_${employeeId}`);
+        if (cached && typeof cached === 'object') {
+            localSelfFillSheetRef.current = cached;
+        }
+    }, [employeeId]);
+
+    // مسح كاشات الملف الشخصي والاستمارات فوراً عند وصول أي تحديث من جدول الملاك أو تبويب آخر
+    useEffect(() => {
+        if (typeof window === 'undefined' || !employeeId) return;
+        const invalidateLocalCaches = () => {
+            try {
+                localStorage.removeItem(`opdc_staff_sheet_row_v1_${employeeId}`);
+                localStorage.removeItem(`opdc_staff_selffill_sheet_${employeeId}`);
+                localStorage.removeItem(`opdc_form_subs_cache_v2_${employeeId}`);
+            } catch {}
+        };
+        window.addEventListener('opdc_staff_cache_updated', invalidateLocalCaches);
+        let bc: BroadcastChannel | null = null;
         try {
-            const raw = localStorage.getItem(`opdc_staff_selffill_sheet_${employeeId}`);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed && typeof parsed === 'object') localSelfFillSheetRef.current = parsed;
+            if (typeof BroadcastChannel !== 'undefined') {
+                bc = new BroadcastChannel(QUALITY_ROSTER_CHANNEL_NAME);
+                bc.onmessage = invalidateLocalCaches;
             }
         } catch {}
+        return () => {
+            window.removeEventListener('opdc_staff_cache_updated', invalidateLocalCaches);
+            try { bc?.close(); } catch {}
+        };
     }, [employeeId]);
 
     useEffect(() => {
@@ -304,7 +313,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             if (alive && Object.keys(mergedSens).length > 0) {
                 setStaffSensitive((prev) => {
                     const next = { ...prev, ...mergedSens };
-                    try { localStorage.setItem(`opdc_staff_sensitive_${employeeId}`, JSON.stringify(next)); } catch {}
+                    try { writeTtlCache(`opdc_staff_sensitive_${employeeId}`, next); } catch {}
                     return next;
                 });
             }
@@ -326,7 +335,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     resolvedRow = { ...foundInCache, ...fresh, id: knownId, firestoreDocId: knownId };
                     staffSheetRowRef.current = applyRosterPriority(staffSheetRowRef.current, resolvedRow);
                     setStaffSheetRow(staffSheetRowRef.current);
-                    try { localStorage.setItem(`opdc_staff_sheet_row_v1_${employeeId}`, JSON.stringify(staffSheetRowRef.current)); } catch {}
+                    try { writeTtlCache(`opdc_staff_sheet_row_v1_${employeeId}`, staffSheetRowRef.current); } catch {}
                     setEmployeeUserData((prev: any) => applyRosterPriority(prev, resolvedRow));
                 }
                 if (alive) setStaffSheetLoaded(true);
@@ -358,7 +367,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     if (alive) {
                         staffSheetRowRef.current = applyRosterPriority(staffSheetRowRef.current, resolvedRow);
                         setStaffSheetRow(staffSheetRowRef.current);
-                        try { localStorage.setItem(`opdc_staff_sheet_row_v1_${employeeId}`, JSON.stringify(staffSheetRowRef.current)); } catch {}
+                        try { writeTtlCache(`opdc_staff_sheet_row_v1_${employeeId}`, staffSheetRowRef.current); } catch {}
                         setEmployeeUserData((prev: any) => applyRosterPriority(prev, resolvedRow));
                     }
                 }
@@ -756,7 +765,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             if (Object.keys(sheetPatch).length) {
                 localSelfFillSheetRef.current = { ...(localSelfFillSheetRef.current || {}), ...sheetPatch };
                 try {
-                    localStorage.setItem(`opdc_staff_selffill_sheet_${employeeId}`, JSON.stringify(localSelfFillSheetRef.current));
+                    writeTtlCache(`opdc_staff_selffill_sheet_${employeeId}`, localSelfFillSheetRef.current);
                 } catch {}
             }
             try {
@@ -817,7 +826,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         if (Object.keys(sensPatch).length) {
             setStaffSensitive((prev) => {
                 const next = { ...prev, ...sensPatch };
-                try { localStorage.setItem(`opdc_staff_sensitive_${employeeId}`, JSON.stringify(next)); } catch {}
+                try { writeTtlCache(`opdc_staff_sensitive_${employeeId}`, next); } catch {}
                 return next;
             });
         }
@@ -2173,10 +2182,20 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         if (!photoPreview || !user?.uid) return;
         setPhotoLoading(true);
         try {
-            // 1. Update Firestore user profile
+            // 1. Update Firestore user profile (UID + username doc + quality_roster_hub) for full two-way sync
             await updateDoc(doc(db, 'users_login', user.uid), { photoURL: photoPreview });
+            const uname = String(profile?.username || user?.username || '').trim().toLowerCase();
+            if (uname && uname !== user.uid) {
+                getDoc(doc(db, 'users_login', uname))
+                    .then((s) => { if (s.exists()) return updateDoc(doc(db, 'users_login', uname), { photoURL: photoPreview }); })
+                    .catch(() => {});
+            }
+            const rosterDocId = String(staffSheetRowRef.current?.firestoreDocId || staffSheetRowRef.current?.id || '').trim();
+            if (rosterDocId) {
+                updateDoc(doc(db, 'quality_roster_hub', rosterDocId), { photoURL: photoPreview }).catch(() => {});
+            }
 
-            // 2. Cache in localStorage so UI components immediately reflect the change
+            // 2. Cache in localStorage & notify all listeners so UI components immediately reflect the change
             if (typeof window !== 'undefined') {
                 localStorage.setItem('opdc_cached_photo', photoPreview);
                 const profileCacheKey = `opdc_profile_${user.uid}`;
@@ -2188,6 +2207,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         localStorage.setItem(profileCacheKey, JSON.stringify(parsed));
                     } catch {}
                 }
+                try { window.dispatchEvent(new CustomEvent('opdc_staff_cache_updated', { detail: { photoUpdated: true } })); } catch {}
             }
 
             // 3. Try Firebase Auth updateProfile only if it's a valid http/https URL
