@@ -111,17 +111,20 @@ export default function BranchPositionsTab({
     [normalizedPrefix, periodMode, isRestricted, cleanUserBranch]
   );
 
-  // استرجاع فوري لملخص آخر قراءة من التخزين المحلي لمنع وميض "بانتظار الإدخال / 0%" أثناء التحديث
+  // استرجاع فوري لملخص آخر قراءة موثّقة زمنياً (خلال 12 ساعة) لمنع وميض 0% أو عرض أرقام قديمة متقادمة
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       const raw = localStorage.getItem(summaryCacheKey);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && parsed.reportStats) {
+        const ageMs = typeof parsed?.updatedAt === 'number' ? Date.now() - parsed.updatedAt : Infinity;
+        if (parsed && typeof parsed === 'object' && parsed.reportStats && ageMs <= 12 * 60 * 60 * 1000) {
           setCachedSummary(parsed);
           return;
         }
+        // ملخص قديم منتهي الصلاحية: يُحذف تلقائياً
+        localStorage.removeItem(summaryCacheKey);
       }
     } catch {}
     setCachedSummary(null);
@@ -576,7 +579,12 @@ export default function BranchPositionsTab({
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
                 }`}>
                   <span>مكتمل {complianceData.totalCompleted} من {complianceData.totalApplicable} ({complianceData.overallPct}%)</span>
-                  {!allReportsSynced && <RefreshCw className="w-3 h-3 animate-spin opacity-70" />}
+                  {!allReportsSynced && (
+                    <span className="inline-flex items-center gap-1 text-[10px] opacity-80">
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      جاري التحديث...
+                    </span>
+                  )}
                 </span>
               )}
             </div>

@@ -47,10 +47,27 @@ import {
   isExternalEntityUser 
 } from '@/lib/departments';
 
-export const STAFF_CACHE_KEY = 'opdc_staff_cache_v6';
-export const STAFF_OVERRIDES_CACHE_KEY = 'opdc_staff_overrides_v6';
-export const ACTIVE_STAFF_COUNT_KEY = 'opdc_active_staff_count_v6';
+export const STAFF_CACHE_KEY = 'opdc_staff_cache_v7';
+export const STAFF_OVERRIDES_CACHE_KEY = 'opdc_staff_overrides_v7';
+export const ACTIVE_STAFF_COUNT_KEY = 'opdc_active_staff_count_v7';
+export const STAFF_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 ساعة كحد أقصى للقطة الكاش المحلية
 export const QUALITY_ROSTER_CHANNEL_NAME = 'opdc_quality_roster_sync';
+
+/**
+ * التحقق مما إذا كانت توجد لقطة سحابية حديثة وموثّقة زمنياً لكادر القسم في التخزين المحلي
+ */
+export function hasFreshStaffCloudCache(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem(STAFF_CACHE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (parsed && !Array.isArray(parsed) && typeof parsed.cachedAt === 'number' && Array.isArray(parsed.users) && parsed.users.length > 0) {
+      return (Date.now() - parsed.cachedAt) <= STAFF_CACHE_TTL_MS;
+    }
+  } catch {}
+  return false;
+}
 export const QUALITY_ROSTER_STORAGE_PATH = 'public/quality_roster/staff_overrides.json';
 export const QUALITY_DELETED_STORAGE_PATH = 'public/quality_roster/deleted_staff.json';
 
@@ -431,6 +448,9 @@ export function readStaffCache(): any[] {
       localStorage.removeItem('opdc_staff_cache_v3');
       localStorage.removeItem('opdc_staff_cache_v4');
       localStorage.removeItem('opdc_staff_cache_v5');
+      localStorage.removeItem('opdc_staff_cache_v6');
+      localStorage.removeItem('opdc_staff_overrides_v6');
+      localStorage.removeItem('opdc_active_staff_count_v6');
     }
 
     // تحديث نسخة overrides إن تغيّرت
@@ -443,7 +463,9 @@ export function readStaffCache(): any[] {
     let baseList: any[] = [];
     if (cached) {
       const parsed = JSON.parse(cached);
-      const list = Array.isArray(parsed) ? parsed : parsed?.users;
+      const isEnvelope = parsed && !Array.isArray(parsed) && typeof parsed.cachedAt === 'number';
+      const isExpired = isEnvelope && (Date.now() - parsed.cachedAt > STAFF_CACHE_TTL_MS);
+      const list = isExpired ? [] : (Array.isArray(parsed) ? parsed : parsed?.users);
       if (Array.isArray(list)) {
         baseList = list.filter((u: any) => u && u.name !== 'ميس هاشم كمر');
       }
@@ -473,7 +495,7 @@ export function writeStaffCache(users: any[], activeCount?: number, deletedStaff
       : mergeQualityRosterOverrides(existing, users);
 
     if (merged.length > 0) {
-      const serialized = JSON.stringify(merged);
+      const serialized = JSON.stringify({ users: merged, cachedAt: Date.now() });
       localStorage.setItem(STAFF_CACHE_KEY, serialized);
       _memStaffCacheRaw = serialized;
       _memStaffCacheOverridesVer = _memOverridesVersion;
@@ -1873,8 +1895,10 @@ export function getDivisionManagerFromRoster(
     }
   }
 
-  // الأولوية 2: إذا لم يوجد مسؤول أصيل، البحث عن وكيل مسؤول الشعبة
-  if (!manager) {
+  const defaultInfo = CANONICAL_DIVISION_DEFAULTS[normDivId] || { head: 'مسؤول الشعبة', title: 'مسؤول الشعبة' };
+
+  // الأولوية 2: عدم القفز أبداً إلى اسم الوكيل (مثل رعد أو محمد قاسم) إذا كان للشعبة مسؤول أصيل معتمد في السجل القياسي
+  if (!manager && (!defaultInfo.head || defaultInfo.head === 'مسؤول الشعبة' || defaultInfo.head === 'بدون مسؤول')) {
     const deputies = divStaff.filter(s => {
       const role = String(s.role || '').toLowerCase();
       const pos = getManagerPosText(s);
@@ -1883,7 +1907,6 @@ export function getDivisionManagerFromRoster(
     manager = pickBestManager(deputies);
   }
 
-  const defaultInfo = CANONICAL_DIVISION_DEFAULTS[normDivId] || { head: 'مسؤول الشعبة', title: 'مسؤول الشعبة' };
   const rawName = manager?.name || defaultInfo.head;
   const polite = formatPolitePersonName(rawName) || `السيد ${rawName}`;
 

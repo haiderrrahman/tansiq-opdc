@@ -44,7 +44,7 @@ import { OrgChartData, getVerticalUnits, OFFICIAL_CHART_DATA } from '@/lib/orgCh
 import { syncHomepageCardChange, sanitizeUserRoleAndPermissions } from '@/lib/syncEngine';
 import { isPermGranted, expandInternalDivisionPermissions } from '@/lib/permissionActions';
 import { STAFF_DATA } from '@/lib/staffData';
-import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, mergeQualityRosterOverrides, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster, formatTripleHeadName } from '@/lib/qualityRoster';
+import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, mergeQualityRosterOverrides, buildQualityStaffRoster, isStaffActive, getActiveStaffByDivisionMap, getDivisionManagerFromRoster, formatTripleHeadName, hasFreshStaffCloudCache } from '@/lib/qualityRoster';
 import { useOrgChartLive, getCachedOrgChart } from '@/lib/orgChartUnits';
 import EasyEmployeeHomePanel from '@/components/home/EasyEmployeeHomePanel';
 import UrgentManagerBar from '@/components/home/UrgentManagerBar';
@@ -90,8 +90,10 @@ const DIVISION_ACCENTS: Record<string, [string, string]> = {
 // بطاقة الشعبة في الواجهة الرئيسية: اسم كبير واضح، رمز كبير بلون الشعبة، زر دخول بارز
 const DashboardCard = React.memo(function DashboardCard({
   item,
+  isSyncing = false,
 }: {
   item: DivisionItem;
+  isSyncing?: boolean;
   canEditCard?: boolean;
   onEditCard?: (item: DivisionItem) => void;
 }) {
@@ -125,11 +127,13 @@ const DashboardCard = React.memo(function DashboardCard({
           {item.name}
         </h3>
 
-        {item.subtitle && (
+        {isSyncing ? (
+          <div className="mt-2.5 h-4 w-36 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" aria-label="جاري تحميل اسم المسؤول" />
+        ) : item.subtitle ? (
           <p className="mt-2 text-[12px] sm:text-[14px] font-bold text-slate-700 dark:text-slate-200 leading-snug">
             {item.subtitle}
           </p>
-        )}
+        ) : null}
 
         <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
           {item.badge && (
@@ -137,12 +141,14 @@ const DashboardCard = React.memo(function DashboardCard({
               {item.badge}
             </span>
           )}
-          {item.cadreCount !== undefined && item.cadreCount > 0 && (
+          {isSyncing ? (
+            <span className="inline-block h-6 w-20 rounded-lg bg-emerald-100/80 dark:bg-emerald-900/40 animate-pulse" aria-label="جاري تحميل الكادر" />
+          ) : item.cadreCount !== undefined && item.cadreCount > 0 ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] sm:text-[13px] font-bold border border-emerald-600/30 text-emerald-800 bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-400/30">
               <Users className="w-3.5 h-3.5" aria-hidden />
               الكادر: {item.cadreCount}
             </span>
-          )}
+          ) : null}
         </div>
 
         {item.count && (
@@ -186,6 +192,7 @@ export default function Home() {
   } | null>(null);
   const [isSavingCard, setIsSavingCard] = useState(false);
   const [cachedStaff, setCachedStaff] = useState<any[]>(() => readStaffCache());
+  const [staffCloudSynced, setStaffCloudSynced] = useState<boolean>(() => hasFreshStaffCloudCache());
   const [showAllDivisions, setShowAllDivisions] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -222,41 +229,51 @@ export default function Home() {
         if (!isSubscribed) return;
         writeStaffCache(users);
         setCachedStaff(readStaffCache());
+        setStaffCloudSynced(true);
       });
     };
 
     // استماع لحظي خفيف لمجموعة quality_roster_hub فقط (تعديلات جدول الملاك والموظفين/المسؤولين الجدد) بدون تحميل صور الحسابات
     try {
       unsubStaff = onSnapshot(collection(db, 'quality_roster_hub'), (snap) => {
-        if (!isSubscribed || snap.empty) return;
-        const nextOverrides: Record<string, any> = { ...readStaffOverridesCache() };
-        snap.docs.forEach((d) => {
-          const incoming: any = { id: d.id, firestoreDocId: d.id, ...d.data(), isQualityRosterOverride: true };
-          const prev = nextOverrides[d.id];
-          const inTs = new Date(incoming.updatedAt || incoming.sheetImportAt || 0).getTime() || 0;
-          const prTs = prev ? (new Date(prev.updatedAt || prev.sheetImportAt || 0).getTime() || 0) : -1;
-          if (!prev || inTs >= prTs) {
-            nextOverrides[d.id] = incoming;
-          }
-        });
-        writeStaffOverridesCache(nextOverrides);
-        const merged = mergeQualityRosterOverrides(readStaffCache(), nextOverrides);
-        writeStaffCache(merged);
-        setCachedStaff(readStaffCache());
+        if (!isSubscribed) return;
+        if (!snap.empty) {
+          const nextOverrides: Record<string, any> = { ...readStaffOverridesCache() };
+          snap.docs.forEach((d) => {
+            const incoming: any = { id: d.id, firestoreDocId: d.id, ...d.data(), isQualityRosterOverride: true };
+            const prev = nextOverrides[d.id];
+            const inTs = new Date(incoming.updatedAt || incoming.sheetImportAt || 0).getTime() || 0;
+            const prTs = prev ? (new Date(prev.updatedAt || prev.sheetImportAt || 0).getTime() || 0) : -1;
+            if (!prev || inTs >= prTs) {
+              nextOverrides[d.id] = incoming;
+            }
+          });
+          writeStaffOverridesCache(nextOverrides);
+          const merged = mergeQualityRosterOverrides(readStaffCache(), nextOverrides);
+          writeStaffCache(merged);
+          setCachedStaff(readStaffCache());
+        }
+        setStaffCloudSynced(true);
       }, () => {});
     } catch {}
 
-    // مزامنة فورية لمرة واحدة من الخادم لضمان تطابق الواجهة الرئيسية مع أحدث تعديلات جدول الملاك
+    // مزامنة فورية بدون تأخير (بدلاً من 600ms) لضمان ظهور أحدث أسماء المسؤولين والكادر بأقصى سرعة
+    fetch('/api/staff/sync')
+      .then((res) => res.json())
+      .then((resData) => {
+        if (!isSubscribed) return;
+        if (resData.success && Array.isArray(resData.users)) {
+          applyUsers(resData.users);
+        } else {
+          setStaffCloudSynced(true);
+        }
+      })
+      .catch(() => {
+        if (isSubscribed) setStaffCloudSynced(true);
+      });
     const start = window.setTimeout(() => {
-      if (!isSubscribed) return;
-      fetch('/api/staff/sync')
-        .then((res) => res.json())
-        .then((resData) => {
-          if (!isSubscribed) return;
-          if (resData.success && Array.isArray(resData.users)) applyUsers(resData.users);
-        })
-        .catch(() => {});
-    }, 600);
+      if (isSubscribed) setStaffCloudSynced(true);
+    }, 4500);
 
     const handleStaffUpdate = () => {
       setCachedStaff(readStaffCache());
@@ -1065,6 +1082,12 @@ export default function Home() {
                  <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 mb-2.5 sm:mb-3 flex items-center gap-3">
                    <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-[#d4a72c] to-[#0f766e]" aria-hidden />
                    <h2 className="text-[18px] sm:text-[22px] font-black text-slate-950 dark:text-white">الشعب والوحدات</h2>
+                   {!staffCloudSynced && (
+                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                       <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                       جاري التحديث من السيرفر...
+                     </span>
+                   )}
                    <span className="flex-1 h-px bg-slate-200 dark:bg-slate-700/70" aria-hidden />
                  </div>
 
@@ -1074,6 +1097,7 @@ export default function Home() {
                        <DashboardCard
                           key={`card-${item.id}`}
                           item={item}
+                          isSyncing={!staffCloudSynced}
                        />
                     ))}
                  </div>
@@ -1103,6 +1127,7 @@ export default function Home() {
                          <DashboardCard
                             key={`card-${item.id}`}
                             item={item}
+                            isSyncing={!staffCloudSynced}
                          />
                       ))}
                    </div>
