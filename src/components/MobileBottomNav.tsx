@@ -2,12 +2,13 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Home, Mail, Bell, UserCheck, Menu } from 'lucide-react';
+import { Home, Mail, Bell, UserCheck, Menu, Building2 } from 'lucide-react';
 
 interface MobileBottomNavProps {
   pathname: string;
   isHomePage: boolean;
   mailHref: string;
+  myDivisionHref?: string | null;
   unreadNotifsCount: number;
   pendingMailCount?: number;
   displayPhoto?: string | null;
@@ -20,6 +21,7 @@ export default function MobileBottomNav({
   pathname,
   isHomePage,
   mailHref,
+  myDivisionHref,
   unreadNotifsCount,
   pendingMailCount = 0,
   displayPhoto,
@@ -28,6 +30,7 @@ export default function MobileBottomNav({
   onToggleMenu,
 }: MobileBottomNavProps) {
   const isProfileActive = pathname === '/employee-profile';
+  const isMyDivisionActive = Boolean(myDivisionHref && pathname === myDivisionHref);
   const isMailActive =
     pathname.includes('department-followup') ||
     (isProfileActive && typeof window !== 'undefined' && window.location.search.includes('employee_forwarded_mail'));
@@ -52,7 +55,23 @@ export default function MobileBottomNav({
         <span className="text-[11px] leading-none">الرئيسية</span>
       </Link>
 
-      {/* 2. البريد */}
+      {/* 2. شعبتي */}
+      {myDivisionHref && (
+        <Link
+          href={myDivisionHref}
+          prefetch={true}
+          className={`flex-1 min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-xl transition-all active:scale-95 ${
+            isMyDivisionActive
+              ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300 font-black'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 font-bold'
+          }`}
+        >
+          <Building2 className="w-5 h-5 shrink-0" />
+          <span className="text-[11px] leading-none">شعبتي</span>
+        </Link>
+      )}
+
+      {/* 3. البريد */}
       <Link
         href={mailHref}
         prefetch={true}
