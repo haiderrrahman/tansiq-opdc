@@ -17,6 +17,7 @@ export const SCANNER_SESSION_EVENT = 'opdc:scanner-session';
 // رابط تنزيل أداة السكنر لويندوز (ملف واحد بدون فك ضغط)
 export const SCANNER_WIN_AGENT_URL = '/scanner/Install-OPDC-Scanner.cmd';
 export const SCANNER_TOOL_URL = SCANNER_WIN_AGENT_URL;
+export const LATEST_SCANNER_AGENT_VERSION = '2.3.0';
 
 export const LOCAL_AGENT_PORT = 47321;
 export const LOCAL_AGENT_TOKEN = 'opdc-local-scan-agent-v2';
@@ -26,7 +27,7 @@ export const WINDOWS_AGENT_ENDPOINTS = [
   `http://localhost:${LOCAL_AGENT_PORT}`,
 ] as const;
 
-export const SCAN_PREFS_KEY = 'opdc_scan_prefs_v3';
+export const SCAN_PREFS_KEY = 'opdc_scan_prefs_v4';
 export const PREFERRED_SCANNER_KEY = 'opdc_preferred_scanner_v2';
 
 export type ScanColor = 'gray' | 'color' | 'bw';
@@ -125,7 +126,7 @@ export function readScanPrefs(): ScanPrefs {
   const defaults: ScanPrefs = {
     color: 'gray',
     dpi: 200,
-    source: 'flatbed',
+    source: 'feeder',
     deviceId: '',
     deviceName: '',
     driver: '',
@@ -137,9 +138,7 @@ export function readScanPrefs(): ScanPrefs {
     const source: ScanSource =
       saved.source === 'feeder' || saved.source === 'duplex' || saved.source === 'flatbed'
         ? saved.source
-        : saved.feeder
-          ? 'feeder'
-          : 'flatbed';
+        : 'feeder';
     return {
       color: saved.color === 'gray' || saved.color === 'bw' || saved.color === 'color' ? saved.color : 'gray',
       dpi: [150, 200, 300].includes(Number(saved.dpi)) ? Number(saved.dpi) : 200,
@@ -368,17 +367,38 @@ export async function pagesToPdf(pages: string[]): Promise<string> {
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   const imgs = await Promise.all(pages.map(loadImg));
   imgs.forEach((im, i) => {
-    if (i > 0) pdf.addPage('a4', im.width > im.height ? 'landscape' : 'portrait');
-    else if (im.width > im.height) {
+    // ضغط ذكي لكل صفحة بدقة A4 عالية الوضوح للنص العربي قبل دمجها في ملف PDF واحد
+    const maxDim = 1350;
+    const scale = Math.min(1, maxDim / Math.max(im.width || 1, im.height || 1));
+    const cw = Math.max(1, Math.round(im.width * scale));
+    const ch = Math.max(1, Math.round(im.height * scale));
+    let compressedSrc = pages[i];
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(im, 0, 0, cw, ch);
+        compressedSrc = canvas.toDataURL('image/jpeg', 0.68);
+      }
+    } catch { /* fallback to original page */ }
+
+    if (i > 0) pdf.addPage('a4', cw > ch ? 'landscape' : 'portrait');
+    else if (cw > ch) {
       pdf.deletePage(1);
       pdf.addPage('a4', 'landscape');
     }
     const pw = pdf.internal.pageSize.getWidth();
     const ph = pdf.internal.pageSize.getHeight();
-    const r = Math.min(pw / im.width, ph / im.height);
-    const w = im.width * r;
-    const h = im.height * r;
-    pdf.addImage(pages[i], 'JPEG', (pw - w) / 2, (ph - h) / 2, w, h, undefined, 'FAST');
+    const r = Math.min(pw / cw, ph / ch);
+    const w = cw * r;
+    const h = ch * r;
+    pdf.addImage(compressedSrc, 'JPEG', (pw - w) / 2, (ph - h) / 2, w, h, undefined, 'FAST');
   });
   return pdf.output('datauristring');
 }
@@ -393,7 +413,7 @@ export async function directScanFromService(
   const color: ScanColor = opts.color || saved.color || 'gray';
   const dpi = opts.dpi || saved.dpi || 200;
   const source: ScanSource =
-    opts.source || (opts.duplex ? 'duplex' : opts.feeder ? 'feeder' : saved.source || 'flatbed');
+    opts.source || (opts.duplex ? 'duplex' : opts.feeder ? 'feeder' : saved.source || 'feeder');
 
   const discovery = await listConnectedScanners();
   if (!discovery.ok || !discovery.serviceUrl || !discovery.bridgeKind) {
