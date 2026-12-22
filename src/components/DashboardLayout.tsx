@@ -41,6 +41,7 @@ import { buildQualityStaffRoster, readStaffCache, invalidateQualityRosterMemo, u
 import dynamic from 'next/dynamic';
 import { isStandaloneMode } from '@/components/PwaInstaller';
 import MobileBottomNav from '@/components/MobileBottomNav';
+import { resolveEmployeeDivisionLink } from '@/lib/divisionRoutes';
 import DisplaySettings from '@/components/DisplaySettings';
 import HeaderClockVersion from '@/components/HeaderClockVersion';
 
@@ -3110,6 +3111,19 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         </header>
 
         <main ref={mainRef} className={`flex-1 overflow-y-auto overflow-x-auto min-w-0 min-h-0 pt-3 sm:pt-4 md:pt-5 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 md:px-8 ${isDesktopView ? 'pb-8 md:pb-12' : 'pb-24 md:pb-8'} w-full relative custom-scrollbar bg-transparent print:p-0 print:overflow-visible print:block`}>
+           {/* زر واضح وبارز لفتح أقسام ووحدات الشعبة على الموبايل داخل صفحات الشعب */}
+           {pathname?.startsWith('/departments/') && !isExternalUser && (
+             <div className="md:hidden mb-3 print:hidden">
+               <button
+                 type="button"
+                 onClick={() => setIsMobileMenuOpen(true)}
+                 className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-gradient-to-l from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white text-sm font-black flex items-center justify-center gap-2 shadow-md shadow-emerald-900/20 active:scale-[0.99] transition-all"
+               >
+                 <Menu className="w-5 h-5 shrink-0" />
+                 <span>أقسام ووحدات الشعبة</span>
+               </button>
+             </div>
+           )}
            {children}
           <div className="mt-10 pb-2 text-center text-[11px] sm:text-xs font-black tracking-[0.2em] uppercase select-none print:hidden text-slate-500/80 dark:text-slate-400/60">
             Designed by Haider Rahman
@@ -3179,6 +3193,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
            <MobileBottomNav
               pathname={pathname || '/'}
               isHomePage={isHomePage}
+              myDivisionHref={resolveEmployeeDivisionLink(effectiveUser)?.href || null}
               mailHref={
                  ['admin', 'department_manager', 'director', 'deputy_manager_1', 'deputy_manager_2'].includes(String(effectiveUser?.role || '').toLowerCase())
                     ? '/departments/department-followup?tab=incoming_mail'
