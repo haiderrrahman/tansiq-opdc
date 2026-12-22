@@ -1,8 +1,7 @@
-const CACHE_NAME = 'opdc-pwa-cache-v32';
-const DYNAMIC_CACHE = 'opdc-dynamic-v32';
+const CACHE_NAME = 'opdc-pwa-cache-v33';
+const DYNAMIC_CACHE = 'opdc-dynamic-v33';
 
 const ASSETS = [
-  '/',
   '/manifest.webmanifest',
   '/manifest.json',
   '/logo.svg',

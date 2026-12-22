@@ -18,6 +18,7 @@ import UnifiedAttendanceBoard from './UnifiedAttendanceBoard';
 import { OfficialSignatureButton } from './OfficialSignatureManager';
 import { compressAvatarFile, compressDocumentScan } from '@/lib/imageCompression';
 import { normalizeDepartmentName, getOfficialDivisionHead } from '@/lib/departments';
+import { readTtlCache, writeTtlCache } from '@/lib/ttlCache';
 import { openSystemHelp } from '@/lib/systemGuides';
 import { logActivity, listenUnifiedActivityLogs, formatLogStamp } from '@/lib/activityLog';
 import { readStaffCache, writeStaffCache, readStaffOverridesCache, writeStaffOverridesCache, buildQualityStaffRoster, listenQualityStaffRoster, isStaffContract } from '@/lib/qualityRoster';
@@ -370,18 +371,13 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         return () => { alive = false; unsub(); unsubRoster(); };
     }, [employeeId, profile?.name, user?.displayName]);
 
-    // حالات استمارات المعلومات وإرفاق صور الهوية الواردة من الإدارة
-    const formSubsCacheKey = `opdc_form_subs_cache_v1_${employeeId || 'anon'}`;
+    // حالات استمارات المعلومات وإرفاق صور الهوية الواردة من الإدارة (مع صلاحية زمنية 12 ساعة لمنع عرض بيانات متقادمة)
+    const formSubsCacheKey = `opdc_form_subs_cache_v2_${employeeId || 'anon'}`;
     const [formSubmissions, setFormSubmissions] = useState<Record<string, any>>(() => {
         if (typeof window === 'undefined' || !employeeId) return {};
-        try {
-            const raw = localStorage.getItem(`opdc_form_subs_cache_v1_${employeeId}`);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed && typeof parsed === 'object') return parsed;
-            }
-        } catch {}
-        return {};
+        try { localStorage.removeItem(`opdc_form_subs_cache_v1_${employeeId}`); } catch {}
+        const cached = readTtlCache<Record<string, any>>(`opdc_form_subs_cache_v2_${employeeId}`);
+        return cached && typeof cached === 'object' ? cached : {};
     });
     const [formSubmissionsLoaded, setFormSubmissionsLoaded] = useState(false);
     const [fillingFormRecord, setFillingFormRecord] = useState<any | null>(null);
@@ -419,7 +415,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 const next = (loaded1 && loaded2 && loaded3) ? merged : { ...prev, ...merged };
                 try {
                     if (typeof window !== 'undefined' && Object.keys(next).length > 0) {
-                        localStorage.setItem(formSubsCacheKey, JSON.stringify(next));
+                        writeTtlCache(formSubsCacheKey, next);
                     }
                 } catch {}
                 return next;

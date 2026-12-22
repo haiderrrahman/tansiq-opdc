@@ -45,6 +45,7 @@ import { useBaselineVersion } from '@/lib/useBaselineVersion';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { canDo, hasExplicitActions } from '@/lib/permissionActions';
 
+import { readTtlCache, writeTtlCache } from '@/lib/ttlCache';
 import {
   normalizeBranchName,
   isMatchingBranch,
@@ -87,16 +88,8 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const [tableZoom, setTableZoom] = useState(1.0);
   const [rawDocs, setRawDocs] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem(`opdc_shared_raw_${collectionName}`);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch { }
-    }
-    return [];
+    const cached = readTtlCache<any[]>(`opdc_shared_raw_${collectionName}`);
+    return Array.isArray(cached) && cached.length > 0 ? cached : [];
   });
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     if (isWeekly) {
@@ -591,14 +584,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
     if (typeof window !== 'undefined') {
       try {
         candidateColNames.forEach((col) => {
-          const saved = localStorage.getItem(`opdc_shared_raw_${col}`);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              const cleaned = parsed.filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d)));
-              if (cleaned.length > 0) {
-                collectionDocsMap.set(col, cleaned);
-              }
+          const parsed = readTtlCache<any[]>(`opdc_shared_raw_${col}`);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const cleaned = parsed.filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d)));
+            if (cleaned.length > 0) {
+              collectionDocsMap.set(col, cleaned);
             }
           }
         });
@@ -689,12 +679,9 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
           collectionDocsMap.delete(`__perm_${targetCol}__`);
         }
         try {
-          const saved = localStorage.getItem(`opdc_shared_raw_${targetCol}`);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed)) {
-              collectionDocsMap.set(targetCol, parsed.filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d))));
-            }
+          const parsed = readTtlCache<any[]>(`opdc_shared_raw_${targetCol}`);
+          if (Array.isArray(parsed)) {
+            collectionDocsMap.set(targetCol, parsed.filter((d: any) => !(isSyntheticDoc(d) && isUnenteredMonth(d))));
           }
         } catch { }
         updateCombinedDocs();
@@ -778,7 +765,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
             try {
               if (typeof window !== 'undefined') {
                 const combinedForCache = [...docs, ...retainedPerm];
-                localStorage.setItem(`opdc_shared_raw_${col}`, JSON.stringify(combinedForCache));
+                writeTtlCache(`opdc_shared_raw_${col}`, combinedForCache);
               }
             } catch { }
           }
@@ -1499,12 +1486,11 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       savePermanentRecord(collectionName, optimisticRecord);
       markPendingRecords(collectionName, [optimisticRecord]);
       if (typeof window !== 'undefined') {
-        const savedRaw = localStorage.getItem(`opdc_shared_raw_${collectionName}`);
-        let list = savedRaw ? JSON.parse(savedRaw) : [];
-        if (!Array.isArray(list)) list = [];
+        const cachedList = readTtlCache<any[]>(`opdc_shared_raw_${collectionName}`);
+        let list: any[] = Array.isArray(cachedList) ? [...cachedList] : [];
         list = list.filter((r: any) => r.id !== docId && r.id !== editingItem?.id);
         list.unshift(optimisticRecord);
-        localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(list));
+        writeTtlCache(`opdc_shared_raw_${collectionName}`, list);
         window.dispatchEvent(new CustomEvent('opdc_report_saved', { detail: { collectionName, record: optimisticRecord } }));
       }
     } catch { }
@@ -2472,7 +2458,7 @@ export default function SharedReportViewer({ config, onBack, dbUser, DEPARTMENTS
       });
       try {
         if (typeof window !== 'undefined') {
-          localStorage.setItem(`opdc_shared_raw_${collectionName}`, JSON.stringify(filtered));
+          writeTtlCache(`opdc_shared_raw_${collectionName}`, filtered);
         }
       } catch { }
       return filtered;
