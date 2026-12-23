@@ -262,6 +262,20 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
                                                         {(record.customFields as SmartFormField[]).map((f) => {
                                                             const raw = submission.dynamicValues?.[f.key];
                                                             const disp = f.type === 'date' ? formatIraqDateDisplay(raw) : String(raw ?? '').trim();
+                                                            const isMissingReq = !disp && f.required !== false;
+                                                            if (isMissingReq) {
+                                                                return (
+                                                                    <button
+                                                                        key={f.key}
+                                                                        type="button"
+                                                                        onClick={() => handleOpenFillForm(record)}
+                                                                        className="text-right p-2.5 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/60 dark:border-amber-500/50 transition-all cursor-pointer"
+                                                                    >
+                                                                        <span className="text-amber-700 dark:text-amber-300 font-bold block text-[10px] mb-0.5">{f.label}:</span>
+                                                                        <strong className="text-amber-700 dark:text-amber-300 font-black underline decoration-dotted">غير مسجل — اضغط للإكمال الآن</strong>
+                                                                    </button>
+                                                                );
+                                                            }
                                                             return (
                                                                 <div key={f.key} className="p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
                                                                     <span className="text-slate-500 dark:text-slate-400 font-bold block text-[10px] mb-0.5">{f.label}:</span>
@@ -533,57 +547,141 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
 
                                     {isDynamicForm ? (
                                         <div className="space-y-5">
-                                            {groups.map((grp) => (
-                                                <div key={grp.name} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-3">
-                                                    <h5 className="text-xs font-black text-emerald-700 dark:text-emerald-400 border-b border-slate-200 dark:border-slate-800 pb-2">
-                                                        {grp.name}
-                                                    </h5>
-                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                                        {grp.items.map((f) => {
-                                                            const val = dynamicFormValues[f.key] ?? '';
-                                                            const isEmpty = String(val).trim() === '';
-                                                            return (
-                                                                <div key={f.key} className={f.type === 'textarea' ? 'sm:col-span-2' : ''}>
-                                                                    <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
-                                                                        {f.label} {f.required !== false && <span className="text-rose-500">*</span>}
-                                                                    </label>
-                                                                    {f.type === 'select' && Array.isArray(f.options) && f.options.length > 0 ? (
-                                                                        <select
-                                                                            required={f.required !== false}
-                                                                            value={val}
-                                                                            onChange={(e) => setDynamicFormValues((prev: any) => ({ ...prev, [f.key]: e.target.value }))}
-                                                                            className={`w-full h-11 rounded-xl border px-3.5 text-xs font-bold text-slate-800 dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-600' : 'border-slate-300 dark:border-slate-700'}`}
-                                                                        >
-                                                                            <option value="">-- اختر --</option>
-                                                                            {f.options.map(opt => (
-                                                                                <option key={opt} value={opt}>{opt}</option>
-                                                                            ))}
-                                                                        </select>
-                                                                    ) : f.type === 'textarea' ? (
-                                                                        <textarea
-                                                                            rows={2}
-                                                                            required={f.required !== false}
-                                                                            value={val}
-                                                                            onChange={(e) => setDynamicFormValues((prev: any) => ({ ...prev, [f.key]: e.target.value }))}
-                                                                            placeholder={f.placeholder || f.label}
-                                                                            className={`w-full p-3 rounded-xl border text-xs font-bold text-slate-800 dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-600' : 'border-slate-300 dark:border-slate-700'}`}
-                                                                        />
-                                                                    ) : (
-                                                                        <input
-                                                                            type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
-                                                                            required={f.required !== false}
-                                                                            value={val}
-                                                                            onChange={(e) => setDynamicFormValues((prev: any) => ({ ...prev, [f.key]: e.target.value }))}
-                                                                            placeholder={f.placeholder || f.label}
-                                                                            className={`w-full h-11 rounded-xl border px-3.5 text-xs font-bold text-slate-800 dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-600' : 'border-slate-300 dark:border-slate-700'}`}
-                                                                        />
-                                                                    )}
+                                            {(() => {
+                                                const renderDynamicFieldControl = (f: SmartFormField) => {
+                                                    const val = String(dynamicFormValues[f.key] ?? '');
+                                                    const trimmedVal = val.trim();
+                                                    const isEmpty = trimmedVal === '';
+                                                    const opts = Array.isArray(f.options) ? f.options : [];
+                                                    const useChoiceButtons = f.type === 'select' && opts.length > 0 && opts.length <= 8;
+
+                                                    if (useChoiceButtons) {
+                                                        return (
+                                                            <div className="space-y-2">
+                                                                <div
+                                                                    role="radiogroup"
+                                                                    aria-label={f.label}
+                                                                    className={`flex flex-wrap gap-2 p-2.5 rounded-xl border bg-white dark:bg-slate-800/80 ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-500 ring-1 ring-amber-400/40' : 'border-slate-300 dark:border-slate-700'}`}
+                                                                >
+                                                                    {opts.map((opt) => {
+                                                                        const selected = trimmedVal === opt;
+                                                                        return (
+                                                                            <button
+                                                                                key={opt}
+                                                                                type="button"
+                                                                                onClick={() => setDynamicFormValues((prev: any) => ({ ...prev, [f.key]: opt }))}
+                                                                                className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-black transition-all cursor-pointer active:scale-95 border ${
+                                                                                    selected
+                                                                                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-600/25'
+                                                                                        : 'bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                                                                                }`}
+                                                                            >
+                                                                                {selected ? `✓ ${opt}` : opt}
+                                                                            </button>
+                                                                        );
+                                                                    })}
                                                                 </div>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            ))}
+                                                                {trimmedVal && !opts.includes(trimmedVal) && (
+                                                                    <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                                                                        القيمة المسجّلة سابقاً: «{trimmedVal}» — اضغط أحد الخيارات أعلاه لتحديثها.
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    }
+
+                                                    if (f.type === 'select' && opts.length > 0) {
+                                                        return (
+                                                            <select
+                                                                required={f.required !== false}
+                                                                value={val}
+                                                                onChange={(e) => setDynamicFormValues((prev: any) => ({ ...prev, [f.key]: e.target.value }))}
+                                                                className={`w-full h-11 rounded-xl border px-3.5 text-xs font-bold text-slate-800 dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-600' : 'border-slate-300 dark:border-slate-700'}`}
+                                                            >
+                                                                <option value="">-- اختر --</option>
+                                                                {trimmedVal && !opts.includes(trimmedVal) && (
+                                                                    <option value={trimmedVal}>{trimmedVal}</option>
+                                                                )}
+                                                                {opts.map(opt => (
+                                                                    <option key={opt} value={opt}>{opt}</option>
+                                                                ))}
+                                                            </select>
+                                                        );
+                                                    }
+
+                                                    if (f.type === 'textarea') {
+                                                        return (
+                                                            <textarea
+                                                                rows={2}
+                                                                required={f.required !== false}
+                                                                value={val}
+                                                                onChange={(e) => setDynamicFormValues((prev: any) => ({ ...prev, [f.key]: e.target.value }))}
+                                                                placeholder={f.placeholder || f.label}
+                                                                className={`w-full p-3 rounded-xl border text-xs font-bold text-slate-800 dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-600' : 'border-slate-300 dark:border-slate-700'}`}
+                                                            />
+                                                        );
+                                                    }
+
+                                                    return (
+                                                        <input
+                                                            type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
+                                                            required={f.required !== false}
+                                                            value={val}
+                                                            onChange={(e) => setDynamicFormValues((prev: any) => ({ ...prev, [f.key]: e.target.value }))}
+                                                            placeholder={f.placeholder || f.label}
+                                                            className={`w-full h-11 rounded-xl border px-3.5 text-xs font-bold text-slate-800 dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-600' : 'border-slate-300 dark:border-slate-700'}`}
+                                                        />
+                                                    );
+                                                };
+
+                                                const missingNow = customFields.filter(
+                                                    (f) => f.required !== false && String(dynamicFormValues[f.key] ?? '').trim() === ''
+                                                );
+
+                                                return (
+                                                    <>
+                                                        {missingNow.length > 0 && missingNow.length < customFields.length && (
+                                                            <div className="p-4 rounded-2xl border-2 border-amber-400/70 dark:border-amber-500/60 bg-amber-500/10 space-y-3">
+                                                                <div className="flex items-center justify-between gap-2 border-b border-amber-400/30 pb-2">
+                                                                    <h5 className="text-xs sm:text-sm font-black text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                                                                        <AlertCircle className="w-4 h-4 shrink-0" />
+                                                                        <span>الحقول الناقصة المطلوب إكمالها الآن ({missingNow.length})</span>
+                                                                    </h5>
+                                                                    <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">اضغط الاختيار ثم احفظ بالأسفل</span>
+                                                                </div>
+                                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                                                    {missingNow.map((f) => (
+                                                                        <div key={`missing_${f.key}`} className={f.type === 'textarea' || (f.type === 'select' && Array.isArray(f.options) && f.options.length <= 8) ? 'sm:col-span-2' : ''}>
+                                                                            <label className="block text-xs font-black text-slate-800 dark:text-white mb-1.5">
+                                                                                {f.label} <span className="text-rose-500">*</span>
+                                                                            </label>
+                                                                            {renderDynamicFieldControl(f)}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        )}
+
+                                                        {groups.map((grp) => (
+                                                            <div key={grp.name} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-3">
+                                                                <h5 className="text-xs font-black text-emerald-700 dark:text-emerald-400 border-b border-slate-200 dark:border-slate-800 pb-2">
+                                                                    {grp.name}
+                                                                </h5>
+                                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                                                    {grp.items.map((f) => (
+                                                                        <div key={f.key} className={f.type === 'textarea' ? 'sm:col-span-2' : ''}>
+                                                                            <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
+                                                                                {f.label} {f.required !== false && <span className="text-rose-500">*</span>}
+                                                                            </label>
+                                                                            {renderDynamicFieldControl(f)}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </>
+                                                );
+                                            })()}
                                         </div>
                                     ) : (
                                     /* الحقول الأساسية للاستمارة التقليدية */

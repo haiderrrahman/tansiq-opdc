@@ -253,22 +253,46 @@ export default function ProfileHomeTab({ ctx }: { ctx: any }) {
                                                 <div>
                                                     <h4 className="text-xs font-black text-cyan-600 dark:text-cyan-400 mb-2">البيانات الشخصية والأحوال والسكن:</h4>
                                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                        {SELF_FILL_FIELDS.map((f) => (
-                                                            <label key={f.key} className="block">
-                                                                <span className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1">{f.label}</span>
-                                                                {f.type === 'select' && f.options ? (
-                                                                    <select value={selfFillVals[f.key] || ''} onChange={(e) => setSelfFillVals((p: any) => ({ ...p, [f.key]: e.target.value }))}
-                                                                        className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2 text-sm font-bold">
-                                                                        <option value="">— اختر —</option>
-                                                                        {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
-                                                                    </select>
-                                                                ) : (
-                                                                    <input type={f.type === 'tel' ? 'tel' : 'text'} inputMode={f.type === 'tel' ? 'tel' : undefined} value={selfFillVals[f.key] || ''} maxLength={300}
-                                                                        onChange={(e) => setSelfFillVals((p: any) => ({ ...p, [f.key]: e.target.value }))}
-                                                                        className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2 text-sm font-bold" />
-                                                                )}
-                                                            </label>
-                                                        ))}
+                                                        {SELF_FILL_FIELDS.map((f) => {
+                                                            const curVal = String(selfFillVals[f.key] || '').trim();
+                                                            const useChips = f.type === 'select' && Array.isArray(f.options) && f.options.length > 0 && f.options.length <= 8;
+                                                            return (
+                                                                <div key={f.key} className={useChips && (f.options?.length || 0) >= 5 ? 'sm:col-span-2' : ''}>
+                                                                    <span className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1">{f.label}</span>
+                                                                    {useChips && f.options ? (
+                                                                        <div className="flex flex-wrap gap-1.5 p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
+                                                                            {f.options.map((o) => {
+                                                                                const sel = curVal === o;
+                                                                                return (
+                                                                                    <button
+                                                                                        key={o}
+                                                                                        type="button"
+                                                                                        onClick={() => setSelfFillVals((p: any) => ({ ...p, [f.key]: o }))}
+                                                                                        className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-all cursor-pointer border ${
+                                                                                            sel
+                                                                                                ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                                                                                                : 'bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-400'
+                                                                                        }`}
+                                                                                    >
+                                                                                        {sel ? `✓ ${o}` : o}
+                                                                                    </button>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    ) : f.type === 'select' && f.options ? (
+                                                                        <select value={selfFillVals[f.key] || ''} onChange={(e) => setSelfFillVals((p: any) => ({ ...p, [f.key]: e.target.value }))}
+                                                                            className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2 text-sm font-bold">
+                                                                            <option value="">— اختر —</option>
+                                                                            {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                                                                        </select>
+                                                                    ) : (
+                                                                        <input type={f.type === 'tel' ? 'tel' : 'text'} inputMode={f.type === 'tel' ? 'tel' : undefined} value={selfFillVals[f.key] || ''} maxLength={300}
+                                                                            onChange={(e) => setSelfFillVals((p: any) => ({ ...p, [f.key]: e.target.value }))}
+                                                                            className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-3 py-2 text-sm font-bold" />
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })}
                                                     </div>
                                                 </div>
 
