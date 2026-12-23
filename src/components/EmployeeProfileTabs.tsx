@@ -1666,7 +1666,12 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     });
                     filtered.forEach((f: any) => {
                         const prev = map.get(f.id) || {};
-                        map.set(f.id, { ...prev, ...f });
+                        map.set(
+                            f.id,
+                            prev.isBuiltinOfficialForm
+                                ? { ...prev, ...f, customFields: prev.customFields, isBuiltinOfficialForm: true }
+                                : { ...prev, ...f }
+                        );
                     });
                     setRecords(Array.from(map.values()));
                 } else {
