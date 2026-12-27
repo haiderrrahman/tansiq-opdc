@@ -10,7 +10,7 @@ import { ref as storageRef, uploadBytes, uploadString, getDownloadURL } from 'fi
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { globalShowAlert, globalShowConfirm } from '@/components/UIProvider';
-import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle, Paperclip, FileText, Eye, Download, AlertCircle, Activity, Filter, FileSpreadsheet, PenTool, LogIn, LogOut, Camera, Printer } from 'lucide-react';
+import { BookOpen, ClipboardList, Users, Send, GraduationCap, TrendingUp, Plane, Calendar, Clock, Plus, Trash2, ArrowRight, CheckCircle, Briefcase, X, Lightbulb, Key, UserCircle, UploadCloud, Lock, Check, Award, CheckCircle2, ShieldCheck, Building2, HelpCircle, Paperclip, FileText, Eye, Download, AlertCircle, Activity, Filter, FileSpreadsheet, PenTool, LogIn, LogOut, Camera, Printer, Globe, MapPin } from 'lucide-react';
 import BasicModal from "../BasicModal";
 import HomeCard from "../HomeCard";
 import EmployeeForwardedMailTab from "../EmployeeForwardedMailTab";
@@ -33,6 +33,10 @@ import {
     OFFICIAL_HIGHER_DEGREES_FIELDS,
     isHigherDegreeMasterOrAbove,
     SmartFormField,
+    isSmartFormFieldVisible,
+    inferStudyLocation,
+    INSIDE_IRAQ_STUDY_OPTIONS,
+    OUTSIDE_IRAQ_STUDY_OPTIONS,
     prefillDynamicFormValues,
     getMissingDynamicFormFields,
     preferRosterName,
@@ -243,11 +247,22 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
                                         {/* إذا كان الموظف قد عبأ الاستمارة مسبقاً */}
                                         {isSubmitted ? (
                                             <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-800">
-                                                <div className="flex items-center justify-between">
-                                                    <h5 className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                                                        <CheckCircle className="w-4 h-4" />
-                                                        <span>البيانات والمعلومات المرسلة إلى شعبة الإدارة:</span>
-                                                    </h5>
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <h5 className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                                                            <ShieldCheck className="w-4 h-4" />
+                                                            <span>استمارة رسمية وموثقة من الملف الشخصي</span>
+                                                        </h5>
+                                                        {submission.verificationCode && (
+                                                            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-black" dir="ltr">
+                                                                {submission.verificationCode}
+                                                            </span>
+                                                        )}
+                                                        <span className="px-2.5 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 text-[10px] font-black flex items-center gap-1">
+                                                            <FileSpreadsheet className="w-3 h-3" />
+                                                            <span>متزامنة مع جدول الملاك</span>
+                                                        </span>
+                                                    </div>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleOpenFillForm(record)}
@@ -259,7 +274,9 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
 
                                                 {Array.isArray(record.customFields) && record.customFields.length > 0 ? (
                                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-                                                        {(record.customFields as SmartFormField[]).map((f) => {
+                                                        {(record.customFields as SmartFormField[])
+                                                            .filter((f) => isSmartFormFieldVisible(f, submission.dynamicValues))
+                                                            .map((f) => {
                                                             const raw = submission.dynamicValues?.[f.key];
                                                             const disp = f.type === 'date' ? formatIraqDateDisplay(raw) : String(raw ?? '').trim();
                                                             const isMissingReq = !disp && f.required !== false;
@@ -276,10 +293,30 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
                                                                     </button>
                                                                 );
                                                             }
+                                                            const isOutsideStudy = f.key === 'studyLocation' && disp === 'خارج العراق';
+                                                            const isInsideStudy = f.key === 'studyLocation' && disp === 'داخل العراق';
                                                             return (
-                                                                <div key={f.key} className="p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                                                                <div key={f.key} className={`p-2.5 rounded-2xl border ${
+                                                                    isOutsideStudy
+                                                                        ? 'bg-indigo-500/10 border-indigo-400/60 dark:border-indigo-500/50'
+                                                                        : isInsideStudy
+                                                                            ? 'bg-emerald-500/10 border-emerald-400/60 dark:border-emerald-500/50'
+                                                                            : 'bg-slate-50/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
+                                                                }`}>
                                                                     <span className="text-slate-500 dark:text-slate-400 font-bold block text-[10px] mb-0.5">{f.label}:</span>
-                                                                    <strong className="text-slate-800 dark:text-white font-black">{disp || '—'}</strong>
+                                                                    {isOutsideStudy ? (
+                                                                        <strong className="text-indigo-700 dark:text-indigo-300 font-black flex items-center gap-1">
+                                                                            <Globe className="w-3.5 h-3.5 shrink-0" />
+                                                                            <span>خارج العراق</span>
+                                                                        </strong>
+                                                                    ) : isInsideStudy ? (
+                                                                        <strong className="text-emerald-700 dark:text-emerald-300 font-black flex items-center gap-1">
+                                                                            <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                                                            <span>داخل العراق</span>
+                                                                        </strong>
+                                                                    ) : (
+                                                                        <strong className="text-slate-800 dark:text-white font-black">{disp || '—'}</strong>
+                                                                    )}
                                                                 </div>
                                                             );
                                                         })}
@@ -489,9 +526,11 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
 
                     {/* نافذة تعبئة الاستمارة وإرفاق صور الهوية */}
                     {fillingFormRecord && (() => {
-                        const customFields: SmartFormField[] = Array.isArray(fillingFormRecord?.customFields) ? fillingFormRecord.customFields : [];
-                        const isDynamicForm = customFields.length > 0;
+                        const allCustomFields: SmartFormField[] = Array.isArray(fillingFormRecord?.customFields) ? fillingFormRecord.customFields : [];
+                        const customFields: SmartFormField[] = allCustomFields.filter((f) => isSmartFormFieldVisible(f, dynamicFormValues));
+                        const isDynamicForm = allCustomFields.length > 0;
                         const filledCount = customFields.filter(f => String(dynamicFormValues[f.key] ?? '').trim() !== '').length;
+                        const activeStudyLocation = inferStudyLocation(dynamicFormValues);
                         const groups: Array<{ name: string; items: SmartFormField[] }> = [];
                         customFields.forEach((f) => {
                             const gName = f.group || 'الحقول المطلوبة في الاستمارة';
@@ -552,8 +591,97 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
                                                     const val = String(dynamicFormValues[f.key] ?? '');
                                                     const trimmedVal = val.trim();
                                                     const isEmpty = trimmedVal === '';
-                                                    const opts = Array.isArray(f.options) ? f.options : [];
+
+                                                    // تمييز بصري ووظيفي واضح بين «داخل العراق» و «خارج العراق»
+                                                    if (f.key === 'studyLocation') {
+                                                        const handlePickLocation = (loc: 'داخل العراق' | 'خارج العراق') => {
+                                                            setDynamicFormValues((prev: any) => {
+                                                                const next = { ...prev, studyLocation: loc };
+                                                                if (loc === 'داخل العراق') {
+                                                                    if (allCustomFields.some((cf) => cf.key === 'studyCountry')) {
+                                                                        next.studyCountry = 'العراق';
+                                                                    }
+                                                                    if (String(prev.studyType || '').trim() === 'خارج العراق') {
+                                                                        next.studyType = '';
+                                                                    }
+                                                                } else {
+                                                                    if (String(prev.studyCountry || '').trim() === 'العراق') {
+                                                                        next.studyCountry = '';
+                                                                    }
+                                                                    if (!OUTSIDE_IRAQ_STUDY_OPTIONS.includes(String(prev.studyType || '').trim())) {
+                                                                        next.studyType = 'خارج العراق';
+                                                                    }
+                                                                }
+                                                                return next;
+                                                            });
+                                                        };
+                                                        return (
+                                                            <div className="space-y-2.5">
+                                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label={f.label}>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handlePickLocation('داخل العراق')}
+                                                                        className={`p-3.5 rounded-2xl border-2 text-right transition-all cursor-pointer flex items-start gap-3 ${
+                                                                            trimmedVal === 'داخل العراق'
+                                                                                ? 'bg-emerald-600/15 border-emerald-500 text-emerald-900 dark:text-emerald-100 shadow-md shadow-emerald-600/15'
+                                                                                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-400'
+                                                                        }`}
+                                                                    >
+                                                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${trimmedVal === 'داخل العراق' ? 'bg-emerald-600 text-white' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}`}>
+                                                                            <MapPin className="w-5 h-5" />
+                                                                        </div>
+                                                                        <div className="min-w-0">
+                                                                            <div className="text-xs sm:text-sm font-black flex items-center gap-1.5">
+                                                                                <span>{trimmedVal === 'داخل العراق' ? '✓ داخل العراق' : 'داخل العراق'}</span>
+                                                                            </div>
+                                                                            <p className="text-[11px] font-bold opacity-80 mt-0.5">
+                                                                                الجامعات والمعاهد داخل العراق (صباحي / مسائي / حكومي / أهلي)
+                                                                            </p>
+                                                                        </div>
+                                                                    </button>
+
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handlePickLocation('خارج العراق')}
+                                                                        className={`p-3.5 rounded-2xl border-2 text-right transition-all cursor-pointer flex items-start gap-3 ${
+                                                                            trimmedVal === 'خارج العراق'
+                                                                                ? 'bg-indigo-600/15 border-indigo-500 text-indigo-900 dark:text-indigo-100 shadow-md shadow-indigo-600/15'
+                                                                                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-400'
+                                                                        }`}
+                                                                    >
+                                                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${trimmedVal === 'خارج العراق' ? 'bg-indigo-600 text-white' : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'}`}>
+                                                                            <Globe className="w-5 h-5" />
+                                                                        </div>
+                                                                        <div className="min-w-0">
+                                                                            <div className="text-xs sm:text-sm font-black flex items-center gap-1.5">
+                                                                                <span>{trimmedVal === 'خارج العراق' ? '✓ خارج العراق' : 'خارج العراق'}</span>
+                                                                            </div>
+                                                                            <p className="text-[11px] font-bold opacity-80 mt-0.5">
+                                                                                دراسة في جامعات خارج العراق (يتطلب تحديد الدولة وأمر المعادلة)
+                                                                            </p>
+                                                                        </div>
+                                                                    </button>
+                                                                </div>
+                                                                {trimmedVal === 'خارج العراق' && (
+                                                                    <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-400/50 text-indigo-800 dark:text-indigo-200 text-[11px] font-black flex items-center gap-2">
+                                                                        <Globe className="w-4 h-4 shrink-0 text-indigo-500" />
+                                                                        <span>تم تمييز الدراسة كـ «خارج العراق» — تم تفعيل حقول دولة الدراسة وأمر معادلة الشهادة وخيارات الابتعاث.</span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    }
+
+                                                    // تكييف خيارات نوع الدراسة تلقائياً حسب اختيار داخل/خارج العراق
+                                                    const opts = f.key === 'studyType'
+                                                        ? (activeStudyLocation === 'خارج العراق'
+                                                            ? OUTSIDE_IRAQ_STUDY_OPTIONS
+                                                            : activeStudyLocation === 'داخل العراق'
+                                                                ? INSIDE_IRAQ_STUDY_OPTIONS
+                                                                : (Array.isArray(f.options) ? f.options : []))
+                                                        : (Array.isArray(f.options) ? f.options : []);
                                                     const useChoiceButtons = f.type === 'select' && opts.length > 0 && opts.length <= 8;
+                                                    const isOutsideTheme = f.conditionalOn?.equals === 'خارج العراق' || (f.key === 'studyType' && activeStudyLocation === 'خارج العراق');
 
                                                     if (useChoiceButtons) {
                                                         return (
@@ -561,7 +689,13 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
                                                                 <div
                                                                     role="radiogroup"
                                                                     aria-label={f.label}
-                                                                    className={`flex flex-wrap gap-2 p-2.5 rounded-xl border bg-white dark:bg-slate-800/80 ${isEmpty && f.required !== false ? 'border-amber-400 dark:border-amber-500 ring-1 ring-amber-400/40' : 'border-slate-300 dark:border-slate-700'}`}
+                                                                    className={`flex flex-wrap gap-2 p-2.5 rounded-xl border bg-white dark:bg-slate-800/80 ${
+                                                                        isEmpty && f.required !== false
+                                                                            ? 'border-amber-400 dark:border-amber-500 ring-1 ring-amber-400/40'
+                                                                            : isOutsideTheme
+                                                                                ? 'border-indigo-400/60 dark:border-indigo-500/60'
+                                                                                : 'border-slate-300 dark:border-slate-700'
+                                                                    }`}
                                                                 >
                                                                     {opts.map((opt) => {
                                                                         const selected = trimmedVal === opt;
@@ -572,7 +706,9 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
                                                                                 onClick={() => setDynamicFormValues((prev: any) => ({ ...prev, [f.key]: opt }))}
                                                                                 className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-black transition-all cursor-pointer active:scale-95 border ${
                                                                                     selected
-                                                                                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-600/25'
+                                                                                        ? (isOutsideTheme
+                                                                                            ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-600/25'
+                                                                                            : 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-600/25')
                                                                                         : 'bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
                                                                                 }`}
                                                                             >
@@ -668,14 +804,18 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
                                                                     {grp.name}
                                                                 </h5>
                                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                                                    {grp.items.map((f) => (
-                                                                        <div key={f.key} className={f.type === 'textarea' ? 'sm:col-span-2' : ''}>
-                                                                            <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 mb-1">
-                                                                                {f.label} {f.required !== false && <span className="text-rose-500">*</span>}
-                                                                            </label>
-                                                                            {renderDynamicFieldControl(f)}
-                                                                        </div>
-                                                                    ))}
+                                                                    {grp.items.map((f) => {
+                                                                        const isFullWidth = f.type === 'textarea' || f.key === 'studyLocation';
+                                                                        const isOutsideField = f.conditionalOn?.equals === 'خارج العراق';
+                                                                        return (
+                                                                            <div key={f.key} className={`${isFullWidth ? 'sm:col-span-2' : ''} ${isOutsideField ? 'p-3 rounded-2xl bg-indigo-500/5 border border-indigo-400/40 dark:border-indigo-500/40' : ''}`}>
+                                                                                <label className={`block text-[11px] font-black mb-1 ${isOutsideField ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-700 dark:text-slate-300'}`}>
+                                                                                    {f.label} {f.required !== false && <span className="text-rose-500">*</span>}
+                                                                                </label>
+                                                                                {renderDynamicFieldControl(f)}
+                                                                            </div>
+                                                                        );
+                                                                    })}
                                                                 </div>
                                                             </div>
                                                         ))}
@@ -842,8 +982,8 @@ export default function ProfileFormsTab({ ctx }: { ctx: any }) {
                                                 </>
                                             ) : (
                                                 <>
-                                                    <CheckCircle2 className="w-4 h-4" />
-                                                    <span>حفظ وإرسال الاستمارة وصور الهوية إلى الإدارة</span>
+                                                    <ShieldCheck className="w-4 h-4" />
+                                                    <span>توثيق وإرسال الاستمارة الرسمية إلى الإدارة وجدول الملاك</span>
                                                 </>
                                             )}
                                         </button>

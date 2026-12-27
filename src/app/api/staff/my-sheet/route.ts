@@ -214,12 +214,24 @@ export async function POST(req: NextRequest) {
         .filter(Boolean)
     );
     const strictMyIds = new Set(
-      [actor.uid, p.uid, p.id, p.officialId, p.username, String(p.username || '').replace(/\./g, '_')]
+      [
+        actor.uid,
+        p.uid,
+        p.id,
+        p.officialId,
+        p.username,
+        String(p.username || '').replace(/\./g, '_'),
+        String(p.username || '').replace(/_/g, '.'),
+        actor.email ? String(actor.email).split('@')[0].split('--')[0] : '',
+      ]
         .map((x) => String(x || '').trim().toLowerCase())
         .filter(Boolean)
     );
-    const myUser = String(p.username || '').trim().toLowerCase().replace(/\./g, '_');
-    const myName = String(p.name || p.displayName || '').trim();
+    const myUser = String(p.username || (actor.email ? String(actor.email).split('@')[0].split('--')[0] : '') || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\./g, '_');
+    const myName = String(p.name || p.fullName || p.displayName || '').trim();
 
     const [hubSnap, dirSnap] = await Promise.all([
       adminDb.collection('quality_roster_hub').get().catch(() => ({ docs: [] })),

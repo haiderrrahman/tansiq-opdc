@@ -12,7 +12,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { Download, Loader2 } from 'lucide-react';
 import { db } from '@/lib/firebase';
-import { OFFICIAL_HR_DATA_FIELDS, OFFICIAL_HR_DATA_FORM_ID, prefillDynamicFormValues, formatIraqDateDisplay, normalizeArabicPersonName } from '@/lib/officialHrForms';
+import { OFFICIAL_HR_DATA_FIELDS, OFFICIAL_HR_DATA_FORM_ID, isSmartFormFieldVisible, prefillDynamicFormValues, formatIraqDateDisplay, normalizeArabicPersonName } from '@/lib/officialHrForms';
 import { exportReportXlsx } from '@/lib/xlsxReports';
 
 const SENSITIVE = new Set([
@@ -80,10 +80,12 @@ export default function StaffFullFormTable({ staff, canSeeSensitive }: { staff: 
         if (f.type === 'date') v = formatIraqDateDisplay(v);
         values[f.key] = SENSITIVE.has(f.key) && !canSeeSensitive ? (v ? '••••' : '') : v;
       });
-      // الاستمارة «مكتملة» فقط إذا أرسلها الموظف بنفسه وكانت كل حقولها المطلوبة مملوءة؛ تعبئة الجدول لا تجعلها مُرسلة
-      const missing = fields.filter((f) => f.required && !String(values[f.key] || '').replace('••••', 'x').trim()).length;
+      // الاستمارة «مكتملة» فقط إذا أرسلها الموظف بنفسه وكانت كل حقولها المطلوبة (الظاهرة) مملوءة؛ تعبئة الجدول لا تجعلها مُرسلة
+      const missing = fields.filter((f) => f.required && isSmartFormFieldVisible(f, values) && !String(values[f.key] || '').replace('••••', 'x').trim()).length;
       const submitted = Boolean(sub && (sub.status === undefined || sub.status === 'submitted' || sub.status === 'approved' || sub.status === 'reviewed'));
-      return { emp, submitted, missing, values };
+      const verifiedCode = String(sub?.verificationCode || '').trim();
+      const isOfficialVerified = Boolean(sub?.isOfficialVerified || sub?.verifiedSource === 'employee_profile');
+      return { emp, submitted, missing, values, verifiedCode, isOfficialVerified };
     });
   }, [staff, subs, hubSubs, fields, canSeeSensitive]);
 
@@ -133,9 +135,16 @@ export default function StaffFullFormTable({ staff, canSeeSensitive }: { staff: 
                 ))}
                 <td className="p-2 whitespace-nowrap font-bold">{r.emp.employmentType || '—'}</td>
                 <td className="p-2 whitespace-nowrap">
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${r.submitted && !r.missing ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : r.submitted ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}`}>
-                    {!r.submitted ? 'غير مُرسلة' : r.missing ? `مُرسلة — ناقصة (${r.missing})` : 'مُرسلة ومكتملة'}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${r.submitted && !r.missing ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : r.submitted ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}`}>
+                      {!r.submitted ? 'غير مُرسلة' : r.missing ? `موثقة — ناقصة (${r.missing})` : (r.isOfficialVerified ? 'موثقة رسمياً ومكتملة' : 'مُرسلة ومكتملة')}
+                    </span>
+                    {r.verifiedCode && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400" dir="ltr">
+                        {r.verifiedCode}
+                      </span>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

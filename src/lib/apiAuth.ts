@@ -119,6 +119,28 @@ export async function requireActiveUser(req: NextRequest): Promise<AdminActor> {
       const q = await adminDb.collection('users_login').where('email', '==', decoded.email).limit(1).get();
       if (!q.empty) {
         profile = q.docs[0].data() || null;
+      } else {
+        // كثير من حسابات الموظفين محفوظة في users_login باسم المستخدم (مع نقطة أو شرطة سفلية) وليس بالـ UID
+        const rawUser = String(decoded.email).split('@')[0].split('--')[0].trim().toLowerCase();
+        const candUsernames = Array.from(
+          new Set([rawUser, rawUser.replace(/\./g, '_'), rawUser.replace(/_/g, '.')].filter(Boolean))
+        );
+        for (const cu of candUsernames) {
+          const uDoc = await adminDb.collection('users_login').doc(cu).get().catch(() => null);
+          if (uDoc?.exists) {
+            profile = uDoc.data() || null;
+            break;
+          }
+        }
+        if (!profile) {
+          for (const cu of candUsernames) {
+            const uq = await adminDb.collection('users_login').where('username', '==', cu).limit(1).get().catch(() => null);
+            if (uq && !uq.empty) {
+              profile = uq.docs[0].data() || null;
+              break;
+            }
+          }
+        }
       }
     }
   } catch (err: any) {

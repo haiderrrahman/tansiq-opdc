@@ -28,17 +28,33 @@ service cloud.firestore {
       return email is string ? email.split('@')[0].split('--')[0] : 'none';
     }
 
+    function isValidUsernameKey(k) {
+      return k is string &&
+        k != 'none' &&
+        k != '' &&
+        !k.matches('^([.]{1,2}|.*/.*)$');
+    }
+
+    function resolvedUsernameKey() {
+      let uname = staffUsername();
+      let uUnder = uname.replace('[.]', '_');
+      let uDot = uname.replace('_', '.');
+      return isValidUsernameKey(uname) && exists(/databases/$(database)/documents/users_login/$(uname))
+        ? uname
+        : (uUnder != uname && isValidUsernameKey(uUnder) && exists(/databases/$(database)/documents/users_login/$(uUnder))
+          ? uUnder
+          : (uDot != uname && uDot != uUnder && isValidUsernameKey(uDot) && exists(/databases/$(database)/documents/users_login/$(uDot))
+            ? uDot
+            : ''));
+    }
+
     function usernameProfile() {
-      return get(/databases/$(database)/documents/users_login/$(staffUsername()));
+      let key = resolvedUsernameKey();
+      return get(/databases/$(database)/documents/users_login/$(key));
     }
 
     function hasUsernameProfile() {
-      let uname = staffUsername();
-      return isSignedIn() &&
-        uname != 'none' &&
-        uname != '' &&
-        !uname.matches('^([.]{1,2}|.*/.*)$') &&
-        exists(/databases/$(database)/documents/users_login/$(uname));
+      return isSignedIn() && resolvedUsernameKey() != '';
     }
 
     function isActiveUsernameProfile() {
@@ -625,17 +641,33 @@ service cloud.firestore {
     function rosterMatchesLogin(d, recId) {
       let uname = staffUsername();
       let email = request.auth.token.get('email', '');
+      let emailLower = email is string ? email.lower() : '';
       let du = d.get('username', '');
+      let did = d.get('id', '');
+      let dEmail = d.get('email', '');
+      let dAuthEmail = d.get('authEmail', '');
       // اسم الدخول بالنقطة أو الشرطة السفلية هو نفس الحساب (tariq.naji = tariq_naji)
-      let u1 = uname.lower().replace('[.]', '_');
-      return recId == uname || recId.lower().replace('[.]', '_') == u1 ||
-        (du is string && du != '' && (du == uname || du.lower() == uname.lower() || du.lower().replace('[.]', '_') == u1)) ||
-        (email is string && email != '' && (d.get('authEmail', '') == email || d.get('email', '') == email)) ||
+      let uLower = uname.lower();
+      let u1 = uLower.replace('[.]', '_');
+      let uDot = uLower.replace('_', '.');
+      return recId == uname || recId.lower() == uLower || recId.lower().replace('[.]', '_') == u1 || recId.lower().replace('_', '.') == uDot ||
+        (did is string && did != '' && (did == uname || did.lower() == uLower || did.lower().replace('[.]', '_') == u1 || did.lower().replace('_', '.') == uDot)) ||
+        (du is string && du != '' && (du == uname || du.lower() == uLower || du.lower().replace('[.]', '_') == u1 || du.lower().replace('_', '.') == uDot)) ||
+        (emailLower != '' && (
+          (dAuthEmail is string && dAuthEmail != '' && dAuthEmail.lower() == emailLower) ||
+          (dEmail is string && dEmail != '' && dEmail.lower() == emailLower)
+        )) ||
         usernameProfileMatches(d, recId, uname);
     }
     function usernameProfileMatches(d, recId, uname) {
-      let path = /databases/$(database)/documents/users_login/$(uname);
-      return exists(path) && usernameProfileMatchesData(get(path).data, d, recId);
+      let uUnder = uname.replace('[.]', '_');
+      let uDot = uname.replace('_', '.');
+      return (isValidUsernameKey(uname) && exists(/databases/$(database)/documents/users_login/$(uname)) &&
+          usernameProfileMatchesData(get(/databases/$(database)/documents/users_login/$(uname)).data, d, recId)) ||
+        (uUnder != uname && isValidUsernameKey(uUnder) && exists(/databases/$(database)/documents/users_login/$(uUnder)) &&
+          usernameProfileMatchesData(get(/databases/$(database)/documents/users_login/$(uUnder)).data, d, recId)) ||
+        (uDot != uname && uDot != uUnder && isValidUsernameKey(uDot) && exists(/databases/$(database)/documents/users_login/$(uDot)) &&
+          usernameProfileMatchesData(get(/databases/$(database)/documents/users_login/$(uDot)).data, d, recId));
     }
     function usernameProfileMatchesData(p, d, recId) {
       let oid = p.get('officialId', '');
@@ -655,10 +687,11 @@ service cloud.firestore {
         resource != null &&
         ownsRosterRecord(resource.data, recId) &&
         affected.hasOnly([
-          'sheet', 'extraFormFields',
+          'sheet', 'extraFormFields', 'photoURL',
           'phone', 'education', 'jobTitle', 'birthDate', 'hireDate', 'grade', 'stage',
           'updatedAt', 'updatedAtMs', 'selfFilledAt'
         ]) &&
+        (!affected.hasAny(['photoURL']) || (newData.get('photoURL', null) is string && newData.photoURL.size() <= 500000)) &&
         (!affected.hasAny(['sheet']) || (
           newData.get('sheet', null) is map &&
           safeMap(newData, 'sheet').size() <= 250 &&
@@ -817,7 +850,10 @@ service cloud.firestore {
           'civilIdIssuePlace', 'phone', 'emergencyContact', 'residenceAddress',
           'residenceCardNumber', 'bloodType', 'notes', 'idFrontPhoto',
           'idBackPhoto', 'residenceCardPhoto', 'status', 'submittedAt',
-          'updatedAt', 'reviewedBy', 'reviewedAt', 'adminNotes'
+          'updatedAt', 'reviewedBy', 'reviewedAt', 'adminNotes',
+          'isOfficialVerified', 'verifiedSource', 'verificationCode',
+          'submittedByUid', 'submittedByUsername', 'submittedByName',
+          'rosterSynced', 'rosterSyncedAt', 'rosterDocId', 'notApplicable'
         ];
         return data.keys().hasOnly(allowedFields) &&
           data.keys().hasAll([
