@@ -5188,7 +5188,8 @@ export default function CommitteesTab({
     }
 
     if (entityFilter !== 'all') {
-      tabTitle = `${tabTitle} (${entityFilter})`;
+      const entityLabel = entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter;
+      tabTitle = `${tabTitle} (${entityLabel})`;
     } else if (isUserRestrictedToEntity && userExternalEntity) {
       tabTitle = `${tabTitle} (${userExternalEntity})`;
     }
