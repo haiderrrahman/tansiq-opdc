@@ -117,6 +117,9 @@ export const EXTRA_COLUMNS: SheetColumn[] = [
   { key: 'f_resSub', label: 'عنوان السكن: الناحية', sensitive: true, formKey: 'residenceSubdistrict' },
   { key: 'f_inServiceDegree', label: 'الشهادة الحاصل عليها أثناء الوظيفة', formKey: 'inServiceDegree' },
   { key: 'f_inServiceSpec', label: 'الاختصاص الدقيق للشهادة أثناء الوظيفة', formKey: 'inServiceSpecialization' },
+  { key: 'f_studyLocation', label: 'موقع الدراسة (داخل / خارج العراق)', formKey: 'studyLocation' },
+  { key: 'f_studyCountry', label: 'بلد الدراسة (خارج العراق)', formKey: 'studyCountry' },
+  { key: 'f_equivalencyOrder', label: 'أمر معادلة الشهادة', formKey: 'degreeEquivalencyOrder' },
   { key: 'f_martyrsLaw', label: 'مشمول بقانون مؤسسة الشهداء', sensitive: true, formKey: 'martyrsLaw' },
   { key: 'f_politicalPrisonersLaw', label: 'مشمول بقانون السجناء السياسيين', sensitive: true, formKey: 'politicalPrisonersLaw' },
   { key: 'f_politicalDismissalLaw', label: 'مشمول بقانون الفصل السياسي', sensitive: true, formKey: 'politicalDismissalLaw' },
@@ -286,7 +289,7 @@ const COLUMN_GROUPS: string[][] = [
   // 4. الخدمة
   ['تاريخ_تعيين_الموظف', 'تاريخ_التعيين', 'سنوات', 'sys_actualService', 'الخدمة_المضافة', 'تفاصيل_الخدمة', 'عدد_الخدمة_سنة', 'عدد_الخدمة_شهر', 'عدد_الخدمة_يوم', 'sys_fullService'],
   // 5. الشهادة والتحصيل
-  ['التحصيل_الدراسي', 'الاختصاص_العام', 'الاختصاص_الدقيق', 'اسم_الجامعة_المعهد', 'الجهة_المانحة_للشهادة', 'نوع_الدراسة', 'الدبلوم', 'f_inServiceDegree', 'f_inServiceSpec'],
+  ['التحصيل_الدراسي', 'الاختصاص_العام', 'الاختصاص_الدقيق', 'اسم_الجامعة_المعهد', 'الجهة_المانحة_للشهادة', 'f_studyLocation', 'نوع_الدراسة', 'f_studyCountry', 'f_equivalencyOrder', 'الدبلوم', 'f_inServiceDegree', 'f_inServiceSpec'],
   // 6. الإجازات والخروج
   ['اجازات', 'خارجون', 'الموظف'],
   // 7. البيانات الشخصية والشمول بالقوانين
@@ -356,7 +359,10 @@ export const SELF_FILL_FIELDS: SelfFillField[] = [
   sfH('الاختصاص_العام', 'الاختصاص العام'),
   sfH('الاختصاص_الدقيق', 'الاختصاص الدقيق'),
   sfH('اسم_الجامعة_المعهد', 'الجامعة / المعهد'),
-  sfH('نوع_الدراسة', 'نوع الدراسة', { type: 'select', options: ['صباحي', 'مسائي', 'اون لاين', 'خارج العراق', 'انتساب', 'تعليم إلكتروني'] }),
+  { key: 'f_studyLocation', label: 'موقع الدراسة (داخل العراق / خارج العراق)', sensitive: false, type: 'select', options: ['داخل العراق', 'خارج العراق'] },
+  sfH('نوع_الدراسة', 'نوع الدراسة', { type: 'select', options: ['صباحي', 'مسائي', 'حكومي', 'أهلي', 'انتساب', 'تعليم إلكتروني', 'خارج العراق', 'بعثة', 'زمالة', 'إجازة دراسية', 'نفقة خاصة', 'اون لاين'] }),
+  { key: 'f_studyCountry', label: 'بلد الدراسة (إذا كانت خارج العراق)', sensitive: false },
+  { key: 'f_equivalencyOrder', label: 'رقم وتاريخ أمر معادلة الشهادة (خارج العراق)', sensitive: false },
   { key: 'f_inServiceDegree', label: 'الشهادة الحاصل عليها أثناء الوظيفة', sensitive: false },
   sfH('عنوان_السكن', 'عنوان السكن'),
   { key: 'f_resGov', label: 'المحافظة (السكن)', sensitive: true },

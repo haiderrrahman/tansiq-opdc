@@ -651,7 +651,7 @@ export function populateCommitteeWorksheetGroupedByEntity(
 
   const columnsDef = [
     { header: 'ت', key: 'seq', width: 8 },
-    { header: isPermSheet ? 'اسم اللجنة الدائمية' : 'أسم اللجنة', key: 'name', width: 34 },
+    { header: 'اسم اللجنة', key: 'name', width: 34 },
     { header: isPermSheet ? 'كتاب الإحالة' : 'رقم الأمر', key: 'orderNumber', width: 16 },
     { header: isPermSheet ? 'تاريخ كتاب الإحالة' : 'تاريخ الأمر', key: 'orderDate', width: 16 },
     { header: 'أسماء رئيس وأعضاء اللجنة', key: 'headAndMembers', width: 40 },
@@ -786,7 +786,8 @@ export function populateCommitteeWorksheetGroupedByEntity(
       const orderNo = safeText(c.orderNumber || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[0].trim() : (c.adminOrderNumber || c.adminOrderNumberAndDate || '')));
       const orderDt = safeText(c.orderDate || (c.adminOrderNumberAndDate && c.adminOrderNumberAndDate.includes('في') ? c.adminOrderNumberAndDate.split('في')[1].trim() : (c.adminOrderDate || '')));
       const membersText = safeText(c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : ''));
-      const commName = safeText(c.name || c.subject || '');
+      const permDefTitle = c.permanentKey ? PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === c.permanentKey)?.title : '';
+      const commName = safeText(c.name || c.permanentTitle || c.title || permDefTitle || c.subject || '');
       const subjectText = safeText(c.subject || c.name || c.issues || '');
       const statusText = safeText(c.status || c.statusRaw || 'مستمر');
 
@@ -993,7 +994,7 @@ export function populateCommitteeWorksheet(
 
   const columnsDef = [
     { header: 'ت', key: 'seq', width: 8 },
-    { header: isPermSheet ? 'اسم اللجنة الدائمية' : 'أسم اللجنة', key: 'name', width: 34 },
+    { header: 'اسم اللجنة', key: 'name', width: 34 },
     { header: isPermSheet ? 'كتاب الإحالة' : 'رقم الامر', key: 'orderNumber', width: 16 },
     { header: isPermSheet ? 'تاريخ كتاب الإحالة' : 'تاريخ الامر', key: 'orderDate', width: 16 },
     { header: 'اسماء رئيس واعضاء اللجنة', key: 'headAndMembers', width: 40 },
@@ -1063,8 +1064,9 @@ export function populateCommitteeWorksheet(
     const displayOrderNo = (isPermItem || isPermSheet) && refInfo.num && refInfo.num !== '-' ? refInfo.num : orderNo;
     const displayOrderDt = (isPermItem || isPermSheet) && refInfo.date ? refInfo.date : orderDt;
 
+    const permDefTitle = c.permanentKey ? PERM_COMMITTEE_DEFINITIONS.find((d) => d.key === c.permanentKey)?.title : '';
     row.getCell(1).value = idx + 1;
-    row.getCell(2).value = safeText(c.name || c.subject || '');
+    row.getCell(2).value = safeText(c.name || c.permanentTitle || c.title || permDefTitle || c.subject || '');
     row.getCell(3).value = displayOrderNo;
     row.getCell(4).value = displayOrderDt;
     row.getCell(5).value = safeText(c.headAndMembers || (c.headName ? `${c.headName} / ${c.workplace || ''}` : ''));

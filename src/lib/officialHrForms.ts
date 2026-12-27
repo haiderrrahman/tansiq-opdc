@@ -15,6 +15,32 @@ export interface SmartFormField {
   placeholder?: string;
   defaultValue?: string;
   prefillFrom?: 'name' | 'department' | 'unit' | 'jobTitle' | 'position' | 'education' | 'grade' | 'stage' | 'phone';
+  /** شرط إظهار وإلزام الحقل (مثلاً حقول الدراسة خارج العراق تظهر فقط عند اختيار «خارج العراق») */
+  conditionalOn?: { field: string; equals: string };
+}
+
+export const INSIDE_IRAQ_STUDY_OPTIONS = ['صباحي', 'مسائي', 'حكومي', 'أهلي', 'انتساب', 'تعليم إلكتروني'];
+export const OUTSIDE_IRAQ_STUDY_OPTIONS = ['خارج العراق', 'بعثة', 'زمالة', 'إجازة دراسية', 'نفقة خاصة', 'اون لاين'];
+
+export function inferStudyLocation(values?: Record<string, any>, empData?: any): 'داخل العراق' | 'خارج العراق' | '' {
+  const explicit = String(values?.studyLocation ?? empData?.sheet?.f_studyLocation ?? empData?.studyLocation ?? '').trim();
+  if (explicit === 'داخل العراق' || explicit === 'خارج العراق') return explicit;
+  const country = String(values?.studyCountry ?? empData?.sheet?.f_studyCountry ?? '').trim();
+  if (country && !/^(العراق|عراق|iraq)$/i.test(country)) return 'خارج العراق';
+  const st = String(values?.studyType ?? empData?.sheet?.[columnKeyFromHeader('نوع_الدراسة')] ?? empData?.studyType ?? '').trim();
+  if (st.includes('خارج') || st.includes('بعثة') || st.includes('بعثه') || st.includes('زمالة') || st.includes('زماله')) {
+    return 'خارج العراق';
+  }
+  if (st && (st.includes('صباحي') || st.includes('مسائي') || st.includes('حكومي') || st.includes('أهلي') || st.includes('اهلي') || st.includes('انتساب'))) {
+    return 'داخل العراق';
+  }
+  return '';
+}
+
+export function isSmartFormFieldVisible(f: SmartFormField, values?: Record<string, any>): boolean {
+  if (!f.conditionalOn) return true;
+  const cur = String(values?.[f.conditionalOn.field] ?? '').trim();
+  return cur === f.conditionalOn.equals;
 }
 
 export const OFFICIAL_HR_DATA_FORM_ID = 'official_hr_staff_data_2026_11';
@@ -239,12 +265,38 @@ export const OFFICIAL_HR_DATA_FIELDS: SmartFormField[] = [
     placeholder: 'مثال: هندسة نفط / محاسبة / علوم حاسبات / عام',
   },
   {
-    key: 'studyType',
-    label: 'نوع الدراسة (صباحي / مسائي / خارج العراق)',
+    key: 'studyLocation',
+    label: 'موقع الدراسة (داخل العراق / خارج العراق)',
     group: 'التحصيل الدراسي والاختصاص',
     type: 'select',
-    options: ['صباحي', 'مسائي', 'اون لاين', 'خارج العراق', 'انتساب', 'تعليم إلكتروني'],
+    options: ['داخل العراق', 'خارج العراق'],
     required: true,
+  },
+  {
+    key: 'studyType',
+    label: 'نوع الدراسة (صباحي / مسائي / بعثة / زمالة...)',
+    group: 'التحصيل الدراسي والاختصاص',
+    type: 'select',
+    options: ['صباحي', 'مسائي', 'حكومي', 'أهلي', 'انتساب', 'تعليم إلكتروني', 'خارج العراق', 'بعثة', 'زمالة', 'إجازة دراسية', 'نفقة خاصة', 'اون لاين'],
+    required: true,
+  },
+  {
+    key: 'studyCountry',
+    label: 'دولة الدراسة (خارج العراق)',
+    group: 'التحصيل الدراسي والاختصاص',
+    type: 'text',
+    required: true,
+    placeholder: 'مثال: إيران، لبنان، مصر، الأردن، بريطانيا، ماليزيا...',
+    conditionalOn: { field: 'studyLocation', equals: 'خارج العراق' },
+  },
+  {
+    key: 'degreeEquivalencyOrder',
+    label: 'رقم وتاريخ أمر معادلة / تقييم الشهادة (خارج العراق)',
+    group: 'التحصيل الدراسي والاختصاص',
+    type: 'text',
+    required: false,
+    placeholder: 'رقم وتاريخ كتاب المعادلة من وزارة التعليم العالي (إن وُجد)',
+    conditionalOn: { field: 'studyLocation', equals: 'خارج العراق' },
   },
   {
     key: 'inServiceDegree',
@@ -469,11 +521,19 @@ export const OFFICIAL_HIGHER_DEGREES_FIELDS: SmartFormField[] = [
 
   // 3. بيانات الشهادة العليا والدراسة
   {
+    key: 'studyLocation',
+    label: 'موقع الدراسة (داخل العراق / خارج العراق)',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'select',
+    options: ['داخل العراق', 'خارج العراق'],
+    required: true,
+  },
+  {
     key: 'studyType',
     label: 'نوع الدراسة',
     group: 'بيانات الشهادة العليا والدراسة',
     type: 'select',
-    options: ['صباحي', 'مسائي', 'اون لاين', 'إجازة دراسية', 'بعثة', 'زمالة', 'نفقة خاصة', 'أثناء الخدمة'],
+    options: ['صباحي', 'مسائي', 'حكومي', 'أهلي', 'اون لاين', 'خارج العراق', 'إجازة دراسية', 'بعثة', 'زمالة', 'نفقة خاصة', 'أثناء الخدمة'],
     required: true,
   },
   {
@@ -522,6 +582,15 @@ export const OFFICIAL_HIGHER_DEGREES_FIELDS: SmartFormField[] = [
     type: 'text',
     required: true,
     defaultValue: 'العراق',
+  },
+  {
+    key: 'degreeEquivalencyOrder',
+    label: 'رقم وتاريخ أمر معادلة الشهادة (للدراسة خارج العراق)',
+    group: 'بيانات الشهادة العليا والدراسة',
+    type: 'text',
+    required: false,
+    placeholder: 'رقم وتاريخ كتاب معادلة الشهادة من وزارة التعليم العالي',
+    conditionalOn: { field: 'studyLocation', equals: 'خارج العراق' },
   },
   {
     key: 'universityName',
@@ -767,8 +836,17 @@ function extractFieldFromStaffSheet(f: SmartFormField, empData: any): string {
       return readFromStaffSheetSources(empData, ['التحصيل_الدراسي'], ['education']);
     case 'appointmentSpecialization':
       return readFromStaffSheetSources(empData, ['الاختصاص_الدقيق', 'الاختصاص_العام']);
+    case 'studyLocation': {
+      const explicit = readFromStaffSheetSources(empData, ['موقع_الدراسة'], ['f_studyLocation', 'studyLocation']);
+      if (explicit === 'داخل العراق' || explicit === 'خارج العراق') return explicit;
+      return inferStudyLocation(undefined, empData);
+    }
     case 'studyType':
       return readFromStaffSheetSources(empData, ['نوع_الدراسة'], ['studyType']);
+    case 'studyCountry':
+      return readFromStaffSheetSources(empData, ['بلد_الدراسة', 'دولة_الدراسة'], ['f_studyCountry', 'studyCountry']);
+    case 'degreeEquivalencyOrder':
+      return readFromStaffSheetSources(empData, ['امر_معادلة_الشهادة', 'أمر_معادلة_الشهادة'], ['f_equivalencyOrder', 'degreeEquivalencyOrder']);
     case 'inServiceDegree':
       return readFromStaffSheetSources(empData, [], ['f_inServiceDegree']);
     case 'inServiceSpecialization':
@@ -985,6 +1063,12 @@ export function prefillDynamicFormValues(
     }
   });
 
+  const hasStudyLocField = fields.some((f) => f.key === 'studyLocation');
+  if (hasStudyLocField && !String(result.studyLocation || '').trim()) {
+    const inferred = inferStudyLocation(result, empData);
+    if (inferred) result.studyLocation = inferred;
+  }
+
   return result;
 }
 
@@ -998,6 +1082,7 @@ export function getMissingDynamicFormFields(
   if (!Array.isArray(fields) || fields.length === 0) return [];
   return fields.filter((f) => {
     if (!f.required) return false;
+    if (!isSmartFormFieldVisible(f, values)) return false;
     const v = values?.[f.key];
     return v === undefined || v === null || String(v).trim() === '';
   });

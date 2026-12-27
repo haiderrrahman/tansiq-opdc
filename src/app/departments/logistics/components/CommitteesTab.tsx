@@ -2862,7 +2862,7 @@ export default function CommitteesTab({
     // إضافة فروع الشعبة المعنية في الصدارة
     if (isDivisionView && divisionBranches.length > 0) {
       divisionBranches.forEach((b) => {
-        set.add(b.startsWith('فرع') ? b : `فرع ${b}`);
+        set.add((b.startsWith('فرع') || b.startsWith('هيأة') || b.startsWith('هيئة')) ? b : `فرع ${b}`);
       });
     }
     scopedCommittees.forEach((c) => {
@@ -5188,7 +5188,8 @@ export default function CommitteesTab({
     }
 
     if (entityFilter !== 'all') {
-      tabTitle = `${tabTitle} (${entityFilter})`;
+      const entityLabel = entityFilter === 'hq_all' ? 'مقر الشركة' : entityFilter;
+      tabTitle = `${tabTitle} (${entityLabel})`;
     } else if (isUserRestrictedToEntity && userExternalEntity) {
       tabTitle = `${tabTitle} (${userExternalEntity})`;
     }

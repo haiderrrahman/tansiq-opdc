@@ -153,7 +153,9 @@ export default function ProfileHomeTab({ ctx }: { ctx: any }) {
                                     { label: 'الاختصاص العام', val: readSheetField(['الاختصاص_العام']) },
                                     { label: 'الاختصاص الدقيق', val: readSheetField(['الاختصاص_الدقيق']) },
                                     { label: 'الجامعة / المعهد', val: readSheetField(['اسم_الجامعة_المعهد', 'الجهة_المانحة_للشهادة']) },
+                                    { label: 'موقع الدراسة', val: readSheetField(['موقع_الدراسة'], ['f_studyLocation', 'studyLocation']) },
                                     { label: 'نوع الدراسة', val: readSheetField(['نوع_الدراسة']) },
+                                    { label: 'بلد الدراسة / أمر المعادلة', val: [readSheetField(['بلد_الدراسة'], ['f_studyCountry']), readSheetField(['أمر_معادلة_الشهادة'], ['f_equivalencyOrder'])].filter(Boolean).join(' • ') },
                                     { label: 'الشهادة أثناء الوظيفة', val: readSheetField([], ['f_inServiceDegree']) },
                                 ],
                             },
@@ -253,16 +255,25 @@ export default function ProfileHomeTab({ ctx }: { ctx: any }) {
                                                 <div>
                                                     <h4 className="text-xs font-black text-cyan-600 dark:text-cyan-400 mb-2">البيانات الشخصية والأحوال والسكن:</h4>
                                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                        {SELF_FILL_FIELDS.map((f) => {
+                                                        {SELF_FILL_FIELDS.filter((f) => {
+                                                            if (f.key === 'f_studyCountry' || f.key === 'f_equivalencyOrder') {
+                                                                const loc = String(selfFillVals['f_studyLocation'] || '').trim();
+                                                                const cur = String(selfFillVals[f.key] || '').trim();
+                                                                return loc === 'خارج العراق' || Boolean(cur);
+                                                            }
+                                                            return true;
+                                                        }).map((f) => {
                                                             const curVal = String(selfFillVals[f.key] || '').trim();
                                                             const useChips = f.type === 'select' && Array.isArray(f.options) && f.options.length > 0 && f.options.length <= 8;
+                                                            const isStudyLoc = f.key === 'f_studyLocation';
                                                             return (
-                                                                <div key={f.key} className={useChips && (f.options?.length || 0) >= 5 ? 'sm:col-span-2' : ''}>
+                                                                <div key={f.key} className={(useChips && (f.options?.length || 0) >= 5) || isStudyLoc ? 'sm:col-span-2' : ''}>
                                                                     <span className="block text-xs font-black text-slate-600 dark:text-slate-300 mb-1">{f.label}</span>
                                                                     {useChips && f.options ? (
                                                                         <div className="flex flex-wrap gap-1.5 p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
                                                                             {f.options.map((o) => {
                                                                                 const sel = curVal === o;
+                                                                                const isOutsideBtn = isStudyLoc && o === 'خارج العراق';
                                                                                 return (
                                                                                     <button
                                                                                         key={o}
@@ -270,7 +281,9 @@ export default function ProfileHomeTab({ ctx }: { ctx: any }) {
                                                                                         onClick={() => setSelfFillVals((p: any) => ({ ...p, [f.key]: o }))}
                                                                                         className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-all cursor-pointer border ${
                                                                                             sel
-                                                                                                ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                                                                                                ? (isOutsideBtn
+                                                                                                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
+                                                                                                    : 'bg-emerald-600 text-white border-emerald-500 shadow-sm')
                                                                                                 : 'bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-400'
                                                                                         }`}
                                                                                     >

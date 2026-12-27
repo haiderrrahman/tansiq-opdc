@@ -34,6 +34,8 @@ import {
     OFFICIAL_HIGHER_DEGREES_FIELDS,
     isHigherDegreeMasterOrAbove,
     SmartFormField,
+    isSmartFormFieldVisible,
+    inferStudyLocation,
     prefillDynamicFormValues,
     getMissingDynamicFormFields,
     preferRosterName,
@@ -549,7 +551,10 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             [columnKeyFromHeader('الاختصاص_العام')]: { headers: ['الاختصاص_العام'] },
             [columnKeyFromHeader('الاختصاص_الدقيق')]: { headers: ['الاختصاص_الدقيق'], formKeys: ['appointmentSpecialization'] },
             [columnKeyFromHeader('اسم_الجامعة_المعهد')]: { headers: ['اسم_الجامعة_المعهد', 'الجهة_المانحة_للشهادة'] },
+            f_studyLocation: { headers: ['موقع_الدراسة'], formKeys: ['studyLocation'], topKeys: ['studyLocation'] },
             [columnKeyFromHeader('نوع_الدراسة')]: { headers: ['نوع_الدراسة'], formKeys: ['studyType'], topKeys: ['studyType'] },
+            f_studyCountry: { headers: ['بلد_الدراسة', 'دولة_الدراسة'], formKeys: ['studyCountry'], topKeys: ['studyCountry'] },
+            f_equivalencyOrder: { headers: ['امر_معادلة_الشهادة', 'أمر_معادلة_الشهادة'], formKeys: ['degreeEquivalencyOrder'] },
             f_inServiceDegree: { formKeys: ['inServiceDegree'] },
             [columnKeyFromHeader('عنوان_السكن')]: { headers: ['عنوان_السكن'], formKeys: ['residenceAddress'] },
             f_resGov: { headers: ['المحافظات', 'المحافظة'], formKeys: ['residenceGov'] },
@@ -711,12 +716,19 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
         const targetIds = Array.from(
             new Set([staffSheetRow?.sheetDocId, staffSheetRow?.firestoreDocId, staffSheetRow?.id, selfFillRowId].map((x) => String(x || '').trim()).filter(Boolean))
         );
+        const hasRosterPayload =
+            Object.keys(sheetPatch).length > 0 ||
+            Object.keys(topLevelPatch).length > 0 ||
+            Object.keys(extraFormFieldsPatch).length > 0;
+        const hasSensPayload = Object.keys(sensPatch).length > 0;
+
         if (!savedViaServer && targetIds.length > 0) {
-            let anyDirectOk = false;
+            let rosterDirectOk = !hasRosterPayload;
+            let sensDirectOk = !hasSensPayload;
             let lastErr: any = null;
             for (const tid of targetIds) {
-                try {
-                    if (Object.keys(sheetPatch).length || Object.keys(topLevelPatch).length || Object.keys(extraFormFieldsPatch).length) {
+                if (hasRosterPayload) {
+                    try {
                         const [hubSnap, dirSnap] = await Promise.all([
                             getDoc(doc(db, 'quality_roster_hub', tid)).catch(() => null),
                             getDoc(doc(db, 'performance_staff_directory', tid)).catch(() => null),
@@ -728,29 +740,54 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                         args.push('updatedAt', nowIso, 'updatedAtMs', nowMs, 'selfFilledAt', nowIso);
                         if (hubSnap?.exists()) {
                             await withTimeout((updateDoc as any)(doc(db, 'quality_roster_hub', tid), ...args));
-                            anyDirectOk = true;
+                            rosterDirectOk = true;
                         }
                         if (dirSnap?.exists()) {
                             await withTimeout((updateDoc as any)(doc(db, 'performance_staff_directory', tid), ...args));
-                            anyDirectOk = true;
+                            rosterDirectOk = true;
                         }
+                    } catch (err) {
+                        lastErr = err;
                     }
-                    if (Object.keys(sensPatch).length) {
+                }
+                if (hasSensPayload) {
+                    try {
                         const sensRef = doc(db, 'staff_sensitive', tid);
                         await withTimeout(setDoc(sensRef, {
                             name: String(staffSheetRow?.name || mergedStaffSource.name || ''),
                             values: sensPatch,
                             updatedAt: nowIso,
                         }, { merge: true }));
-                        anyDirectOk = true;
+                        sensDirectOk = true;
+                    } catch (err) {
+                        lastErr = err;
                     }
-                } catch (err) {
-                    lastErr = err;
                 }
             }
-            if (!anyDirectOk) {
+            // إذا تعذّر التحديث المباشر على quality_roster_hub (مثل اختلاف صيغة الاسم في القواعد)، نزامن عبر الطابور + المرآة المعتمدة بدون رفض الموظف
+            if (!rosterDirectOk || !sensDirectOk) {
+                let mirrorOk = false;
+                if (!rosterDirectOk && hasRosterPayload) {
+                    const primaryTid = targetIds[0];
+                    if (primaryTid) {
+                        try {
+                            const mirrorPayload: Record<string, any> = {
+                                ...topLevelPatch,
+                                updatedAt: nowIso,
+                                updatedAtMs: nowMs,
+                                selfFilledAt: nowIso,
+                            };
+                            if (Object.keys(sheetPatch).length) mirrorPayload.sheet = sheetPatch;
+                            if (Object.keys(extraFormFieldsPatch).length) mirrorPayload.extraFormFields = extraFormFieldsPatch;
+                            await withTimeout(
+                                setDoc(doc(db, 'developer_chats', 'quality_roster_hub', 'messages', primaryTid), mirrorPayload, { merge: true })
+                            );
+                            mirrorOk = true;
+                        } catch {}
+                    }
+                }
                 const queued = await queueSelfFillForApproval(sheetPatch, sensPatch, targetIds, nowIso, topLevelPatch, extraFormFieldsPatch);
-                if (!queued && lastErr) {
+                if (!queued && !mirrorOk && !rosterDirectOk && !sensDirectOk && lastErr) {
                     if (!silent) throw lastErr;
                     return false;
                 }
@@ -1140,7 +1177,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
         if (isDynamicForm) {
             const missingRequired = customFields.filter(
-                (f) => f.required !== false && !String(dynamicFormValues[f.key] ?? '').trim()
+                (f) => f.required !== false && isSmartFormFieldVisible(f, dynamicFormValues) && !String(dynamicFormValues[f.key] ?? '').trim()
             );
             if (missingRequired.length > 0) {
                 globalShowAlert(
@@ -1171,24 +1208,52 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 dynamicFormValues.divisionName ||
                 normalizeDepartmentName(employeeUserData?.department || profile?.department || user?.department || '');
 
+            const existingSub = formSubmissions?.[fillingFormRecord.id];
+            const submittedByUid = String(auth.currentUser?.uid || user?.uid || '');
+            const isVerifiedEmployeeProfile = Boolean(
+                auth.currentUser &&
+                !auth.currentUser.isAnonymous &&
+                (isOwnProfile || Boolean(staffSheetRow?.id || employeeUserData?.id || profile?.username))
+            );
+            const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            const randCode = Math.random().toString(36).slice(2, 6).toUpperCase();
+            const verificationCode =
+                String(existingSub?.verificationCode || '').trim() ||
+                `OPDC-FRM-${ymd}-${randCode}`;
+
+            // توحيد قيم موقع الدراسة (داخل العراق / خارج العراق) قبل الحفظ
+            const normalizedDynamicValues: Record<string, any> = isDynamicForm ? { ...dynamicFormValues } : {};
+            if (isDynamicForm && customFields.some((f) => f.key === 'studyLocation')) {
+                const resolvedLoc = inferStudyLocation(normalizedDynamicValues, mergedStaffSource);
+                if (resolvedLoc) normalizedDynamicValues.studyLocation = resolvedLoc;
+                if (resolvedLoc === 'داخل العراق') {
+                    if (customFields.some((f) => f.key === 'studyCountry') && !normalizedDynamicValues.studyCountry) {
+                        normalizedDynamicValues.studyCountry = 'العراق';
+                    }
+                    if ('degreeEquivalencyOrder' in normalizedDynamicValues && !String(normalizedDynamicValues.degreeEquivalencyOrder || '').trim()) {
+                        delete normalizedDynamicValues.degreeEquivalencyOrder;
+                    }
+                }
+            }
+
             const submissionPayload = {
                 recordId: fillingFormRecord.id,
                 recordTitle: fillingFormRecord.title,
                 employeeId,
-                employeeOfficialId: employeeUserData?.id || '',
+                employeeOfficialId: employeeUserData?.id || staffSheetRow?.officialId || profile?.officialId || '',
                 employeeUsername: employeeUserData?.username || profile?.username || user?.username || '',
                 employeeName: empNameResolved,
                 employeeDepartment: empDeptResolved,
                 isDynamicForm,
-                dynamicValues: isDynamicForm ? dynamicFormValues : {},
+                dynamicValues: isDynamicForm ? normalizedDynamicValues : {},
                 fullName: empNameResolved,
-                nationalId: (dynamicFormValues.unifiedCardNumber || formInputs.nationalId || '').trim(),
+                nationalId: (normalizedDynamicValues.unifiedCardNumber || formInputs.nationalId || '').trim(),
                 civilIdIssuePlace: formInputs.civilIdIssuePlace.trim(),
-                phone: (dynamicFormValues.phone || formInputs.phone || profile?.phone || '').trim(),
+                phone: (normalizedDynamicValues.phone || formInputs.phone || profile?.phone || '').trim(),
                 emergencyContact: formInputs.emergencyContact.trim(),
                 residenceAddress: (
                     isDynamicForm
-                        ? [dynamicFormValues.residenceGov, dynamicFormValues.residenceDistrict, dynamicFormValues.residenceSubdistrict].filter(Boolean).join(' - ')
+                        ? (normalizedDynamicValues.residenceAddress || [normalizedDynamicValues.residenceGov, normalizedDynamicValues.residenceDistrict, normalizedDynamicValues.residenceSubdistrict].filter(Boolean).join(' - '))
                         : formInputs.residenceAddress
                 ).trim(),
                 residenceCardNumber: formInputs.residenceCardNumber.trim(),
@@ -1197,6 +1262,15 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 idFrontPhoto: formInputs.idFrontPhoto,
                 idBackPhoto: formInputs.idBackPhoto,
                 residenceCardPhoto: formInputs.residenceCardPhoto,
+                // بيانات التوثيق الرسمي والربط مع الملف الشخصي وجدول الملاك
+                isOfficialVerified: isVerifiedEmployeeProfile,
+                verifiedSource: 'employee_profile',
+                verificationCode,
+                submittedByUid,
+                submittedByUsername: String(profile?.username || user?.username || ''),
+                submittedByName: String(profile?.name || user?.displayName || empNameResolved),
+                rosterDocId: String(selfFillRowId || ''),
+                rosterSynced: false,
                 status: 'submitted',
                 submittedAt: serverTimestamp(),
                 updatedAt: serverTimestamp()
@@ -1239,7 +1313,9 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 await setDoc(doc(db, 'developer_chats', 'employee_form_submissions_hub', 'messages', subDocId), submissionPayload, { merge: true });
             } catch (_) {}
 
-            // مزامنة كاملة ثنائية الاتجاه: كل حقل مملوء في أي استمارة يتزامن مع جدول الملاك والملف الشخصي (بما في ذلك تصحيح الأخطاء وإضافة أي حقول جديدة)
+            // مزامنة كاملة ثنائية الاتجاه: كل حقل مملوء في أي استمارة رسمية موثقة يذهب مباشرةً إلى جدول الملاك والملف الشخصي
+            let syncedToRosterNow = false;
+            const rosterSyncedAtIso = new Date().toISOString();
             try {
                 const backFill: Record<string, string> = {};
                 const topLevelBackFill: Record<string, string> = {};
@@ -1252,39 +1328,66 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 const mappedFormKeys = new Set<string>();
                 if (isDynamicForm) {
                     const mapKnown = (fKey: string, sheetKey: string, topKey?: string) => {
-                        const s = String(dynamicFormValues[fKey] ?? '').trim();
+                        const s = String(normalizedDynamicValues[fKey] ?? '').trim();
                         if (!s || s === 'لا يوجد' || s === 'غير محدد') return;
                         mappedFormKeys.add(fKey);
                         backFill[sheetKey] = s;
                         if (topKey) topLevelBackFill[topKey] = s;
                     };
+                    // حقول استمارة شؤون الموظفين (32 حقل)
                     mapKnown('motherFullName3', columnKeyFromHeader('اسم_الام_الثلاثي'));
                     mapKnown('gender', columnKeyFromHeader('الجنس'));
                     mapKnown('unifiedCardNumber', columnKeyFromHeader('رقم_البطاقة_الموحدة'));
-                    const mar = String(dynamicFormValues.maritalStatus || '').trim();
+                    mapKnown('unifiedJobNumber', columnKeyFromHeader('الرقم_الوظيفي_الموحد'));
+                    const mar = String(normalizedDynamicValues.maritalStatus || '').trim();
                     if (mar) {
                         mappedFormKeys.add('maritalStatus');
                         putVal(columnKeyFromHeader('حالة_الاجتماعية'), mar.split('/')[0].trim());
                     }
                     mapKnown('appointmentDegree', columnKeyFromHeader('التحصيل_الدراسي'), 'education');
                     mapKnown('appointmentSpecialization', columnKeyFromHeader('الاختصاص_الدقيق'));
+                    mapKnown('studyLocation', 'f_studyLocation');
                     mapKnown('studyType', columnKeyFromHeader('نوع_الدراسة'));
+                    mapKnown('studyCountry', 'f_studyCountry');
+                    mapKnown('degreeEquivalencyOrder', 'f_equivalencyOrder');
                     mapKnown('inServiceDegree', 'f_inServiceDegree');
+                    mapKnown('inServiceSpecialization', 'f_inServiceSpec');
                     mapKnown('residenceGov', 'f_resGov');
                     mapKnown('residenceDistrict', 'f_resDistrict');
                     mapKnown('residenceSubdistrict', 'f_resSub');
+                    mapKnown('residenceAddress', columnKeyFromHeader('عنوان_السكن'));
                     mapKnown('phone', 'f_phone', 'phone');
-                    if (dynamicFormValues.jobTitle) { mappedFormKeys.add('jobTitle'); topLevelBackFill.jobTitle = String(dynamicFormValues.jobTitle).trim(); }
-                    if (dynamicFormValues.birthDate) { mappedFormKeys.add('birthDate'); topLevelBackFill.birthDate = String(dynamicFormValues.birthDate).trim(); }
-                    if (dynamicFormValues.hireDate) { mappedFormKeys.add('hireDate'); topLevelBackFill.hireDate = String(dynamicFormValues.hireDate).trim(); }
-                    if (dynamicFormValues.grade) { mappedFormKeys.add('grade'); topLevelBackFill.grade = String(dynamicFormValues.grade).trim(); }
-                    if (dynamicFormValues.stage) { mappedFormKeys.add('stage'); topLevelBackFill.stage = String(dynamicFormValues.stage).trim(); }
+                    mapKnown('currentJobTitle', columnKeyFromHeader('العنوان_الوظيفي'), 'jobTitle');
+                    mapKnown('currentGrade', columnKeyFromHeader('الدرجة_الوظيفية'), 'grade');
+                    mapKnown('currentStage', 'f_stage', 'stage');
+                    mapKnown('hireStartDate', columnKeyFromHeader('تاريخ_تعيين_الموظف'), 'hireDate');
+                    mapKnown('isDeputedOutside', 'f_isDeputedOutside');
+                    mapKnown('childrenAllowanceCount', 'f_children');
+                    mapKnown('martyrsLaw', 'f_martyrsLaw');
+                    mapKnown('politicalPrisonersLaw', 'f_politicalPrisonersLaw');
+                    mapKnown('politicalDismissalLaw', 'f_politicalDismissalLaw');
+                    mapKnown('minoritiesInfo', 'f_minoritiesInfo');
+
+                    // حقول استمارة حملة الشهادات العليا (ماجستير / دكتوراه)
+                    mapKnown('degreeLevel', columnKeyFromHeader('التحصيل_الدراسي'), 'education');
+                    mapKnown('generalSpecialization', columnKeyFromHeader('الاختصاص_العام'));
+                    mapKnown('exactSpecialization', columnKeyFromHeader('الاختصاص_الدقيق'));
+                    mapKnown('universityName', columnKeyFromHeader('اسم_الجامعة_المعهد'));
+                    mapKnown('grantingAuthority', columnKeyFromHeader('الجهة_المانحة_للشهادة'));
+                    mapKnown('graduationYear', columnKeyFromHeader('سنة_التخرج'));
+
+                    if (normalizedDynamicValues.jobTitle && !topLevelBackFill.jobTitle) { mappedFormKeys.add('jobTitle'); topLevelBackFill.jobTitle = String(normalizedDynamicValues.jobTitle).trim(); }
+                    if (normalizedDynamicValues.birthDate) { mappedFormKeys.add('birthDate'); topLevelBackFill.birthDate = String(normalizedDynamicValues.birthDate).trim(); }
+                    if (normalizedDynamicValues.hireDate && !topLevelBackFill.hireDate) { mappedFormKeys.add('hireDate'); topLevelBackFill.hireDate = String(normalizedDynamicValues.hireDate).trim(); }
+                    if (normalizedDynamicValues.grade && !topLevelBackFill.grade) { mappedFormKeys.add('grade'); topLevelBackFill.grade = String(normalizedDynamicValues.grade).trim(); }
+                    if (normalizedDynamicValues.stage && !topLevelBackFill.stage) { mappedFormKeys.add('stage'); topLevelBackFill.stage = String(normalizedDynamicValues.stage).trim(); }
 
                     // حفظ أي حقل جديد في الاستمارة تلقائياً في extraFormFields + sheet ليظهر في الملف الشخصي وجدول الملاك
                     const skipMetaKeys = new Set(['fullName4', 'fullName', 'divisionName', 'departmentName']);
                     customFields.forEach((cf) => {
                         if (mappedFormKeys.has(cf.key) || skipMetaKeys.has(cf.key)) return;
-                        const s = String(dynamicFormValues[cf.key] ?? '').trim();
+                        if (!isSmartFormFieldVisible(cf, normalizedDynamicValues)) return;
+                        const s = String(normalizedDynamicValues[cf.key] ?? '').trim();
                         if (!s || s === 'لا يوجد' || s === 'غير محدد') return;
                         extraFormFieldsBackFill[cf.key] = {
                             label: cf.label || cf.key,
@@ -1307,12 +1410,19 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                     Object.keys(topLevelBackFill).length > 0 ||
                     Object.keys(extraFormFieldsBackFill).length > 0
                 ) {
-                    await persistSelfFillValuesToRoster(backFill, true, {
+                    syncedToRosterNow = await persistSelfFillValuesToRoster(backFill, true, {
                         topLevel: topLevelBackFill,
                         extraFormFields: extraFormFieldsBackFill,
                     });
                 }
             } catch {}
+
+            if (syncedToRosterNow) {
+                (submissionPayload as any).rosterSynced = true;
+                (submissionPayload as any).rosterSyncedAt = rosterSyncedAtIso;
+                setDoc(doc(db, 'employee_form_submissions', subDocId), { rosterSynced: true, rosterSyncedAt: rosterSyncedAtIso }, { merge: true }).catch(() => {});
+                setDoc(doc(db, 'developer_chats', 'employee_form_submissions_hub', 'messages', subDocId), { rosterSynced: true, rosterSyncedAt: rosterSyncedAtIso }, { merge: true }).catch(() => {});
+            }
 
             // تحديث فوري لحالة الاستمارات المرسلة في الذاكرة ليختفي شريط النواقص في اللحظة نفسها
             setFormSubmissions((prev) => ({
@@ -1325,8 +1435,8 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
 
             await logActivity(
                 profile || user,
-                'تعبئة وإرسال استمارة',
-                `تعبئة استمارة: ${fillingFormRecord.title}`,
+                'تعبئة وإرسال استمارة رسمية موثقة',
+                `تعبئة استمارة: ${fillingFormRecord.title} — رمز التوثيق: ${verificationCode}${syncedToRosterNow ? ' (تمت المزامنة مع جدول الملاك)' : ''}`,
                 {
                     uid: employeeId,
                     userId: employeeId,
@@ -1336,7 +1446,12 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 }
             );
 
-            globalShowAlert('تم حفظ وإرسال الاستمارة إلى شعبة الإدارة بنجاح!', 'success');
+            globalShowAlert(
+                syncedToRosterNow
+                    ? `تم توثيق وإرسال الاستمارة بنجاح (${verificationCode}) ومزامنة بياناتها تلقائياً مع جدول الملاك!`
+                    : `تم توثيق وإرسال الاستمارة الرسمية بنجاح (${verificationCode}) إلى شعبة الإدارة!`,
+                'success'
+            );
             setFillingFormRecord(null);
         } catch (err: any) {
             console.error(err);

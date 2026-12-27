@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { Columns3, Filter, Plus, Trash2, ArrowUp, ArrowDown, X, Lock, Download, Loader2, Save, Pencil, Settings2, UserX } from 'lucide-react';
 import { db } from '@/lib/firebase';
-import { OFFICIAL_HR_DATA_FORM_ID, areSameEmployeeNames } from '@/lib/officialHrForms';
+import { OFFICIAL_HR_DATA_FORM_ID, OFFICIAL_HIGHER_DEGREES_FORM_ID, areSameEmployeeNames } from '@/lib/officialHrForms';
 import { exportReportXlsx } from '@/lib/xlsxReports';
 import { DEFAULT_SHEET_COLUMNS, readCell, sortBySheetOrder, calcKindOf, parseLooseDate, groupColumnsByRelation, type SheetColumn } from '@/lib/staffSheet';
 import { isStaffContract } from '@/lib/qualityRoster';
@@ -41,7 +41,8 @@ const fixedOptionsFor = (c: SheetColumn): string[] | undefined => {
   if (src === 'الجنس') return ['ذكر', 'انثى'];
   if (src === 'حاله الاجتماعيه') return ['متزوج', 'متزوجة', 'اعزب', 'باكر', 'مطلق', 'مطلقة', 'ارمل', 'ارملة'];
   if (src === 'صفه الموظف') return ['ملاك دائم', 'عقد 315'];
-  if (src === 'نوع الدراسه') return ['صباحي', 'مسائي', 'خارج العراق', 'انتساب', 'تعليم إلكتروني'];
+  if (src === 'نوع الدراسه') return ['صباحي', 'مسائي', 'حكومي', 'أهلي', 'انتساب', 'تعليم إلكتروني', 'خارج العراق', 'بعثة', 'زمالة', 'إجازة دراسية', 'نفقة خاصة', 'اون لاين'];
+  if (c.key === 'f_studyLocation') return ['داخل العراق', 'خارج العراق'];
   return undefined;
 };
 
@@ -133,24 +134,37 @@ export default function StaffSheetTable({
     if (!canEdit) { setSensitiveDenied(true); return; }
     return listenSensitive((map, denied) => { setSensitive(map); setSensitiveDenied(denied); });
   }, [canEdit]);
-  // إجابات استمارة شؤون الموظفين تملأ الأعمدة الفارغة المرتبطة بها (من المجموعة الأساسية + الاحتياطية)
+  // إجابات الاستمارات الرسمية الموثقة (شؤون الموظفين + الشهادات العليا) تملأ أعمدة جدول الملاك الفارغة تلقائياً
   useEffect(() => {
     if (!canEdit) return;
     let primary: any[] = [];
     let hub: any[] = [];
+    const OFFICIAL_IDS = [OFFICIAL_HR_DATA_FORM_ID, OFFICIAL_HIGHER_DEGREES_FORM_ID];
     const mergeSubs = () => {
-      const byKey = new Map<string, any>();
-      hub.forEach((s) => { const k = s.employeeId || s.id; if (k) byKey.set(String(k), s); });
-      primary.forEach((s) => { const k = s.employeeId || s.id; if (k) byKey.set(String(k), s); });
-      setFormSubs(Array.from(byKey.values()));
+      const byEmp = new Map<string, any>();
+      const ingest = (list: any[]) => {
+        list.forEach((s) => {
+          if (!OFFICIAL_IDS.includes(String(s.recordId || ''))) return;
+          if (s.notApplicable === true || s.status === 'not_applicable') return;
+          const k = String(s.employeeId || s.id || '');
+          if (!k) return;
+          const prev = byEmp.get(k);
+          byEmp.set(k, prev
+            ? { ...prev, ...s, dynamicValues: { ...(prev.dynamicValues || {}), ...(s.dynamicValues || {}) } }
+            : s);
+        });
+      };
+      ingest(hub);
+      ingest(primary);
+      setFormSubs(Array.from(byEmp.values()));
     };
     const u1 = onSnapshot(
-      query(collection(db, 'employee_form_submissions'), where('recordId', '==', OFFICIAL_HR_DATA_FORM_ID)),
+      query(collection(db, 'employee_form_submissions'), where('recordId', 'in', OFFICIAL_IDS)),
       (s) => { primary = s.docs.map((d) => ({ id: d.id, ...d.data() })); mergeSubs(); },
       () => { primary = []; mergeSubs(); }
     );
     const u2 = onSnapshot(
-      query(collection(db, 'developer_chats', 'employee_form_submissions_hub', 'messages'), where('recordId', '==', OFFICIAL_HR_DATA_FORM_ID)),
+      query(collection(db, 'developer_chats', 'employee_form_submissions_hub', 'messages'), where('recordId', 'in', OFFICIAL_IDS)),
       (s) => { hub = s.docs.map((d) => ({ id: d.id, ...d.data() })); mergeSubs(); },
       () => {}
     );
