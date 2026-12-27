@@ -1486,8 +1486,8 @@ export const DIVISION_BRANCH_MAP: Record<string, DivisionBranchMapping> = {
         divisionId: 'central',
         divisionName: 'شعبة المتابعة المركزية لمقر الشركة وهيأة توزيع بغداد',
         route: '/departments/central',
-        branches: ['بغداد', 'هيأة توزيع بغداد', 'مقر الشركة', 'الهيئات والاقسام المركزية'],
-        aliases: ['بغداد', 'توزيع بغداد', 'هيأة توزيع بغداد', 'مقر الشركة', 'مركزية', 'المركزية']
+        branches: ['هيأة توزيع بغداد', 'فرع الرصافة', 'فرع الكرخ'],
+        aliases: ['هيأة توزيع بغداد', 'هيئة توزيع بغداد', 'توزيع بغداد', 'فرع بغداد', 'مركزية بغداد', 'مركزية هيأة توزيع بغداد', 'فرع الرصافة', 'فرع الكرخ', 'الرصافة', 'الكرخ']
     },
     middle: {
         divisionKey: 'middle',
@@ -1579,6 +1579,33 @@ export function isCommitteeInDivision(committee: any, divisionKeyOrId?: string):
     const explicitHead = headSegments.find((l) => /(?:رئيس\s*(?:ال)?لجن[ةه]|ر\.?\s*اللجن[ةه]|(?:\/|-|\s)رئيساً(?:\s|$)|(?:\/|-|\s)رئيسا(?:\s|$))/i.test(l));
     const headOnly = explicitHead || headSegments[0] || '';
     const commDiv = String(committee.division || '').toLowerCase().trim();
+
+    // حصر موقف اللجان في الشعبة المركزية بلجان «هيأة توزيع بغداد» فقط (فرعي الرصافة والكرخ واللجنة المركزية لبغداد)
+    // دون لجان مقر الشركة والهيئات المركزية (التي تتولاها شعبة المتابعة اللوجستية)
+    if (normKey === 'central') {
+        const BAGHDAD_DIST_RE = /هي[أئ]ة\s*توزيع\s*بغداد|توزيع\s*بغداد|فرع\s*بغداد|مركزي[ةه]\s*(?:هي[أئ]ة\s*توزيع\s*)?بغداد|فرع\s*(?:ال)?رصاف[ةه]|فرع\s*(?:ال)?كرخ/i;
+        const HQ_NON_BAGHDAD_RE = /مقر\s*الشرك[ةه]|الهي[أئ]ة\s*القانوني[ةه]|هي[أئ]ة\s*التفتيش|هي[أئ]ة\s*التجهيز|الهي[أئ]ة\s*المالي[ةه]|الهي[أئ]ة\s*الهندسي[ةه]|هي[أئ]ة\s*المواد|هي[أئ]ة\s*النقل|هي[أئ]ة\s*الدراسات|قسم\s*الرقاب[ةه]|قسم\s*التنسيق|قسم\s*الإ?علام|قسم\s*القياس/i;
+
+        const permKey = String(committee.permanentKey || '').trim();
+        const sheetName = String(committee.sheetName || '').trim();
+        const permTitle = String(committee.permanentTitle || committee.name || '').trim();
+        if (permKey === 'perm_baghdad' || permKey.includes('توزيع_بغداد') || permKey.includes('الرصافة') || permKey.includes('الكرخ')) return true;
+        if (BAGHDAD_DIST_RE.test(sheetName) || BAGHDAD_DIST_RE.test(permTitle)) return true;
+
+        if (committee.enteredByRestrictedEntity === true && committee.enteredByEntity) {
+            if (BAGHDAD_DIST_RE.test(String(committee.enteredByEntity))) return true;
+        }
+
+        if (headOnly) {
+            if (BAGHDAD_DIST_RE.test(headOnly)) return true;
+            if (HQ_NON_BAGHDAD_RE.test(headOnly)) return false;
+        }
+
+        if (BAGHDAD_DIST_RE.test(wp)) return true;
+        if (HQ_NON_BAGHDAD_RE.test(wp)) return false;
+
+        return false;
+    }
 
     // 1. إذا وُجد إدخال صريح من جهة مقيدة أو شعبة صريحة في التبعية
     if (committee.enteredByRestrictedEntity === true && committee.enteredByEntity) {
