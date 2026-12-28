@@ -377,7 +377,7 @@ export default function BranchMailSystem({
                 <table className="w-full text-right text-sm">
                     <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
                         <tr>
-                            <th className="p-4 font-black">{mode === 'incoming' ? 'رقم وتاريخ الوارد' : 'رقم وتاريخ الصادر'}</th>
+                            <th className="p-4 font-black">{mode === 'incoming' ? 'رقم وتاريخ تسجيل الوارد' : 'رقم وتاريخ الصادر'}</th>
                             {mode === 'incoming' && <th className="p-4 font-black">الكتاب الأصلي</th>}
                             {isCentralOutgoingUnit && <th className="p-4 font-black">الشعبة المصدر</th>}
                             <th className="p-4 font-black">{mode === 'incoming' ? 'الجهة الوارد منها' : 'الجهة المرسل إليها'}</th>
@@ -475,8 +475,8 @@ export default function BranchMailSystem({
                                                 <div className="font-mono font-black text-indigo-600 dark:text-indigo-400 text-sm">
                                                     {m.incomingNumber || m.incomingStamp?.incomingNumber || m.number}
                                                 </div>
-                                                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1 font-normal">
-                                                    <span>{m.incomingDate || m.incomingStamp?.incomingDate || m.date}</span>
+                                                <div className="text-[11px] text-cyan-600 dark:text-cyan-400 mt-0.5 flex items-center gap-1 font-bold">
+                                                    <span>تسجيل: {m.incomingDate || m.incomingStamp?.incomingDate || m.date}</span>
                                                     {(m.incomingTime || m.incomingStamp?.incomingTime) && (
                                                         <span className="text-slate-400 text-[10px]">({m.incomingTime || m.incomingStamp?.incomingTime})</span>
                                                     )}

@@ -31,6 +31,8 @@ interface IndexedRecord extends LogisticsArchiveItem {
   _chairNorm: string;
   _bookNoNorm: string;
   _sortDate: number;
+  _regDate: number;
+  _bookNoNum: number;
   _sortOrder: number;
 }
 
@@ -128,13 +130,24 @@ function loadIndex(): CachedIndex | null {
         r.fileName,
         r.serial,
       ].filter(Boolean).join(' '));
-      const sortDate = parseSortableDate(r.bookDate, r.year) || parseSortableDate(r.prepDate, r.year);
+      const receiptMatch = String(r.notes || '').match(/(\d{1,2}[\/\-]\d{1,2}[\/\-]20\d{2}|20\d{2}[\/\-]\d{1,2}[\/\-]\d{1,2})/);
+      const receiptSortDate = receiptMatch ? parseSortableDate(receiptMatch[1]) : 0;
+      const baseSortDate = parseSortableDate(r.bookDate, r.year) || parseSortableDate(r.prepDate, r.year);
+      const sortDate = Math.max(baseSortDate, receiptSortDate);
+      const regDate = receiptSortDate || parseSortableDate(r.prepDate, r.year) || baseSortDate;
+      const bookNoDigits = String(r.bookNo || '')
+        .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+        .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+        .match(/\d+/);
+      const bookNoNum = bookNoDigits ? Number(bookNoDigits[0]) : 0;
       return {
         ...r,
         _haystack: hay,
         _chairNorm: normArabic(r.committeeChair || ''),
         _bookNoNorm: normArabic(r.bookNo || ''),
         _sortDate: sortDate,
+        _regDate: regDate,
+        _bookNoNum: bookNoNum,
         _sortOrder: extractInsertionOrder(r, idx),
       };
     });
@@ -205,7 +218,7 @@ export async function GET(req: NextRequest) {
       if (!reqSet.has(key)) continue;
       const existing = matches[key];
       if (!existing || (priority[r.type] || 9) < (priority[existing.type] || 9)) {
-        const { _haystack, _chairNorm, _bookNoNorm, _sortDate, _sortOrder, ...clean } = r;
+        const { _haystack, _chairNorm, _bookNoNorm, _sortDate, _regDate, _bookNoNum, _sortOrder, ...clean } = r;
         matches[key] = clean;
       }
     }
@@ -221,6 +234,8 @@ export async function GET(req: NextRequest) {
   const dateTo = (sp.get('dateTo') || '').trim();
   const onlyWithChair = sp.get('onlyWithChair') === '1';
   const onlyWithPdf = sp.get('onlyWithPdf') === '1';
+  const sortBy = (sp.get('sortBy') || 'date').trim();
+  const sortDir = sp.get('sortDir') === 'asc' ? 'asc' : 'desc';
   const page = Math.max(1, Number(sp.get('page') || 1));
   const limit = Math.min(200, Math.max(10, Number(sp.get('limit') || 50)));
 
@@ -239,7 +254,7 @@ export async function GET(req: NextRequest) {
     return false;
   };
 
-  const filtered: LogisticsArchiveItem[] = [];
+  const matched: IndexedRecord[] = [];
   for (let i = 0; i < idx.records.length; i++) {
     const r = idx.records[i];
     if (type !== 'all' && r.type !== type) continue;
@@ -264,13 +279,36 @@ export async function GET(req: NextRequest) {
       }
       if (!allMatch) continue;
     }
-    const { _haystack, _chairNorm, _bookNoNorm, _sortDate, _sortOrder, ...clean } = r;
-    filtered.push(clean);
+    matched.push(r);
   }
 
-  const total = filtered.length;
+  // تطبيق الترتيب حسب الطلب (الافتراضي date + desc محفوظ مسبقاً في idx.records بدون كلفة إضافية)
+  if (sortBy !== 'date' || sortDir !== 'desc') {
+    const dir = sortDir === 'asc' ? 1 : -1;
+    matched.sort((a, b) => {
+      let av = a._sortDate;
+      let bv = b._sortDate;
+      if (sortBy === 'regDate') {
+        av = a._regDate;
+        bv = b._regDate;
+      } else if (sortBy === 'bookNo') {
+        av = a._bookNoNum;
+        bv = b._bookNoNum;
+      }
+      // السجلات الفارغة تبقى في النهاية دائماً عند الترتيب التصاعدي حتى لا تظهر الفراغات أولاً
+      if (av === 0 && bv !== 0) return 1;
+      if (bv === 0 && av !== 0) return -1;
+      if (av !== bv) return (av - bv) * dir;
+      return (a._sortOrder - b._sortOrder) * dir;
+    });
+  }
+
+  const total = matched.length;
   const start = (page - 1) * limit;
-  const items = filtered.slice(start, start + limit);
+  const items: LogisticsArchiveItem[] = matched.slice(start, start + limit).map((r) => {
+    const { _haystack, _chairNorm, _bookNoNorm, _sortDate, _regDate, _bookNoNum, _sortOrder, ...clean } = r;
+    return clean;
+  });
 
   return NextResponse.json({
     ok: true,
@@ -485,7 +523,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (best) {
-      const { _haystack, _chairNorm, _bookNoNorm, _sortDate, _sortOrder, _score, _verified, ...clean } = best;
+      const { _haystack, _chairNorm, _bookNoNorm, _sortDate, _regDate, _bookNoNum, _sortOrder, _score, _verified, ...clean } = best;
       matches[qItem.id] = {
         ...clean,
         matchScore: _score,
