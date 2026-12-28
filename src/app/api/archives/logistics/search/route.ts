@@ -30,6 +30,8 @@ interface IndexedRecord extends LogisticsArchiveItem {
   _haystack: string;
   _chairNorm: string;
   _bookNoNorm: string;
+  _sortDate: number;
+  _sortOrder: number;
 }
 
 interface CachedIndex {
@@ -58,6 +60,46 @@ function normArabic(raw: string): string {
     .toLowerCase();
 }
 
+function parseSortableDate(raw?: string, fallbackYear?: number): number {
+  const maxYear = new Date().getFullYear() + 1;
+  const s = String(raw || '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .trim();
+
+  const makeScore = (y: number, m: number, d: number) => {
+    if (y < 2000 || y > maxYear) return 0;
+    const mm = Math.min(12, Math.max(1, m));
+    const dd = Math.min(31, Math.max(1, d));
+    return y * 10000 + mm * 100 + dd;
+  };
+
+  // DD/MM/YYYY or D/M/YYYY
+  const m1 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](20\d{2})$/);
+  if (m1) return makeScore(Number(m1[3]), Number(m1[2]), Number(m1[1]));
+
+  // YYYY-MM-DD or YYYY/MM/DD
+  const m2 = s.match(/^(20\d{2})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (m2) return makeScore(Number(m2[1]), Number(m2[2]), Number(m2[3]));
+
+  // Fallback to year only
+  if (fallbackYear && fallbackYear >= 2000 && fallbackYear <= maxYear) {
+    return fallbackYear * 10000;
+  }
+  return 0;
+}
+
+function extractInsertionOrder(r: LogisticsArchiveItem, fallbackIdx: number): number {
+  // الترتيب حسب أحدث رقم ملف أو تسلسل إضافة
+  const mFile = String(r.filePath || '').match(/main_(\d+)\.pdf$/);
+  if (mFile) return 1_000_000 + Number(mFile[1]);
+  const mId = String(r.id || '').match(/^(?:in|out)_(\d+)$/);
+  if (mId) return 500_000 + Number(mId[1]);
+  const serialNum = Number(String(r.serial || '').replace(/[^0-9]/g, ''));
+  if (Number.isFinite(serialNum) && serialNum > 0) return serialNum;
+  return fallbackIdx;
+}
+
 function loadIndex(): CachedIndex | null {
   try {
     if (!fs.existsSync(INDEX_PATH)) return null;
@@ -68,10 +110,11 @@ function loadIndex(): CachedIndex | null {
     const parsed = JSON.parse(raw);
     const chairSet = new Set<string>();
     const yearSet = new Set<number>();
+    const maxValidYear = new Date().getFullYear() + 1;
 
-    const records: IndexedRecord[] = (parsed.records || []).map((r: LogisticsArchiveItem) => {
+    const records: IndexedRecord[] = (parsed.records || []).map((r: LogisticsArchiveItem, idx: number) => {
       if (r.committeeChair && r.committeeChair.trim()) chairSet.add(r.committeeChair.trim());
-      if (r.year && r.year >= 2018) yearSet.add(r.year);
+      if (r.year && r.year >= 2018 && r.year <= maxValidYear) yearSet.add(r.year);
       const hay = normArabic([
         r.bookNo,
         r.committeeChair,
@@ -85,12 +128,21 @@ function loadIndex(): CachedIndex | null {
         r.fileName,
         r.serial,
       ].filter(Boolean).join(' '));
+      const sortDate = parseSortableDate(r.bookDate, r.year) || parseSortableDate(r.prepDate, r.year);
       return {
         ...r,
         _haystack: hay,
         _chairNorm: normArabic(r.committeeChair || ''),
         _bookNoNorm: normArabic(r.bookNo || ''),
+        _sortDate: sortDate,
+        _sortOrder: extractInsertionOrder(r, idx),
       };
+    });
+
+    // ترتيب البريد الوارد والصادر حسب أحدث تاريخ أولاً، ثم الأحدث إضافةً عند تساوي التاريخ
+    records.sort((a, b) => {
+      if (b._sortDate !== a._sortDate) return b._sortDate - a._sortDate;
+      return b._sortOrder - a._sortOrder;
     });
 
     cached = {
@@ -153,7 +205,7 @@ export async function GET(req: NextRequest) {
       if (!reqSet.has(key)) continue;
       const existing = matches[key];
       if (!existing || (priority[r.type] || 9) < (priority[existing.type] || 9)) {
-        const { _haystack, _chairNorm, _bookNoNorm, ...clean } = r;
+        const { _haystack, _chairNorm, _bookNoNorm, _sortDate, _sortOrder, ...clean } = r;
         matches[key] = clean;
       }
     }
@@ -212,7 +264,7 @@ export async function GET(req: NextRequest) {
       }
       if (!allMatch) continue;
     }
-    const { _haystack, _chairNorm, _bookNoNorm, ...clean } = r;
+    const { _haystack, _chairNorm, _bookNoNorm, _sortDate, _sortOrder, ...clean } = r;
     filtered.push(clean);
   }
 
@@ -433,7 +485,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (best) {
-      const { _haystack, _chairNorm, _bookNoNorm, _score, _verified, ...clean } = best;
+      const { _haystack, _chairNorm, _bookNoNorm, _sortDate, _sortOrder, _score, _verified, ...clean } = best;
       matches[qItem.id] = {
         ...clean,
         matchScore: _score,
