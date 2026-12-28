@@ -4,7 +4,8 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   Search, Eye, Download, X, ChevronLeft, ChevronRight,
   Archive, ArrowDownToLine, ArrowUpFromLine, UserCheck,
-  Loader2, RefreshCw, ExternalLink, Pencil, Sparkles, Save, ArrowLeftRight, Printer, Upload
+  Loader2, RefreshCw, ExternalLink, Pencil, Sparkles, Save, ArrowLeftRight, Printer, Upload,
+  ArrowUpDown, ArrowUp, ArrowDown
 } from 'lucide-react';
 import { STAFF_DATA } from '@/lib/staffData';
 import { auth } from '@/lib/firebase';
@@ -64,6 +65,8 @@ export default function LogisticsArchiveExplorer({
   const [bookNoFilter, setBookNoFilter] = useState('');
   const [yearFilter, setYearFilter] = useState('');
   const [onlyWithChair, setOnlyWithChair] = useState(false);
+  const [sortBy, setSortBy] = useState<'date' | 'regDate' | 'bookNo'>('date');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
   const [page, setPage] = useState(1);
   const limit = 50;
 
@@ -103,6 +106,8 @@ export default function LogisticsArchiveExplorer({
       if (externalDateFrom) params.set('dateFrom', externalDateFrom);
       if (externalDateTo) params.set('dateTo', externalDateTo);
       if (onlyWithChair) params.set('onlyWithChair', '1');
+      params.set('sortBy', sortBy);
+      params.set('sortDir', sortDir);
       params.set('page', String(targetPage));
       params.set('limit', String(limit));
 
@@ -120,7 +125,7 @@ export default function LogisticsArchiveExplorer({
     } finally {
       setLoading(false);
     }
-  }, [activeType, defaultType, lockType, q, chairFilter, bookNoFilter, yearFilter, onlyWithChair, externalDateFrom, externalDateTo]);
+  }, [activeType, defaultType, lockType, q, chairFilter, bookNoFilter, yearFilter, onlyWithChair, externalDateFrom, externalDateTo, sortBy, sortDir]);
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -131,7 +136,16 @@ export default function LogisticsArchiveExplorer({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [activeType, q, chairFilter, bookNoFilter, yearFilter, onlyWithChair, fetchArchive]);
+  }, [activeType, q, chairFilter, bookNoFilter, yearFilter, onlyWithChair, sortBy, sortDir, fetchArchive]);
+
+  const toggleColumnSort = (col: 'date' | 'regDate' | 'bookNo') => {
+    if (sortBy === col) {
+      setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortBy(col);
+      setSortDir('desc');
+    }
+  };
 
   const handlePageChange = (nextPage: number) => {
     if (nextPage < 1 || nextPage > totalPages) return;
@@ -305,6 +319,36 @@ export default function LogisticsArchiveExplorer({
 
   const effectiveType = lockType ? defaultType : activeType;
 
+  const getRegistrationDate = (item: LogisticsArchiveItem): { date: string; isExplicit: boolean } => {
+    const notesStr = String(item.notes || '')
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+    const mDmy = notesStr.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](20\d{2})/);
+    if (mDmy) {
+      return {
+        date: `${mDmy[1].padStart(2, '0')}/${mDmy[2].padStart(2, '0')}/${mDmy[3]}`,
+        isExplicit: true,
+      };
+    }
+    const mYmd = notesStr.match(/(20\d{2})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (mYmd) {
+      return {
+        date: `${mYmd[3].padStart(2, '0')}/${mYmd[2].padStart(2, '0')}/${mYmd[1]}`,
+        isExplicit: true,
+      };
+    }
+    if (item.prepDate && item.prepDate.trim()) {
+      return { date: item.prepDate.trim(), isExplicit: true };
+    }
+    if (item.bookDate && item.bookDate.trim()) {
+      return { date: item.bookDate.trim(), isExplicit: false };
+    }
+    return { date: '—', isExplicit: false };
+  };
+
+  const showIncomingRegDateCol = effectiveType !== 'outgoing';
+  const totalCols = (lockType ? 8 : 9) + (showIncomingRegDateCol ? 1 : 0);
+
   return (
     <div
       dir="rtl"
@@ -464,6 +508,69 @@ export default function LogisticsArchiveExplorer({
         </div>
       </div>
 
+      {/* شريط الترتيب بأسهم الأعلى والأدنى */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-black text-slate-400 flex items-center gap-1 ml-1">
+            <ArrowUpDown className="w-3.5 h-3.5 text-emerald-500" />
+            ترتيب حسب:
+          </span>
+          {(
+            [
+              { id: 'date' as const, label: 'تاريخ الكتاب' },
+              ...(showIncomingRegDateCol ? [{ id: 'regDate' as const, label: 'تاريخ تسجيل الوارد' }] : []),
+              { id: 'bookNo' as const, label: 'رقم الكتاب' },
+            ]
+          ).map((opt) => {
+            const active = sortBy === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => toggleColumnSort(opt.id)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black border inline-flex items-center gap-1 transition-all cursor-pointer ${
+                  active
+                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                    : isDark
+                    ? 'bg-slate-900/70 border-slate-700 text-slate-300 hover:border-emerald-500/50'
+                    : 'bg-slate-50 border-slate-300 text-slate-700 hover:border-emerald-400'
+                }`}
+              >
+                <span>{opt.label}</span>
+                {active ? (
+                  sortDir === 'desc' ? <ArrowDown className="w-3.5 h-3.5" /> : <ArrowUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ArrowUpDown className="w-3 h-3 opacity-60" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
+          className={`px-3 py-1.5 rounded-xl text-[11px] font-black border inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            isDark
+              ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/25'
+              : 'bg-cyan-50 border-cyan-300 text-cyan-700 hover:bg-cyan-100'
+          }`}
+          title="تبديل اتجاه الترتيب بين الأعلى/الأحدث والأدنى/الأقدم"
+        >
+          {sortDir === 'desc' ? (
+            <>
+              <ArrowDown className="w-3.5 h-3.5" />
+              <span>الأحدث / الأعلى أولاً</span>
+            </>
+          ) : (
+            <>
+              <ArrowUp className="w-3.5 h-3.5" />
+              <span>الأقدم / الأدنى أولاً</span>
+            </>
+          )}
+        </button>
+      </div>
+
       {/* Table */}
       <div className={`overflow-x-auto rounded-xl border ${isDark ? 'border-slate-700/70' : 'border-slate-200'}`}>
         <table className="w-full text-right text-xs border-collapse">
@@ -471,8 +578,53 @@ export default function LogisticsArchiveExplorer({
             <tr className={isDark ? 'bg-slate-900/90 text-slate-300 border-b border-slate-700' : 'bg-slate-100 text-slate-700 border-b border-slate-200'}>
               <th className="py-2.5 px-2.5 font-black whitespace-nowrap">ت</th>
               {!lockType && <th className="py-2.5 px-2.5 font-black whitespace-nowrap">التصنيف</th>}
-              <th className="py-2.5 px-2.5 font-black whitespace-nowrap">رقم الكتاب</th>
-              <th className="py-2.5 px-2.5 font-black whitespace-nowrap">التاريخ</th>
+              <th className="py-2.5 px-2.5 font-black whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => toggleColumnSort('bookNo')}
+                  className="inline-flex items-center gap-1 hover:text-emerald-400 transition-colors cursor-pointer"
+                  title="ترتيب حسب رقم الكتاب"
+                >
+                  <span>رقم الكتاب</span>
+                  {sortBy === 'bookNo' ? (
+                    sortDir === 'desc' ? <ArrowDown className="w-3.5 h-3.5 text-emerald-400" /> : <ArrowUp className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <ArrowUpDown className="w-3 h-3 opacity-50" />
+                  )}
+                </button>
+              </th>
+              <th className="py-2.5 px-2.5 font-black whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => toggleColumnSort('date')}
+                  className="inline-flex items-center gap-1 hover:text-emerald-400 transition-colors cursor-pointer"
+                  title="ترتيب حسب تاريخ الكتاب"
+                >
+                  <span>تاريخ الكتاب</span>
+                  {sortBy === 'date' ? (
+                    sortDir === 'desc' ? <ArrowDown className="w-3.5 h-3.5 text-emerald-400" /> : <ArrowUp className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <ArrowUpDown className="w-3 h-3 opacity-50" />
+                  )}
+                </button>
+              </th>
+              {showIncomingRegDateCol && (
+                <th className="py-2.5 px-2.5 font-black whitespace-nowrap text-cyan-500">
+                  <button
+                    type="button"
+                    onClick={() => toggleColumnSort('regDate')}
+                    className="inline-flex items-center gap-1 hover:text-cyan-300 transition-colors cursor-pointer"
+                    title="ترتيب حسب تاريخ تسجيل الوارد"
+                  >
+                    <span>تاريخ تسجيل الوارد</span>
+                    {sortBy === 'regDate' ? (
+                      sortDir === 'desc' ? <ArrowDown className="w-3.5 h-3.5" /> : <ArrowUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 opacity-60" />
+                    )}
+                  </button>
+                </th>
+              )}
               <th className="py-2.5 px-2.5 font-black whitespace-nowrap text-amber-500">رئيس اللجنة</th>
               <th className="py-2.5 px-2.5 font-black min-w-[180px]">الموضوع</th>
               <th className="py-2.5 px-2.5 font-black whitespace-nowrap">
@@ -485,14 +637,14 @@ export default function LogisticsArchiveExplorer({
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={9} className="py-12 text-center text-slate-400 font-bold">
+                <td colSpan={totalCols} className="py-12 text-center text-slate-400 font-bold">
                   <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-500" />
                   جاري البحث في الأرشيف...
                 </td>
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={9} className="py-10 text-center text-slate-400 font-bold">
+                <td colSpan={totalCols} className="py-10 text-center text-slate-400 font-bold">
                   لا توجد سجلات مطابقة لخيارات البحث الحالية.
                 </td>
               </tr>
@@ -524,6 +676,22 @@ export default function LogisticsArchiveExplorer({
                     <td className="py-2 px-2.5 font-bold whitespace-nowrap text-slate-400" dir="ltr">
                       {item.bookDate || '—'}
                     </td>
+                    {showIncomingRegDateCol && (() => {
+                      const reg = getRegistrationDate(item);
+                      return (
+                        <td className="py-2 px-2.5 font-bold whitespace-nowrap" dir="ltr">
+                          {item.type === 'outgoing' ? (
+                            <span className="text-slate-500">—</span>
+                          ) : reg.isExplicit ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-500 border border-cyan-500/30 font-black">
+                              {reg.date}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">{reg.date}</span>
+                          )}
+                        </td>
+                      );
+                    })()}
                     <td className="py-2 px-2.5 font-bold">
                       {item.committeeChair ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-500 border border-amber-500/30 font-black">
