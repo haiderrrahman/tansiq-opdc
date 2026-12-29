@@ -1281,12 +1281,28 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
         // بلا orderBy: قاعدة البيانات كانت تُسقط من النتائج أي سجل لا يحمل حقل timestamp فتختفي سجلات قديمة. الترتيب يتم في الواجهة.
         const unsub = onSnapshot(collection(db, 'admin_inquiries'), (s) => {
             setLoadError('');
-            setInquiries(
-                s.docs
-                    .map(d => ({ ...d.data(), id: d.id }))
-                    .filter((d: any) => d.isDeleted !== true)
-                    .sort((a: any, b: any) => inquiryTimeMs(b) - inquiryTimeMs(a))
-            );
+            const list = s.docs
+                .map(d => ({ ...d.data(), id: d.id }))
+                .filter((d: any) => d.isDeleted !== true)
+                .sort((a: any, b: any) => inquiryTimeMs(b) - inquiryTimeMs(a));
+            setInquiries(list);
+            // مزامنة ملخص آمن (بدون أرقام هواتف أو ملاحظات خاصة) لرابط الاطلاع المباشر /view/inquiries
+            if (!isExternal && list.length > 0) {
+                list.slice(0, 150).forEach((item: any) => {
+                    const summary = {
+                        trackingCode: String(item.trackingCode || item.code || item.id.slice(0, 8)),
+                        number: String(item.bookNumber || item.number || item.refNumber || ''),
+                        date: String(item.date || item.bookDate || (typeof item.createdAt === 'string' ? item.createdAt.slice(0, 10) : '')),
+                        party: String(item.entity || item.party || item.fromEntity || ''),
+                        applicantName: String(item.applicantName || item.visitorName || item.name || ''),
+                        subject: String(item.subject || item.title || item.summary || ''),
+                        department: String(item.department || item.targetDepartment || item.assignedDivision || ''),
+                        status: String(item.status || 'قيد المتابعة'),
+                        actionTaken: String(item.actionTaken || item.resolution || ''),
+                    };
+                    setDoc(doc(db, 'developer_chats', 'public_inquiries_view', 'messages', item.id), summary, { merge: true }).catch(() => {});
+                });
+            }
         }, (err: any) => {
             console.warn("Firebase Warning:", err?.message);
             // بدل جدول فارغ بصمت: نوضح أن قاعدة البيانات رفضت القراءة
