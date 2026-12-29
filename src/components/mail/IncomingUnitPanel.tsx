@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { Mail, Eye, X, CheckCircle, FileText, Plus, Printer, Trash2, Stamp } from 'lucide-react';
+import { Mail, Eye, X, CheckCircle, FileText, Plus, Printer, Trash2, Stamp, Loader2 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { globalShowAlert } from '@/components/UIProvider';
 import { isSameDepartment, isProgrammerRole } from '@/lib/departments';
@@ -17,7 +17,9 @@ import { DEPT_INCOMING_PERMISSION_MAP, IncomingMailFormData } from './shared/mai
 import {
     extractLetterFieldsWithQrAndOcr,
     hasPerm,
+    hasWritePerm,
     isPdfAttachment,
+    normMailSearch,
     scanDocumentFromBridge,
     uploadMailAttachmentWithMeta,
 } from './shared/mailHelpers';
@@ -63,17 +65,27 @@ export default function IncomingUnitPanel({
     const [previewAttachmentZoom, setPreviewAttachmentZoom] = useState(false);
     const [autoIncomingNumber, setAutoIncomingNumber] = useState(true);
     const [receptionChannel, setReceptionChannel] = useState<ReceptionChannel>('hand_scanner');
+    const [submitting, setSubmitting] = useState(false);
+    const submittingRef = useRef(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const canAddIncoming =
+    const effectiveRole = profile?.role || user?.role;
+    const incomingPermKey = DEPT_INCOMING_PERMISSION_MAP[departmentName];
+    const isPrivilegedIncomingRole =
+        ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(effectiveRole) ||
+        isProgrammerRole(effectiveRole);
+    const hasExplicitIncomingWritePerm = hasWritePerm(profile?.permissions, incomingPermKey);
+    const isSameDeptDefaultStaff =
+        profile?.permissionsCustomized !== true &&
+        Boolean(profile?.department && isSameDepartment(profile.department, departmentName));
+
+    // صلاحية التسجيل الفعلية (الإضافة/التعديل فقط؛ الموظف ذو صلاحية المشاهدة فقط أو المحروم لا يُسمح له بالإضافة)
+    const canSubmitIncoming =
         allowAddIncoming &&
         mode === 'incoming' &&
-        (
-            ['admin', 'department_manager', 'deputy_manager_1', 'deputy_manager_2', 'director', 'branch_manager', 'deputy_branch_manager', 'unit_manager'].includes(profile?.role || user?.role) ||
-            hasPerm(profile?.permissions, DEPT_INCOMING_PERMISSION_MAP[departmentName]) ||
-            isProgrammerRole(profile?.role || user?.role) ||
-            (profile?.department && isSameDepartment(profile.department, departmentName))
-        );
+        (isPrivilegedIncomingRole || hasExplicitIncomingWritePerm || isSameDeptDefaultStaff);
+
+    const canAddIncoming = canSubmitIncoming;
 
     const getNextIncomingNumber = () => {
         const incNums = mail
@@ -168,36 +180,81 @@ export default function IncomingUnitPanel({
 
     const handleAddIncomingMail = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!incomingMailData.subject || !incomingMailData.party) return;
+        if (submittingRef.current) return;
+
+        if (!canSubmitIncoming) {
+            globalShowAlert('عذراً، لا تملك صلاحية تسجيل البريد الوارد.', 'error');
+            return;
+        }
+
+        const cleanSubject = incomingMailData.subject?.trim() || '';
+        const cleanParty = incomingMailData.party?.trim() || '';
+        if (!cleanSubject || !cleanParty) {
+            globalShowAlert('يرجى إدخال الجهة الوارد منها وموضوع الكتاب أولاً.', 'warning');
+            return;
+        }
 
         const now = new Date();
-        const origDate = incomingMailData.date || now.toISOString().split('T')[0];
+        const origDate = (incomingMailData.date || now.toISOString().split('T')[0]).trim();
         const origNumber = incomingMailData.number?.trim() || 'بلا';
         const incDate = incomingMailData.incomingDate || now.toISOString().split('T')[0];
         const incTime = incomingMailData.incomingTime || now.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' });
         const incYear = parseInt(incDate.slice(0, 4), 10) || now.getFullYear();
 
+        // منع التكرار: إذا تطابق (رقم الكتاب الأصلي + تاريخ الكتاب + العنوان/الموضوع + الجهة) مع كتاب وارد مسجل مسبقاً
+        const normNum = normMailSearch(origNumber);
+        const normDate = normMailSearch(origDate);
+        const normSubj = normMailSearch(cleanSubject);
+        const normParty = normMailSearch(cleanParty);
+        const duplicateItem = mail.find((m) => {
+            if (!m || m.type !== 'وارد') return false;
+            return (
+                normMailSearch(m.number || 'بلا') === normNum &&
+                normMailSearch(m.date || '') === normDate &&
+                normMailSearch(m.subject || '') === normSubj &&
+                normMailSearch(m.party || '') === normParty
+            );
+        });
+        if (duplicateItem) {
+            const dupNo = duplicateItem.incomingNumber || duplicateItem.incomingStamp?.incomingNumber || duplicateItem.number || '';
+            globalShowAlert(
+                `هذا الكتاب مسجّل مسبقاً بنفس الرقم والتاريخ والعنوان والجهة${dupNo ? ` (رقم الوارد: ${dupNo})` : ''} — لا يمكن تكرار التسجيل!`,
+                'warning'
+            );
+            return;
+        }
+
+        submittingRef.current = true;
+        setSubmitting(true);
+
         try {
             let incNumber = incomingMailData.incomingNumber?.trim() || '';
             let counterIdUsed: string | undefined;
 
-            // إذا لم يعدّل الموظف الرقم يدوياً (أو تركه فارغاً) نحجز رقماً ذرّياً عبر runTransaction
-            if (autoIncomingNumber || !incNumber) {
-                const reserved = await reserveNextMailNumber({
-                    type: 'IN',
-                    year: incYear,
-                    updatedBy: profile?.name || user?.email || `موظف وارد (${departmentName})`,
-                    updatedByUid: profile?.uid || user?.uid || '',
-                    localMailList: mail,
-                });
+            if (cleanParty) {
+                registerKnownParty(cleanParty);
+            }
+
+            // تنفيذ حجز الرقم الذرّي ورفع المرفق بالتوازي لتسريع استجابة زر التسجيل
+            const needAtomicReserve = autoIncomingNumber || !incNumber;
+            const [reserved, uploaded] = await Promise.all([
+                needAtomicReserve
+                    ? reserveNextMailNumber({
+                          type: 'IN',
+                          year: incYear,
+                          updatedBy: profile?.name || user?.email || `موظف وارد (${departmentName})`,
+                          updatedByUid: profile?.uid || user?.uid || '',
+                          localMailList: mail,
+                      })
+                    : Promise.resolve(null),
+                uploadMailAttachmentWithMeta(attachment, 'incoming', incYear),
+            ]);
+
+            if (reserved) {
                 incNumber = reserved.number;
                 counterIdUsed = reserved.counterId;
             }
 
-            if (incomingMailData.party) {
-                registerKnownParty(incomingMailData.party);
-            }
-            const uploaded = await uploadMailAttachmentWithMeta(attachment, 'incoming', incYear);
             const isAdminCentralIncoming =
                 isSameDepartment(departmentName, 'الإدارة والحاسبة') ||
                 isSameDepartment(departmentName, 'مكتب مدير القسم');
@@ -233,8 +290,8 @@ export default function IncomingUnitPanel({
                 // ── بيانات الكتاب الوارد الأصلي القادم ──
                 number: origNumber,
                 date: origDate,
-                party: incomingMailData.party,
-                subject: incomingMailData.subject,
+                party: cleanParty,
+                subject: cleanSubject,
                 ...(isLogisticsDept && incomingMailData.committeeChair?.trim() ? { committeeChair: incomingMailData.committeeChair.trim() } : {}),
 
                 type: 'وارد',
@@ -270,61 +327,71 @@ export default function IncomingUnitPanel({
                 },
             });
 
-            // تسجيل حركة تسجيل البريد الوارد تلقائياً في سجل الحركات
-            try {
-                await logActivity(
-                    profile || user,
-                    'تسجيل بريد وارد',
-                    `تم تسجيل كتاب وارد رقم (${incNumber}) بعدد (${origNumber}) من (${incomingMailData.party || 'جهة خارجية'}) بموضوع: ${incomingMailData.subject}`,
-                    { department: departmentName, mailId: createdRef.id, incomingNumber: incNumber }
-                );
-            } catch {}
-
-            // ختم ملف الوارد إلكترونياً (رقم الوارد + التاريخ + QR) مع إبقاء المرفق الأصلي محفوظاً ونشر قيد التحقق العام
-            let finalSha = uploaded.sha256;
-            if (uploaded.url) {
-                const stamped = await requestStampPdf({
-                    mailId: createdRef.id,
-                    type: 'incoming',
-                    year: incYear,
-                    attachmentUrl: uploaded.url.startsWith('/api/files/') ? uploaded.url : undefined,
-                    attachmentBase64: uploaded.url.startsWith('data:') ? uploaded.url : undefined,
-                    stampSpec: {
-                        type: 'incoming',
-                        number: incNumber,
-                        date: incDate,
-                        time: incTime,
-                        department: departmentName === 'الإدارة والحاسبة' ? 'وحدة الوارد المركزي' : departmentName,
-                    },
-                });
-                if (stamped.ok && stamped.url) {
-                    finalSha = stamped.sha256 || finalSha;
-                    await updateDoc(doc(db, 'admin_mail', createdRef.id), {
-                        stampedAttachmentUrl: stamped.url,
-                        ...(stamped.sha256 ? { stampedAttachmentSha256: stamped.sha256 } : {}),
-                    }).catch(() => {});
-                }
-            }
-
-            await publishMailVerification({
-                mailId: createdRef.id,
-                type: 'وارد',
-                number: incNumber,
-                date: incDate,
-                party: incomingMailData.party,
-                statusLabel: 'مسجل وموثّق في وحدة الوارد المركزي',
-                department: 'قسم التنسيق والمتابعة المركزي',
-                sha256: finalSha,
-            });
-
+            // إغلاق النافذة وإشعار النجاح فوراً دون انتظار الختم وسجل الحركات في الخلفية
             setShowIncomingMailForm(false);
             setIncomingMailData({ incomingNumber: '', incomingDate: '', incomingTime: '', subject: '', number: '', date: '', party: '', committeeChair: '' });
             setAttachment(null);
             setOcrStatus('');
             globalShowAlert(`تم تسجيل البريد الوارد بنجاح ومنحه رقم الوارد (${incNumber})!`, 'success');
-        } catch (err) {
+
+            // مهام ما بعد التسجيل تعمل في الخلفية بصمت حتى لا تبطئ الزر أو تُظهر أخطاء ثانوية بعد نجاح الحفظ
+            void (async () => {
+                try {
+                    await logActivity(
+                        profile || user,
+                        'تسجيل بريد وارد',
+                        `تم تسجيل كتاب وارد رقم (${incNumber}) بعدد (${origNumber}) من (${cleanParty || 'جهة خارجية'}) بموضوع: ${cleanSubject}`,
+                        { department: departmentName, mailId: createdRef.id, incomingNumber: incNumber }
+                    );
+                } catch {}
+
+                let finalSha = uploaded.sha256;
+                if (uploaded.url) {
+                    try {
+                        const stamped = await requestStampPdf({
+                            mailId: createdRef.id,
+                            type: 'incoming',
+                            year: incYear,
+                            attachmentUrl: uploaded.url.startsWith('/api/files/') ? uploaded.url : undefined,
+                            attachmentBase64: uploaded.url.startsWith('data:') ? uploaded.url : undefined,
+                            stampSpec: {
+                                type: 'incoming',
+                                number: incNumber,
+                                date: incDate,
+                                time: incTime,
+                                department: departmentName === 'الإدارة والحاسبة' ? 'وحدة الوارد المركزي' : departmentName,
+                            },
+                        });
+                        if (stamped.ok && stamped.url) {
+                            finalSha = stamped.sha256 || finalSha;
+                            await updateDoc(doc(db, 'admin_mail', createdRef.id), {
+                                stampedAttachmentUrl: stamped.url,
+                                ...(stamped.sha256 ? { stampedAttachmentSha256: stamped.sha256 } : {}),
+                            }).catch(() => {});
+                        }
+                    } catch {}
+                }
+
+                try {
+                    await publishMailVerification({
+                        mailId: createdRef.id,
+                        type: 'وارد',
+                        number: incNumber,
+                        date: incDate,
+                        party: cleanParty,
+                        statusLabel: 'مسجل وموثّق في وحدة الوارد المركزي',
+                        department: 'قسم التنسيق والمتابعة المركزي',
+                        sha256: finalSha,
+                    });
+                } catch {}
+            })();
+        } catch (err: any) {
             console.error(err);
-            globalShowAlert('حدث خطأ أثناء إضافة البريد الوارد', 'error');
+            const msg = String(err?.message || '');
+            globalShowAlert(msg ? `تعذر تسجيل البريد الوارد: ${msg}` : 'حدث خطأ أثناء إضافة البريد الوارد', 'error');
+        } finally {
+            submittingRef.current = false;
+            setSubmitting(false);
         }
     };
 
@@ -588,9 +655,10 @@ export default function IncomingUnitPanel({
                                         </div>
 
                                         <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700 mt-4 shrink-0">
-                                            <button type="button" onClick={() => setShowIncomingMailForm(false)} className="px-5 py-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl font-bold transition-colors text-sm">إلغاء</button>
-                                            <button type="submit" className="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black rounded-xl shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2 text-sm">
-                                                <Stamp className="w-4 h-4" /> تسجيل واعتماد الوارد الرسمي
+                                            <button type="button" disabled={submitting} onClick={() => setShowIncomingMailForm(false)} className="px-5 py-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl font-bold transition-colors text-sm disabled:opacity-50">إلغاء</button>
+                                            <button type="submit" disabled={submitting} className="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black rounded-xl shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2 text-sm disabled:opacity-60 disabled:cursor-wait">
+                                                {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Stamp className="w-4 h-4" />}
+                                                <span>{submitting ? 'جاري التسجيل...' : 'تسجيل واعتماد الوارد الرسمي'}</span>
                                             </button>
                                         </div>
                                     </form>

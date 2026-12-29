@@ -26,6 +26,19 @@ export const hasPerm = (permissions: any, permKey: string): boolean => {
     return false;
 };
 
+/**
+ * ✅ hasWritePerm: يفحص صلاحية الإضافة/التعديل الفعلية فقط (يستثني صلاحية المشاهدة 'view')
+ */
+export const hasWritePerm = (permissions: any, permKey: string): boolean => {
+    if (!permissions || !permKey) return false;
+    if (Array.isArray(permissions)) return permissions.includes(permKey);
+    if (typeof permissions === 'object') {
+        const val = permissions[permKey];
+        return val === true || isWriteLevel(val) || val === 'manager';
+    }
+    return false;
+};
+
 export const normMailSearch = (v: any): string =>
     String(v || '')
         .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
