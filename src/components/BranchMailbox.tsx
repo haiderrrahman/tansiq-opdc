@@ -63,6 +63,8 @@ export default function BranchMailbox({ departmentName, theme = 'dark' }: { depa
             const allMail = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
             const filteredMail = allMail.filter(m => {
                 if (departmentName === 'مكتب مدير القسم') {
+                    // البريد الوارد الخاص بالشعب الأخرى (غير شعبة الإدارة والحاسبة) يبقى خاصاً بالشعبة ولا يظهر لمدير القسم
+                    if (m.type === 'وارد' && (m.divisionOnly === true || m.stage === 'at_division')) return false;
                     const isAwaitingMargin = m.status === 'بانتظار تهميش الإدارة العليا' || m.stage === 'awaiting_director_margin' || (m.type === 'وارد' && !m.directorMargin);
                     const forwards = safeArray(m.forwardedTo);
                     const isForwardedToDirector = forwards.some(f => (typeof f === 'string' ? f : f.department) === 'مكتب مدير القسم');
