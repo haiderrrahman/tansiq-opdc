@@ -17,7 +17,7 @@ export const SCANNER_SESSION_EVENT = 'opdc:scanner-session';
 // رابط تنزيل أداة السكنر لويندوز (ملف واحد بدون فك ضغط)
 export const SCANNER_WIN_AGENT_URL = '/scanner/Install-OPDC-Scanner.cmd';
 export const SCANNER_TOOL_URL = SCANNER_WIN_AGENT_URL;
-export const LATEST_SCANNER_AGENT_VERSION = '2.3.1';
+export const LATEST_SCANNER_AGENT_VERSION = '2.3.2';
 
 export const LOCAL_AGENT_PORT = 47321;
 export const LOCAL_AGENT_TOKEN = 'opdc-local-scan-agent-v2';
@@ -114,8 +114,8 @@ export function scannerErrorMessage(code: string, rawMsg?: string): string {
   if (rawMsg && /[\u0600-\u06FF]/.test(rawMsg)) return rawMsg;
   if (SCAN_ERRORS[code]) {
     if (code === 'SCAN_FAILED' && rawMsg) {
-      const hexMatch = String(rawMsg).match(/0x[0-9a-fA-F]{6,8}/);
-      return hexMatch ? `${SCAN_ERRORS.SCAN_FAILED} (${hexMatch[0]})` : SCAN_ERRORS.SCAN_FAILED;
+      const detail = String(rawMsg).replace(/\s+/g, ' ').trim().slice(0, 120);
+      return detail ? `${SCAN_ERRORS.SCAN_FAILED} [${detail}]` : SCAN_ERRORS.SCAN_FAILED;
     }
     return SCAN_ERRORS[code];
   }

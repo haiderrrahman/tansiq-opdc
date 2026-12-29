@@ -1,4 +1,4 @@
-# OPDC Scan Agent v2.3 (Smart-App-Control-Safe Pure PowerShell + TcpListener + WIA/TWAIN Multi-Page ADF)
+﻿# OPDC Scan Agent v2.3.2 (Smart-App-Control-Safe Pure PowerShell + TcpListener + WIA/TWAIN Multi-Page ADF)
 # Runs via Microsoft-signed powershell.exe — zero unsigned .exe, zero Admin/UAC required!
 
 param(
@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = "Continue"
 Add-Type -AssemblyName System.Windows.Forms | Out-Null
 
-$AgentVersion = "2.3.0"
+$AgentVersion = "2.3.2"
 $AgentPort = 47321
 $AgentToken = "opdc-local-scan-agent-v2"
 
@@ -184,16 +184,21 @@ function Invoke-ScannerJob($req) {
 
         $device = $selectedInfo.Connect()
 
-        # Check Feeder Status (WIA_DPS_DOCUMENT_HANDLING_STATUS = 3087, FEED_READY = 1)
-        # If feeder requested but feeder is empty on some drivers, auto-fallback to flatbed on page 0
+        # Detect real hardware capabilities (WIA_DPS_DOCUMENT_HANDLING_CAPABILITIES = 3086)
+        # FEED=1, FLAT=2, DUP=4. Never force Flatbed on ADF-only scanners (e.g. Fujitsu fi-8170)!
+        $caps = 0
+        try { $caps = [int]$device.Properties.Item("3086").Value } catch {}
+        $hasFeeder = if ($caps -gt 0) { ($caps -band 1) -ne 0 } else { $true }
+        $hasFlatbed = if ($caps -gt 0) { ($caps -band 2) -ne 0 } else { $true }
+        $hasDuplex = if ($caps -gt 0) { ($caps -band 4) -ne 0 } else { $false }
+
         $effectiveSource = $source
-        if ($source -eq "feeder") {
-            try {
-                $statusVal = [int]$device.Properties.Item("3087").Value
-                if (($statusVal -band 1) -eq 0) {
-                    $effectiveSource = "flatbed"
-                }
-            } catch {}
+        if ($effectiveSource -eq "flatbed" -and -not $hasFlatbed -and $hasFeeder) {
+            $effectiveSource = "feeder"
+        } elseif ($effectiveSource -eq "duplex" -and -not $hasDuplex -and $hasFeeder) {
+            $effectiveSource = "feeder"
+        } elseif ($effectiveSource -eq "feeder" -and -not $hasFeeder -and $hasFlatbed) {
+            $effectiveSource = "flatbed"
         }
 
         # Paper Source: WIA_DPS_DOCUMENT_HANDLING_SELECT (3088): Flatbed=2, Feeder=1, Duplex=5 (FEEDER|DUPLEX)
@@ -201,31 +206,59 @@ function Invoke-ScannerJob($req) {
             $selProp = $device.Properties.Item("3088")
             if ($effectiveSource -eq "duplex") { $selProp.Value = 5 }
             elseif ($effectiveSource -eq "feeder") { $selProp.Value = 1 }
-            else { $selProp.Value = 2 }
+            elseif ($hasFlatbed) { $selProp.Value = 2 }
         } catch {}
 
-        # WIA_DPS_PAGES (3096): 0 = scan ALL pages until feeder is empty
+        # WIA_DPS_PAGES (3096): 0 = scan ALL pages until feeder is empty (fallback to 1 if driver rejects 0)
         if ($effectiveSource -eq "feeder" -or $effectiveSource -eq "duplex") {
-            try { $device.Properties.Item("3096").Value = 0 } catch {}
+            try { $device.Properties.Item("3096").Value = 1 } catch {}
         }
 
+        # Smart WIA 2.0 item selection (some drivers expose separate Feeder / Flatbed items)
         $item = $device.Items.Item(1)
+        try {
+            if ($device.Items.Count -gt 1) {
+                for ($ii = 1; $ii -le $device.Items.Count; $ii++) {
+                    $cand = $device.Items.Item($ii)
+                    $iName = ""
+                    try { $iName = [string]$cand.Properties.Item("Item Name").Value } catch {}
+                    if ($effectiveSource -eq "flatbed" -and $iName -match "flatbed|glass") { $item = $cand; break }
+                    if (($effectiveSource -eq "feeder" -or $effectiveSource -eq "duplex") -and $iName -match "feeder|adf|document") { $item = $cand; break }
+                }
+            }
+        } catch {}
+
         try { $item.Properties.Item("6146").Value = $intent } catch {}
         try { $item.Properties.Item("6147").Value = $dpi } catch {}
         try { $item.Properties.Item("6148").Value = $dpi } catch {}
 
         $wiaFormatJPEG = "{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}"
+        $useDefaultTransfer = $false
+        $triedMinimalWia = $false
         $pages = @()
         $pageIdx = 0
         $maxPages = if ($effectiveSource -eq "flatbed") { 1 } else { 100 }
 
         while ($pageIdx -lt $maxPages) {
             try {
-                # Ensure WIA_DPS_PAGES stays 0 for multi-page ADF drivers that reset per transfer
                 if ($pageIdx -gt 0 -and ($effectiveSource -eq "feeder" -or $effectiveSource -eq "duplex")) {
-                    try { $device.Properties.Item("3096").Value = 0 } catch {}
+                    try { $device.Properties.Item("3096").Value = 1 } catch {}
                 }
-                $img = $item.Transfer($wiaFormatJPEG)
+                if ($useDefaultTransfer) {
+                    $img = $item.Transfer()
+                } else {
+                    try {
+                        $img = $item.Transfer($wiaFormatJPEG)
+                    } catch {
+                        $tMsg = $_.Exception.Message
+                        if ($pageIdx -eq 0 -and -not ($tMsg -match "0x80210003|0x80210004|0x80210005|0x80210006|paper|empty|jam|busy|offline")) {
+                            $useDefaultTransfer = $true
+                            $img = $item.Transfer()
+                        } else {
+                            throw
+                        }
+                    }
+                }
                 if (-not $img) { break }
                 $pageIdx++
                 $savePath = Join-Path $tmpDir ("page_" + $pageIdx.ToString("000") + ".jpg")
@@ -244,8 +277,8 @@ function Invoke-ScannerJob($req) {
                 if ($effectiveSource -eq "flatbed") { break }
             } catch {
                 $msg = $_.Exception.Message
-                # If feeder was empty before page 1, try automatic fallback to flatbed once
-                if ($pageIdx -eq 0 -and $effectiveSource -eq "feeder" -and ($msg -match "0x80210003" -or $msg -match "paper" -or $msg -match "empty" -or $msg -match "feeder")) {
+                # Only fallback to flatbed when the scanner ACTUALLY has a flatbed and ADF is empty on page 0
+                if ($pageIdx -eq 0 -and $effectiveSource -eq "feeder" -and $hasFlatbed -and ($msg -match "0x80210003" -or $msg -match "paper" -or $msg -match "empty" -or $msg -match "feeder")) {
                     try {
                         $effectiveSource = "flatbed"
                         $maxPages = 1
@@ -260,6 +293,16 @@ function Invoke-ScannerJob($req) {
                 # Normal end-of-stack in ADF/Duplex after at least 1 page was scanned
                 if ($pageIdx -gt 0) {
                     break
+                }
+                # Clean minimal WIA fallback on page 0 (matches v2.2 behavior for strict drivers like Fujitsu fi-8170)
+                if ($pageIdx -eq 0 -and -not $triedMinimalWia -and -not ($msg -match "0x80210003|0x80210004|0x80210005|0x80210006|paper|empty|jam|busy|offline")) {
+                    $triedMinimalWia = $true
+                    try {
+                        $device = $selectedInfo.Connect()
+                        $item = $device.Items.Item(1)
+                        $useDefaultTransfer = $true
+                        continue
+                    } catch {}
                 }
                 if ($pageIdx -eq 0) {
                     $code = "SCAN_FAILED"
@@ -469,3 +512,4 @@ while ($true) {
         if ($client) { try { $client.Close() } catch {} }
     }
 }
+
