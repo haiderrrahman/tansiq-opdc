@@ -553,21 +553,33 @@ service cloud.firestore {
     }
 
     // ─── اللجان التحقيقية والدائمية وإعداداتها ────────────────────────────────
+    function isValidCommitteeDoc(data) {
+      return data is map && data.size() > 0 && data.size() <= 250;
+    }
+
+    function isValidCommitteeAction(data) {
+      return data is map && data.size() > 0 && data.size() <= 100;
+    }
+
+    function isValidPermanentCommitteeConfig(data) {
+      return data is map && data.size() > 0 && data.size() <= 150;
+    }
+
     match /committees/{docId} {
-      allow read:           if request.auth != null;
-      allow create, update: if request.auth != null;
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidCommitteeDoc(request.resource.data);
       allow delete:         if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('committees') || canEditCommittees();
     }
     match /committees/{docId}/actions/{actId} {
-      allow read:           if request.auth != null;
-      allow create, update: if request.auth != null;
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidCommitteeAction(request.resource.data);
       allow delete:         if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('committees') || canEditCommittees();
     }
 
     // تكوين وإعدادات اللجان التحقيقية الدائمية ورؤسائها
     match /permanent_committee_configs/{docId} {
-      allow read:           if request.auth != null;
-      allow create, update: if request.auth != null;
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidPermanentCommitteeConfig(request.resource.data);
       allow delete:         if isAdmin() || isDepartmentManager() || canEditCommittees();
     }
     match /generator_reports/{docId} {
@@ -757,10 +769,20 @@ service cloud.firestore {
       allow create, update: if canEditStaffDirectory();
       allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
     }
+    function isValidSystemSetting(data) {
+      // بدون سقف لعدد المفاتيح حتى تستوعب committee_order_attachments و permanent_order_attachments أكثر من 500/600 لجنة
+      return data is map;
+    }
+
     match /system_settings/{docId} {
-      allow read:  if isSignedIn() || true;
-      // صلاحيات المستخدمين المركزية: يعدّلها المسؤولون فقط (من تُفتح لهم صفحة المستخدمين) — باقي الإعدادات كما كانت
-      allow write: if isSignedIn() && (docId != 'custom_user_perms' || isAccountManager() || isManager());
+      // قراءة مفتوحة لدعم مسارات الخادم البديلة على الـ VPS عند غياب Admin SDK (مثل main_portal_divisions, custom_user_perms, deleted_users, deleted_committees, public_stats_summary)
+      allow read: if isSignedIn() || true;
+      // صلاحيات المستخدمين المركزية: يعدّلها المسؤولون فقط؛
+      // مرفقات أوامر اللجان (committee_order_attachments, permanent_order_attachments) والإحصاءات العامة وبقية الإعدادات: للمستخدم النشط
+      allow create, update: if isActiveUser() &&
+        (docId != 'custom_user_perms' || isAccountManager() || isManager()) &&
+        isValidSystemSetting(request.resource.data);
+      allow delete: if isAccountManager();
     }
     match /performance_org_chart/{docId} {
       allow read:  if isSignedIn();

@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.30.13',
+    date: '2026-12-29',
+    title: 'إصلاح ثبات ربط الكتب في اللجان التحقيقية بعد التحديث (Refresh) وتحديث صلاحيات Firestore Rules',
+    items: [
+      { type: 'fix', text: 'حفظ ومزامنة ربط الكتب باللجان التحقيقية مباشرةً في system_settings/committee_order_attachments (إلى جانب وثيقة اللجنة) حتى لا يختفي الربط عند عمل تحديث للصفحة (Refresh) لجميع موظفي الشعبة اللوجستية' },
+      { type: 'improve', text: 'تحديث وتحصين قواعد الأمان في firestore.rules لمجموعات اللجان (committees) والإعدادات (system_settings) لضمان حفظ ربط الكتب لكل الموظفين النشطين دون رفض صلاحية' },
+    ],
+  },
+  {
     version: '3.30.12',
     date: '2026-12-29',
     title: 'واجهة JSON للإحصائيات الإجمالية + تحديث بدون توقف + إصلاح صلاحية إرفاق السكنر وتوجيه وارد الشعب',
