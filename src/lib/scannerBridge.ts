@@ -406,7 +406,9 @@ export async function pagesToPdf(pages: string[]): Promise<string> {
     const h = ch * r;
     pdf.addImage(compressedSrc, 'JPEG', (pw - w) / 2, (ph - h) / 2, w, h, undefined, 'FAST');
   });
-  return pdf.output('datauristring');
+  const rawPdfUri = pdf.output('datauristring');
+  // إزالة ;filename=generated.pdf من ترويسة jsPDF حتى تتوافق تماماً مع OCR وخادم الرفع
+  return rawPdfUri.replace(/^data:application\/pdf;[^,]*base64,/i, 'data:application/pdf;base64,');
 }
 
 /* ───────────── المسح الضوئي المباشر عبر OPDC Scan Agent ───────────── */

@@ -316,13 +316,17 @@ export async function extractLetterFieldsWithQrAndOcr(params: {
 
     // 2) قراءة نص الكتاب العربي تلقائياً عبر الذكاء الاصطناعي السريع
     try {
+        const normalizedImage = compressedImage.replace(
+            /^data:(application\/pdf|image\/(?:jpeg|jpg|png|webp));[^,]*base64,/i,
+            'data:$1;base64,'
+        );
         const token = await auth.currentUser?.getIdToken().catch(() => '');
         if (token) {
             const res = await fetch('/api/mail/ocr-extract', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({
-                    image: compressedImage,
+                    image: normalizedImage,
                     direction,
                     departmentName,
                     isLogistics,
@@ -334,15 +338,15 @@ export async function extractLetterFieldsWithQrAndOcr(params: {
                 if (safe) {
                     return {
                         fields: safe,
-                        statusMessage: 'تم سحب البيانات تلقائياً — يمكنك المراجعة والتعديل ✓',
+                        statusMessage: 'تم سحب البيانات تلقائياً بذكاء — يمكنك المراجعة والتعديل ✓',
                         source: 'ocr',
                     };
                 }
             }
-            if (j?.code === 'NO_AI_KEY') {
+            if (j?.code === 'NO_AI_KEY' || j?.code === 'INVALID_AI_KEY') {
                 return {
                     fields: null,
-                    statusMessage: 'تم ضغط وإرفاق الكتاب بنجاح (لتفعيل القراءة التلقائية السريعة أضف GEMINI_API_KEY المجاني في Vercel)',
+                    statusMessage: j?.error || 'تم ضغط وإرفاق الكتاب بنجاح (مفتاح الذكاء الاصطناعي يحتاج مراجعة)',
                     source: 'no_key',
                 };
             }

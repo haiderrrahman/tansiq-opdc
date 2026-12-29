@@ -140,12 +140,13 @@ export async function POST(req: NextRequest) {
     mime = 'application/pdf';
   } else {
     const rawDataUrl = String(body?.image || '');
-    const match = rawDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf);base64,(.+)$/i);
+    // دعم صيغ Data URL القياسية وصيغ jsPDF التي تتضمن ;filename=generated.pdf; قبل ;base64,
+    const match = rawDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp)|application\/pdf)(?:;[^;,]+)*;base64,(.+)$/i);
     if (!match) {
-      return NextResponse.json({ ok: false, error: 'صيغة الصورة غير مدعومة للقراءة التلقائية' }, { status: 400 });
+      return NextResponse.json({ ok: false, error: 'صيغة الصورة أو ملف PDF غير مدعومة للقراءة التلقائية' }, { status: 400 });
     }
     mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
-    b64 = match[2];
+    b64 = match[2].replace(/\s+/g, '');
   }
 
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
@@ -167,9 +168,9 @@ export async function POST(req: NextRequest) {
     const modelsToTry = Array.from(new Set([
       process.env.GEMINI_OCR_MODEL,
       'gemini-3.5-flash-lite',
+      'gemini-3-flash-preview',
+      'gemini-3.8-flash',
       'gemini-2.5-flash',
-      'gemini-2.5-flash-lite',
-      'gemini-2.0-flash',
     ].filter(Boolean) as string[]));
 
     for (const model of modelsToTry) {
@@ -189,7 +190,7 @@ export async function POST(req: NextRequest) {
             }],
             generationConfig: {
               temperature: 0,
-              maxOutputTokens: 500,
+              maxOutputTokens: 1500,
               responseMimeType: 'application/json',
             },
           }),
@@ -197,7 +198,12 @@ export async function POST(req: NextRequest) {
         if (r.ok) {
           const j = await r.json();
           const parts = j?.candidates?.[0]?.content?.parts || [];
-          const txt = Array.isArray(parts) ? parts.map((p: any) => p?.text || '').join('\n') : '';
+          const answerParts = Array.isArray(parts)
+            ? parts.filter((p: any) => !p?.thought && typeof p?.text === 'string' && p.text.trim())
+            : [];
+          const txt = answerParts.length > 0
+            ? answerParts.map((p: any) => p.text).join('\n')
+            : (Array.isArray(parts) ? parts.map((p: any) => p?.text || '').join('\n') : '');
           parsed = parseJsonLoose(txt);
           if (parsed && typeof parsed === 'object') break;
         } else {
