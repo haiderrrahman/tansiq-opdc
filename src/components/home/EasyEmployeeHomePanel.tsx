@@ -195,17 +195,18 @@ export default function EasyEmployeeHomePanel({
         </div>
       </div>
 
-      {/* بطاقة «شعبتي / وحدتي» المباشرة للدخول الفوري بنقرة واحدة */}
+      {/* بطاقة التشكيل التابع له الموظف للدخول الفوري بنقرة واحدة */}
       {myDivision && (
-        <div className="mb-4 p-4 sm:p-5 rounded-2xl bg-gradient-to-l from-teal-600 via-emerald-600 to-teal-700 text-white shadow-lg shadow-emerald-900/20 border border-emerald-400/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+        <Link
+          href={myDivision.href}
+          prefetch={true}
+          className="group mb-4 p-4 sm:p-5 rounded-2xl bg-gradient-to-l from-teal-600 via-emerald-600 to-teal-700 hover:from-teal-500 hover:via-emerald-500 hover:to-teal-600 text-white shadow-lg shadow-emerald-900/20 border border-emerald-400/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-all active:scale-[0.99]"
+        >
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0 shadow-inner">
               <Building2 className="w-6 h-6 sm:w-7 sm:h-7 text-white" />
             </div>
             <div className="min-w-0">
-              <span className="inline-block text-[11px] font-black px-2 py-0.5 rounded-md bg-white/15 text-emerald-100 mb-1">
-                شعبتي / وحدتي
-              </span>
               <h3 className="text-base sm:text-xl font-black text-white leading-snug truncate">
                 {myDivision.divisionName}
               </h3>
@@ -216,15 +217,11 @@ export default function EasyEmployeeHomePanel({
               )}
             </div>
           </div>
-          <Link
-            href={myDivision.href}
-            prefetch={true}
-            className="min-h-[48px] px-5 py-2.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-900 text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-md transition-all active:scale-[0.98] shrink-0"
-          >
-            <span>دخول مباشر إلى شعبتي</span>
-            <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-          </Link>
-        </div>
+          <span className="min-h-[48px] px-5 py-2.5 rounded-xl bg-white group-hover:bg-emerald-50 text-emerald-900 text-sm sm:text-base font-black inline-flex items-center justify-center gap-2 shadow-md transition-all shrink-0">
+            <span>{myDivision.divisionName}</span>
+            <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-transform group-hover:-translate-x-1" />
+          </span>
+        </Link>
       )}
 
       {/* 4 بطاقات كبيرة وواضحة جداً */}

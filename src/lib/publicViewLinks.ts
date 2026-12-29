@@ -4,7 +4,7 @@ import { auth, db } from '@/lib/firebase';
 import { signInAnonymously } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 
-export type PublicViewKey = 'committees' | 'inquiries' | 'morning-status' | 'forms';
+export type PublicViewKey = 'committees' | 'inquiries' | 'morning-status' | 'forms' | 'positions';
 
 export interface PublicViewLinkDef {
   key: PublicViewKey;
@@ -48,6 +48,14 @@ export const PUBLIC_VIEW_LINKS: PublicViewLinkDef[] = [
     description: 'استعراض كلي للاستمارات الرسمية ونسب الإكمال (مع إخفاء البيانات الشخصية الحساسة) — قراءة فقط.',
     accent: 'indigo',
   },
+  {
+    key: 'positions',
+    path: '/view/positions',
+    title: 'المواقف الكلية للشعب الأربعة (لوحة مدير القسم)',
+    shortTitle: 'المواقف الكلية',
+    description: 'استعراض كلي للمواقف الشهرية والأسبوعية الموحدة للشعب الأربعة (الفرات الأوسط، الجنوبية، المركزية، الغربية) — قراءة فقط.',
+    accent: 'emerald',
+  },
 ];
 
 export type PublicViewConfig = Record<PublicViewKey, boolean>;
@@ -57,6 +65,7 @@ export const DEFAULT_PUBLIC_VIEW_CONFIG: PublicViewConfig = {
   inquiries: true,
   'morning-status': true,
   forms: true,
+  positions: true,
 };
 
 /**
@@ -84,6 +93,7 @@ export function listenPublicViewConfig(cb: (cfg: PublicViewConfig) => void): () 
         inquiries: data.inquiries !== false,
         'morning-status': data['morning-status'] !== false,
         forms: data.forms !== false,
+        positions: data.positions !== false,
       });
     },
     () => cb({ ...DEFAULT_PUBLIC_VIEW_CONFIG })
@@ -99,6 +109,7 @@ export async function readPublicViewConfig(): Promise<PublicViewConfig> {
       inquiries: data.inquiries !== false,
       'morning-status': data['morning-status'] !== false,
       forms: data.forms !== false,
+      positions: data.positions !== false,
     };
   } catch {
     return { ...DEFAULT_PUBLIC_VIEW_CONFIG };
