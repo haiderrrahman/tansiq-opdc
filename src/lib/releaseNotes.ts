@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.30.11',
+    date: '2026-12-29',
+    title: 'إصلاح القراءة التلقائية الذكية (OCR) وتعبئة الحقول فور السحب بالسكنر أو الإرفاق اليدوي',
+    items: [
+      { type: 'fix', text: 'إصلاح رفض ملفات PDF الممسوحة بالسكنر في مسار القراءة التلقائية (/api/mail/ocr-extract) عبر قبول وتوحيد ترويسة jsPDF قبل الإرسال' },
+      { type: 'fix', text: 'تحديث نماذج الذكاء الاصطناعي للقراءة التلقائية إلى gemini-3.5-flash-lite و gemini-3-flash-preview مع رفع حد الاستجابة وتصفية التفكير الداخلي لضمان استخراج العدد والتاريخ والجهة والموضوع والمحرر فوراً' },
+    ],
+  },
+  {
     version: '3.30.10',
     date: '2026-12-29',
     title: 'إضافة رابط المواقف الكلية للشعب الأربعة (/view/positions) + إظهار اسم الشعبة مباشرةً للموظف',
