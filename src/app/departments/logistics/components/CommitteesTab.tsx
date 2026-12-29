@@ -95,6 +95,7 @@ import {
   printSmartDashboardReport,
   printSynchronizedPdfReport,
   parseCommitteesExcelFile,
+  dedupeCommitteesForExport,
   normalizeCommitteeStatus,
   detectCommitteeEntity,
   extractHeadMemberLine,
@@ -2851,6 +2852,90 @@ export default function CommitteesTab({
 
     return allCommittees;
   }, [allCommittees, isUserRestrictedToEntity, isItemAccessibleToUser, isDivisionView, scopeFilterMode, normDivisionScope, userExternalEntities, matchesEntityFilter, user?.uid, user?.email, currentDataEntrantName, permanentConfigs, matchesUserEntity]);
+
+  // مزامنة الإحصائيات الإجمالية الرقمية فقط للجان التحقيقية (بدون أي بيانات شخصية) لواجهة /api/public/stats
+  const lastPublicCommitteesStatsHashRef = useRef<string>('');
+  useEffect(() => {
+    if (isUserRestrictedToEntity || isDivisionView || !allCommittees.length) return;
+    const deduped = dedupeCommitteesForExport(allCommittees);
+    const byEntityMap = new Map<string, { total: number; completed: number; inProgress: number; delayed: number }>();
+    const byDivisionMap = new Map<string, { total: number; completed: number; inProgress: number; delayed: number }>();
+    const temp = { total: 0, completed: 0, inProgress: 0, delayed: 0 };
+    const perm = { total: 0, completed: 0, inProgress: 0, delayed: 0 };
+    let total = 0;
+    let completed = 0;
+    let inProgress = 0;
+    let delayed = 0;
+
+    deduped.forEach((c) => {
+      total++;
+      const status = normalizeCommitteeStatus(c.status || c.statusRaw, c.legalRecommendations, c.notes, c.headResponse, c);
+      const isPerm = Boolean(c.isPermanent || c.permanentKey || (c.type && String(c.type).includes('دائم')));
+      const target = isPerm ? perm : temp;
+      target.total++;
+
+      const entity = resolveCommitteeWorkplace(c) || 'غير محدد';
+      const supDiv = getSupervisingDivision(entity)?.divisionName || 'مقر الشركة / عام';
+      if (!byEntityMap.has(entity)) byEntityMap.set(entity, { total: 0, completed: 0, inProgress: 0, delayed: 0 });
+      if (!byDivisionMap.has(supDiv)) byDivisionMap.set(supDiv, { total: 0, completed: 0, inProgress: 0, delayed: 0 });
+      const eb = byEntityMap.get(entity)!;
+      const dbucket = byDivisionMap.get(supDiv)!;
+      eb.total++;
+      dbucket.total++;
+
+      if (status === 'منجز') {
+        completed++;
+        target.completed++;
+        eb.completed++;
+        dbucket.completed++;
+      } else if (status === 'متأخر') {
+        delayed++;
+        target.delayed++;
+        eb.delayed++;
+        dbucket.delayed++;
+      } else {
+        inProgress++;
+        target.inProgress++;
+        eb.inProgress++;
+        dbucket.inProgress++;
+      }
+    });
+
+    const toBuckets = (m: Map<string, { total: number; completed: number; inProgress: number; delayed: number }>) =>
+      Array.from(m.entries())
+        .map(([name, b]) => ({
+          name,
+          ...b,
+          completionRate: b.total ? Math.round((b.completed / b.total) * 100) : 0,
+        }))
+        .sort((a, b) => b.total - a.total);
+
+    const committeesStats = {
+      total,
+      completed,
+      inProgress,
+      delayed,
+      completionRate: total ? Math.round((completed / total) * 100) : 0,
+      temporary: temp,
+      permanent: perm,
+      byEntity: toBuckets(byEntityMap),
+      byDivision: toBuckets(byDivisionMap),
+    };
+
+    const hash = JSON.stringify(committeesStats);
+    if (hash === lastPublicCommitteesStatsHashRef.current) return;
+    lastPublicCommitteesStatsHashRef.current = hash;
+    const nowIso = new Date().toISOString();
+    setDoc(
+      doc(db, 'system_settings', 'public_stats_summary'),
+      {
+        committees: committeesStats,
+        committeesUpdatedAt: nowIso,
+        updatedAt: nowIso,
+      },
+      { merge: true }
+    ).catch(() => {});
+  }, [allCommittees, isUserRestrictedToEntity, isDivisionView]);
 
   // قائمة الهيئات والأفرع الفريدة
   const uniqueEntities = useMemo(() => {

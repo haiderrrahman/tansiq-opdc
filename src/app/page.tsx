@@ -4,7 +4,6 @@ import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
-import PublicViewLinksButton from '@/components/PublicViewLinksButton';
 import {
   Truck,
   Bus,
@@ -1011,14 +1010,11 @@ export default function Home() {
                  <h1 className="text-[18px] leading-snug sm:text-2xl lg:text-[28px] font-black tracking-tight">قسم التنسيق والمتابعة المركزي</h1>
                  <p className="text-[12px] sm:text-sm font-bold text-emerald-50/85 truncate">اللوحة المركزية لإدارة الشعب والوحدات</p>
                </div>
-               <div className="flex shrink-0 flex-col items-end gap-1.5">
-                 <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/10 border border-white/15 text-sm font-bold">
+               <div className="hidden md:flex shrink-0 flex-col items-end gap-1.5">
+                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/10 border border-white/15 text-sm font-bold">
                    <LayoutDashboard className="w-4 h-4 text-[#f3d98a]" aria-hidden />
                    {visibleDivisions.length} تشكيلات متاحة لك
                  </span>
-                 {isTopDirectorOrAdmin && (
-                   <PublicViewLinksButton userName={effectiveUser?.name} />
-                 )}
                  {canEditPortalCards && (
                    <Link
                      href="/departments/performance?tab=org_chart"

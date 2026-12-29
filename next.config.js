@@ -11,6 +11,7 @@ const APP_VERSION = (() => {
 const BUILD_ID = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || String(Date.now());
 
 const nextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   reactStrictMode: false,
   env: {
     NEXT_PUBLIC_BUILD_ID: BUILD_ID,

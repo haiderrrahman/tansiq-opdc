@@ -20,31 +20,49 @@ const EXT_BY_MIME: Record<string, string> = {
 
 const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
 
+const FIREBASE_API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyBKpnBPnCfZPmxC4bHHVIkwMjAZzrOsEvM';
+
+async function verifyUploaderUid(req: NextRequest, token: string): Promise<string | null> {
+  const mwUid = req.headers.get('x-opdc-uid') || '';
+  if (mwUid) return mwUid;
+  if (hasAdminCredentials()) {
+    try {
+      const decoded = await getAdminAuth().verifyIdToken(token);
+      if (decoded?.uid) {
+        const adminDb = getAdminDb();
+        const userDoc = await adminDb.collection('users_login').doc(decoded.uid).get().catch(() => null);
+        if (userDoc?.exists && userDoc.data()?.isActive === false) return null;
+        return decoded.uid;
+      }
+    } catch {}
+  }
+  try {
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: token }),
+    });
+    if (r.ok) {
+      const j = await r.json().catch(() => null);
+      const u = j?.users?.[0];
+      if (u?.localId && u?.disabled !== true) return String(u.localId);
+    }
+  } catch {}
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   try {
-    // 1. التحقق من الهوية عبر Bearer Token (Firebase Admin أو ترويسة middleware الموقّعة)
+    // 1. التحقق من الهوية لأي موظف مسجّل دخول فعلياً (بدون رفض الموظف العادي عند غياب وثيقة UID في users_login)
     const authHeader = req.headers.get('authorization') || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     if (!token) {
       return NextResponse.json({ ok: false, error: 'غير مصرح: يجب تسجيل الدخول' }, { status: 401 });
     }
 
-    let uploaderUid = 'verified_user';
-    if (hasAdminCredentials()) {
-      const adminAuth = getAdminAuth();
-      const adminDb = getAdminDb();
-      const decoded = await adminAuth.verifyIdToken(token);
-      uploaderUid = decoded.uid;
-      const userDoc = await adminDb.collection('users_login').doc(decoded.uid).get();
-      if (!userDoc.exists || userDoc.data()?.isActive === false) {
-        return NextResponse.json({ ok: false, error: 'الحساب غير مفعّل أو غير موجود' }, { status: 403 });
-      }
-    } else {
-      const verifiedUid = req.headers.get('x-opdc-uid') || '';
-      if (!verifiedUid) {
-        return NextResponse.json({ ok: false, error: 'غير مصرح: جلسة غير صالحة' }, { status: 401 });
-      }
-      uploaderUid = verifiedUid;
+    const uploaderUid = await verifyUploaderUid(req, token);
+    if (!uploaderUid) {
+      return NextResponse.json({ ok: false, error: 'غير مصرح: انتهت الجلسة — حدّث الصفحة وأعد المحاولة' }, { status: 401 });
     }
 
     const body = await req.json().catch(() => null);
@@ -60,8 +78,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'محتوى الملف مفقود' }, { status: 400 });
     }
 
-    // 2. التحقق من نوع الملف وحجمه
-    const mimeMatch = base64.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,/);
+    // 2. التحقق من نوع الملف وحجمه (يدعم ترويسة jsPDF التي تحتوي ;filename=... قبل ;base64,)
+    const mimeMatch = base64.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+)(?:;[^;,]+)*;base64,/);
     const contentType = mimeMatch ? mimeMatch[1].toLowerCase() : 'application/pdf';
     const ext = EXT_BY_MIME[contentType];
     if (!ext) {
@@ -71,7 +89,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const base64Data = base64.replace(/^data:[^;]+;base64,/, '');
+    const base64Data = base64.replace(/^data:[^,]+;base64,/, '');
     const buffer = Buffer.from(base64Data, 'base64');
     if (buffer.length === 0) {
       return NextResponse.json({ ok: false, error: 'الملف فارغ' }, { status: 400 });

@@ -11,6 +11,7 @@ const PUBLIC_ROUTES: { path: string; methods: string[] }[] = [
   { path: '/api/time', methods: ['GET', 'HEAD'] },
   { path: '/api/version', methods: ['GET', 'HEAD'] },
   { path: '/api/main-portal-divisions', methods: ['GET', 'HEAD'] },
+  { path: '/api/public/stats', methods: ['GET', 'HEAD'] },
 ];
 
 function isPublic(req: NextRequest): boolean {
