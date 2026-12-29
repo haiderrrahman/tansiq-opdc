@@ -572,10 +572,16 @@ export default function CommitteesTab({
   const [linkAttSaving, setLinkAttSaving] = useState(false);
 
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, 'system_settings', 'permanent_order_attachments'), (snap) => {
+    const unsubPerm = onSnapshot(doc(db, 'system_settings', 'permanent_order_attachments'), (snap) => {
       if (snap.exists()) setPermOrderOverrides(snap.data() || {});
     }, () => {});
-    return () => unsub();
+    const unsubComm = onSnapshot(doc(db, 'system_settings', 'committee_order_attachments'), (snap) => {
+      if (snap.exists()) setLocalOrderOverrides(snap.data() || {});
+    }, () => {});
+    return () => {
+      unsubPerm();
+      unsubComm();
+    };
   }, []);
 
   useEffect(() => {
@@ -707,8 +713,12 @@ export default function CommitteesTab({
           fileName: payload.fileName || '',
           none: Boolean(payload.none),
         };
-        if (targetId && !targetId.startsWith('idx_')) {
-          await setDoc(doc(db, 'committees', targetId), { customOrderAttachment: cleanVal }, { merge: true });
+        // الحفظ المضمون في system_settings/committee_order_attachments ليصمد بعد التحديث حتى للجان الـ seed أو idx_*
+        await setDoc(doc(db, 'system_settings', 'committee_order_attachments'), { [targetId]: cleanVal }, { merge: true });
+        // وتحديث وثيقة اللجنة مباشرة إن كانت موجودة فعلياً في Firestore (دون إنشاء وثائق ناقصة)
+        const existsInFs = firestoreCommittees.some((fc) => String(fc.id || '') === String(targetId));
+        if (targetId && !targetId.startsWith('idx_') && existsInFs) {
+          await setDoc(doc(db, 'committees', targetId), { customOrderAttachment: cleanVal }, { merge: true }).catch(() => {});
         }
         setLocalOrderOverrides((prev) => ({ ...prev, [targetId]: cleanVal }));
       }
