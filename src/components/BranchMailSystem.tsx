@@ -279,6 +279,7 @@ export default function BranchMailSystem({
             </div>
 
             {/* بطاقات الموبايل العمودية المريحة (تظهر على الهواتف فقط بدون تمرير أفقي) */}
+            {(displayedList.length > 0 || !showLogisticsChairCol) && (
             <div className="md:hidden space-y-3">
                 {displayedList.length === 0 ? (
                     <div className="p-8 text-center rounded-2xl bg-white/80 dark:bg-[#0a1c13]/70 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 font-bold text-sm">
@@ -371,8 +372,10 @@ export default function BranchMailSystem({
                     );
                 })}
             </div>
+            )}
 
             {/* جدول البريد (للابتوب والحاسوب) */}
+            {(displayedList.length > 0 || !showLogisticsChairCol) && (
             <div className="hidden md:block overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a1c13]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                 <table className="w-full text-right text-sm">
                     <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
@@ -594,6 +597,7 @@ export default function BranchMailSystem({
                     </tbody>
                 </table>
             </div>
+            )}
 
             {hasMore && (
                 <div className="flex justify-center pt-1">

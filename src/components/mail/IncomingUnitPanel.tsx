@@ -198,8 +198,33 @@ export default function IncomingUnitPanel({
                 registerKnownParty(incomingMailData.party);
             }
             const uploaded = await uploadMailAttachmentWithMeta(attachment, 'incoming', incYear);
+            const isAdminCentralIncoming =
+                isSameDepartment(departmentName, 'الإدارة والحاسبة') ||
+                isSameDepartment(departmentName, 'مكتب مدير القسم');
+            const initialStage = isAdminCentralIncoming ? 'awaiting_director_margin' : 'at_division';
+            const initialStatus = isAdminCentralIncoming
+                ? 'بانتظار تهميش الإدارة العليا'
+                : 'بانتظار إحالة مسؤول الشعبة';
+            const initialForwardedTo = isAdminCentralIncoming
+                ? [
+                      {
+                          department: 'مكتب مدير القسم',
+                          directive: 'يرجى الاطلاع والتهميش',
+                          status: 'قيد الإنجاز',
+                          timestamp: new Date().toISOString(),
+                      },
+                  ]
+                : [
+                      {
+                          department: departmentName,
+                          directive: 'وارد الشعبة المباشر — بانتظار إحالة مسؤول الشعبة',
+                          status: 'قيد الإنجاز',
+                          timestamp: new Date().toISOString(),
+                      },
+                  ];
+
             const createdRef = await addDoc(collection(db, 'admin_mail'), {
-                // ── بيانات تسجيل الوارد لقسم التنسيق والمتابعة المركزي ──
+                // ── بيانات تسجيل الوارد ──
                 incomingNumber: incNumber,
                 incomingDate: incDate,
                 incomingTime: incTime,
@@ -214,8 +239,9 @@ export default function IncomingUnitPanel({
 
                 type: 'وارد',
                 receptionChannel,
-                stage: 'awaiting_director_margin',
-                status: 'بانتظار تهميش الإدارة العليا',
+                stage: initialStage,
+                status: initialStatus,
+                divisionOnly: !isAdminCentralIncoming,
                 attachment: uploaded.url,
                 ...(uploaded.sha256 ? { attachmentSha256: uploaded.sha256 } : {}),
                 ...(uploaded.sizeBytes ? { attachmentSizeBytes: uploaded.sizeBytes } : {}),
@@ -226,34 +252,21 @@ export default function IncomingUnitPanel({
                         profile,
                         user,
                         department: departmentName,
-                        stage: 'awaiting_director_margin',
-                        note: `رقم الوارد: ${incNumber} | قناة الاستلام: ${receptionChannel === 'external_email' ? 'بريد إلكتروني / منظومة خارجية' : 'ورقي / سحب سكنر يدوي'}`,
+                        stage: initialStage,
+                        note: `رقم الوارد: ${incNumber} | ${isAdminCentralIncoming ? 'محال إلى مدير القسم للتهميش' : `وارد خاص بشعبة (${departmentName}) بانتظار إحالة مسؤول الشعبة`} | قناة الاستلام: ${receptionChannel === 'external_email' ? 'بريد إلكتروني / منظومة خارجية' : 'ورقي / سحب سكنر يدوي'}`,
                     }),
                 ],
-                forwardedTo: [
-                    {
-                        department: 'مكتب مدير القسم',
-                        directive: 'يرجى الاطلاع والتهميش',
-                        status: 'قيد الإنجاز',
-                        timestamp: new Date().toISOString(),
-                    },
-                    ...(departmentName !== 'الإدارة والحاسبة' && departmentName !== 'مكتب مدير القسم' ? [{
-                        department: departmentName,
-                        directive: 'وارد الشعبة المباشر',
-                        status: 'قيد الإنجاز',
-                        timestamp: new Date().toISOString(),
-                    }] : []),
-                ],
+                forwardedTo: initialForwardedTo,
                 sourceDepartment: departmentName,
                 isExternal: true,
-                requiresManagerSignature: true,
+                requiresManagerSignature: isAdminCentralIncoming,
                 incomingStamp: {
                     incomingNumber: incNumber,
                     incomingDate: incDate,
                     incomingTime: incTime,
                     registeredBy: profile?.name || user?.email || `موظف وارد (${departmentName})`,
                     department: 'قسم التنسيق والمتابعة المركزي',
-                    unit: departmentName === 'الإدارة والحاسبة' ? 'شعبة الإدارة والحاسبة / وحدة الوارد' : departmentName,
+                    unit: isAdminCentralIncoming ? 'شعبة الإدارة والحاسبة / وحدة الوارد' : departmentName,
                 },
             });
 

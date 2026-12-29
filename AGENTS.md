@@ -19,7 +19,8 @@
 - عند طلب النشر الصريح («انشر الآن»):
   - حدّث `src/lib/releaseNotes.ts` برقم الإصدار الجديد وملخص مختصر.
   - ادمج فرع العمل إلى `main` وادفعه إلى `origin/main`.
-  - زامن الملفات المعدّلة مع السيرفر `root@164.92.188.139:/var/www/tansiq-opdc` عبر مفتاح `~/.ssh/id_ed25519_tansiq`، ثم نفّذ `npm run build && pm2 restart tansiq-opdc`.
+  - زامن الملفات المعدّلة مع السيرفر `root@164.92.188.139:/var/www/tansiq-opdc` عبر مفتاح `~/.ssh/id_ed25519_tansiq`، ثم نفّذ البناء **بدون توقف للموقع (Zero-Downtime Staging Build)**:
+    `NEXT_DIST_DIR=.next-staging npm run build && rm -rf .next-old && mv .next .next-old && mv .next-staging .next && pm2 reload tansiq-opdc` (ممنوع تشغيل `npm run build` مباشرةً فوق `.next` الحي حتى لا يتوقف النظام أثناء التحديث).
 
 ## 3. قواعد الأمان والثوابت التقنية
 - **لا تغيّر `memoryLocalCache()`** في `src/lib/firebase.ts` (يُمنع التحويل إلى `persistentSingleTabManager` أو `persistentMultipleTabManager`).

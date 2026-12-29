@@ -175,18 +175,28 @@ export async function uploadMailAttachmentWithMeta(
             pdfDataUrl = docPdf.output('datauristring');
         }
 
-        const token = await auth.currentUser?.getIdToken().catch(() => '') || '';
+        const getAuthToken = async (forceRefresh = false) =>
+            (await auth.currentUser?.getIdToken(forceRefresh).catch(() => '')) || '';
+
+        let token = await getAuthToken(false);
         const targetYear = year || new Date().getFullYear();
 
         // 1) الرفع عبر المسار المخصص للبريد على VPS (/var/www/tansiq-storage/mail/{YEAR}/{category}/) مع sha256
-        const mailRes = await fetch('/api/mail/upload', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({ base64: pdfDataUrl, category: folder, year: targetYear }),
-        });
+        const doMailUpload = (authTok: string) =>
+            fetch('/api/mail/upload', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(authTok ? { Authorization: `Bearer ${authTok}` } : {}),
+                },
+                body: JSON.stringify({ base64: pdfDataUrl, category: folder, year: targetYear }),
+            });
+
+        let mailRes = await doMailUpload(token);
+        if (mailRes.status === 401 && auth.currentUser) {
+            token = await getAuthToken(true);
+            if (token) mailRes = await doMailUpload(token);
+        }
         const mailData = await mailRes.json().catch(() => null);
         if (mailRes.ok && mailData?.ok && mailData?.url) {
             return {
@@ -201,14 +211,20 @@ export async function uploadMailAttachmentWithMeta(
         const now = new Date();
         const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const fileName = `mail/${folder}/${ym}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.pdf`;
-        const res = await fetch('/api/upload-image', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({ base64: pdfDataUrl, path: fileName }),
-        });
+        const doFallbackUpload = (authTok: string) =>
+            fetch('/api/upload-image', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(authTok ? { Authorization: `Bearer ${authTok}` } : {}),
+                },
+                body: JSON.stringify({ base64: pdfDataUrl, path: fileName }),
+            });
+        let res = await doFallbackUpload(token);
+        if (res.status === 401 && auth.currentUser) {
+            token = await getAuthToken(true);
+            if (token) res = await doFallbackUpload(token);
+        }
         if (res.ok) {
             const data = await res.json().catch(() => null);
             if (data?.url) {
@@ -220,7 +236,8 @@ export async function uploadMailAttachmentWithMeta(
                 };
             }
         }
-        throw new Error('تعذر رفع الملف إلى الخادم، يرجى إعادة المحاولة');
+        const errMsg = mailData?.error || 'تعذر رفع الملف إلى الخادم، يرجى إعادة المحاولة';
+        throw new Error(errMsg);
     } catch (e: any) {
         console.error('Server PDF upload failed (Base64 Firestore fallback disabled):', e);
         throw new Error(e?.message || 'تعذر رفع الملف إلى الخادم، يرجى إعادة المحاولة');

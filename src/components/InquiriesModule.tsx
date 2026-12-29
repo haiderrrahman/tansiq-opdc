@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp, deleteDoc, arrayUnion, setDoc } from 'firebase/firestore';
@@ -1271,6 +1271,7 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
     const isCoordination = isCoordinationStaff(profile || user);
 
     const [inquiries, setInquiries] = useState<any[]>([]);
+    const lastPublicStatsHashRef = useRef<string>('');
     const [loadError, setLoadError] = useState('');
     const [showInquiryForm, setShowInquiryForm] = useState(false);
     const [inquiryAutofill, setInquiryAutofill] = useState<any>(null);
@@ -1286,22 +1287,83 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                 .filter((d: any) => d.isDeleted !== true)
                 .sort((a: any, b: any) => inquiryTimeMs(b) - inquiryTimeMs(a));
             setInquiries(list);
-            // مزامنة ملخص آمن (بدون أرقام هواتف أو ملاحظات خاصة) لرابط الاطلاع المباشر /view/inquiries
+            // مزامنة الإحصائيات الإجمالية الرقمية فقط (بدون أي بيانات شخصية) لواجهة /api/public/stats
             if (!isExternal && list.length > 0) {
-                list.slice(0, 150).forEach((item: any) => {
-                    const summary = {
-                        trackingCode: String(item.trackingCode || item.code || item.id.slice(0, 8)),
-                        number: String(item.bookNumber || item.number || item.refNumber || ''),
-                        date: String(item.date || item.bookDate || (typeof item.createdAt === 'string' ? item.createdAt.slice(0, 10) : '')),
-                        party: String(item.entity || item.party || item.fromEntity || ''),
-                        applicantName: String(item.applicantName || item.visitorName || item.name || ''),
-                        subject: String(item.subject || item.title || item.summary || ''),
-                        department: String(item.department || item.targetDepartment || item.assignedDivision || ''),
-                        status: String(item.status || 'قيد المتابعة'),
-                        actionTaken: String(item.actionTaken || item.resolution || ''),
-                    };
-                    setDoc(doc(db, 'developer_chats', 'public_inquiries_view', 'messages', item.id), summary, { merge: true }).catch(() => {});
+                const nowMs = Date.now();
+                const DELAY_MS = 7 * 24 * 60 * 60 * 1000;
+                const byEntityMap = new Map<string, { total: number; completed: number; inProgress: number; delayed: number }>();
+                const byDivisionMap = new Map<string, { total: number; completed: number; inProgress: number; delayed: number }>();
+                let total = 0;
+                let completed = 0;
+                let inProgress = 0;
+                let delayed = 0;
+
+                list.forEach((item: any) => {
+                    total++;
+                    const act = String(item.actionTaken || '').trim();
+                    const st = String(item.status || '').trim();
+                    const isDone = act === 'نعم' || st.includes('منجز') || st.includes('مكتمل') || st.includes('مغلق');
+                    const itemMs = inquiryTimeMs(item);
+                    const isDelayed = !isDone && (st.includes('متأخر') || (itemMs > 0 && nowMs - itemMs > DELAY_MS));
+
+                    const entityName = String(item.destination || item.entity || item.party || 'غير محدد').trim() || 'غير محدد';
+                    const divisionName = String(item.detailedDestination || item.department || item.assignedDivision || 'غير محدد').trim() || 'غير محدد';
+
+                    if (!byEntityMap.has(entityName)) byEntityMap.set(entityName, { total: 0, completed: 0, inProgress: 0, delayed: 0 });
+                    if (!byDivisionMap.has(divisionName)) byDivisionMap.set(divisionName, { total: 0, completed: 0, inProgress: 0, delayed: 0 });
+                    const eb = byEntityMap.get(entityName)!;
+                    const dbucket = byDivisionMap.get(divisionName)!;
+                    eb.total++;
+                    dbucket.total++;
+
+                    if (isDone) {
+                        completed++;
+                        eb.completed++;
+                        dbucket.completed++;
+                    } else if (isDelayed) {
+                        delayed++;
+                        eb.delayed++;
+                        dbucket.delayed++;
+                    } else {
+                        inProgress++;
+                        eb.inProgress++;
+                        dbucket.inProgress++;
+                    }
                 });
+
+                const toBuckets = (m: Map<string, { total: number; completed: number; inProgress: number; delayed: number }>) =>
+                    Array.from(m.entries())
+                        .map(([name, b]) => ({
+                            name,
+                            ...b,
+                            completionRate: b.total ? Math.round((b.completed / b.total) * 100) : 0,
+                        }))
+                        .sort((a, b) => b.total - a.total);
+
+                const inquiriesStats = {
+                    total,
+                    completed,
+                    inProgress,
+                    delayed,
+                    completionRate: total ? Math.round((completed / total) * 100) : 0,
+                    byEntity: toBuckets(byEntityMap),
+                    byDivision: toBuckets(byDivisionMap),
+                };
+
+                const hash = JSON.stringify(inquiriesStats);
+                if (hash !== lastPublicStatsHashRef.current) {
+                    lastPublicStatsHashRef.current = hash;
+                    const nowIso = new Date().toISOString();
+                    setDoc(
+                        doc(db, 'system_settings', 'public_stats_summary'),
+                        {
+                            inquiries: inquiriesStats,
+                            inquiriesUpdatedAt: nowIso,
+                            updatedAt: nowIso,
+                        },
+                        { merge: true }
+                    ).catch(() => {});
+                }
             }
         }, (err: any) => {
             console.warn("Firebase Warning:", err?.message);
