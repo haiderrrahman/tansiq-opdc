@@ -491,6 +491,72 @@ export default function IncomingUnitPanel({
                                     </div>
 
                                     <form onSubmit={handleAddIncomingMail} className="p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1">
+                                        {/* ── المرفقات (السكنر / إرفاق ملف يدوياً) في الأعلى مباشرةً لقراءة وتعبئة الحقول تلقائياً ── */}
+                                        <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-indigo-500/5 to-purple-500/10 border-2 border-emerald-500/30 dark:border-emerald-500/40 space-y-2.5">
+                                            <label className="block text-xs font-black text-emerald-700 dark:text-emerald-300">
+                                                المرفقات (السكنر / صورة الكتاب) — اسحب أو أرفق أولاً لتعبئة الحقول تلقائياً
+                                            </label>
+                                            <div className="flex gap-3">
+                                                <button type="button" onClick={handleScanner} className="flex-1 h-11 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs flex justify-center items-center gap-2 shadow-md shadow-emerald-600/20 transition-colors">
+                                                    <Printer className="w-4 h-4" /> سحب من السكنر
+                                                </button>
+                                                <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*,.pdf" className="hidden" />
+                                                <button type="button" onClick={() => fileInputRef.current?.click()} className="flex-1 h-11 bg-white hover:bg-slate-100 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 rounded-xl font-black text-xs flex justify-center items-center gap-2 border border-slate-300 dark:border-slate-600 transition-colors">
+                                                    إرفاق ملف يدوياً
+                                                </button>
+                                            </div>
+                                            {attachment && (
+                                                <div className="mt-2 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-3">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPreviewAttachmentZoom(true)}
+                                                        title="اضغط للاستعراض المكبّر"
+                                                        className="w-16 h-22 shrink-0 rounded-xl overflow-hidden border-2 border-emerald-500/40 bg-white dark:bg-slate-950 flex items-center justify-center hover:scale-105 transition-transform"
+                                                    >
+                                                        {isPdfAttachment(attachment) ? (
+                                                            <FileText className="w-7 h-7 text-emerald-600" />
+                                                        ) : (
+                                                            // eslint-disable-next-line @next/next/no-img-element
+                                                            <img src={attachment} alt="معاينة الكتاب" className="w-full h-full object-cover" />
+                                                        )}
+                                                    </button>
+                                                    <div className="flex-1 min-w-0 space-y-1">
+                                                        <div className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                                                            <CheckCircle className="w-4 h-4 shrink-0" />
+                                                            <span className="truncate">{ocrBusy ? 'جاري قراءة الكتاب وتعبئة الحقول...' : (ocrStatus || 'تم ضغط وإرفاق المستند بنجاح')}</span>
+                                                        </div>
+                                                        <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                                            الحجم بعد الضغط: {Math.max(1, Math.round((attachment.length * 0.75) / 1024))} KB
+                                                        </div>
+                                                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setPreviewAttachmentZoom(true)}
+                                                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1"
+                                                            >
+                                                                <Eye className="w-3.5 h-3.5" /> معاينة مكبّرة
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={ocrBusy}
+                                                                onClick={() => void runAutoReadLetter(attachment)}
+                                                                className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black disabled:opacity-50"
+                                                            >
+                                                                {ocrBusy ? 'جاري القراءة...' : 'قراءة وتعبئة الحقول'}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => { setAttachment(null); setOcrStatus(''); }}
+                                                                className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 text-[11px] font-black inline-flex items-center gap-1"
+                                                            >
+                                                                <Trash2 className="w-3 h-3" /> حذف
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+
                                         {/* ── القسم الأول: بيانات قيد الوارد ── */}
                                         <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-indigo-500/10 border-2 border-indigo-500/30 dark:border-indigo-500/40 space-y-3">
                                             <div className="flex items-center justify-between">
@@ -700,69 +766,6 @@ export default function IncomingUnitPanel({
                                                     </div>
                                                 </div>
                                             )}
-
-                                            <div className="mt-3">
-                                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">المرفقات (السكنر / صورة الكتاب)</label>
-                                                <div className="flex gap-3">
-                                                    <button type="button" onClick={handleScanner} className="flex-1 h-11 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-300 rounded-xl font-black text-xs flex justify-center items-center gap-2 border border-indigo-200 dark:border-indigo-800 transition-colors">
-                                                        <Printer className="w-4 h-4" /> سحب من السكنر
-                                                    </button>
-                                                    <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*,.pdf" className="hidden" />
-                                                    <button type="button" onClick={() => fileInputRef.current?.click()} className="flex-1 h-11 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl font-black text-xs flex justify-center items-center gap-2 border border-slate-200 dark:border-slate-700 transition-colors">
-                                                        إرفاق ملف يدوياً
-                                                    </button>
-                                                </div>
-                                                {attachment && (
-                                                    <div className="mt-3 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-3">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setPreviewAttachmentZoom(true)}
-                                                            title="اضغط للاستعراض المكبّر"
-                                                            className="w-16 h-22 shrink-0 rounded-xl overflow-hidden border-2 border-emerald-500/40 bg-white dark:bg-slate-950 flex items-center justify-center hover:scale-105 transition-transform"
-                                                        >
-                                                            {isPdfAttachment(attachment) ? (
-                                                                <FileText className="w-7 h-7 text-emerald-600" />
-                                                            ) : (
-                                                                // eslint-disable-next-line @next/next/no-img-element
-                                                                <img src={attachment} alt="معاينة الكتاب" className="w-full h-full object-cover" />
-                                                            )}
-                                                        </button>
-                                                        <div className="flex-1 min-w-0 space-y-1">
-                                                            <div className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                                                                <CheckCircle className="w-4 h-4 shrink-0" />
-                                                                <span className="truncate">{ocrBusy ? 'جاري قراءة الكتاب وتعبئة الحقول...' : (ocrStatus || 'تم ضغط وإرفاق المستند بنجاح (جاهز للختم الإلكتروني)')}</span>
-                                                            </div>
-                                                            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                                                                الحجم بعد الضغط: {Math.max(1, Math.round((attachment.length * 0.75) / 1024))} KB
-                                                            </div>
-                                                            <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setPreviewAttachmentZoom(true)}
-                                                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1"
-                                                                >
-                                                                    <Eye className="w-3.5 h-3.5" /> معاينة مكبّرة
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    disabled={ocrBusy}
-                                                                    onClick={() => void runAutoReadLetter(attachment)}
-                                                                    className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black disabled:opacity-50"
-                                                                >
-                                                                    {ocrBusy ? 'جاري القراءة...' : 'قراءة وتعبئة الحقول'}
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => { setAttachment(null); setOcrStatus(''); }}
-                                                                    className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 text-[11px] font-black inline-flex items-center gap-1"
-                                                                >
-                                                                    <Trash2 className="w-3 h-3" /> حذف
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </div>
                                         </div>
 
                                         <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700 mt-4 shrink-0">

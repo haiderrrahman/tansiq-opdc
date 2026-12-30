@@ -55,10 +55,19 @@ export default function GeneratorsTab({ dbUser }: any) {
   const canEditGens = isAdmin || isWriteLevel(dbUser?.permissions?.generators) || isWriteLevel(dbUser?.reportAccessLevel) || (isWriteLevel(dbUser?.permissions?.logistics_follow_up));
 
   const lastPublicGenHashRef = useRef<string>('');
+  const autoPickedGenMonthRef = useRef<boolean>(false);
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'generator_reports'), (s) => {
       const list = s.docs.map(d => ({ id: d.id, ...d.data() }));
       setGeneratorReports(list);
+      // عند أول تحميل: إذا كان الشهر الافتراضي فارغاً وهناك أشهر محفوظة في Firestore، نعرض أحدث شهر محفوظ تلقائياً حتى لا يبدو أن البيانات اختفت
+      if (!autoPickedGenMonthRef.current && list.length > 0) {
+        autoPickedGenMonthRef.current = true;
+        const savedMonths = Array.from(new Set(list.map((g: any) => String(g.month || '')).filter(Boolean))).sort((a, b) => b.localeCompare(a));
+        if (savedMonths.length > 0) {
+          setGenMonthFilter((prev) => (savedMonths.includes(prev) ? prev : savedMonths[0]));
+        }
+      }
       // مزامنة قراءة فقط لرابط /view/generators وواجهة الإحصائيات /api/public/stats
       if (!isExternal && list.length > 0) {
         const safeItems = list.map((g: any) => ({
@@ -370,7 +379,7 @@ export default function GeneratorsTab({ dbUser }: any) {
 
       for (const item of items) {
         const impProv = cleanStr(item.province);
-        if (!impProv) continue;
+        if (!impProv || impProv.includes('المجموع') || impProv.includes('الاجمالي') || impProv.includes('الإجمالي')) continue;
 
         const matched = existingList.find(e => cleanStr(e.data.province) === impProv);
 

@@ -248,12 +248,27 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
     ).catch(() => {});
   }, [officialReports, isMinister, isExternal]);
 
+  const autoPickedReportMonthRef = useRef<boolean>(false);
   useEffect(() => {
     const unsub = onSnapshot(
       query(collection(db, 'official_reports'), orderBy('timestamp', 'desc')), 
       (s) => {
         const docs = s.docs.map(d => ({ id: d.id, ...d.data() }));
         setOfficialReports(docs);
+        if (!autoPickedReportMonthRef.current && docs.length > 0) {
+          const typedMonths = Array.from(
+            new Set(
+              docs
+                .filter((d: any) => !d.type || d.type === type)
+                .map((d: any) => String(d.month || ''))
+                .filter(Boolean)
+            )
+          ).sort((a, b) => b.localeCompare(a));
+          if (typedMonths.length > 0) {
+            autoPickedReportMonthRef.current = true;
+            setReportMonthFilter((prev) => (typedMonths.includes(prev) ? prev : typedMonths[0]));
+          }
+        }
       },
       (err) => {
         console.warn("Falling back onSnapshot query for official_reports:", err);

@@ -763,14 +763,26 @@ export async function parseExcelReportWithMonth(
 
   const parsedItems: any[] = [];
   for (const row of result.rows || []) {
+    // تخطي صفوف المجموع الكلي أو التوقيعات أسفل الجدول حتى لا تُستورد كفرع وهمي
+    const rawRowJoin = (row || []).map(safeText).join(' ').replace(/\u0640/g, '').trim();
+    if (
+      /^(المجموع|الاجمالي|الإجمالي|المجموع الكلي|total)\b/i.test(rawRowJoin) ||
+      rawRowJoin.includes('المجموع الكلي') ||
+      rawRowJoin.includes('مسؤول شعبة') ||
+      rawRowJoin.includes('مدير قسم')
+    ) {
+      continue;
+    }
+
     const item: Record<string, any> = {};
     let hasData = false;
 
     fields.forEach((field) => {
       const idx = headerIndexMap[field.name] ?? -1;
       let val = idx >= 0 ? row[idx] : '';
-      if (val && typeof val === 'object' && 'richText' in val) {
-        val = (val as any).richText.map((t: any) => t.text).join('');
+      if (val && typeof val === 'object') {
+        if ('result' in val) val = (val as any).result;
+        else if ('richText' in val) val = (val as any).richText.map((t: any) => t.text).join('');
       }
       const finalVal = cellToFieldValue(val, field.type);
       item[field.name] = finalVal;
@@ -873,6 +885,8 @@ export async function parseOfficialMinisterExcel(file: File): Promise<OfficialMi
     }
   }
 
+  let latestDateMonth = '';
+
   ws.eachRow((row) => {
     const rawVals = Array.isArray(row.values) ? row.values.slice(1) : [];
     const distinctVals = Array.from(new Set(rawVals.map(v => {
@@ -884,6 +898,16 @@ export async function parseOfficialMinisterExcel(file: File): Promise<OfficialMi
     }).filter(Boolean)));
 
     const rowText = distinctVals.join(' ');
+
+    // التقاط أحدث شهر من التواريخ الرقمية (مثل 29 / 12 / 2026) كاحتياط دقيق إذا لم يذكر اسم الشهر بالكتابة
+    const dmMatch = rowText.match(/(\d{1,2})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(202[4-9])/);
+    if (dmMatch) {
+      const mm = Number(dmMatch[2]);
+      if (mm >= 1 && mm <= 12) {
+        const cand = `${dmMatch[3]}-${String(mm).padStart(2, '0')}`;
+        if (!latestDateMonth || cand > latestDateMonth) latestDateMonth = cand;
+      }
+    }
 
     if (!detectedMonth) {
       for (const val of distinctVals) {
@@ -898,7 +922,7 @@ export async function parseOfficialMinisterExcel(file: File): Promise<OfficialMi
       }
     }
 
-    if (rowText.includes('التشكيلات التي') || rowText.includes('لم يرد اليها كتاب') || rowText.includes('لم يرد إليها كتاب')) {
+    if (rowText.includes('التشكيلات التي') || rowText.includes('لم يرد اليها كتاب') || rowText.includes('لم يرد إليها كتاب') || rowText.includes('لم ترد اليها المراسلات')) {
       isUncontacted = true;
       return;
     }
@@ -951,12 +975,30 @@ export async function parseOfficialMinisterExcel(file: File): Promise<OfficialMi
     if (c2 || c3) {
       const rawStatus = String(c6 || '').trim();
       const rawReason = String(c7 || '').trim();
+      // إزالة التطويل العربي (مثل: منجــــز -> منجز) وتصنيف «غير منجز» قبل «منجز» لمنع الخلط
+      const normStatus = rawStatus.replace(/\u0640/g, '').trim();
+      const normReason = rawReason.replace(/\u0640/g, '').trim();
       let cleanStatus = 'قيد الإجراء';
-      if (!rawStatus && rawReason.includes('قيد')) cleanStatus = 'قيد الإجراء';
-      else if (rawStatus.includes('منجز') || rawStatus.includes('تم اعداد') || rawStatus.includes('تم إعداد')) cleanStatus = 'منجز';
-      else if (rawStatus.includes('قيد')) cleanStatus = 'قيد الإجراء';
-      else if (rawStatus.includes('غير')) cleanStatus = 'غير منجز';
-      else if (rawStatus) cleanStatus = 'منجز';
+      if (normStatus.includes('غير منجز') || normStatus.includes('لم ينجز') || normStatus.startsWith('غير')) {
+        cleanStatus = 'غير منجز';
+      } else if (
+        normStatus.includes('قيد') ||
+        normStatus.includes('تحت اليد') ||
+        normStatus.includes('متابع') ||
+        normStatus.includes('جاري') ||
+        (!normStatus && normReason.includes('قيد'))
+      ) {
+        cleanStatus = 'قيد الإجراء';
+      } else if (
+        normStatus.includes('منجز') ||
+        normStatus.includes('مكتمل') ||
+        normStatus.includes('تم اعداد') ||
+        normStatus.includes('تم إعداد')
+      ) {
+        cleanStatus = 'منجز';
+      } else if (normStatus) {
+        cleanStatus = 'قيد الإجراء';
+      }
 
       items.push({
         seq: items.filter(it => it.department === (currentDept || 'تشكيلات عامة')).length + 1,
@@ -972,7 +1014,7 @@ export async function parseOfficialMinisterExcel(file: File): Promise<OfficialMi
     }
   });
 
-  if (!detectedMonth) detectedMonth = `${detectedYear}-03`;
+  if (!detectedMonth) detectedMonth = latestDateMonth || `${detectedYear}-12`;
 
   return {
     items,

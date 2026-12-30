@@ -582,13 +582,44 @@ service cloud.firestore {
       allow create, update: if isActiveUser() && isValidPermanentCommitteeConfig(request.resource.data);
       allow delete:         if isAdmin() || isDepartmentManager() || canEditCommittees();
     }
+    function isValidGeneratorReport(data) {
+      return data is map && data.size() > 0 && data.size() <= 50 &&
+        (!('province' in data) || (data.province is string && data.province.size() <= 200)) &&
+        (!('month' in data) || (data.month is string && data.month.size() <= 50)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 5000)) &&
+        (!('registeredCount' in data) || (data.registeredCount is number && data.registeredCount >= 0)) &&
+        (!('suppliedCount' in data) || (data.suppliedCount is number && data.suppliedCount >= 0)) &&
+        (!('totalCapacityKV' in data) || (data.totalCapacityKV is number && data.totalCapacityKV >= 0)) &&
+        (!('allocatedQuantity' in data) || (data.allocatedQuantity is number && data.allocatedQuantity >= 0)) &&
+        (!('totalSuppliedActualLiters' in data) || (data.totalSuppliedActualLiters is number && data.totalSuppliedActualLiters >= 0)) &&
+        (!('registeredGasOilActual' in data) || (data.registeredGasOilActual is number && data.registeredGasOilActual >= 0));
+    }
+
+    function isValidOfficialReport(data) {
+      return data is map && data.size() > 0 && data.size() <= 50 &&
+        (!('type' in data) || (data.type is string && data.type.size() <= 50)) &&
+        (!('month' in data) || (data.month is string && data.month.size() <= 50)) &&
+        (!('department' in data) || (data.department is string && data.department.size() <= 300)) &&
+        (!('bookNumberDate' in data) || (data.bookNumberDate is string && data.bookNumberDate.size() <= 300)) &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() <= 5000)) &&
+        (!('source' in data) || (data.source is string && data.source.size() <= 500)) &&
+        (!('concernedParty' in data) || (data.concernedParty is string && data.concernedParty.size() <= 500)) &&
+        (!('executionStatus' in data) || (data.executionStatus is string && data.executionStatus.size() <= 200)) &&
+        (!('rawStatus' in data) || (data.rawStatus is string && data.rawStatus.size() <= 500)) &&
+        (!('nonExecutionReason' in data) || (data.nonExecutionReason is string && data.nonExecutionReason.size() <= 5000));
+    }
+
     match /generator_reports/{docId} {
-      allow read:  if isAdmin() || hasPerm('generators');
-      allow write: if isAdmin() || canEditPerm('generators');
+      allow read:           if isActiveUser();
+      allow create, update: if (isAdmin() || isManager() || isDepartmentUser() || canEditPerm('generators') || canEditPerm('logistics_follow_up') || canEditPerm('logistics')) &&
+                            isValidGeneratorReport(request.resource.data);
+      allow delete:         if isAdmin() || isManager() || canEditPerm('generators') || canEditPerm('logistics_follow_up') || canEditPerm('logistics');
     }
     match /official_reports/{docId} {
-      allow read:  if isAdmin() || hasPerm('archive');
-      allow write: if isAdmin() || canEditPerm('archive');
+      allow read:           if isActiveUser();
+      allow create, update: if (isAdmin() || isManager() || isDepartmentUser() || canEditPerm('archive') || canEditPerm('minister') || canEditPerm('deputy') || canEditPerm('logistics_follow_up') || canEditPerm('logistics')) &&
+                            isValidOfficialReport(request.resource.data);
+      allow delete:         if isAdmin() || isManager() || canEditPerm('archive') || canEditPerm('minister') || canEditPerm('deputy') || canEditPerm('logistics_follow_up') || canEditPerm('logistics');
     }
     match /logistics_archives/{docId} {
       allow read:  if isAdmin() || hasPerm('archive');
