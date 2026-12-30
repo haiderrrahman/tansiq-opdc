@@ -5,7 +5,7 @@ import {
   Search, Eye, Download, X, ChevronLeft, ChevronRight,
   Archive, ArrowDownToLine, ArrowUpFromLine, UserCheck,
   Loader2, RefreshCw, ExternalLink, Pencil, Sparkles, Save, ArrowLeftRight, Printer, Upload,
-  ArrowUpDown, ArrowUp, ArrowDown
+  ArrowUpDown, ArrowUp, ArrowDown, Send, Trash2
 } from 'lucide-react';
 import { STAFF_DATA } from '@/lib/staffData';
 import { auth } from '@/lib/firebase';
@@ -43,6 +43,10 @@ interface Props {
   externalQuery?: string;
   externalDateFrom?: string;
   externalDateTo?: string;
+  /** الكتب الحية المسجلة حديثاً داخل الشعبة لتظهر مدمجة مباشرة في أعلى نفس الجدول */
+  liveDivisionMail?: any[];
+  onOpenLiveMail?: (mail: any) => void;
+  onDeleteLiveMail?: (id: string, number: string) => void;
 }
 
 const TYPE_LABELS: Record<string, { label: string; badge: string }> = {
@@ -58,6 +62,9 @@ export default function LogisticsArchiveExplorer({
   externalQuery,
   externalDateFrom,
   externalDateTo,
+  liveDivisionMail = [],
+  onOpenLiveMail,
+  onDeleteLiveMail,
 }: Props) {
   const [activeType, setActiveType] = useState<string>(defaultType);
   const [q, setQ] = useState(externalQuery || '');
@@ -376,7 +383,7 @@ export default function LogisticsArchiveExplorer({
             </h3>
             <p className="text-xs font-bold text-slate-400">
               {ready
-                ? `إجمالي المطابق للبحث: ${total.toLocaleString('en-US')} سجل — جميع المرفقات مضغوطة ومتاحة للعرض الفوري`
+                ? `إجمالي المطابق للبحث: ${(total + (liveDivisionMail?.length || 0)).toLocaleString('en-US')} سجل — جميع المرفقات مضغوطة ومتاحة للعرض الفوري`
                 : 'جاري تهيئة فهرس الأرشيف على السيرفر...'}
             </p>
           </div>
@@ -635,21 +642,116 @@ export default function LogisticsArchiveExplorer({
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && (!liveDivisionMail || liveDivisionMail.length === 0) ? (
               <tr>
                 <td colSpan={totalCols} className="py-12 text-center text-slate-400 font-bold">
                   <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-500" />
                   جاري البحث في الأرشيف...
                 </td>
               </tr>
-            ) : items.length === 0 ? (
+            ) : items.length === 0 && !(page === 1 && liveDivisionMail && liveDivisionMail.length > 0) ? (
               <tr>
                 <td colSpan={totalCols} className="py-10 text-center text-slate-400 font-bold">
                   لا توجد سجلات مطابقة لخيارات البحث الحالية.
                 </td>
               </tr>
             ) : (
-              items.map((item, idx) => {
+              <>
+              {page === 1 && Array.isArray(liveDivisionMail) && liveDivisionMail.map((m, lIdx) => {
+                const liveRegDate = m.incomingDate || m.incomingStamp?.incomingDate || m.date || '—';
+                const liveAuthor = m.incomingStamp?.registeredBy || m.author || '—';
+                return (
+                  <tr
+                    key={`live-${m.id}`}
+                    className={`border-b transition-colors ${
+                      isDark
+                        ? 'border-emerald-500/20 bg-emerald-950/20 hover:bg-emerald-950/40'
+                        : 'border-emerald-100 bg-emerald-50/40 hover:bg-emerald-50'
+                    }`}
+                  >
+                    <td className="py-2 px-2.5 font-bold text-emerald-400 whitespace-nowrap">
+                      {lIdx + 1}
+                    </td>
+                    {!lockType && (
+                      <td className="py-2 px-2.5 whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded-lg border text-[10px] font-black ${(TYPE_LABELS[effectiveType === 'outgoing' ? 'outgoing' : 'incoming']).badge}`}>
+                          {m.type || (effectiveType === 'outgoing' ? 'صادر' : 'وارد')}
+                        </span>
+                      </td>
+                    )}
+                    <td className="py-2 px-2.5 font-black whitespace-nowrap text-emerald-500">
+                      {m.number || '—'}
+                    </td>
+                    <td className="py-2 px-2.5 font-bold whitespace-nowrap text-slate-400" dir="ltr">
+                      {m.date || '—'}
+                    </td>
+                    {showIncomingRegDateCol && (
+                      <td className="py-2 px-2.5 font-bold whitespace-nowrap" dir="ltr">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-500 border border-cyan-500/30 font-black">
+                          {liveRegDate}
+                        </span>
+                      </td>
+                    )}
+                    <td className="py-2 px-2.5 font-bold">
+                      {m.committeeChair ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-500 border border-amber-500/30 font-black">
+                          <UserCheck className="w-3 h-3 flex-shrink-0" />
+                          {m.committeeChair}
+                        </span>
+                      ) : (
+                        <span className="text-slate-500">—</span>
+                      )}
+                    </td>
+                    <td className="py-2 px-2.5 font-bold max-w-[300px]">
+                      <div className="line-clamp-2">{m.subject || '—'}</div>
+                      {m.targetEmployeeName && (
+                        <div className="text-[10px] text-purple-400 font-black mt-0.5">
+                          👤 محال للموظف: {m.targetEmployeeName}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2 px-2.5 font-bold max-w-[180px] truncate">
+                      {m.party || '—'}
+                    </td>
+                    <td className="py-2 px-2.5 font-bold whitespace-nowrap text-slate-400">
+                      {liveAuthor}
+                    </td>
+                    <td className="py-2 px-2.5 whitespace-nowrap text-center">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onOpenLiveMail?.(m)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1 transition-all"
+                          title="معاينة الكتاب والمرفق"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          عرض
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenLiveMail?.(m)}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black inline-flex items-center gap-1 transition-all"
+                          title="إحالة الكتاب لموظف داخل الشعبة"
+                        >
+                          <Send className="w-3 h-3" />
+                          إحالة لموظف
+                        </button>
+                        {onDeleteLiveMail && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteLiveMail(m.id, m.number)}
+                            className="p-1.5 rounded-lg bg-rose-500/15 text-rose-400 hover:bg-rose-600 hover:text-white border border-rose-500/30 transition-all"
+                            title="حذف (صلاحية المبرمج)"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {items.map((item, idx) => {
                 const badge = TYPE_LABELS[item.type] || TYPE_LABELS.incoming;
                 return (
                   <tr
@@ -661,7 +763,7 @@ export default function LogisticsArchiveExplorer({
                     }`}
                   >
                     <td className="py-2 px-2.5 font-bold text-slate-400 whitespace-nowrap">
-                      {(page - 1) * limit + idx + 1}
+                      {(page - 1) * limit + (page === 1 ? (liveDivisionMail?.length || 0) : 0) + idx + 1}
                     </td>
                     {!lockType && (
                       <td className="py-2 px-2.5 whitespace-nowrap">
@@ -759,7 +861,8 @@ export default function LogisticsArchiveExplorer({
                     </td>
                   </tr>
                 );
-              })
+              })}
+              </>
             )}
           </tbody>
         </table>

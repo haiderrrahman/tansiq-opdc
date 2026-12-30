@@ -139,29 +139,29 @@ function PositionsReadOnlyBody() {
   return (
     <div className="space-y-5">
       {/* فلاتر الشهر والشعبة والفئة والموقف */}
-      <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="p-4 rounded-2xl bg-white shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 mb-1 flex items-center gap-1">
-            <Calendar className="w-3.5 h-3.5 text-emerald-400" />
+          <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
+            <Calendar className="w-3.5 h-3.5 text-emerald-600" />
             <span>الشهر / الفترة</span>
           </label>
           <input
             type="month"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-white"
+            className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-mono font-bold text-slate-900"
           />
         </div>
 
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 mb-1 flex items-center gap-1">
-            <Building2 className="w-3.5 h-3.5 text-cyan-400" />
+          <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
+            <Building2 className="w-3.5 h-3.5 text-cyan-600" />
             <span>الشعبة</span>
           </label>
           <select
             value={selectedDivision}
             onChange={(e) => setSelectedDivision(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+            className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
           >
             <option value="all">كافة الشعب الأربعة</option>
             {DIVISIONS.map((dk) => (
@@ -173,8 +173,8 @@ function PositionsReadOnlyBody() {
         </div>
 
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 mb-1 flex items-center gap-1">
-            <Layers className="w-3.5 h-3.5 text-amber-400" />
+          <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
+            <Layers className="w-3.5 h-3.5 text-amber-600" />
             <span>الفئة</span>
           </label>
           <select
@@ -184,7 +184,7 @@ function PositionsReadOnlyBody() {
               const first = BRANCH_REPORTS.find((r) => e.target.value === 'all' || r.category === e.target.value);
               if (first) setSelectedReportKey(first.key);
             }}
-            className="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+            className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
           >
             <option value="all">جميع الفئات</option>
             {Object.entries(CATEGORY_TITLES).map(([k, v]) => (
@@ -194,14 +194,14 @@ function PositionsReadOnlyBody() {
         </div>
 
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 mb-1 flex items-center gap-1">
-            <BarChart3 className="w-3.5 h-3.5 text-indigo-400" />
+          <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
+            <BarChart3 className="w-3.5 h-3.5 text-indigo-600" />
             <span>الموقف / التقرير</span>
           </label>
           <select
             value={activeReport?.key || ''}
             onChange={(e) => setSelectedReportKey(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+            className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
           >
             {filteredReports.map((r) => (
               <option key={r.key} value={r.key}>{r.title}</option>
@@ -212,49 +212,49 @@ function PositionsReadOnlyBody() {
 
       {/* بطاقات المؤشرات */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
-          <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+        <div className="p-4 rounded-2xl bg-white shadow-sm border border-slate-200">
+          <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
             <span>إجمالي القيود</span>
-            <Globe className="w-4 h-4 text-emerald-400" />
+            <Globe className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-black text-white mt-2">{rows.length}</div>
+          <div className="text-2xl font-black text-slate-900 mt-2">{rows.length}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-cyan-950/40 border border-cyan-500/30">
-          <div className="text-[11px] font-bold text-cyan-300">الشعب المغطاة</div>
+        <div className="p-4 rounded-2xl bg-cyan-50 border border-cyan-500/30">
+          <div className="text-[11px] font-bold text-cyan-700">الشعب المغطاة</div>
           <div className="text-2xl font-black text-cyan-200 mt-2">{coveredDivisionsCount} / 4</div>
         </div>
         {numericTotals.map((t) => (
           <div key={t.label} className="p-4 rounded-2xl bg-indigo-950/35 border border-indigo-500/30">
-            <div className="text-[11px] font-bold text-indigo-300 truncate" title={t.label}>{t.label}</div>
-            <div className="text-xl font-black text-white mt-2 font-mono" dir="ltr">{t.value}</div>
+            <div className="text-[11px] font-bold text-indigo-700 truncate" title={t.label}>{t.label}</div>
+            <div className="text-xl font-black text-slate-900 mt-2 font-mono" dir="ltr">{t.value}</div>
           </div>
         ))}
       </div>
 
       {/* بحث داخل الجدول */}
       <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+        <Search className="w-4 h-4 text-slate-600 absolute right-3.5 top-1/2 -translate-y-1/2" />
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="بحث داخل قيود الموقف الكلي (الفرع، المحطة، المنتج، الملاحظات)..."
-          className="w-full h-10 pr-10 pl-3 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          className="w-full h-10 pr-10 pl-3 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
         />
       </div>
 
       {/* جدول الموقف الكلي (قراءة فقط) */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         {loading ? (
-          <div className="py-16 text-center text-sm font-bold text-slate-400">جاري تحميل المواقف الكلية...</div>
+          <div className="py-16 text-center text-sm font-bold text-slate-600">جاري تحميل المواقف الكلية...</div>
         ) : !activeReport || rows.length === 0 ? (
-          <div className="py-16 text-center text-sm font-bold text-slate-400">
+          <div className="py-16 text-center text-sm font-bold text-slate-600">
             لا توجد قيود مسجلة لهذا الموقف خلال ({selectedMonth}).
           </div>
         ) : (
           <div className="overflow-x-auto max-h-[70vh]">
             <table className="min-w-max w-full text-right text-xs border-collapse">
-              <thead className="sticky top-0 z-10 bg-slate-900 text-slate-200 border-b border-slate-700">
+              <thead className="sticky top-0 z-10 bg-white text-slate-800 border-b border-slate-300">
                 <tr>
                   <th className="p-3 font-black text-center">ت</th>
                   <th className="p-3 font-black">الشعبة</th>
@@ -265,17 +265,17 @@ function PositionsReadOnlyBody() {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/80">
+              <tbody className="divide-y divide-slate-200/80">
                 {rows.map((r, idx) => (
-                  <tr key={r.id || idx} className="hover:bg-slate-800/50 transition">
-                    <td className="p-3 text-center text-slate-400 font-bold">{idx + 1}</td>
-                    <td className="p-3 whitespace-nowrap font-black text-cyan-300">
+                  <tr key={r.id || idx} className="hover:bg-slate-100 transition">
+                    <td className="p-3 text-center text-slate-600 font-bold">{idx + 1}</td>
+                    <td className="p-3 whitespace-nowrap font-black text-cyan-700">
                       {DIVISION_LABELS[r._divisionKey as keyof typeof DIVISION_LABELS] || r._divisionKey || '—'}
                     </td>
                     {(activeReport.fields || []).map((f) => {
                       const val = getReportRowValue(r, f);
                       return (
-                        <td key={f.name} className="p-3 whitespace-nowrap font-bold text-slate-200">
+                        <td key={f.name} className="p-3 whitespace-nowrap font-bold text-slate-800">
                           {val !== undefined && val !== null && String(val).trim() !== '' ? String(val) : '—'}
                         </td>
                       );

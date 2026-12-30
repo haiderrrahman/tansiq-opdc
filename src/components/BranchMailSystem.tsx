@@ -102,6 +102,7 @@ export default function BranchMailSystem({
     }
 
     const showLogisticsChairCol = isLogisticsDept && !hideArchiveExplorer;
+    const isAdminDept = isSameDepartment(departmentName, 'الإدارة والحاسبة') || isSameDepartment(departmentName, 'مكتب مدير القسم');
 
     return (
         <div className="space-y-6 animate-in fade-in duration-300">
@@ -278,8 +279,8 @@ export default function BranchMailSystem({
                 )}
             </div>
 
-            {/* بطاقات الموبايل العمودية المريحة (تظهر على الهواتف فقط بدون تمرير أفقي) */}
-            {(displayedList.length > 0 || !showLogisticsChairCol) && (
+            {/* بطاقات الموبايل العمودية المريحة (تظهر على الهواتف فقط بدون تمرير أفقي — وتُدمج في اللوجستية داخل الجدول الموحّد بالأسفل) */}
+            {!showLogisticsChairCol && (
             <div className="md:hidden space-y-3">
                 {displayedList.length === 0 ? (
                     <div className="p-8 text-center rounded-2xl bg-white/80 dark:bg-[#0a1c13]/70 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 font-bold text-sm">
@@ -374,14 +375,15 @@ export default function BranchMailSystem({
             </div>
             )}
 
-            {/* جدول البريد (للابتوب والحاسوب) */}
-            {(displayedList.length > 0 || !showLogisticsChairCol) && (
+            {/* جدول البريد (للابتوب والحاسوب — في اللوجستية يُدمج مباشرة في الجدول الموحد بالأسفل) */}
+            {!showLogisticsChairCol && (
             <div className="hidden md:block overflow-x-auto custom-scrollbar bg-white/60 dark:bg-[#0a1c13]/60 rounded-2xl border border-slate-300/60 dark:border-slate-600/60 shadow-xl">
                 <table className="w-full text-right text-sm">
                     <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-indigo-700 dark:text-indigo-400">
                         <tr>
-                            <th className="p-4 font-black">{mode === 'incoming' ? 'رقم وتاريخ تسجيل الوارد' : 'رقم وتاريخ الصادر'}</th>
-                            {mode === 'incoming' && <th className="p-4 font-black">الكتاب الأصلي</th>}
+                            {mode === 'incoming' && isAdminDept && <th className="p-4 font-black">رقم وتاريخ تسجيل الوارد</th>}
+                            {mode === 'incoming' && !isAdminDept && <th className="p-4 font-black">تاريخ تسجيل الوارد</th>}
+                            <th className="p-4 font-black">{mode === 'incoming' ? 'رقم وتاريخ الكتاب' : 'رقم وتاريخ الصادر'}</th>
                             {isCentralOutgoingUnit && <th className="p-4 font-black">الشعبة المصدر</th>}
                             <th className="p-4 font-black">{mode === 'incoming' ? 'الجهة الوارد منها' : 'الجهة المرسل إليها'}</th>
                             {showLogisticsChairCol && <th className="p-4 font-black text-amber-600 dark:text-amber-400">رئيس اللجنة</th>}
@@ -475,15 +477,23 @@ export default function BranchMailSystem({
                                     {mode === 'incoming' ? (
                                         <>
                                             <td className="p-4">
-                                                <div className="font-mono font-black text-indigo-600 dark:text-indigo-400 text-sm">
-                                                    {m.incomingNumber || m.incomingStamp?.incomingNumber || m.number}
-                                                </div>
-                                                <div className="text-[11px] text-cyan-600 dark:text-cyan-400 mt-0.5 flex items-center gap-1 font-bold">
-                                                    <span>تسجيل: {m.incomingDate || m.incomingStamp?.incomingDate || m.date}</span>
-                                                    {(m.incomingTime || m.incomingStamp?.incomingTime) && (
-                                                        <span className="text-slate-400 text-[10px]">({m.incomingTime || m.incomingStamp?.incomingTime})</span>
-                                                    )}
-                                                </div>
+                                                {isAdminDept ? (
+                                                    <>
+                                                        <div className="font-mono font-black text-indigo-600 dark:text-indigo-400 text-sm">
+                                                            {m.incomingNumber || m.incomingStamp?.incomingNumber || m.number}
+                                                        </div>
+                                                        <div className="text-[11px] text-cyan-600 dark:text-cyan-400 mt-0.5 flex items-center gap-1 font-bold">
+                                                            <span>تسجيل: {m.incomingDate || m.incomingStamp?.incomingDate || m.date}</span>
+                                                            {(m.incomingTime || m.incomingStamp?.incomingTime) && (
+                                                                <span className="text-slate-400 text-[10px]">({m.incomingTime || m.incomingStamp?.incomingTime})</span>
+                                                            )}
+                                                        </div>
+                                                    </>
+                                                ) : (
+                                                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 text-xs font-black font-mono">
+                                                        {m.incomingDate || m.incomingStamp?.incomingDate || m.date}
+                                                    </span>
+                                                )}
                                             </td>
                                             <td className="p-4">
                                                 <div className="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs">
@@ -571,10 +581,11 @@ export default function BranchMailSystem({
                                             <button
                                                 type="button"
                                                 onClick={() => handleViewMail(m)}
-                                                className={`p-2 rounded-xl transition-colors ${mode === 'incoming' ? 'bg-indigo-500/10 text-indigo-500 hover:bg-indigo-500 hover:text-white' : 'bg-sky-500/10 text-sky-500 hover:bg-sky-500 hover:text-white'}`}
-                                                title="عرض التفاصيل"
+                                                className={`px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1.5 transition-colors ${mode === 'incoming' ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-sky-600 hover:bg-sky-500 text-white'}`}
+                                                title="عرض التفاصيل والإحالة للموظف"
                                             >
-                                                <Eye className="w-4 h-4" />
+                                                <Eye className="w-3.5 h-3.5" />
+                                                <span>{mode === 'incoming' && !isAdminDept ? 'عرض / إحالة' : 'عرض'}</span>
                                             </button>
                                             {isProgrammer && (
                                                 <button
@@ -620,6 +631,9 @@ export default function BranchMailSystem({
                         externalQuery={outgoingSearchQuery || mailSearch}
                         externalDateFrom={mailDateFrom}
                         externalDateTo={mailDateTo}
+                        liveDivisionMail={displayedList}
+                        onOpenLiveMail={handleViewMail}
+                        onDeleteLiveMail={isProgrammer ? handleDeleteMail : undefined}
                     />
                 </div>
             )}

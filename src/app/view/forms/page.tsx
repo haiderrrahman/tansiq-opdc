@@ -123,7 +123,7 @@ function FormsReadOnlyBody() {
             className={`px-4 py-2.5 rounded-2xl text-xs font-black border transition cursor-pointer ${
               selectedFormId === f.id
                 ? 'bg-indigo-600 text-white border-indigo-500 shadow-lg shadow-indigo-600/20'
-                : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-indigo-500/50'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-500/50'
             }`}
           >
             {f.title}
@@ -133,22 +133,22 @@ function FormsReadOnlyBody() {
 
       {/* إحصائيات الاستمارة */}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-400">
+        <div className="p-4 rounded-2xl bg-white shadow-sm border border-slate-200">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-600">
             <span>إجمالي الاستمارات المُرسلة</span>
-            <ClipboardList className="w-4 h-4 text-indigo-400" />
+            <ClipboardList className="w-4 h-4 text-indigo-600" />
           </div>
-          <div className="text-2xl font-black text-white mt-2">{filtered.length}</div>
+          <div className="text-2xl font-black text-slate-900 mt-2">{filtered.length}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/30">
-          <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-500/30">
+          <div className="flex items-center justify-between text-xs font-bold text-emerald-700">
             <span>موثقة رسمياً من الملف الشخصي</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-black text-emerald-300 mt-2">{verifiedCount}</div>
+          <div className="text-2xl font-black text-emerald-700 mt-2">{verifiedCount}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 col-span-2 lg:col-span-1">
-          <div className="text-xs font-bold text-cyan-300">حماية الخصوصية</div>
+        <div className="p-4 rounded-2xl bg-cyan-50 border border-cyan-500/30 col-span-2 lg:col-span-1">
+          <div className="text-xs font-bold text-cyan-700">حماية الخصوصية</div>
           <div className="text-xs font-black text-cyan-200 mt-2 flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>البيانات الشخصية الحساسة مخفية تلقائياً في وضع الاطلاع</span>
@@ -157,21 +157,21 @@ function FormsReadOnlyBody() {
       </div>
 
       {/* بحث وفلترة */}
-      <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col sm:flex-row gap-3">
+      <div className="p-4 rounded-2xl bg-white shadow-sm border border-slate-200 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-600 absolute right-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="بحث باسم الموظف أو الشعبة أو رمز التوثيق..."
-            className="w-full h-10 pr-10 pl-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full h-10 pr-10 pl-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
         <select
           value={deptFilter}
           onChange={(e) => setDeptFilter(e.target.value)}
-          className="h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+          className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
         >
           <option value="all">كافة الشعب</option>
           {departments.map((d) => (
@@ -181,15 +181,15 @@ function FormsReadOnlyBody() {
       </div>
 
       {/* جدول الاستمارات (قراءة فقط) */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         {loading ? (
-          <div className="py-16 text-center text-sm font-bold text-slate-400">جاري تحميل الاستمارات...</div>
+          <div className="py-16 text-center text-sm font-bold text-slate-600">جاري تحميل الاستمارات...</div>
         ) : filtered.length === 0 ? (
-          <div className="py-16 text-center text-sm font-bold text-slate-400">لا توجد استمارات مرسلة لهذه الفئة حالياً.</div>
+          <div className="py-16 text-center text-sm font-bold text-slate-600">لا توجد استمارات مرسلة لهذه الفئة حالياً.</div>
         ) : (
           <div className="overflow-x-auto max-h-[70vh]">
             <table className="min-w-max w-full text-right text-xs border-collapse">
-              <thead className="sticky top-0 z-10 bg-slate-900 text-slate-200 border-b border-slate-700">
+              <thead className="sticky top-0 z-10 bg-white text-slate-800 border-b border-slate-300">
                 <tr>
                   <th className="p-3 font-black text-center">ت</th>
                   <th className="p-3 font-black">التوثيق</th>
@@ -200,14 +200,14 @@ function FormsReadOnlyBody() {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/80">
+              <tbody className="divide-y divide-slate-200/80">
                 {filtered.map((sub, idx) => {
                   const vals = sub.dynamicValues || {};
                   return (
-                    <tr key={sub.id || idx} className="hover:bg-slate-800/50 transition">
-                      <td className="p-3 text-center text-slate-400 font-bold">{idx + 1}</td>
+                    <tr key={sub.id || idx} className="hover:bg-slate-100 transition">
+                      <td className="p-3 text-center text-slate-600 font-bold">{idx + 1}</td>
                       <td className="p-3 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-black">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 border border-emerald-500/30 text-[10px] font-black">
                           <ShieldCheck className="w-3 h-3" />
                           <span>{sub.verificationCode || 'موثقة رسمياً'}</span>
                         </span>
@@ -221,7 +221,7 @@ function FormsReadOnlyBody() {
                         if (f.key === 'studyLocation' && disp === 'خارج العراق') {
                           return (
                             <td key={f.key} className="p-3 whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-black text-[11px]">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-700 border border-indigo-500/40 font-black text-[11px]">
                                 <Globe className="w-3 h-3" /> خارج العراق
                               </span>
                             </td>
@@ -230,14 +230,14 @@ function FormsReadOnlyBody() {
                         if (f.key === 'studyLocation' && disp === 'داخل العراق') {
                           return (
                             <td key={f.key} className="p-3 whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-black text-[11px]">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-700 border border-emerald-500/40 font-black text-[11px]">
                                 <MapPin className="w-3 h-3" /> داخل العراق
                               </span>
                             </td>
                           );
                         }
                         return (
-                          <td key={f.key} className="p-3 whitespace-nowrap font-bold text-slate-200">
+                          <td key={f.key} className="p-3 whitespace-nowrap font-bold text-slate-800">
                             {disp || '—'}
                           </td>
                         );
