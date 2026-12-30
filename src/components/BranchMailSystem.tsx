@@ -142,6 +142,8 @@ export default function BranchMailSystem({
                         hideArchiveExplorer={hideArchiveExplorer}
                         isLogisticsDept={isLogisticsDept}
                         mail={mail}
+                        branchUsers={branchUsers}
+                        branchUnits={branchUnits}
                         user={user}
                         profile={profile}
                     />

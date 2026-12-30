@@ -34,6 +34,8 @@ interface IncomingUnitPanelProps {
     hideArchiveExplorer: boolean;
     isLogisticsDept: boolean;
     mail: any[];
+    branchUsers?: any[];
+    branchUnits?: string[];
     user: any;
     profile: any;
 }
@@ -45,6 +47,8 @@ export default function IncomingUnitPanel({
     hideArchiveExplorer,
     isLogisticsDept,
     mail,
+    branchUsers = [],
+    branchUnits = [],
     user,
     profile,
 }: IncomingUnitPanelProps) {
@@ -65,6 +69,8 @@ export default function IncomingUnitPanel({
     const [previewAttachmentZoom, setPreviewAttachmentZoom] = useState(false);
     const [autoIncomingNumber, setAutoIncomingNumber] = useState(true);
     const [receptionChannel, setReceptionChannel] = useState<ReceptionChannel>('hand_scanner');
+    const [assignedUnit, setAssignedUnit] = useState<string>('');
+    const [assignedEmployeeId, setAssignedEmployeeId] = useState<string>('');
     const [submitting, setSubmitting] = useState(false);
     const submittingRef = useRef(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -117,6 +123,8 @@ export default function IncomingUnitPanel({
         });
         setAttachment(null);
         setOcrStatus('');
+        setAssignedUnit('');
+        setAssignedEmployeeId('');
         setShowIncomingMailForm(true);
 
         // معاينة الرقم الذرّي التالي من mail_counters فقط لوحدة الوارد المركزية (الإدارة والحاسبة)
@@ -262,10 +270,21 @@ export default function IncomingUnitPanel({
                 counterIdUsed = reserved.counterId;
             }
 
+            const selectedEmployee = !isAdminCentralIncoming && assignedEmployeeId
+                ? branchUsers.find((u: any) => String(u.uid || u.id || u.name) === assignedEmployeeId)
+                : null;
+            const selectedEmpUid = selectedEmployee ? String(selectedEmployee.uid || selectedEmployee.id || '') : '';
+            const selectedEmpName = selectedEmployee ? String(selectedEmployee.name || '') : '';
+            const selectedUnitClean = !isAdminCentralIncoming ? assignedUnit.trim() : '';
+
             const initialStage = isAdminCentralIncoming ? 'awaiting_director_margin' : 'at_division';
             const initialStatus = isAdminCentralIncoming
                 ? 'بانتظار تهميش الإدارة العليا'
-                : 'بانتظار إحالة مسؤول الشعبة';
+                : selectedEmpName
+                    ? `محال للموظف (${selectedEmpName})`
+                    : selectedUnitClean
+                        ? `محال لوحدة (${selectedUnitClean})`
+                        : 'بانتظار إحالة مسؤول الشعبة';
             const initialForwardedTo = isAdminCentralIncoming
                 ? [
                       {
@@ -278,9 +297,29 @@ export default function IncomingUnitPanel({
                 : [
                       {
                           department: departmentName,
-                          directive: 'وارد الشعبة المباشر — بانتظار إحالة مسؤول الشعبة',
+                          directive: selectedEmpName
+                              ? `إحالة مباشرة للموظف: ${selectedEmpName}${selectedUnitClean ? ` (${selectedUnitClean})` : ''}`
+                              : selectedUnitClean
+                                  ? `إحالة مباشرة لوحدة: ${selectedUnitClean}`
+                                  : 'وارد الشعبة المباشر — بانتظار إحالة مسؤول الشعبة',
                           status: 'قيد الإنجاز',
                           timestamp: new Date().toISOString(),
+                          ...(selectedUnitClean ? { targetUnit: selectedUnitClean } : {}),
+                          ...(selectedEmpName
+                              ? {
+                                    assignments: [
+                                        {
+                                            assignedToUid: selectedEmpUid,
+                                            assignedToName: selectedEmpName,
+                                            assignedBy: profile?.name || user?.email || 'مسؤول الشعبة',
+                                            assignedAt: new Date().toISOString(),
+                                            directive: 'للاطلاع وإجراء اللازم',
+                                            status: 'قيد الإنجاز',
+                                            ...(selectedUnitClean ? { unit: selectedUnitClean } : {}),
+                                        },
+                                    ],
+                                }
+                              : {}),
                       },
                   ];
 
@@ -319,6 +358,14 @@ export default function IncomingUnitPanel({
                 ],
                 forwardedTo: initialForwardedTo,
                 sourceDepartment: departmentName,
+                ...(selectedEmpName
+                    ? {
+                          targetEmployeeId: selectedEmpUid,
+                          targetEmployeeName: selectedEmpName,
+                          targetEmployeeDepartment: departmentName,
+                      }
+                    : {}),
+                ...(selectedUnitClean ? { targetUnit: selectedUnitClean } : {}),
                 isExternal: true,
                 requiresManagerSignature: isAdminCentralIncoming,
                 incomingStamp: {
@@ -604,6 +651,53 @@ export default function IncomingUnitPanel({
                                                         className="w-full h-11 rounded-xl border border-amber-400/50 dark:border-amber-500/40 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-amber-500"
                                                         placeholder="مثال: رئيس لجنة / ..."
                                                     />
+                                                </div>
+                                            )}
+
+                                            {!isAdminCentralIncoming && (branchUnits.length > 0 || branchUsers.length > 0) && (
+                                                <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-2.5">
+                                                    <div className="text-xs font-black text-emerald-700 dark:text-emerald-300">
+                                                        إحالة فورية داخل الشعبة (اختياري — حسب الوحدة أو الموظف)
+                                                    </div>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                        {branchUnits.length > 0 && (
+                                                            <div>
+                                                                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">الوحدة داخل الشعبة</label>
+                                                                <select
+                                                                    value={assignedUnit}
+                                                                    onChange={e => setAssignedUnit(e.target.value)}
+                                                                    className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500"
+                                                                >
+                                                                    <option value="">— كل الوحدات / بدون تحديد —</option>
+                                                                    {branchUnits.map((u) => (
+                                                                        <option key={u} value={u}>{u}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                        )}
+                                                        {branchUsers.length > 0 && (
+                                                            <div>
+                                                                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">إحالة إلى موظف داخل الشعبة</label>
+                                                                <select
+                                                                    value={assignedEmployeeId}
+                                                                    onChange={e => setAssignedEmployeeId(e.target.value)}
+                                                                    className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500"
+                                                                >
+                                                                    <option value="">— بانتظار إحالة مسؤول الشعبة —</option>
+                                                                    {branchUsers
+                                                                        .filter((u: any) => !assignedUnit || !u.unit || String(u.unit).includes(assignedUnit) || assignedUnit.includes(String(u.unit)))
+                                                                        .map((u: any) => {
+                                                                            const val = String(u.uid || u.id || u.name);
+                                                                            return (
+                                                                                <option key={val} value={val}>
+                                                                                    {u.name}{u.unit ? ` (${u.unit})` : ''}
+                                                                                </option>
+                                                                            );
+                                                                        })}
+                                                                </select>
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             )}
 
