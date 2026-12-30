@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import committeesSeed from '@/data/committees_2026_seed.json';
 import {
   CommitteeItem,
@@ -147,38 +147,111 @@ export async function OPTIONS() {
   });
 }
 
-export async function GET() {
+function getBaghdadDateStr(offsetDays = 0): string {
+  const d = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Baghdad',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
+
+export async function GET(req: NextRequest) {
+  const mode = req.nextUrl.searchParams.get('mode') === 'live' ? 'live' : 'previous_completed_day';
+  const todayBaghdad = getBaghdadDateStr(0);
+  const yesterdayBaghdad = getBaghdadDateStr(-1);
   const summaryDoc = await fetchFirestoreDoc('system_settings/public_stats_summary');
 
-  const committees =
-    summaryDoc?.committees && typeof summaryDoc.committees === 'object' && typeof summaryDoc.committees.total === 'number'
-      ? summaryDoc.committees
-      : buildSeedCommitteesStats();
+  const snapshotsObj =
+    summaryDoc?.dailySnapshots && typeof summaryDoc.dailySnapshots === 'object'
+      ? summaryDoc.dailySnapshots
+      : {};
 
-  const inquiries =
-    summaryDoc?.inquiries && typeof summaryDoc.inquiries === 'object' && typeof summaryDoc.inquiries.total === 'number'
-      ? summaryDoc.inquiries
-      : {
-          total: 0,
-          completed: 0,
-          inProgress: 0,
-          delayed: 0,
-          completionRate: 0,
-          byDivision: [],
-          byEntity: [],
-        };
+  // استخراج جميع اللقطات اليومية المكتملة للأيام السابقة (أقدم من اليوم الحالي بتوقيت بغداد) مرتّبة من الأحدث للأقدم
+  const previousDayKeys = Object.keys(snapshotsObj)
+    .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && k < todayBaghdad)
+    .sort((a, b) => b.localeCompare(a));
 
-  const updatedAt =
-    summaryDoc?.updatedAt ||
-    summaryDoc?.committeesUpdatedAt ||
-    summaryDoc?.inquiriesUpdatedAt ||
-    new Date().toISOString();
+  const latestPrevCommitteesKey = previousDayKeys.find(
+    (k) =>
+      snapshotsObj[k]?.committees &&
+      typeof snapshotsObj[k].committees === 'object' &&
+      typeof snapshotsObj[k].committees.total === 'number'
+  );
+  const latestPrevInquiriesKey = previousDayKeys.find(
+    (k) =>
+      snapshotsObj[k]?.inquiries &&
+      typeof snapshotsObj[k].inquiries === 'object' &&
+      typeof snapshotsObj[k].inquiries.total === 'number'
+  );
+
+  const emptyInquiries = {
+    total: 0,
+    completed: 0,
+    inProgress: 0,
+    delayed: 0,
+    completionRate: 0,
+    byDivision: [],
+    byEntity: [],
+  };
+
+  let committees: any;
+  let inquiries: any;
+  let reportDate = yesterdayBaghdad;
+  let updatedAt: string;
+
+  if (mode === 'live') {
+    committees =
+      summaryDoc?.committees && typeof summaryDoc.committees === 'object' && typeof summaryDoc.committees.total === 'number'
+        ? summaryDoc.committees
+        : buildSeedCommitteesStats();
+    inquiries =
+      summaryDoc?.inquiries && typeof summaryDoc.inquiries === 'object' && typeof summaryDoc.inquiries.total === 'number'
+        ? summaryDoc.inquiries
+        : emptyInquiries;
+    reportDate = todayBaghdad;
+    updatedAt =
+      summaryDoc?.updatedAt ||
+      summaryDoc?.committeesUpdatedAt ||
+      summaryDoc?.inquiriesUpdatedAt ||
+      new Date().toISOString();
+  } else {
+    // الوضع الافتراضي: عرض آخر تفعيل لليوم السابق المنتهي (وليس اليوم الحالي غير المنتهي)
+    const prevCommSnap = latestPrevCommitteesKey ? snapshotsObj[latestPrevCommitteesKey] : null;
+    const prevInqSnap = latestPrevInquiriesKey ? snapshotsObj[latestPrevInquiriesKey] : null;
+
+    committees = prevCommSnap?.committees
+      ? prevCommSnap.committees
+      : summaryDoc?.committees && typeof summaryDoc.committees === 'object' && typeof summaryDoc.committees.total === 'number'
+        ? summaryDoc.committees
+        : buildSeedCommitteesStats();
+
+    inquiries = prevInqSnap?.inquiries
+      ? prevInqSnap.inquiries
+      : summaryDoc?.inquiries && typeof summaryDoc.inquiries === 'object' && typeof summaryDoc.inquiries.total === 'number'
+        ? summaryDoc.inquiries
+        : emptyInquiries;
+
+    reportDate =
+      [latestPrevCommitteesKey, latestPrevInquiriesKey].filter(Boolean).sort((a, b) => String(b).localeCompare(String(a)))[0] ||
+      yesterdayBaghdad;
+
+    updatedAt =
+      prevCommSnap?.updatedAt ||
+      prevInqSnap?.updatedAt ||
+      summaryDoc?.updatedAt ||
+      `${reportDate}T23:59:59+03:00`;
+  }
 
   return NextResponse.json(
     {
       ok: true,
       source: 'قسم التنسيق والمتابعة المركزي — شركة توزيع المنتجات النفطية',
       readOnly: true,
+      periodType: mode,
+      reportDate,
+      currentBaghdadDate: todayBaghdad,
       updatedAt,
       committees,
       inquiries,
