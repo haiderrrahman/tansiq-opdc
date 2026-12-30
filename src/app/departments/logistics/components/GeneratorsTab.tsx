@@ -54,14 +54,95 @@ export default function GeneratorsTab({ dbUser }: any) {
 
   const canEditGens = isAdmin || isWriteLevel(dbUser?.permissions?.generators) || isWriteLevel(dbUser?.reportAccessLevel) || (isWriteLevel(dbUser?.permissions?.logistics_follow_up));
 
+  const lastPublicGenHashRef = useRef<string>('');
+  const autoPickedGenMonthRef = useRef<boolean>(false);
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'generator_reports'), (s) => {
-      setGeneratorReports(s.docs.map(d => ({ id: d.id, ...d.data() })));
+      const list = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      setGeneratorReports(list);
+      // عند أول تحميل: إذا كان الشهر الافتراضي فارغاً وهناك أشهر محفوظة في Firestore، نعرض أحدث شهر محفوظ تلقائياً حتى لا يبدو أن البيانات اختفت
+      if (!autoPickedGenMonthRef.current && list.length > 0) {
+        autoPickedGenMonthRef.current = true;
+        const savedMonths = Array.from(new Set(list.map((g: any) => String(g.month || '')).filter(Boolean))).sort((a, b) => b.localeCompare(a));
+        if (savedMonths.length > 0) {
+          setGenMonthFilter((prev) => (savedMonths.includes(prev) ? prev : savedMonths[0]));
+        }
+      }
+      // مزامنة قراءة فقط لرابط /view/generators وواجهة الإحصائيات /api/public/stats
+      if (!isExternal && list.length > 0) {
+        const safeItems = list.map((g: any) => ({
+          id: g.id,
+          province: String(g.province || ''),
+          month: String(g.month || ''),
+          registeredCount: Number(g.registeredCount) || 0,
+          suppliedCount: Number(g.suppliedCount) || 0,
+          totalCapacityKV: Number(g.totalCapacityKV) || 0,
+          allocatedQuantity: Number(g.allocatedQuantity) || 0,
+          totalSuppliedActualLiters: Number(g.totalSuppliedActualLiters) || 0,
+          registeredGasOilActual: Number(g.registeredGasOilActual) || 0,
+          notes: String(g.notes || ''),
+        }));
+        const monthsSet = Array.from(new Set(safeItems.map((g) => g.month).filter(Boolean))).sort((a, b) => b.localeCompare(a));
+        const latestMonth = monthsSet[0] || '';
+        const latestRows = latestMonth ? safeItems.filter((g) => g.month === latestMonth) : safeItems;
+        const registered = latestRows.reduce((a, g) => a + g.registeredCount, 0);
+        const supplied = latestRows.reduce((a, g) => a + g.suppliedCount, 0);
+        const totalCapacityKV = latestRows.reduce((a, g) => a + g.totalCapacityKV, 0);
+        const totalSuppliedActualLiters = latestRows.reduce((a, g) => a + g.totalSuppliedActualLiters, 0);
+        const registeredGasOilActual = latestRows.reduce((a, g) => a + g.registeredGasOilActual, 0);
+        const genStats = {
+          latestMonth,
+          branchesCount: latestRows.length,
+          registeredCount: registered,
+          suppliedCount: supplied,
+          supplyRate: registered > 0 ? Math.round((supplied / registered) * 100) : 0,
+          totalCapacityKV,
+          totalSuppliedActualLiters,
+          registeredGasOilActual,
+          byBranch: latestRows.map((g) => ({
+            name: g.province || 'غير محدد',
+            registeredCount: g.registeredCount,
+            suppliedCount: g.suppliedCount,
+            supplyRate: g.registeredCount > 0 ? Math.round((g.suppliedCount / g.registeredCount) * 100) : 0,
+            totalCapacityKV: g.totalCapacityKV,
+            totalSuppliedActualLiters: g.totalSuppliedActualLiters,
+          })),
+        };
+        const hash = JSON.stringify({ genStats, count: safeItems.length });
+        if (hash !== lastPublicGenHashRef.current) {
+          lastPublicGenHashRef.current = hash;
+          const nowIso = new Date().toISOString();
+          const todayBaghdad = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Baghdad',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+          }).format(new Date());
+          setDoc(doc(db, 'system_settings', 'public_generators_view'), { items: safeItems, updatedAt: nowIso }, { merge: true }).catch(() => {});
+          setDoc(
+            doc(db, 'system_settings', 'public_stats_summary'),
+            {
+              generators: genStats,
+              generatorsUpdatedAt: nowIso,
+              updatedAt: nowIso,
+              dailySnapshots: {
+                [todayBaghdad]: {
+                  date: todayBaghdad,
+                  generators: genStats,
+                  generatorsUpdatedAt: nowIso,
+                  updatedAt: nowIso,
+                },
+              },
+            },
+            { merge: true }
+          ).catch(() => {});
+        }
+      }
     }, (err) => {
       console.error('Error fetching generator reports:', err);
     });
     return () => unsub();
-  }, []);
+  }, [isExternal]);
 
   const handleDelete = async (id: string) => { globalShowConfirm('هل أنت متأكد من الحذف بشكل نهائي؟', async () => { await deleteDoc(doc(db, 'generator_reports', id)); }) };
   
@@ -298,7 +379,7 @@ export default function GeneratorsTab({ dbUser }: any) {
 
       for (const item of items) {
         const impProv = cleanStr(item.province);
-        if (!impProv) continue;
+        if (!impProv || impProv.includes('المجموع') || impProv.includes('الاجمالي') || impProv.includes('الإجمالي')) continue;
 
         const matched = existingList.find(e => cleanStr(e.data.province) === impProv);
 

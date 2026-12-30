@@ -164,12 +164,111 @@ export default function ReportsTab({ dbUser, DEPARTMENTS, type }: any) {
   const combinedDepts = useMemo(() => Array.from(new Set([...(DEPARTMENTS || []), ...ALL_COMPANY_ENTITIES])), [DEPARTMENTS]);
 
   // 1. الاستماع للسجلات من Firestore
+  const lastPublicMinisterHashRef = useRef<string>('');
+  useEffect(() => {
+    if (!isMinister || isExternal || !officialReports.length) return;
+    const ministerItems = officialReports
+      .filter((r: any) => !r.type || r.type === 'minister')
+      .map((r: any) => ({
+        id: r.id,
+        department: String(r.department || ''),
+        bookNumberDate: String(r.bookNumberDate || ''),
+        subject: String(r.subject || ''),
+        source: String(r.source || ''),
+        concernedParty: String(r.concernedParty || ''),
+        executionStatus: String(r.executionStatus || ''),
+        rawStatus: String(r.rawStatus || ''),
+        nonExecutionReason: String(r.nonExecutionReason || ''),
+        month: String(r.month || ''),
+      }));
+    if (ministerItems.length === 0) return;
+
+    const byEntityMap = new Map<string, { total: number; completed: number; inProgress: number; delayed: number }>();
+    let total = 0;
+    let completed = 0;
+    let inProgress = 0;
+    let delayed = 0;
+
+    ministerItems.forEach((it) => {
+      total++;
+      const s = `${it.executionStatus} ${it.rawStatus}`.trim();
+      const isDelayed = s.includes('غير منجز') || s.includes('متأخر') || s.includes('لم ينجز');
+      const isDone = !isDelayed && (s.includes('منجز') || s.includes('مكتمل') || s.includes('تم '));
+      const ent = it.department.trim() || 'غير محدد';
+      if (!byEntityMap.has(ent)) byEntityMap.set(ent, { total: 0, completed: 0, inProgress: 0, delayed: 0 });
+      const b = byEntityMap.get(ent)!;
+      b.total++;
+      if (isDone) { completed++; b.completed++; }
+      else if (isDelayed) { delayed++; b.delayed++; }
+      else { inProgress++; b.inProgress++; }
+    });
+
+    const ministerStats = {
+      total,
+      completed,
+      inProgress,
+      delayed,
+      completionRate: total ? Math.round((completed / total) * 100) : 0,
+      byEntity: Array.from(byEntityMap.entries())
+        .map(([name, b]) => ({
+          name,
+          ...b,
+          completionRate: b.total ? Math.round((b.completed / b.total) * 100) : 0,
+        }))
+        .sort((a, b) => b.total - a.total),
+    };
+
+    const hash = JSON.stringify({ ministerStats, count: ministerItems.length });
+    if (hash === lastPublicMinisterHashRef.current) return;
+    lastPublicMinisterHashRef.current = hash;
+    const nowIso = new Date().toISOString();
+    const todayBaghdad = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Baghdad',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    setDoc(doc(db, 'system_settings', 'public_minister_report_view'), { items: ministerItems, updatedAt: nowIso }, { merge: true }).catch(() => {});
+    setDoc(
+      doc(db, 'system_settings', 'public_stats_summary'),
+      {
+        ministerReport: ministerStats,
+        ministerReportUpdatedAt: nowIso,
+        updatedAt: nowIso,
+        dailySnapshots: {
+          [todayBaghdad]: {
+            date: todayBaghdad,
+            ministerReport: ministerStats,
+            ministerReportUpdatedAt: nowIso,
+            updatedAt: nowIso,
+          },
+        },
+      },
+      { merge: true }
+    ).catch(() => {});
+  }, [officialReports, isMinister, isExternal]);
+
+  const autoPickedReportMonthRef = useRef<boolean>(false);
   useEffect(() => {
     const unsub = onSnapshot(
       query(collection(db, 'official_reports'), orderBy('timestamp', 'desc')), 
       (s) => {
         const docs = s.docs.map(d => ({ id: d.id, ...d.data() }));
         setOfficialReports(docs);
+        if (!autoPickedReportMonthRef.current && docs.length > 0) {
+          const typedMonths = Array.from(
+            new Set(
+              docs
+                .filter((d: any) => !d.type || d.type === type)
+                .map((d: any) => String(d.month || ''))
+                .filter(Boolean)
+            )
+          ).sort((a, b) => b.localeCompare(a));
+          if (typedMonths.length > 0) {
+            autoPickedReportMonthRef.current = true;
+            setReportMonthFilter((prev) => (typedMonths.includes(prev) ? prev : typedMonths[0]));
+          }
+        }
       },
       (err) => {
         console.warn("Falling back onSnapshot query for official_reports:", err);
