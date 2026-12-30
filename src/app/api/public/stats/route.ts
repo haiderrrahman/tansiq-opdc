@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import committeesSeed from '@/data/committees_2026_seed.json';
+import ministerSeedRaw from '@/data/minister_letters_2026_03_seed.json';
+import generatorsSeedRaw from '@/data/generators_seed.json';
 import {
   CommitteeItem,
   dedupeCommitteesForExport,
@@ -136,6 +138,79 @@ function buildSeedCommitteesStats() {
   };
 }
 
+function buildSeedMinisterReportStats() {
+  const items: any[] = Array.isArray((ministerSeedRaw as any)?.items) ? (ministerSeedRaw as any).items : [];
+  const byEntityMap = new Map<string, { total: number; completed: number; inProgress: number; delayed: number }>();
+  let total = 0;
+  let completed = 0;
+  let inProgress = 0;
+  let delayed = 0;
+
+  items.forEach((it) => {
+    total++;
+    const s = `${it.executionStatus || ''} ${it.rawStatus || ''}`.trim();
+    const isDelayed = s.includes('غير منجز') || s.includes('متأخر') || s.includes('لم ينجز');
+    const isDone = !isDelayed && (s.includes('منجز') || s.includes('مكتمل') || s.includes('تم '));
+    const ent = String(it.department || 'غير محدد').trim() || 'غير محدد';
+    if (!byEntityMap.has(ent)) byEntityMap.set(ent, { total: 0, completed: 0, inProgress: 0, delayed: 0 });
+    const b = byEntityMap.get(ent)!;
+    b.total++;
+    if (isDone) { completed++; b.completed++; }
+    else if (isDelayed) { delayed++; b.delayed++; }
+    else { inProgress++; b.inProgress++; }
+  });
+
+  return {
+    total,
+    completed,
+    inProgress,
+    delayed,
+    completionRate: total ? Math.round((completed / total) * 100) : 0,
+    byEntity: Array.from(byEntityMap.entries())
+      .map(([name, b]) => ({
+        name,
+        ...b,
+        completionRate: b.total ? Math.round((b.completed / b.total) * 100) : 0,
+      }))
+      .sort((a, b) => b.total - a.total),
+  };
+}
+
+function buildSeedGeneratorsStats() {
+  const list: any[] = Array.isArray(generatorsSeedRaw) ? (generatorsSeedRaw as any[]) : [];
+  const months = Array.from(new Set(list.map((g) => String(g.month || '')).filter(Boolean))).sort((a, b) => b.localeCompare(a));
+  const latestMonth = months[0] || '';
+  const latestRows = latestMonth ? list.filter((g) => String(g.month || '') === latestMonth) : list;
+  const registeredCount = latestRows.reduce((a, g) => a + (Number(g.registeredCount) || 0), 0);
+  const suppliedCount = latestRows.reduce((a, g) => a + (Number(g.suppliedCount) || 0), 0);
+  const totalCapacityKV = latestRows.reduce((a, g) => a + (Number(g.totalCapacityKV) || 0), 0);
+  const totalSuppliedActualLiters = latestRows.reduce((a, g) => a + (Number(g.totalSuppliedActualLiters) || 0), 0);
+  const registeredGasOilActual = latestRows.reduce((a, g) => a + (Number(g.registeredGasOilActual) || 0), 0);
+
+  return {
+    latestMonth,
+    branchesCount: latestRows.length,
+    registeredCount,
+    suppliedCount,
+    supplyRate: registeredCount > 0 ? Math.round((suppliedCount / registeredCount) * 100) : 0,
+    totalCapacityKV,
+    totalSuppliedActualLiters,
+    registeredGasOilActual,
+    byBranch: latestRows.map((g) => {
+      const reg = Number(g.registeredCount) || 0;
+      const sup = Number(g.suppliedCount) || 0;
+      return {
+        name: String(g.province || 'غير محدد'),
+        registeredCount: reg,
+        suppliedCount: sup,
+        supplyRate: reg > 0 ? Math.round((sup / reg) * 100) : 0,
+        totalCapacityKV: Number(g.totalCapacityKV) || 0,
+        totalSuppliedActualLiters: Number(g.totalSuppliedActualLiters) || 0,
+      };
+    }),
+  };
+}
+
 export async function OPTIONS() {
   return new NextResponse(null, {
     status: 204,
@@ -185,6 +260,18 @@ export async function GET(req: NextRequest) {
       typeof snapshotsObj[k].inquiries === 'object' &&
       typeof snapshotsObj[k].inquiries.total === 'number'
   );
+  const latestPrevMinisterKey = previousDayKeys.find(
+    (k) =>
+      snapshotsObj[k]?.ministerReport &&
+      typeof snapshotsObj[k].ministerReport === 'object' &&
+      typeof snapshotsObj[k].ministerReport.total === 'number'
+  );
+  const latestPrevGeneratorsKey = previousDayKeys.find(
+    (k) =>
+      snapshotsObj[k]?.generators &&
+      typeof snapshotsObj[k].generators === 'object' &&
+      typeof snapshotsObj[k].generators.registeredCount === 'number'
+  );
 
   const emptyInquiries = {
     total: 0,
@@ -198,6 +285,8 @@ export async function GET(req: NextRequest) {
 
   let committees: any;
   let inquiries: any;
+  let ministerReport: any;
+  let generators: any;
   let reportDate = yesterdayBaghdad;
   let updatedAt: string;
 
@@ -210,6 +299,14 @@ export async function GET(req: NextRequest) {
       summaryDoc?.inquiries && typeof summaryDoc.inquiries === 'object' && typeof summaryDoc.inquiries.total === 'number'
         ? summaryDoc.inquiries
         : emptyInquiries;
+    ministerReport =
+      summaryDoc?.ministerReport && typeof summaryDoc.ministerReport === 'object' && typeof summaryDoc.ministerReport.total === 'number'
+        ? summaryDoc.ministerReport
+        : buildSeedMinisterReportStats();
+    generators =
+      summaryDoc?.generators && typeof summaryDoc.generators === 'object' && typeof summaryDoc.generators.registeredCount === 'number'
+        ? summaryDoc.generators
+        : buildSeedGeneratorsStats();
     reportDate = todayBaghdad;
     updatedAt =
       summaryDoc?.updatedAt ||
@@ -220,6 +317,8 @@ export async function GET(req: NextRequest) {
     // الوضع الافتراضي: عرض آخر تفعيل لليوم السابق المنتهي (وليس اليوم الحالي غير المنتهي)
     const prevCommSnap = latestPrevCommitteesKey ? snapshotsObj[latestPrevCommitteesKey] : null;
     const prevInqSnap = latestPrevInquiriesKey ? snapshotsObj[latestPrevInquiriesKey] : null;
+    const prevMinSnap = latestPrevMinisterKey ? snapshotsObj[latestPrevMinisterKey] : null;
+    const prevGenSnap = latestPrevGeneratorsKey ? snapshotsObj[latestPrevGeneratorsKey] : null;
 
     committees = prevCommSnap?.committees
       ? prevCommSnap.committees
@@ -233,13 +332,29 @@ export async function GET(req: NextRequest) {
         ? summaryDoc.inquiries
         : emptyInquiries;
 
+    ministerReport = prevMinSnap?.ministerReport
+      ? prevMinSnap.ministerReport
+      : summaryDoc?.ministerReport && typeof summaryDoc.ministerReport === 'object' && typeof summaryDoc.ministerReport.total === 'number'
+        ? summaryDoc.ministerReport
+        : buildSeedMinisterReportStats();
+
+    generators = prevGenSnap?.generators
+      ? prevGenSnap.generators
+      : summaryDoc?.generators && typeof summaryDoc.generators === 'object' && typeof summaryDoc.generators.registeredCount === 'number'
+        ? summaryDoc.generators
+        : buildSeedGeneratorsStats();
+
     reportDate =
-      [latestPrevCommitteesKey, latestPrevInquiriesKey].filter(Boolean).sort((a, b) => String(b).localeCompare(String(a)))[0] ||
+      [latestPrevCommitteesKey, latestPrevInquiriesKey, latestPrevMinisterKey, latestPrevGeneratorsKey]
+        .filter(Boolean)
+        .sort((a, b) => String(b).localeCompare(String(a)))[0] ||
       yesterdayBaghdad;
 
     updatedAt =
       prevCommSnap?.updatedAt ||
       prevInqSnap?.updatedAt ||
+      prevMinSnap?.updatedAt ||
+      prevGenSnap?.updatedAt ||
       summaryDoc?.updatedAt ||
       `${reportDate}T23:59:59+03:00`;
   }
@@ -255,6 +370,8 @@ export async function GET(req: NextRequest) {
       updatedAt,
       committees,
       inquiries,
+      ministerReport,
+      generators,
     },
     {
       status: 200,

@@ -4,7 +4,14 @@ import { auth, db } from '@/lib/firebase';
 import { signInAnonymously } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 
-export type PublicViewKey = 'committees' | 'inquiries' | 'morning-status' | 'forms' | 'positions';
+export type PublicViewKey =
+  | 'committees'
+  | 'inquiries'
+  | 'morning-status'
+  | 'forms'
+  | 'positions'
+  | 'minister-report'
+  | 'generators';
 
 export interface PublicViewLinkDef {
   key: PublicViewKey;
@@ -56,6 +63,22 @@ export const PUBLIC_VIEW_LINKS: PublicViewLinkDef[] = [
     description: 'استعراض كلي للمواقف الشهرية والأسبوعية الموحدة للشعب الأربعة (الفرات الأوسط، الجنوبية، المركزية، الغربية) — قراءة فقط.',
     accent: 'emerald',
   },
+  {
+    key: 'minister-report',
+    path: '/view/minister-report',
+    title: 'تقرير السيد الوزير — شعبة المتابعة اللوجستية (استعراض كلي)',
+    shortTitle: 'تقرير الوزير',
+    description: 'استعراض كلي لكتب وتوجيهات السيد الوزير ونسب الإنجاز حسب الهيآت والفروع — قراءة فقط بدون تعديل أو إضافة.',
+    accent: 'indigo',
+  },
+  {
+    key: 'generators',
+    path: '/view/generators',
+    title: 'موقف المولدات السكنية — شعبة المتابعة اللوجستية (استعراض كلي)',
+    shortTitle: 'المولدات',
+    description: 'استعراض كلي للموقف الشهري للمولدات السكنية والكميات المجهزة حسب الفروع — قراءة فقط بدون تعديل أو إضافة.',
+    accent: 'amber',
+  },
 ];
 
 export type PublicViewConfig = Record<PublicViewKey, boolean>;
@@ -66,6 +89,8 @@ export const DEFAULT_PUBLIC_VIEW_CONFIG: PublicViewConfig = {
   'morning-status': true,
   forms: true,
   positions: true,
+  'minister-report': true,
+  generators: true,
 };
 
 /**
@@ -94,6 +119,8 @@ export function listenPublicViewConfig(cb: (cfg: PublicViewConfig) => void): () 
         'morning-status': data['morning-status'] !== false,
         forms: data.forms !== false,
         positions: data.positions !== false,
+        'minister-report': data['minister-report'] !== false,
+        generators: data.generators !== false,
       });
     },
     () => cb({ ...DEFAULT_PUBLIC_VIEW_CONFIG })
@@ -110,6 +137,8 @@ export async function readPublicViewConfig(): Promise<PublicViewConfig> {
       'morning-status': data['morning-status'] !== false,
       forms: data.forms !== false,
       positions: data.positions !== false,
+      'minister-report': data['minister-report'] !== false,
+      generators: data.generators !== false,
     };
   } catch {
     return { ...DEFAULT_PUBLIC_VIEW_CONFIG };
