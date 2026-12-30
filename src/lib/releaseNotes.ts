@@ -8,6 +8,15 @@ export type Release = { version: string; date: string; title: string; items: Rel
 
 export const RELEASES: Release[] = [
   {
+    version: '3.30.15',
+    date: '2026-12-30',
+    title: 'إعادة تفعيل روابط الاطلاع المباشر للجهات (/view/*) + تحديث رابط الـ API ليعرض آخر يوم سابق مكتمل',
+    items: [
+      { type: 'improve', text: 'تحديث نقطة الإحصائيات البرمجية (/api/public/stats) لتعرض افتراضياً آخر لقطة معتمدة لليوم السابق المنتهي (previous_completed_day) مع حفظ اللقطات اليومية بتوقيت بغداد تلقائياً' },
+      { type: 'new', text: 'إعادة تفعيل روابط الاطلاع المباشر للجهات (قراءة فقط) وزرّها في الواجهة الرئيسية: اللجان التحقيقية (/view/committees)، الاستعلامات (/view/inquiries)، الموقف الصباحي (/view/morning-status)، المواقف الكلية (/view/positions)، والاستمارات (/view/forms)' },
+    ],
+  },
+  {
     version: '3.30.14',
     date: '2026-12-29',
     title: 'تسريع زر تسجيل البريد الوارد + منع تكرار الكتب + ضبط صلاحية الإضافة للموظفين',

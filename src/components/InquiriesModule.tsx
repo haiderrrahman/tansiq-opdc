@@ -1354,15 +1354,45 @@ export default function InquiriesModule({ displayFullName, resolveUserName }: { 
                 if (hash !== lastPublicStatsHashRef.current) {
                     lastPublicStatsHashRef.current = hash;
                     const nowIso = new Date().toISOString();
+                    const todayBaghdad = new Intl.DateTimeFormat('en-CA', {
+                        timeZone: 'Asia/Baghdad',
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                    }).format(new Date());
                     setDoc(
                         doc(db, 'system_settings', 'public_stats_summary'),
                         {
                             inquiries: inquiriesStats,
                             inquiriesUpdatedAt: nowIso,
                             updatedAt: nowIso,
+                            dailySnapshots: {
+                                [todayBaghdad]: {
+                                    date: todayBaghdad,
+                                    inquiries: inquiriesStats,
+                                    inquiriesUpdatedAt: nowIso,
+                                    updatedAt: nowIso,
+                                },
+                            },
                         },
                         { merge: true }
                     ).catch(() => {});
+
+                    // مزامنة ملخص آمن (بدون أرقام هواتف أو ملاحظات خاصة) لرابط الاطلاع المباشر /view/inquiries
+                    list.slice(0, 150).forEach((item: any) => {
+                        const summary = {
+                            trackingCode: String(item.trackingCode || item.code || item.id.slice(0, 8)),
+                            number: String(item.bookNumber || item.number || item.refNumber || ''),
+                            date: String(item.date || item.bookDate || (typeof item.createdAt === 'string' ? item.createdAt.slice(0, 10) : '')),
+                            party: String(item.destination || item.entity || item.party || item.fromEntity || ''),
+                            applicantName: String(item.applicantName || item.visitorName || item.name || ''),
+                            subject: String(item.purpose || item.subject || item.title || item.summary || ''),
+                            department: String(item.detailedDestination || item.department || item.targetDepartment || item.assignedDivision || ''),
+                            status: String(item.status || (item.actionTaken === 'نعم' ? 'منجز' : 'قيد المتابعة')),
+                            actionTaken: String(item.actionTaken || item.resolution || ''),
+                        };
+                        setDoc(doc(db, 'developer_chats', 'public_inquiries_view', 'messages', item.id), summary, { merge: true }).catch(() => {});
+                    });
                 }
             }
         }, (err: any) => {

@@ -2936,12 +2936,26 @@ export default function CommitteesTab({
     if (hash === lastPublicCommitteesStatsHashRef.current) return;
     lastPublicCommitteesStatsHashRef.current = hash;
     const nowIso = new Date().toISOString();
+    const todayBaghdad = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Baghdad',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
     setDoc(
       doc(db, 'system_settings', 'public_stats_summary'),
       {
         committees: committeesStats,
         committeesUpdatedAt: nowIso,
         updatedAt: nowIso,
+        dailySnapshots: {
+          [todayBaghdad]: {
+            date: todayBaghdad,
+            committees: committeesStats,
+            committeesUpdatedAt: nowIso,
+            updatedAt: nowIso,
+          },
+        },
       },
       { merge: true }
     ).catch(() => {});
