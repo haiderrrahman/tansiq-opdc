@@ -100,50 +100,50 @@ function CommitteesReadOnlyBody() {
     <div className="space-y-5">
       {/* بطاقات الإحصائيات الكلية */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-400">
+        <div className="p-4 rounded-2xl bg-white shadow-sm border border-slate-200">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-600">
             <span>إجمالي اللجان والقضايا</span>
-            <Layers className="w-4 h-4 text-cyan-400" />
+            <Layers className="w-4 h-4 text-cyan-600" />
           </div>
-          <div className="text-2xl font-black text-white mt-2">{stats.total}</div>
+          <div className="text-2xl font-black text-slate-900 mt-2">{stats.total}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/30">
-          <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-500/30">
+          <div className="flex items-center justify-between text-xs font-bold text-emerald-700">
             <span>منجز</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-black text-emerald-300 mt-2">{stats.done}</div>
+          <div className="text-2xl font-black text-emerald-700 mt-2">{stats.done}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-500/30">
-          <div className="flex items-center justify-between text-xs font-bold text-amber-300">
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-500/30">
+          <div className="flex items-center justify-between text-xs font-bold text-amber-700">
             <span>قيد الإنجاز / مستمر</span>
-            <Clock className="w-4 h-4 text-amber-400" />
+            <Clock className="w-4 h-4 text-amber-600" />
           </div>
-          <div className="text-2xl font-black text-amber-300 mt-2">{stats.active}</div>
+          <div className="text-2xl font-black text-amber-700 mt-2">{stats.active}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/30">
-          <div className="flex items-center justify-between text-xs font-bold text-rose-300">
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-500/30">
+          <div className="flex items-center justify-between text-xs font-bold text-rose-700">
             <span>متأخر</span>
-            <AlertTriangle className="w-4 h-4 text-rose-400" />
+            <AlertTriangle className="w-4 h-4 text-rose-600" />
           </div>
-          <div className="text-2xl font-black text-rose-300 mt-2">{stats.delayed}</div>
+          <div className="text-2xl font-black text-rose-700 mt-2">{stats.delayed}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/30 col-span-2 lg:col-span-1">
-          <div className="text-xs font-bold text-indigo-300">نسبة الإنجاز الكلية</div>
+        <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-500/30 col-span-2 lg:col-span-1">
+          <div className="text-xs font-bold text-indigo-700">نسبة الإنجاز الكلية</div>
           <div className="text-2xl font-black text-indigo-200 mt-2">{stats.pct}%</div>
         </div>
       </div>
 
       {/* شريط الفلاتر والبحث */}
-      <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col lg:flex-row gap-3">
+      <div className="p-4 rounded-2xl bg-white shadow-sm border border-slate-200 flex flex-col lg:flex-row gap-3">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-600 absolute right-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="بحث باسم اللجنة، الموضوع، رقم الأمر، رئيس اللجنة أو الجهة..."
-            className="w-full h-10 pr-10 pl-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full h-10 pr-10 pl-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -159,7 +159,7 @@ function CommitteesReadOnlyBody() {
               className={`px-3 py-2 rounded-xl text-xs font-black border transition cursor-pointer ${
                 modeFilter === k
                   ? 'bg-emerald-600 text-white border-emerald-500'
-                  : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                  : 'bg-slate-50 text-slate-700 border-slate-300 hover:border-slate-500'
               }`}
             >
               {lbl}
@@ -168,7 +168,7 @@ function CommitteesReadOnlyBody() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+            className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900"
           >
             <option value="all">جميع الحالات</option>
             <option value="منجز">منجز</option>
@@ -178,7 +178,7 @@ function CommitteesReadOnlyBody() {
           <select
             value={entityFilter}
             onChange={(e) => setEntityFilter(e.target.value)}
-            className="h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white max-w-[230px]"
+            className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900 max-w-[230px]"
           >
             <option value="all">كافة الهيئات والفروع</option>
             {entities.map((ent) => (
@@ -189,15 +189,15 @@ function CommitteesReadOnlyBody() {
       </div>
 
       {/* الجدول الشامل (قراءة فقط) */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         {loading ? (
-          <div className="py-16 text-center text-sm font-bold text-slate-400">جاري تحميل اللجان...</div>
+          <div className="py-16 text-center text-sm font-bold text-slate-600">جاري تحميل اللجان...</div>
         ) : filtered.length === 0 ? (
-          <div className="py-16 text-center text-sm font-bold text-slate-400">لا توجد لجان مطابقة لمعايير البحث</div>
+          <div className="py-16 text-center text-sm font-bold text-slate-600">لا توجد لجان مطابقة لمعايير البحث</div>
         ) : (
           <div className="overflow-x-auto max-h-[70vh]">
             <table className="w-full text-right text-xs border-collapse">
-              <thead className="sticky top-0 z-10 bg-slate-900 text-slate-200 border-b border-slate-700">
+              <thead className="sticky top-0 z-10 bg-white text-slate-800 border-b border-slate-300">
                 <tr>
                   <th className="p-3 font-black text-center w-12">ت</th>
                   <th className="p-3 font-black min-w-[200px]">اسم اللجنة</th>
@@ -211,33 +211,33 @@ function CommitteesReadOnlyBody() {
                   <th className="p-3 font-black text-center w-16">عرض</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/80">
+              <tbody className="divide-y divide-slate-200/80">
                 {filtered.map((c, idx) => (
                   <tr
                     key={c.id || idx}
                     onClick={() => setSelected(c)}
-                    className="hover:bg-slate-800/60 transition cursor-pointer"
+                    className="hover:bg-slate-100 transition cursor-pointer"
                   >
-                    <td className="p-3 text-center text-slate-400 font-bold">{idx + 1}</td>
-                    <td className="p-3 font-black text-white">{c._displayName}</td>
+                    <td className="p-3 text-center text-slate-600 font-bold">{idx + 1}</td>
+                    <td className="p-3 font-black text-slate-900">{c._displayName}</td>
                     <td className="p-3 whitespace-nowrap">
-                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${c._isPerm ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30' : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'}`}>
+                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${c._isPerm ? 'bg-amber-500/15 text-amber-700 border border-amber-500/30' : 'bg-sky-500/15 text-sky-700 border border-sky-500/30'}`}>
                         {c._isPerm ? 'دائمية' : 'مؤقتة'}
                       </span>
                     </td>
-                    <td className="p-3 font-mono text-slate-200 whitespace-nowrap">{c.orderNumber || c.adminOrderNumber || '—'}</td>
-                    <td className="p-3 font-mono text-slate-300 whitespace-nowrap">{c.orderDate || c.adminOrderDate || '—'}</td>
-                    <td className="p-3 text-slate-300 max-w-[260px] line-clamp-2">{c.headAndMembers || c.headName || '—'}</td>
-                    <td className="p-3 text-slate-200 max-w-[320px]">{c.subject || '—'}</td>
-                    <td className="p-3 text-cyan-300 font-bold whitespace-nowrap">{c._entity}</td>
+                    <td className="p-3 font-mono text-slate-800 whitespace-nowrap">{c.orderNumber || c.adminOrderNumber || '—'}</td>
+                    <td className="p-3 font-mono text-slate-700 whitespace-nowrap">{c.orderDate || c.adminOrderDate || '—'}</td>
+                    <td className="p-3 text-slate-700 max-w-[260px] line-clamp-2">{c.headAndMembers || c.headName || '—'}</td>
+                    <td className="p-3 text-slate-800 max-w-[320px]">{c.subject || '—'}</td>
+                    <td className="p-3 text-cyan-700 font-bold whitespace-nowrap">{c._entity}</td>
                     <td className="p-3 text-center whitespace-nowrap">
                       <span
                         className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
                           c._normStatus === 'منجز'
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            ? 'bg-emerald-500/20 text-emerald-700 border border-emerald-500/30'
                             : c._normStatus === 'متأخر'
-                            ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                            : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                            ? 'bg-rose-500/20 text-rose-700 border border-rose-500/30'
+                            : 'bg-amber-500/20 text-amber-700 border border-amber-500/30'
                         }`}
                       >
                         {c._normStatus}
@@ -247,7 +247,7 @@ function CommitteesReadOnlyBody() {
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setSelected(c); }}
-                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600/30 text-emerald-400"
+                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-emerald-600/30 text-emerald-600"
                         title="عرض التفاصيل"
                       >
                         <Eye className="w-4 h-4" />
@@ -268,18 +268,18 @@ function CommitteesReadOnlyBody() {
           onClick={() => setSelected(null)}
         >
           <div
-            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl bg-white border border-slate-300 p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
               <div>
-                <span className="text-[11px] font-black text-emerald-400 flex items-center gap-1">
+                <span className="text-[11px] font-black text-emerald-600 flex items-center gap-1">
                   <Building2 className="w-3.5 h-3.5" />
                   {resolveCommitteeWorkplace(selected) || 'قسم التنسيق والمتابعة المركزي'}
                 </span>
-                <h3 className="text-base font-black text-white mt-1">{(selected as any)._displayName || selected.name}</h3>
+                <h3 className="text-base font-black text-slate-900 mt-1">{(selected as any)._displayName || selected.name}</h3>
               </div>
-              <button type="button" onClick={() => setSelected(null)} className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white">
+              <button type="button" onClick={() => setSelected(null)} className="p-2 rounded-xl bg-slate-100 text-slate-700 hover:text-slate-900">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -292,29 +292,29 @@ function CommitteesReadOnlyBody() {
                 ['رفع التوصيات للقانونية', selected.legalRecommendations || '—'],
                 ['صدر الأمر الإداري بالتوصيات', selected.orderIssued || '—'],
               ].map(([k, v]) => (
-                <div key={k} className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
-                  <div className="text-[10px] font-bold text-slate-400">{k}</div>
-                  <div className="font-black text-white mt-0.5">{v}</div>
+                <div key={k} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-[10px] font-bold text-slate-600">{k}</div>
+                  <div className="font-black text-slate-900 mt-0.5">{v}</div>
                 </div>
               ))}
-              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 sm:col-span-2">
-                <div className="text-[10px] font-bold text-slate-400">رئيس وأعضاء اللجنة</div>
-                <div className="font-bold text-slate-200 mt-1 whitespace-pre-wrap">{selected.headAndMembers || selected.headName || '—'}</div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 sm:col-span-2">
+                <div className="text-[10px] font-bold text-slate-600">رئيس وأعضاء اللجنة</div>
+                <div className="font-bold text-slate-800 mt-1 whitespace-pre-wrap">{selected.headAndMembers || selected.headName || '—'}</div>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 sm:col-span-2">
-                <div className="text-[10px] font-bold text-slate-400">موضوع اللجنة</div>
-                <div className="font-bold text-slate-200 mt-1 whitespace-pre-wrap">{selected.subject || '—'}</div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 sm:col-span-2">
+                <div className="text-[10px] font-bold text-slate-600">موضوع اللجنة</div>
+                <div className="font-bold text-slate-800 mt-1 whitespace-pre-wrap">{selected.subject || '—'}</div>
               </div>
               {(selected.followupInquiries || selected.headResponse || selected.notes) && (
-                <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 sm:col-span-2 space-y-2">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 sm:col-span-2 space-y-2">
                   {selected.followupInquiries && (
-                    <div><span className="text-slate-400 font-bold">إجراءاتنا: </span><span className="text-slate-200 font-bold">{selected.followupInquiries}</span></div>
+                    <div><span className="text-slate-600 font-bold">إجراءاتنا: </span><span className="text-slate-800 font-bold">{selected.followupInquiries}</span></div>
                   )}
                   {selected.headResponse && (
-                    <div><span className="text-slate-400 font-bold">إجابة رئيس اللجنة: </span><span className="text-slate-200 font-bold">{selected.headResponse}</span></div>
+                    <div><span className="text-slate-600 font-bold">إجابة رئيس اللجنة: </span><span className="text-slate-800 font-bold">{selected.headResponse}</span></div>
                   )}
                   {selected.notes && (
-                    <div><span className="text-slate-400 font-bold">ملاحظات: </span><span className="text-slate-200 font-bold">{selected.notes}</span></div>
+                    <div><span className="text-slate-600 font-bold">ملاحظات: </span><span className="text-slate-800 font-bold">{selected.notes}</span></div>
                   )}
                 </div>
               )}

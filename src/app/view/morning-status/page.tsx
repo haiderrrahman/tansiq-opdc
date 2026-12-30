@@ -79,102 +79,102 @@ function MorningStatusReadOnlyBody() {
   return (
     <div className="space-y-5">
       {/* شريط اختيار التاريخ */}
-      <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div className="p-4 rounded-2xl bg-white shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <Calendar className="w-5 h-5 text-emerald-400" />
-          <span className="text-xs sm:text-sm font-black text-white">تاريخ الموقف الصباحي:</span>
+          <Calendar className="w-5 h-5 text-emerald-600" />
+          <span className="text-xs sm:text-sm font-black text-slate-900">تاريخ الموقف الصباحي:</span>
           <input
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-white"
+            className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-mono font-bold text-slate-900"
           />
         </div>
-        <div className="text-xs font-bold text-slate-400">
-          عدد الشعب والوحدات المرسلة للموقف: <strong className="text-emerald-400">{divisionRows.length}</strong>
+        <div className="text-xs font-bold text-slate-600">
+          عدد الشعب والوحدات المرسلة للموقف: <strong className="text-emerald-600">{divisionRows.length}</strong>
         </div>
       </div>
 
       {/* بطاقات الإحصائيات الكلية */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
-          <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
+        <div className="p-4 rounded-2xl bg-white shadow-sm border border-slate-200">
+          <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
             <span>إجمالي الملاك</span>
-            <Users className="w-4 h-4 text-cyan-400" />
+            <Users className="w-4 h-4 text-cyan-600" />
           </div>
-          <div className="text-2xl font-black text-white mt-2">{totals.total}</div>
+          <div className="text-2xl font-black text-slate-900 mt-2">{totals.total}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/30">
-          <div className="flex items-center justify-between text-[11px] font-bold text-emerald-300">
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-500/30">
+          <div className="flex items-center justify-between text-[11px] font-bold text-emerald-700">
             <span>الحضور ({overallPct}%)</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-black text-emerald-300 mt-2">{totals.present}</div>
+          <div className="text-2xl font-black text-emerald-700 mt-2">{totals.present}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-500/30">
-          <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-500/30">
+          <div className="flex items-center justify-between text-[11px] font-bold text-amber-700">
             <span>الإجازات</span>
-            <Clock className="w-4 h-4 text-amber-400" />
+            <Clock className="w-4 h-4 text-amber-600" />
           </div>
-          <div className="text-2xl font-black text-amber-300 mt-2">{totals.leave}</div>
+          <div className="text-2xl font-black text-amber-700 mt-2">{totals.leave}</div>
         </div>
         <div className="p-4 rounded-2xl bg-pink-950/40 border border-pink-500/30">
           <div className="text-[11px] font-bold text-pink-300">المرضيات</div>
           <div className="text-2xl font-black text-pink-300 mt-2">{totals.sick}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-sky-950/40 border border-sky-500/30">
-          <div className="flex items-center justify-between text-[11px] font-bold text-sky-300">
+        <div className="p-4 rounded-2xl bg-sky-50 border border-sky-500/30">
+          <div className="flex items-center justify-between text-[11px] font-bold text-sky-700">
             <span>إيفاد / واجب</span>
-            <Plane className="w-4 h-4 text-sky-400" />
+            <Plane className="w-4 h-4 text-sky-600" />
           </div>
-          <div className="text-2xl font-black text-sky-300 mt-2">{totals.mission}</div>
+          <div className="text-2xl font-black text-sky-700 mt-2">{totals.mission}</div>
         </div>
-        <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/30">
-          <div className="flex items-center justify-between text-[11px] font-bold text-rose-300">
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-500/30">
+          <div className="flex items-center justify-between text-[11px] font-bold text-rose-700">
             <span>الغيابات</span>
-            <AlertTriangle className="w-4 h-4 text-rose-400" />
+            <AlertTriangle className="w-4 h-4 text-rose-600" />
           </div>
-          <div className="text-2xl font-black text-rose-300 mt-2">{totals.absent}</div>
+          <div className="text-2xl font-black text-rose-700 mt-2">{totals.absent}</div>
         </div>
       </div>
 
       {/* جدول الموقف حسب الشعب والوحدات */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         {loading ? (
-          <div className="py-16 text-center text-sm font-bold text-slate-400">جاري تحميل الموقف الصباحي...</div>
+          <div className="py-16 text-center text-sm font-bold text-slate-600">جاري تحميل الموقف الصباحي...</div>
         ) : divisionRows.length === 0 ? (
-          <div className="py-16 text-center text-sm font-bold text-slate-400">
+          <div className="py-16 text-center text-sm font-bold text-slate-600">
             لا توجد مواقف صباحية مسجلة لتاريخ ({selectedDate}) حتى الآن.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs border-collapse">
-              <thead className="bg-slate-900 text-slate-200 border-b border-slate-700">
+              <thead className="bg-white text-slate-800 border-b border-slate-300">
                 <tr>
                   <th className="p-3 font-black text-center w-12">ت</th>
                   <th className="p-3 font-black min-w-[220px]">الشعبة / الوحدة</th>
                   <th className="p-3 font-black text-center">الكلي</th>
-                  <th className="p-3 font-black text-center text-emerald-300">الحضور</th>
-                  <th className="p-3 font-black text-center text-amber-300">الإجازات</th>
+                  <th className="p-3 font-black text-center text-emerald-700">الحضور</th>
+                  <th className="p-3 font-black text-center text-amber-700">الإجازات</th>
                   <th className="p-3 font-black text-center text-pink-300">المرضيات</th>
-                  <th className="p-3 font-black text-center text-sky-300">إيفاد / واجب</th>
-                  <th className="p-3 font-black text-center text-rose-300">غياب</th>
+                  <th className="p-3 font-black text-center text-sky-700">إيفاد / واجب</th>
+                  <th className="p-3 font-black text-center text-rose-700">غياب</th>
                   <th className="p-3 font-black text-center">نسبة الحضور</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/80">
+              <tbody className="divide-y divide-slate-200/80">
                 {divisionRows.map((r, idx) => (
-                  <tr key={r.id || idx} className="hover:bg-slate-800/50 transition">
-                    <td className="p-3 text-center text-slate-400 font-bold">{idx + 1}</td>
-                    <td className="p-3 font-black text-white">{r.name}</td>
-                    <td className="p-3 text-center font-black text-slate-200">{r.total}</td>
-                    <td className="p-3 text-center font-black text-emerald-300">{r.present}</td>
-                    <td className="p-3 text-center font-bold text-amber-300">{r.leave}</td>
+                  <tr key={r.id || idx} className="hover:bg-slate-100 transition">
+                    <td className="p-3 text-center text-slate-600 font-bold">{idx + 1}</td>
+                    <td className="p-3 font-black text-slate-900">{r.name}</td>
+                    <td className="p-3 text-center font-black text-slate-800">{r.total}</td>
+                    <td className="p-3 text-center font-black text-emerald-700">{r.present}</td>
+                    <td className="p-3 text-center font-bold text-amber-700">{r.leave}</td>
                     <td className="p-3 text-center font-bold text-pink-300">{r.sick}</td>
-                    <td className="p-3 text-center font-bold text-sky-300">{r.mission}</td>
-                    <td className="p-3 text-center font-bold text-rose-300">{r.absent}</td>
+                    <td className="p-3 text-center font-bold text-sky-700">{r.mission}</td>
+                    <td className="p-3 text-center font-bold text-rose-700">{r.absent}</td>
                     <td className="p-3 text-center">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-700 border border-emerald-500/30">
                         {r.pct}%
                       </span>
                     </td>

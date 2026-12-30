@@ -86,6 +86,9 @@ export default function IncomingUnitPanel({
         (isPrivilegedIncomingRole || hasExplicitIncomingWritePerm || isSameDeptDefaultStaff);
 
     const canAddIncoming = canSubmitIncoming;
+    const isAdminCentralIncoming =
+        isSameDepartment(departmentName, 'الإدارة والحاسبة') ||
+        isSameDepartment(departmentName, 'مكتب مدير القسم');
 
     const getNextIncomingNumber = () => {
         const incNums = mail
@@ -97,10 +100,10 @@ export default function IncomingUnitPanel({
     };
 
     const handleOpenIncomingForm = () => {
-        const nextNum = getNextIncomingNumber();
+        const nextNum = isAdminCentralIncoming ? getNextIncomingNumber() : '';
         const now = new Date();
         const timeStr = now.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' });
-        setAutoIncomingNumber(true);
+        setAutoIncomingNumber(isAdminCentralIncoming);
         setReceptionChannel('hand_scanner');
         setIncomingMailData({
             incomingNumber: nextNum,
@@ -116,12 +119,14 @@ export default function IncomingUnitPanel({
         setOcrStatus('');
         setShowIncomingMailForm(true);
 
-        // معاينة الرقم الذرّي التالي من mail_counters دون حجزه مسبقاً
-        void previewNextMailNumber('IN', now.getFullYear(), mail).then((previewNum) => {
-            if (previewNum) {
-                setIncomingMailData((prev) => ({ ...prev, incomingNumber: previewNum }));
-            }
-        });
+        // معاينة الرقم الذرّي التالي من mail_counters فقط لوحدة الوارد المركزية (الإدارة والحاسبة)
+        if (isAdminCentralIncoming) {
+            void previewNextMailNumber('IN', now.getFullYear(), mail).then((previewNum) => {
+                if (previewNum) {
+                    setIncomingMailData((prev) => ({ ...prev, incomingNumber: previewNum }));
+                }
+            });
+        }
     };
 
     const runAutoReadLetter = async (compressedImage: string) => {
@@ -235,8 +240,8 @@ export default function IncomingUnitPanel({
                 registerKnownParty(cleanParty);
             }
 
-            // تنفيذ حجز الرقم الذرّي ورفع المرفق بالتوازي لتسريع استجابة زر التسجيل
-            const needAtomicReserve = autoIncomingNumber || !incNumber;
+            // تنفيذ حجز الرقم الذرّي (لوحدة الوارد المركزية فقط) ورفع المرفق بالتوازي
+            const needAtomicReserve = isAdminCentralIncoming && (autoIncomingNumber || !incNumber);
             const [reserved, uploaded] = await Promise.all([
                 needAtomicReserve
                     ? reserveNextMailNumber({
@@ -250,14 +255,13 @@ export default function IncomingUnitPanel({
                 uploadMailAttachmentWithMeta(attachment, 'incoming', incYear),
             ]);
 
-            if (reserved) {
+            if (!isAdminCentralIncoming) {
+                incNumber = '';
+            } else if (reserved) {
                 incNumber = reserved.number;
                 counterIdUsed = reserved.counterId;
             }
 
-            const isAdminCentralIncoming =
-                isSameDepartment(departmentName, 'الإدارة والحاسبة') ||
-                isSameDepartment(departmentName, 'مكتب مدير القسم');
             const initialStage = isAdminCentralIncoming ? 'awaiting_director_margin' : 'at_division';
             const initialStatus = isAdminCentralIncoming
                 ? 'بانتظار تهميش الإدارة العليا'
@@ -332,7 +336,12 @@ export default function IncomingUnitPanel({
             setIncomingMailData({ incomingNumber: '', incomingDate: '', incomingTime: '', subject: '', number: '', date: '', party: '', committeeChair: '' });
             setAttachment(null);
             setOcrStatus('');
-            globalShowAlert(`تم تسجيل البريد الوارد بنجاح ومنحه رقم الوارد (${incNumber})!`, 'success');
+            globalShowAlert(
+                isAdminCentralIncoming
+                    ? `تم تسجيل البريد الوارد بنجاح ومنحه رقم الوارد (${incNumber})!`
+                    : `تم تسجيل الكتاب مباشرةً في سجل بريد الشعبة (${departmentName}) بنجاح!`,
+                'success'
+            );
 
             // مهام ما بعد التسجيل تعمل في الخلفية بصمت حتى لا تبطئ الزر أو تُظهر أخطاء ثانوية بعد نجاح الحفظ
             void (async () => {
@@ -423,7 +432,9 @@ export default function IncomingUnitPanel({
                                                     تسجيل بريد وارد جديد
                                                 </h3>
                                                 <div className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
-                                                    قسم التنسيق والمتابعة المركزي • وحدة الوارد
+                                                    {isAdminCentralIncoming
+                                                        ? 'قسم التنسيق والمتابعة المركزي • وحدة الوارد'
+                                                        : `${departmentName} • بريد الشعبة الداخلي (بدون رقم وارد مركزي)`}
                                                 </div>
                                             </div>
                                         </div>
@@ -433,40 +444,46 @@ export default function IncomingUnitPanel({
                                     </div>
 
                                     <form onSubmit={handleAddIncomingMail} className="p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1">
-                                        {/* ── القسم الأول: بيانات قيد وارد قسم التنسيق والمتابعة المركزي ── */}
+                                        {/* ── القسم الأول: بيانات قيد الوارد ── */}
                                         <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-indigo-500/10 border-2 border-indigo-500/30 dark:border-indigo-500/40 space-y-3">
                                             <div className="flex items-center justify-between">
                                                 <div className="flex items-center gap-2">
                                                     <Stamp className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                                                     <span className="text-xs font-black text-indigo-800 dark:text-indigo-300">
-                                                        قيد وتسجيل الوارد المركزي (وحدة الوارد)
+                                                        {isAdminCentralIncoming
+                                                            ? 'قيد وتسجيل الوارد المركزي (وحدة الوارد)'
+                                                            : `تاريخ تسجيل الكتاب في ${departmentName}`}
                                                     </span>
                                                 </div>
-                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">
-                                                    سيتم طباعة الختم تلقائياً على الكتاب
-                                                </span>
+                                                {isAdminCentralIncoming && (
+                                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">
+                                                        سيتم طباعة الختم تلقائياً على الكتاب
+                                                    </span>
+                                                )}
                                             </div>
 
-                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                                <div>
-                                                    <div className="flex items-center justify-between mb-1">
-                                                        <label className="text-xs font-black text-slate-700 dark:text-slate-300">رقم الوارد *</label>
-                                                        <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">
-                                                            {autoIncomingNumber ? 'ترقيم ذرّي تلقائي' : 'رقم يدوي'}
-                                                        </span>
+                                            <div className={`grid grid-cols-1 ${isAdminCentralIncoming ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
+                                                {isAdminCentralIncoming && (
+                                                    <div>
+                                                        <div className="flex items-center justify-between mb-1">
+                                                            <label className="text-xs font-black text-slate-700 dark:text-slate-300">رقم الوارد *</label>
+                                                            <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 font-mono">
+                                                                {autoIncomingNumber ? 'ترقيم ذرّي تلقائي' : 'رقم يدوي'}
+                                                            </span>
+                                                        </div>
+                                                        <input
+                                                            required
+                                                            type="text"
+                                                            value={incomingMailData.incomingNumber}
+                                                            onChange={e => {
+                                                                setAutoIncomingNumber(false);
+                                                                setIncomingMailData({ ...incomingMailData, incomingNumber: e.target.value });
+                                                            }}
+                                                            className="w-full h-11 rounded-xl border-2 border-indigo-400 dark:border-indigo-600 bg-white dark:bg-slate-800 px-3 text-base font-black font-mono text-indigo-700 dark:text-indigo-300 focus:outline-none focus:border-indigo-500 shadow-sm"
+                                                            placeholder="رقم الوارد..."
+                                                        />
                                                     </div>
-                                                    <input
-                                                        required
-                                                        type="text"
-                                                        value={incomingMailData.incomingNumber}
-                                                        onChange={e => {
-                                                            setAutoIncomingNumber(false);
-                                                            setIncomingMailData({ ...incomingMailData, incomingNumber: e.target.value });
-                                                        }}
-                                                        className="w-full h-11 rounded-xl border-2 border-indigo-400 dark:border-indigo-600 bg-white dark:bg-slate-800 px-3 text-base font-black font-mono text-indigo-700 dark:text-indigo-300 focus:outline-none focus:border-indigo-500 shadow-sm"
-                                                        placeholder="رقم الوارد..."
-                                                    />
-                                                </div>
+                                                )}
                                                 <div>
                                                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">تاريخ تسجيل الوارد *</label>
                                                     <input
