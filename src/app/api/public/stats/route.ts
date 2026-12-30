@@ -233,7 +233,7 @@ function getBaghdadDateStr(offsetDays = 0): string {
 }
 
 export async function GET(req: NextRequest) {
-  const mode = req.nextUrl.searchParams.get('mode') === 'live' ? 'live' : 'previous_completed_day';
+  const inquiriesMode = req.nextUrl.searchParams.get('inquiriesMode') === 'live' ? 'live' : 'previous_completed_day';
   const todayBaghdad = getBaghdadDateStr(0);
   const yesterdayBaghdad = getBaghdadDateStr(-1);
   const summaryDoc = await fetchFirestoreDoc('system_settings/public_stats_summary');
@@ -243,34 +243,16 @@ export async function GET(req: NextRequest) {
       ? summaryDoc.dailySnapshots
       : {};
 
-  // استخراج جميع اللقطات اليومية المكتملة للأيام السابقة (أقدم من اليوم الحالي بتوقيت بغداد) مرتّبة من الأحدث للأقدم
+  // استخراج اللقطات اليومية المكتملة للأيام السابقة (أقدم من اليوم الحالي بتوقيت بغداد) الخاصة بالاستعلامات
   const previousDayKeys = Object.keys(snapshotsObj)
     .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && k < todayBaghdad)
     .sort((a, b) => b.localeCompare(a));
 
-  const latestPrevCommitteesKey = previousDayKeys.find(
-    (k) =>
-      snapshotsObj[k]?.committees &&
-      typeof snapshotsObj[k].committees === 'object' &&
-      typeof snapshotsObj[k].committees.total === 'number'
-  );
   const latestPrevInquiriesKey = previousDayKeys.find(
     (k) =>
       snapshotsObj[k]?.inquiries &&
       typeof snapshotsObj[k].inquiries === 'object' &&
       typeof snapshotsObj[k].inquiries.total === 'number'
-  );
-  const latestPrevMinisterKey = previousDayKeys.find(
-    (k) =>
-      snapshotsObj[k]?.ministerReport &&
-      typeof snapshotsObj[k].ministerReport === 'object' &&
-      typeof snapshotsObj[k].ministerReport.total === 'number'
-  );
-  const latestPrevGeneratorsKey = previousDayKeys.find(
-    (k) =>
-      snapshotsObj[k]?.generators &&
-      typeof snapshotsObj[k].generators === 'object' &&
-      typeof snapshotsObj[k].generators.registeredCount === 'number'
   );
 
   const emptyInquiries = {
@@ -283,91 +265,65 @@ export async function GET(req: NextRequest) {
     byEntity: [],
   };
 
-  let committees: any;
-  let inquiries: any;
-  let ministerReport: any;
-  let generators: any;
-  let reportDate = yesterdayBaghdad;
-  let updatedAt: string;
+  // اللجان التحقيقية + المولدات + تقرير السيد الوزير: آخر تحديث لحظي الآن (live)
+  const committees =
+    summaryDoc?.committees && typeof summaryDoc.committees === 'object' && typeof summaryDoc.committees.total === 'number'
+      ? summaryDoc.committees
+      : buildSeedCommitteesStats();
 
-  if (mode === 'live') {
-    committees =
-      summaryDoc?.committees && typeof summaryDoc.committees === 'object' && typeof summaryDoc.committees.total === 'number'
-        ? summaryDoc.committees
-        : buildSeedCommitteesStats();
-    inquiries =
-      summaryDoc?.inquiries && typeof summaryDoc.inquiries === 'object' && typeof summaryDoc.inquiries.total === 'number'
-        ? summaryDoc.inquiries
-        : emptyInquiries;
-    ministerReport =
-      summaryDoc?.ministerReport && typeof summaryDoc.ministerReport === 'object' && typeof summaryDoc.ministerReport.total === 'number'
-        ? summaryDoc.ministerReport
-        : buildSeedMinisterReportStats();
-    generators =
-      summaryDoc?.generators && typeof summaryDoc.generators === 'object' && typeof summaryDoc.generators.registeredCount === 'number'
-        ? summaryDoc.generators
-        : buildSeedGeneratorsStats();
-    reportDate = todayBaghdad;
-    updatedAt =
-      summaryDoc?.updatedAt ||
-      summaryDoc?.committeesUpdatedAt ||
-      summaryDoc?.inquiriesUpdatedAt ||
-      new Date().toISOString();
-  } else {
-    // الوضع الافتراضي: عرض آخر تفعيل لليوم السابق المنتهي (وليس اليوم الحالي غير المنتهي)
-    const prevCommSnap = latestPrevCommitteesKey ? snapshotsObj[latestPrevCommitteesKey] : null;
-    const prevInqSnap = latestPrevInquiriesKey ? snapshotsObj[latestPrevInquiriesKey] : null;
-    const prevMinSnap = latestPrevMinisterKey ? snapshotsObj[latestPrevMinisterKey] : null;
-    const prevGenSnap = latestPrevGeneratorsKey ? snapshotsObj[latestPrevGeneratorsKey] : null;
+  const ministerReport =
+    summaryDoc?.ministerReport && typeof summaryDoc.ministerReport === 'object' && typeof summaryDoc.ministerReport.total === 'number'
+      ? summaryDoc.ministerReport
+      : buildSeedMinisterReportStats();
 
-    committees = prevCommSnap?.committees
-      ? prevCommSnap.committees
-      : summaryDoc?.committees && typeof summaryDoc.committees === 'object' && typeof summaryDoc.committees.total === 'number'
-        ? summaryDoc.committees
-        : buildSeedCommitteesStats();
+  const generators =
+    summaryDoc?.generators && typeof summaryDoc.generators === 'object' && typeof summaryDoc.generators.registeredCount === 'number'
+      ? summaryDoc.generators
+      : buildSeedGeneratorsStats();
 
-    inquiries = prevInqSnap?.inquiries
-      ? prevInqSnap.inquiries
-      : summaryDoc?.inquiries && typeof summaryDoc.inquiries === 'object' && typeof summaryDoc.inquiries.total === 'number'
-        ? summaryDoc.inquiries
-        : emptyInquiries;
+  // الاستعلامات: آخر تفعيل لليوم السابق المنتهي (يوم أمس) وليس اليوم الحالي غير المنتهي
+  const prevInqSnap = latestPrevInquiriesKey ? snapshotsObj[latestPrevInquiriesKey] : null;
+  const inquiries =
+    inquiriesMode === 'live'
+      ? (summaryDoc?.inquiries && typeof summaryDoc.inquiries === 'object' && typeof summaryDoc.inquiries.total === 'number'
+          ? summaryDoc.inquiries
+          : emptyInquiries)
+      : prevInqSnap?.inquiries
+        ? prevInqSnap.inquiries
+        : summaryDoc?.inquiries && typeof summaryDoc.inquiries === 'object' && typeof summaryDoc.inquiries.total === 'number'
+          ? summaryDoc.inquiries
+          : emptyInquiries;
 
-    ministerReport = prevMinSnap?.ministerReport
-      ? prevMinSnap.ministerReport
-      : summaryDoc?.ministerReport && typeof summaryDoc.ministerReport === 'object' && typeof summaryDoc.ministerReport.total === 'number'
-        ? summaryDoc.ministerReport
-        : buildSeedMinisterReportStats();
+  const inquiriesReportDate =
+    inquiriesMode === 'live'
+      ? todayBaghdad
+      : latestPrevInquiriesKey || yesterdayBaghdad;
 
-    generators = prevGenSnap?.generators
-      ? prevGenSnap.generators
-      : summaryDoc?.generators && typeof summaryDoc.generators === 'object' && typeof summaryDoc.generators.registeredCount === 'number'
-        ? summaryDoc.generators
-        : buildSeedGeneratorsStats();
+  const inquiriesUpdatedAt =
+    inquiriesMode === 'live'
+      ? (summaryDoc?.inquiriesUpdatedAt || summaryDoc?.updatedAt || new Date().toISOString())
+      : (prevInqSnap?.inquiriesUpdatedAt || prevInqSnap?.updatedAt || `${inquiriesReportDate}T23:59:59+03:00`);
 
-    reportDate =
-      [latestPrevCommitteesKey, latestPrevInquiriesKey, latestPrevMinisterKey, latestPrevGeneratorsKey]
-        .filter(Boolean)
-        .sort((a, b) => String(b).localeCompare(String(a)))[0] ||
-      yesterdayBaghdad;
-
-    updatedAt =
-      prevCommSnap?.updatedAt ||
-      prevInqSnap?.updatedAt ||
-      prevMinSnap?.updatedAt ||
-      prevGenSnap?.updatedAt ||
-      summaryDoc?.updatedAt ||
-      `${reportDate}T23:59:59+03:00`;
-  }
+  const updatedAt =
+    summaryDoc?.committeesUpdatedAt ||
+    summaryDoc?.ministerReportUpdatedAt ||
+    summaryDoc?.generatorsUpdatedAt ||
+    summaryDoc?.updatedAt ||
+    new Date().toISOString();
 
   return NextResponse.json(
     {
       ok: true,
       source: 'قسم التنسيق والمتابعة المركزي — شركة توزيع المنتجات النفطية',
       readOnly: true,
-      periodType: mode,
-      reportDate,
       currentBaghdadDate: todayBaghdad,
       updatedAt,
+      inquiriesPeriodType: inquiriesMode,
+      inquiriesReportDate,
+      inquiriesUpdatedAt,
+      committeesUpdatedAt: summaryDoc?.committeesUpdatedAt || updatedAt,
+      ministerReportUpdatedAt: summaryDoc?.ministerReportUpdatedAt || updatedAt,
+      generatorsUpdatedAt: summaryDoc?.generatorsUpdatedAt || updatedAt,
       committees,
       inquiries,
       ministerReport,
@@ -378,7 +334,7 @@ export async function GET(req: NextRequest) {
       headers: {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-        'Cache-Control': 'public, max-age=30, stale-while-revalidate=60',
+        'Cache-Control': 'public, max-age=15, stale-while-revalidate=30',
       },
     }
   );
