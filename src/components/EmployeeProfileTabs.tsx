@@ -581,7 +581,22 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             }
             return false;
         };
-        return SELF_FILL_FIELDS.filter((f) => !hasValueInRoster(f));
+        const studyLocVal = String(
+            sheet['f_studyLocation'] ||
+            sens['f_studyLocation'] ||
+            (mergedStaffSource as any)['studyLocation'] ||
+            sheet[columnKeyFromHeader('موقع_الدراسة')] ||
+            submittedHr['studyLocation'] ||
+            ''
+        ).trim();
+        return SELF_FILL_FIELDS.filter((f) => {
+            // الحقول الاختيارية (بلد الدراسة وأمر المعادلة فقط لمن درس خارج العراق، والشهادة أثناء الوظيفة اختيارية)
+            if (f.key === 'f_studyCountry' || f.key === 'f_equivalencyOrder') {
+                if (studyLocVal !== 'خارج العراق') return false;
+            }
+            if (f.key === 'f_inServiceDegree') return false;
+            return !hasValueInRoster(f);
+        });
     }, [mergedStaffSource, formSubmissions]);
 
     // طابور التزامن ثنائي الاتجاه: وثيقة واحدة لكل موظف (معرّفها UID دخوله) — يحفظ الإكمالات والتصحيحات والحقول الجديدة من الاستمارات
@@ -882,11 +897,18 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             }
         });
         // الحقول الوظيفية الأساسية القابلة للتصحيح الذاتي
+        const dobFromSheet = [
+            readSheetField(['المواليد_يوم']),
+            readSheetField(['المواليد_شهر']),
+            readSheetField(['المواليد_سنة']),
+        ].filter(Boolean).join('/');
+        const bestBirthDate = String(mergedStaffSource.birthDate || dobFromSheet || '').trim();
+        const bestHireDate = String(mergedStaffSource.hireDate || readSheetField(['تاريخ_تعيين_الموظف', 'تاريخ_التعيين']) || '').trim();
         if (mergedStaffSource.phone) prefill['__top_phone'] = String(mergedStaffSource.phone);
         if (mergedStaffSource.education) prefill['__top_education'] = String(mergedStaffSource.education);
         if (mergedStaffSource.jobTitle) prefill['__top_jobTitle'] = String(mergedStaffSource.jobTitle);
-        if (mergedStaffSource.birthDate) prefill['__top_birthDate'] = String(mergedStaffSource.birthDate);
-        if (mergedStaffSource.hireDate) prefill['__top_hireDate'] = String(mergedStaffSource.hireDate);
+        if (bestBirthDate) prefill['__top_birthDate'] = bestBirthDate;
+        if (bestHireDate) prefill['__top_hireDate'] = bestHireDate;
         if (mergedStaffSource.grade) prefill['__top_grade'] = String(mergedStaffSource.grade);
         if (mergedStaffSource.stage) prefill['__top_stage'] = String(mergedStaffSource.stage);
         // الحقول الإضافية القادمة من الاستمارات
@@ -922,6 +944,25 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
                 sheetValues[k] = s;
             }
         });
+
+        // مزامنة تاريخ التولد تلقائياً مع أعمدة جدول الملاك (المواليد_يوم / المواليد_شهر / المواليد_سنة)
+        if (topLevel.birthDate) {
+            const normDob = topLevel.birthDate
+                .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+                .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+                .trim();
+            const ymd = normDob.match(/^(\d{4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})$/);
+            const dmy = normDob.match(/^(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})$/);
+            if (ymd) {
+                sheetValues[columnKeyFromHeader('المواليد_سنة')] = ymd[1];
+                sheetValues[columnKeyFromHeader('المواليد_شهر')] = ymd[2].padStart(2, '0');
+                sheetValues[columnKeyFromHeader('المواليد_يوم')] = ymd[3].padStart(2, '0');
+            } else if (dmy) {
+                sheetValues[columnKeyFromHeader('المواليد_يوم')] = dmy[1].padStart(2, '0');
+                sheetValues[columnKeyFromHeader('المواليد_شهر')] = dmy[2].padStart(2, '0');
+                sheetValues[columnKeyFromHeader('المواليد_سنة')] = dmy[3];
+            }
+        }
 
         if (!Object.keys(sheetValues).length && !Object.keys(topLevel).length && !Object.keys(extraFormFields).length) {
             globalShowAlert('املأ أو عدّل حقلاً واحداً على الأقل', 'warning');
@@ -988,7 +1029,7 @@ export default function EmployeeProfileTabs({ employeeId, isAdmin, onBack }: { e
             if (miss.length) out[OFFICIAL_HR_DATA_FORM_ID] = miss;
         }
         const higherOptedOut = formSubmissions[OFFICIAL_HIGHER_DEGREES_FORM_ID]?.notApplicable === true || formSubmissions[OFFICIAL_HIGHER_DEGREES_FORM_ID]?.status === 'not_applicable';
-        if (!out[OFFICIAL_HIGHER_DEGREES_FORM_ID] && !higherOptedOut && !(records || []).some((r: any) => r.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) {
+        if (higherDeg && !out[OFFICIAL_HIGHER_DEGREES_FORM_ID] && !higherOptedOut && !(records || []).some((r: any) => r.id === OFFICIAL_HIGHER_DEGREES_FORM_ID)) {
             const prefilled = prefillDynamicFormValues(OFFICIAL_HIGHER_DEGREES_FIELDS, mergedStaffSource, formSubmissions[OFFICIAL_HIGHER_DEGREES_FORM_ID]?.dynamicValues);
             const miss = getMissingDynamicFormFields(OFFICIAL_HIGHER_DEGREES_FIELDS, prefilled);
             if (miss.length) out[OFFICIAL_HIGHER_DEGREES_FORM_ID] = miss;

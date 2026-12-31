@@ -110,7 +110,7 @@ export default function ProfileHomeTab({ ctx }: { ctx: any }) {
                             readSheetField(['المواليد_شهر']),
                             readSheetField(['المواليد_سنة']),
                         ].filter(Boolean);
-                        const dobStr = dobParts.length ? dobParts.join('/') : '';
+                        const dobStr = dobParts.length ? dobParts.join('/') : String(mergedStaffSource.birthDate || '').trim();
                         const actualService = computeService(mergedStaffSource, 'actual');
                         const fullService = computeService(mergedStaffSource, 'full');
                         const sections = [
