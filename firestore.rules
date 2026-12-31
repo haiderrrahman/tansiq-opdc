@@ -1165,7 +1165,7 @@ service cloud.firestore {
           'morning_status',
           'daily_morning_status'
         ] ||
-        colId.matches('^(central|south|southern|middle|middle_euphrates|western|fuel|tankers|private_transport|morning_status|division|logistics|reports|monthly|weekly|daily|staff|employee|performance|director_office|office_unit|admin)_.*') ||
+        colId.matches('^(central|south|southern|middle|middle_euphrates|western|fuel|tankers|private_transport|morning_status|division|logistics|rep|report|reports|branch|hse|pos|monthly|weekly|daily|staff|employee|performance|director_office|office_unit|admin)_.*') ||
         colId.matches('.*_morning_status$') ||
         colId.matches('.*_daily_morning_status$')
       );
