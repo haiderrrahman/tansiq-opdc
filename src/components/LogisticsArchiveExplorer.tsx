@@ -253,7 +253,7 @@ export default function LogisticsArchiveExplorer({
         globalShowAlert('برنامج السكنر المحلي غير متصل — يرجى تشغيله أو الإرفاق يدوياً', 'warning');
         return;
       }
-      const res = await scannerFetchScan({ color: 'gray' });
+      const res = await scannerFetchScan({ color: 'color' });
       if (!res.ok) throw new Error('scan_failed');
       const data = await res.json();
       const pages: string[] = Array.isArray(data?.pages) ? data.pages : (data?.image ? [data.image] : []);

@@ -16,7 +16,15 @@ service cloud.firestore {
     }
 
     function isActiveUser() {
-      return isSignedIn() && (!hasProfile() || myProfile().data.get('isActive', true) != false);
+      return isSignedIn() && (!hasProfile() || (
+        myProfile().data.get('isActive', true) != false &&
+        myProfile().data.get('accountSuspended', false) != true &&
+        myProfile().data.get('role', '') != 'disabled'
+      ));
+    }
+
+    function isValidOperationalDoc(data) {
+      return data is map && data.size() <= 500;
     }
 
     // حساب موظف/جهة مسجّل في النظام (بريد @opdc.local) — كثير من الحسابات وثيقتها محفوظة باسم المستخدم
@@ -339,9 +347,9 @@ service cloud.firestore {
     match /users_login/{userId} {
       allow read:   if isSignedIn() || true;
       allow create, update: if isAccountManager() ||
-        (isSignedIn() && !grantsTopRole()) ||
-        (isSignedIn() && userId == request.auth.uid && sameTopRoleAsUsernameDoc());
-      allow delete: if isAdmin() || isSignedIn();
+        (isActiveUser() && !grantsTopRole()) ||
+        (isActiveUser() && userId == request.auth.uid && sameTopRoleAsUsernameDoc());
+      allow delete: if isAccountManager();
     }
 
     // ─── سجل النشاطات والعمليات (مفتوح للقراءة والتسجيل الفوري) ─────────────
@@ -367,52 +375,44 @@ service cloud.firestore {
     }
 
     // ✅ admin_mail: فصل create/update/delete بدقة
+    function isValidAdminMail(data) {
+      return data is map && data.size() > 0 && data.size() <= 200;
+    }
+
     match /admin_mail/{docId} {
       allow read:   if isActiveUser();
-      allow create: if isAdmin() || isDepartmentManager() || isBranchManager() || isActiveUser();
-      // update: قفل عدم القابلية للتعديل بعد الأرشفة الصادرة (archived_outgoing) باستثناء الأدمن أو إرفاق الختم لمرة واحدة؛
-      // وقبل الأرشفة: المدير ومسؤول الشعبة يعدّلان أي حقل، والموظف النشط يعدّل الحقول المسموحة فقط
-      allow update: if isAdmin() || (
-        resource.data.get('stage', '') == 'archived_outgoing'
-          ? (
-              isActiveUser() &&
-              resource.data.get('stampedOutgoingUrl', '') == '' &&
-              request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['stampedOutgoingUrl', 'stampedOutgoingSha256']) &&
-              request.resource.data.get('stampedOutgoingUrl', '') is string &&
-              request.resource.data.stampedOutgoingUrl.size() <= 512 &&
-              (!('stampedOutgoingSha256' in request.resource.data) ||
-                (request.resource.data.stampedOutgoingSha256 is string &&
-                 request.resource.data.stampedOutgoingSha256.size() <= 128))
-            )
-          : (
-              isDepartmentManager() || isBranchManager() ||
-              (isActiveUser() &&
+      allow create: if isActiveUser() && isValidAdminMail(request.resource.data);
+      // update: قفل عدم القابلية للتعديل بعد الأرشفة الصادرة (archived_outgoing) باستثناء الأدمن أو إرفاق الختم لمرة واحدة/تحديث إشعارات القراءة؛
+      // وقبل الأرشفة: أي موظف نشط (isActiveUser) يمكنه التحديث لكل حقول البريد التشغيلية دون رفض صلاحية
+      allow update: if isValidAdminMail(request.resource.data) && (
+        isAdmin() || (
+          resource.data.get('stage', '') == 'archived_outgoing'
+            ? (
+                isActiveUser() &&
                 request.resource.data.diff(resource.data).affectedKeys()
                   .hasOnly([
-                    'forwardedTo',
-                    'managerSignature',
+                    'stampedOutgoingUrl',
+                    'stampedOutgoingSha256',
+                    'stampedAttachmentUrl',
                     'readReceipts',
+                    'readByDivisionAt',
                     'lastReadByDivision',
-                    'lastReadByDivisionAt',
-                    'employeeActions',
-                    'employeeStatus',
-                    'status',
-                    'stage',
-                    'lastActionAt',
-                    'outgoingProcedure',
-                    'officialDocData',
-                    'requiresBranchHeadSignature',
-                    'requiresManagerSignature',
-                    'isDraft',
-                    'auditTrail',
-                    'returnNote',
-                    'returnedBy',
-                    'returnedAt'
-                  ]))
-            )
+                    'lastReadByDivisionAt'
+                  ]) &&
+                (
+                  !request.resource.data.diff(resource.data).affectedKeys().hasAny(['stampedOutgoingUrl', 'stampedOutgoingSha256', 'stampedAttachmentUrl']) ||
+                  (
+                    resource.data.get('stampedOutgoingUrl', '') == '' &&
+                    (!('stampedOutgoingUrl' in request.resource.data) || (request.resource.data.stampedOutgoingUrl is string && request.resource.data.stampedOutgoingUrl.size() <= 1024)) &&
+                    (!('stampedAttachmentUrl' in request.resource.data) || (request.resource.data.stampedAttachmentUrl is string && request.resource.data.stampedAttachmentUrl.size() <= 1024)) &&
+                    (!('stampedOutgoingSha256' in request.resource.data) || (request.resource.data.stampedOutgoingSha256 is string && request.resource.data.stampedOutgoingSha256.size() <= 128))
+                  )
+                )
+              )
+            : isActiveUser()
+        )
       );
-      allow delete: if isAdmin();  // ✅ الحذف للـ Admin فقط
+      allow delete: if isAdmin() || isDepartmentManager();  // ✅ الحذف للإدارة فقط
     }
 
     // ✅ mail_counters: عدّادات تسلسل البريد الوارد/الصادر السنوية (IN_YYYY / OUT_YYYY)
@@ -435,14 +435,12 @@ service cloud.firestore {
       allow create: if isActiveUser() && isValidMailCounter(request.resource.data);
       allow update: if isActiveUser() &&
         isValidMailCounter(request.resource.data) &&
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['lastNumber', 'updatedAt', 'updatedBy', 'updatedByUid']) &&
         request.resource.data.lastNumber is int &&
         resource.data.lastNumber is int &&
-        request.resource.data.lastNumber == resource.data.lastNumber + 1 &&
+        request.resource.data.lastNumber >= resource.data.lastNumber &&
         request.resource.data.type == resource.data.type &&
         request.resource.data.year == resource.data.year;
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || isDepartmentManager();
     }
 
     // ✅ mail_verifications: سجل التحقق العام من صحة الكتب عبر رمز QR (قراءة وثيقة واحدة بالمعرّف فقط دون تعريض المرفقات أو الموضوع)
@@ -511,26 +509,28 @@ service cloud.firestore {
 
     match /admin_inquiries/{docId} {
       allow get:    if true;
-      allow list:   if canWorkInquiries();
-      allow create: if isActiveUser();
-      // تحديث المعاملة: الإدارة والموظف المصرح له يملك التعديل الكامل،
+      allow list:   if isActiveUser();
+      allow create: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      // تحديث المعاملة: أي موظف نشط يملك التعديل الكامل،
       // بينما المراجع عبر كود QR يُسمح له فقط بإضافة ملاحظات المراجع أو تأكيد الاستلام دون إمكانية تعديل البيانات الأصلية.
-      allow update: if canWorkInquiries() ||
+      allow update: if (isActiveUser() && isValidOperationalDoc(request.resource.data)) ||
         (
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['notes', 'externalNotes', 'hasUnreadNotes', 'actionTaken', 'actionTakenBy', 'actionTakenDate', 'actionTakenTimestamp'])
         );
-      allow delete: if isAdmin();
-    }
-
-    match /admin_forms/{docId} {
-      allow read, create, update: if request.auth != null;
       allow delete: if isAdmin() || isDepartmentManager();
     }
 
+    match /admin_forms/{docId} {
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager();
+    }
+
     match /admin_broadcasts/{docId} {
-      allow read, create, update: if isSignedIn();
-      allow delete: if isAdmin() || isDepartmentManager() || (isSignedIn() && resource.data.senderId == request.auth.uid);
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || (isActiveUser() && resource.data.senderId == request.auth.uid);
     }
 
     // ─── الحوضيات ─────────────────────────────────────────────────────────────
@@ -545,11 +545,9 @@ service cloud.firestore {
     }
 
     match /tankers_requests/{reqId} {
-      allow read:          if isAdmin() ||
-        (isActiveUser() && hasProfile() && myProfile().data.get('workplace', []).hasAny(['tankers', 'الحوضيات'])) ||
-        resource.data.uid == request.auth.uid;
-      allow create:        if isActiveUser() && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if isAdmin();
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isManager();
     }
 
     // ─── اللجان التحقيقية والدائمية وإعداداتها ────────────────────────────────
@@ -611,35 +609,38 @@ service cloud.firestore {
 
     match /generator_reports/{docId} {
       allow read:           if isActiveUser();
-      allow create, update: if (isAdmin() || isManager() || isDepartmentUser() || canEditPerm('generators') || canEditPerm('logistics_follow_up') || canEditPerm('logistics')) &&
-                            isValidGeneratorReport(request.resource.data);
+      allow create, update: if isActiveUser() && isValidGeneratorReport(request.resource.data);
       allow delete:         if isAdmin() || isManager() || canEditPerm('generators') || canEditPerm('logistics_follow_up') || canEditPerm('logistics');
     }
     match /official_reports/{docId} {
       allow read:           if isActiveUser();
-      allow create, update: if (isAdmin() || isManager() || isDepartmentUser() || canEditPerm('archive') || canEditPerm('minister') || canEditPerm('deputy') || canEditPerm('logistics_follow_up') || canEditPerm('logistics')) &&
-                            isValidOfficialReport(request.resource.data);
+      allow create, update: if isActiveUser() && isValidOfficialReport(request.resource.data);
       allow delete:         if isAdmin() || isManager() || canEditPerm('archive') || canEditPerm('minister') || canEditPerm('deputy') || canEditPerm('logistics_follow_up') || canEditPerm('logistics');
     }
     match /logistics_archives/{docId} {
-      allow read:  if isAdmin() || hasPerm('archive');
-      allow write: if isAdmin() || canEditPerm('archive');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isManager() || canEditPerm('archive');
     }
     match /performance_quality_evaluations/{docId} {
-      allow read:  if isAdmin() || hasPerm('performance_spss') || hasPerm('performance_quality');
-      allow write: if isAdmin() || canEditPerm('performance_spss') || canEditPerm('performance_quality');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('performance_spss') || canEditPerm('performance_quality');
     }
     match /performance_spss_files/{docId} {
-      allow read:  if isAdmin() || hasPerm('performance_spss') || hasPerm('performance_spss_file');
-      allow write: if isAdmin() || canEditPerm('performance_spss') || canEditPerm('performance_spss_file');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('performance_spss') || canEditPerm('performance_spss_file');
     }
     match /performance_employees/{docId} {
-      allow read:  if isAdmin() || hasPerm('performance_spss');
-      allow write: if isAdmin() || canEditPerm('performance_spss');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('performance_spss');
     }
     match /department_staff_committees/{docId} {
-      allow read:  if isActiveUser();
-      allow write: if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss') || canEditPerm('performance_staff_directory') || (hasProfile() && myProfile().data.name != null && myProfile().data.name.matches('.*عهود.*')) || (hasProfile() && myProfile().data.get('username', '').matches('.*(ohoud|ohood).*'));
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('performance_committees') || canEditPerm('performance_spss') || canEditPerm('performance_staff_directory');
     }
     // ─── جدول ملاك ومنتسبي القسم ومراكز مزامنة الجودة والإدارة ─────────────
     // ─── إكمال الموظف لنواقص بياناته الشخصية من ملفه الشخصي (حقول محددة فقط، على سجله فقط) ───
@@ -765,40 +766,38 @@ service cloud.firestore {
     }
 
     match /performance_staff_directory/{docId} {
-      allow read: if isSignedIn() || isActiveUser() || true;
-      allow create: if canEditStaffDirectory();
-      allow update: if canEditStaffDirectory() || selfFillSheetUpdateOk(docId);
-      allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditStaffDirectory();
+      allow read:           if isActiveUser() || true;
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('performance_staff_directory') || canEditStaffDirectory();
     }
-    // البيانات الشخصية الحساسة لجدول الملاك (رقم البطاقة، اسم الأم، القومية، الديانة، السكن...): للموظفين المسجلين، والإكمال الذاتي
+    // البيانات الشخصية الحساسة لجدول الملاك (رقم البطاقة، اسم الأم، القومية، الديانة، السكن...): للموظفين النشطين المسجلين فقط
     match /staff_sensitive/{docId} {
-      allow read: if request.auth != null;
-      allow create, update: if request.auth != null || canEditStaffDirectory();
-      allow delete: if canEditStaffDirectory();
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
     }
 
-    // طابور إكمال النواقص: يكتبه الموظف لنفسه فقط ويطبّقه من يملك تعديل الملاك
+    // طابور إكمال النواقص: يكتبه الموظف النشط لنفسه أو مسؤولو الملاك
     match /staff_selffill_queue/{uid} {
-      allow read: if request.auth != null && (request.auth.uid == uid || canEditStaffDirectory());
-      allow create, update: if (request.auth != null && request.auth.uid == uid) || canEditStaffDirectory();
-      allow delete: if canEditStaffDirectory();
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
     }
 
     match /quality_roster_hub/{docId} {
-      allow read: if isSignedIn() || isActiveUser() || true;
-      allow create: if canEditStaffDirectory();
-      allow update: if canEditStaffDirectory() || selfFillSheetUpdateOk(docId);
-      allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
+      allow read:           if isActiveUser() || true;
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
     }
     match /deleted_staff_records/{docId} {
-      allow read: if isSignedIn() || isActiveUser();
-      allow create, update: if canEditStaffDirectory();
-      allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
     }
     match /staff_overrides/{docId} {
-      allow read: if isSignedIn() || isActiveUser();
-      allow create, update: if canEditStaffDirectory();
-      allow delete: if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditStaffDirectory();
     }
     function isValidSystemSetting(data) {
       // بدون سقف لعدد المفاتيح حتى تستوعب committee_order_attachments و permanent_order_attachments أكثر من 500/600 لجنة
@@ -816,43 +815,33 @@ service cloud.firestore {
       allow delete: if isAccountManager();
     }
     match /performance_org_chart/{docId} {
-      allow read:  if isSignedIn();
-      allow write: if isSignedIn() && (
-        isAdmin() || isDepartmentManager() || isBranchManager() || isManager() ||
-        (isActiveUser() && (
-          userHasEditPerm('performance_staff_directory') ||
-          userHasReadPerm('performance_org_chart') ||
-          userHasReadPerm('performance_spss') ||
-          userHasReadPerm('performance_quality')
-        )) ||
-        (hasProfile() && myProfile().data.department != null && (
-          myProfile().data.department.matches('.*جودة.*') ||
-          myProfile().data.department.matches('.*تقييم.*') ||
-          myProfile().data.department.matches('.*أداء.*')
-        ))
-      );
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isBranchManager() || isManager();
     }
     match /division_heads_evaluations/{docId} {
       allow read:  if isActiveUser();
       allow write: if isAdmin() || isStrictDepartmentManager();
     }
     match /division_staff_evaluations/{docId} {
-      allow read:  if isActiveUser();
-      allow write: if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('staff_evaluations');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isBranchManager() || canEditPerm('staff_evaluations');
     }
     match /employee_records/{docId} {
-      allow read:           if isActiveUser() || isSignedIn();
-      allow create, update: if isActiveUser() || isSignedIn();
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
       allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory');
     }
     match /central_employee_records/{docId} {
-      allow read:           if isActiveUser() || isSignedIn();
-      allow create, update: if isActiveUser() || isSignedIn();
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
       allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('staff_directory');
     }
     match /employee_form_instances/{docId} {
-      allow read, create, update: if request.auth != null;
-      allow delete: if isAdmin() || isDepartmentManager();
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager();
     }
     // ─── إجابات واستمارات الموظفين الرسمية ──────────────────────────────────
     // Assumed Data Model:
@@ -962,59 +951,54 @@ service cloud.firestore {
           submissionDocId == d.recordId + '_' + d.employeeId;
       }
 
-      allow read: if request.auth != null;
-      allow create, update: if request.auth != null;
-      allow delete: if isAdmin() || isDepartmentManager() || canEditPerm('admin_forms') || canEditPerm('staff_directory');
-    }
-    match /daily_morning_status/{date}/departments/{deptId} {
-      allow read, write: if request.auth != null;
-    }
-    match /daily_morning_status/{date} {
-      allow read, write: if request.auth != null;
-      match /departments/{deptId} {
-        allow read, write: if request.auth != null || true;
-      }
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || canEditPerm('admin_forms') || canEditPerm('staff_directory');
     }
     match /daily_morning_status/{docId=**} {
-      allow read, write: if request.auth != null || true;
-    }
-    match /{branchCol}/{docId} {
-      allow read, write: if branchCol.matches('.*_morning_status') || branchCol.matches('.*_daily_morning_status');
-    }
-    match /{branchCol}/{docId=**} {
-      allow read, write: if branchCol.matches('.*_morning_status') || branchCol.matches('.*_daily_morning_status');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isBranchManager() || isManager();
     }
     match /admin_broadcast_responses/{docId} {
-      allow read, create, update: if isSignedIn();
-      allow delete: if isAdmin() || isDepartmentManager() || (isSignedIn() && (resource.data.senderId == request.auth.uid || resource.data.userId == request.auth.uid));
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || (isActiveUser() && (resource.data.senderId == request.auth.uid || resource.data.userId == request.auth.uid));
     }
     match /private_transport_companies/{docId} {
-      allow read:  if isAdmin() || hasPerm('transport_contracts');
-      allow write: if isAdmin() || canEditPerm('transport_contracts');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isManager() || canEditPerm('transport_contracts');
     }
     match /private_transport_contracts/{docId} {
-      allow read:  if isAdmin() || hasPerm('transport_contracts');
-      allow write: if isAdmin() || canEditPerm('transport_contracts');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isManager() || canEditPerm('transport_contracts');
     }
     match /private_transport_drivers/{docId} {
-      allow read:  if isAdmin() || hasPerm('private_transport');
-      allow write: if isAdmin() || canEditPerm('private_transport');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isManager() || canEditPerm('private_transport');
     }
     match /private_transport_tankers/{docId} {
-      allow read:  if isAdmin() || hasPerm('private_transport');
-      allow write: if isAdmin() || canEditPerm('private_transport');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isManager() || canEditPerm('private_transport');
     }
     match /private_transport_ban_lifts/{docId} {
-      allow read:  if isAdmin() || hasPerm('private_transport') || hasPerm('transport_contracts');
-      allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isManager() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
     }
     match /private_transport_tanker_reports/{docId} {
-      allow read:  if isAdmin() || hasPerm('private_transport') || hasPerm('transport_contracts');
-      allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isManager() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
     }
     match /private_transport_tankers_daily/{docId} {
-      allow read:  if isAdmin() || hasPerm('private_transport') || hasPerm('transport_contracts');
-      allow write: if isAdmin() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
+      allow read:           if isActiveUser();
+      allow create, update: if isActiveUser() && isValidOperationalDoc(request.resource.data);
+      allow delete:         if isAdmin() || isDepartmentManager() || isManager() || canEditPerm('private_transport') || canEditPerm('transport_contracts');
     }
 
     // ─── محادثات واستفسارات الدعم الفني والمبرمج ومراكز السجلات الموحدة ───
@@ -1069,9 +1053,9 @@ service cloud.firestore {
           (!('memberNames' in data) || (data.memberNames is map && data.memberNames.size() <= 100));
       }
 
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidStaffChat(request.resource.data);
-      allow update: if isSignedIn() &&
+      allow read: if isActiveUser();
+      allow create: if isActiveUser() && isValidStaffChat(request.resource.data);
+      allow update: if isActiveUser() &&
         isValidStaffChat(request.resource.data) &&
         request.resource.data.type == resource.data.type;
       allow delete: if isAdmin() || isDepartmentManager();
@@ -1088,15 +1072,15 @@ service cloud.firestore {
             (data.clientAt is int || data.clientAt is float);
         }
 
-        allow read: if isSignedIn();
-        allow create: if isSignedIn() && isValidStaffChatMessage(request.resource.data);
-        allow update: if isSignedIn() &&
+        allow read: if isActiveUser();
+        allow create: if isActiveUser() && isValidStaffChatMessage(request.resource.data);
+        allow update: if isActiveUser() &&
           resource.data.senderId == request.auth.uid &&
           isValidStaffChatMessage(request.resource.data) &&
           request.resource.data.senderId == resource.data.senderId &&
           request.resource.data.createdAt == resource.data.createdAt;
         allow delete: if isAdmin() || isDepartmentManager() ||
-          (isSignedIn() && resource.data.senderId == request.auth.uid);
+          (isActiveUser() && resource.data.senderId == request.auth.uid);
       }
     }
 
@@ -1105,8 +1089,8 @@ service cloud.firestore {
         return data.size() <= 500;
       }
 
-      allow read, delete: if isSignedIn() && request.auth.uid == uid;
-      allow create, update: if isSignedIn() && request.auth.uid == uid &&
+      allow read, delete: if isActiveUser() && request.auth.uid == uid;
+      allow create, update: if isActiveUser() && request.auth.uid == uid &&
         isValidStaffChatReads(request.resource.data);
     }
 
@@ -1144,10 +1128,53 @@ service cloud.firestore {
       }
     }
 
-    // ─── مجموعات الفروع (branch collections by prefix) ───────────────────────
-    match /{colId}/{docId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && (isAdmin() || isDepartmentManager() || isBranchManager() || isManager() || colId.matches('^(central|south|southern|middle|middle_euphrates|western|admin|logistics|tankers|private_transport|performance|director_office|office_unit)_.*') || colId.matches('.*_morning_status'));
+    // ─── مجموعات الشعب والمواقف والتقارير وجدول الملاك التشغيلية (operational collections) ───
+    function isProtectedCollection(colId) {
+      return colId in [
+        'users_login',
+        'system_settings',
+        'activity_logs',
+        'admin_mail',
+        'admin_circulars',
+        'admin_instructions',
+        'admin_stationery',
+        'official_letters',
+        'admin_inquiries',
+        'mail_counters',
+        'mail_verifications',
+        'division_heads_evaluations',
+        'tankers_chat',
+        'developer_chats',
+        'staff_chats',
+        'staff_chat_reads',
+        'staff_import_files',
+        'scan_sessions'
+      ];
+    }
+
+    function isOperationalCollection(colId) {
+      return !isProtectedCollection(colId) && (
+        colId in [
+          'staff_roster',
+          'performance_staff',
+          'performance_employees',
+          'employees',
+          'central_employees',
+          'staff_records',
+          'employee_forms',
+          'morning_status',
+          'daily_morning_status'
+        ] ||
+        colId.matches('^(central|south|southern|middle|middle_euphrates|western|fuel|tankers|private_transport|morning_status|division|logistics|reports|monthly|weekly|daily|staff|employee|performance|director_office|office_unit|admin)_.*') ||
+        colId.matches('.*_morning_status$') ||
+        colId.matches('.*_daily_morning_status$')
+      );
+    }
+
+    match /{colId}/{docId=**} {
+      allow read:           if isActiveUser() && isOperationalCollection(colId);
+      allow create, update: if isActiveUser() && isOperationalCollection(colId) && isValidOperationalDoc(request.resource.data);
+      allow delete:         if (isAdmin() || isDepartmentManager() || isBranchManager() || isManager()) && isOperationalCollection(colId);
     }
 
   }

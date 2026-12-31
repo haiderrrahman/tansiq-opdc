@@ -17,7 +17,7 @@ export const SCANNER_SESSION_EVENT = 'opdc:scanner-session';
 // رابط تنزيل أداة السكنر لويندوز (ملف واحد بدون فك ضغط)
 export const SCANNER_WIN_AGENT_URL = '/scanner/Install-OPDC-Scanner.cmd';
 export const SCANNER_TOOL_URL = SCANNER_WIN_AGENT_URL;
-export const LATEST_SCANNER_AGENT_VERSION = '2.3.2';
+export const LATEST_SCANNER_AGENT_VERSION = '2.4.0';
 
 export const LOCAL_AGENT_PORT = 47321;
 export const LOCAL_AGENT_TOKEN = 'opdc-local-scan-agent-v2';
@@ -27,7 +27,7 @@ export const WINDOWS_AGENT_ENDPOINTS = [
   `http://localhost:${LOCAL_AGENT_PORT}`,
 ] as const;
 
-export const SCAN_PREFS_KEY = 'opdc_scan_prefs_v4';
+export const SCAN_PREFS_KEY = 'opdc_scan_prefs_v5';
 export const PREFERRED_SCANNER_KEY = 'opdc_preferred_scanner_v2';
 
 export type ScanColor = 'gray' | 'color' | 'bw';
@@ -130,7 +130,7 @@ export function scannerErrorMessage(code: string, rawMsg?: string): string {
 
 export function readScanPrefs(): ScanPrefs {
   const defaults: ScanPrefs = {
-    color: 'gray',
+    color: 'color',
     dpi: 200,
     source: 'feeder',
     deviceId: '',
@@ -146,7 +146,7 @@ export function readScanPrefs(): ScanPrefs {
         ? saved.source
         : 'feeder';
     return {
-      color: saved.color === 'gray' || saved.color === 'bw' || saved.color === 'color' ? saved.color : 'gray',
+      color: saved.color === 'gray' || saved.color === 'bw' || saved.color === 'color' ? saved.color : 'color',
       dpi: [150, 200, 300].includes(Number(saved.dpi)) ? Number(saved.dpi) : 200,
       source,
       deviceId: String(saved.deviceId || ''),
@@ -418,7 +418,7 @@ export async function directScanFromService(
   onPage?: (pageDataUrl: string, pageNumber: number, deviceName: string) => void
 ): Promise<ScanOutput> {
   const saved = readScanPrefs();
-  const color: ScanColor = opts.color || saved.color || 'gray';
+  const color: ScanColor = opts.color || saved.color || 'color';
   const dpi = opts.dpi || saved.dpi || 200;
   const source: ScanSource =
     opts.source || (opts.duplex ? 'duplex' : opts.feeder ? 'feeder' : saved.source || 'feeder');
